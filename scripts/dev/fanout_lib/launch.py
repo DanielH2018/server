@@ -58,7 +58,6 @@ SNAPSHOT_PATHS = (
     "hosts/components/gh-quota/files",
     # `host_lib` and `ci_verdict`, which `probe.py` and the longhorn libs under `scripts/` import.
     "hosts/lib",
-    ".claude/hooks",
     "pyproject.toml",
     "uv.lock",
     ".python-version",

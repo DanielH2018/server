@@ -81,6 +81,7 @@ _LIVE = frozenset({"active", "activating", "deactivating"})
 # (`batch_run.BatchRun.__init__`) and the trees its held hooks read.
 RESUME_SNAPSHOT_PATHS = (
     *launch_mod.SNAPSHOT_PATHS,
+    ".claude/hooks",
     ".claude/settings.json",
     ".claude/rules",
     ".claude/agents",

@@ -471,10 +471,7 @@ def _own_branch(branch: str, continuing: bool) -> str:
             f"the first push is\n`git push -u origin {branch}`, and the PR command carries "
             f"`--head {branch}`."
         )
-    return (
-        f"{use}\nA push or a PR to any other branch is refused: a PR on another branch skips "
-        "this batch's review and landing."
-    )
+    return f"{use}\nA PR on another branch skips this batch's review and landing."
 
 
 def render_brief(

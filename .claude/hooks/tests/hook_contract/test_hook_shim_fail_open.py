@@ -3,7 +3,7 @@
 A hook that cannot change into the repo fails open (exit 0, normal permission flow), which is
 defensible for a permission hook: a broken guard must not brick every tool call. For the DENY/ASK
 guards a silent exit 0 is still an allow, so their `cd` arm emits an `ask` decision naming the
-hook. `bash-pretool` stands in front of five PreToolUse:Bash guards, so its `ask` reason names
+hook. `bash-pretool` stands in front of several PreToolUse:Bash guards, so its `ask` reason names
 every deny guard it stands in front of.
 
 Every registration runs `run-hook.sh <name> <flags>`, and the posture a session gets is the

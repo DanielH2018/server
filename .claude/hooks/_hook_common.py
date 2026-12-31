@@ -474,19 +474,6 @@ _BATCH_TREE = re.compile(
 )
 
 
-@dataclass(frozen=True)
-class BatchTree:
-    """A fan-out batch's worktree.
-
-    Attributes:
-        root: the worktree's top directory.
-        batch: the batch id its name carries, such as `5667` or `1345-1386`.
-    """
-
-    root: Path
-    batch: str
-
-
 def _locked_by_launch(root: Path, batch: str) -> bool:
     """Whether git's lock on worktree `root` carries the reason `launch.py` gives batch `batch`.
 
@@ -510,8 +497,8 @@ def _locked_by_launch(root: Path, batch: str) -> bool:
     )
 
 
-def batch_tree(*paths: str | None) -> BatchTree | None:
-    """The fan-out batch worktree the first of `paths` inside one lies in, or None.
+def in_batch_tree(*paths: str | None) -> bool:
+    """Whether any of `paths` lies in a fan-out batch's worktree.
 
     A batch worktree is `.claude/worktrees/fanout-<batch>`, optionally with a `claude+` prefix
     and another repo's name before the batch (`fanout-dotfiles-763`), that holds
@@ -522,10 +509,11 @@ def batch_tree(*paths: str | None) -> BatchTree | None:
         found = _BATCH_TREE.search(path) if path else None
         if path and found:
             root = Path(path[: found.end()])
-            batch = found.group(1)
-            if (root / BATCH_MARKER).is_file() or _locked_by_launch(root, batch):
-                return BatchTree(root, batch)
-    return None
+            if (root / BATCH_MARKER).is_file() or _locked_by_launch(
+                root, found.group(1)
+            ):
+                return True
+    return False
 
 
 def tagged(hook: str, text: str) -> str:

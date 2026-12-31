@@ -250,8 +250,7 @@ daniel-box has no room. A `--host` pin overrides this.
 `scripts/dev/fanout.py review`, the batch worktree's copy, so a host
 whose primary checkout lags `origin/master` still runs the current one. Another repo's batch
 runs the copy in its own snapshot of this repo's `origin/master`, which `launch` archives into
-the batch's `.fanout/server`. The snapshot also supplies that batch's system prompt and
-push guard.
+the batch's `.fanout/server`. The snapshot also supplies that batch's system prompt.
 The agent stops at its PR on every host, and the pipeline decides what happens next. In
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
 either host a PR the pipeline lands stays a draft until its landing. A PR held for a person

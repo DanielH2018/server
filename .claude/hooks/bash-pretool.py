@@ -56,7 +56,6 @@ _DECISION_ARMS = (
     ("block-protected-bash", "block_protected_bash"),
     ("block-footguns", "block_footguns"),
     ("block-batch-full-suite", "block_batch_full_suite"),
-    ("block-batch-push", "block_batch_push"),
 )
 _CONTEXT_ARM = ("inject-nested-docs", "inject_nested_docs")
 

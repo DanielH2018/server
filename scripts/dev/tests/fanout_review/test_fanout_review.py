@@ -323,10 +323,7 @@ def test_another_repos_later_phases_keep_its_own_project_settings(tmp_path):
     dotfiles = Target("DanielH2018/dotfiles", str(tmp_path), "origin/main")
     pipeline, _ = _pipeline(tmp_path, [], target=dotfiles)
     pipeline.session = "sid-1"
-    argv = pipeline._resume()
-    assert "--setting-sources" not in argv
-    settings = json.loads(argv[argv.index("--settings") + 1])
-    assert f"{pipeline.hook_root}/" in json.dumps(settings["hooks"]["PreToolUse"])
+    assert "--setting-sources" not in pipeline._resume()
     reviewer = pipeline._reviewer()
     assert "--setting-sources" not in reviewer
     pipeline.anti_patterns = ""
