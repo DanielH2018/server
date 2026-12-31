@@ -19,21 +19,6 @@ traefik_k8s_ping_port: 8082
 # Traefik's image has no passwd entry requirement; this UID owns the acme PVC via fsGroup.
 traefik_k8s_uid: 65532
 
-# Namespaces this cluster's Traefik watches. The builder writes one namespaced Role per
-# entry, and the static config lists the same set as `providers.kubernetesCRD.namespaces`.
-# ENFORCED by tests/services/traefik/test_traefik_watched_namespaces.py, which compares the RENDERED
-# manifests (Role namespaces vs the provider list), not the templates' text.
-#
-# Scoped to named namespaces: Traefik should not pick up an IngressRoute someone drops in an
-# arbitrary one (kube-system in particular). `allowCrossNamespace` stays OFF, so every watched
-# namespace carries its own copies of the rate-limit and authelia Middlewares.
-#
-# DECIDED 2026-08-28: per-cluster, because an entry must name a namespace that EXISTS at
-# deploy time: Flux cannot apply a Role into an absent one.
-traefik_k8s_watched_namespaces:
-  - "{{ k8s_namespace }}"
-  - "{{ k8s_observability_namespace }}"
-
 # The `traefik-precheck` Job, which refuses a bouncer key the LAPI rejects before Traefik rolls
 # (`k8s/roles/traefik/builder.py:precheck`). Off renders no object, and the empty
 # `traefik-precheck` Kustomization stays, because `traefik` depends on it.

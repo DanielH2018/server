@@ -20,26 +20,6 @@ http:
             sans:
               - "*.{{ domain }}"
               - "*.local.{{ domain }}"
-{# DECIDED: CouchDB's admin page is LAN-only by operator ruling 2026-12-24. #}
-{% if key == 'local' %}
-    livesync-utils-{{ key }}:
-      entryPoints:
-        - https
-      rule: "Host(`{{ host }}`) && (PathPrefix(`/_utils/`) || Path(`/_utils`))"
-      service: livesync-couchdb
-      priority: 200
-      middlewares:
-        - {{ k8s_namespace }}-rate-limit{{ suffix }}@kubernetescrd
-        - {{ k8s_namespace }}-authelia@kubernetescrd
-      tls:
-        certResolver: {{ k8s_tls_cert_resolver }}
-        options: {{ k8s_namespace }}-{{ tls_option }}@kubernetescrd
-        domains:
-          - main: "{{ domain }}"
-            sans:
-              - "*.{{ domain }}"
-              - "*.local.{{ domain }}"
-{% endif %}
 {% endfor %}
 {# Path, not PathPrefix; CouchDB answers 401, which the blackbox `http_401` module accepts.
    A Jinja comment: a YAML one is Secret data and moves traefik's checksum/restart. #}
