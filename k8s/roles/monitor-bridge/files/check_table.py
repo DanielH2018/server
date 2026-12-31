@@ -35,18 +35,16 @@ from checks import (
 # One row per line rather than ruff's one argument per line, which keeps the table short.
 # fmt: off
 CHECKS: tuple[PushCheck, ...] = (
-    PushCheck(name="n8n", fn=service.check_n8n, gate="startup_grace"),
-    # Not startup-graced: its own ARR_FETCH_CONSECUTIVE streak covers the reboot transient longer,
-    # and compounding both would only delay a page.
+    PushCheck(name="n8n", fn=service.check_n8n),
     PushCheck(name="arr_queue", fn=service.check_arr_queue),
     PushCheck(name="maintainerr", fn=service.check_maintainerr),
     # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
-    PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies, gate="startup_grace"),
-    PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs, gate="startup_grace"),
+    PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies),
+    PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs),
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
     PushCheck(name="long_mute", fn=notify.check_long_mute, runbook="monitoring/alerting/alert-runbooks"),
-    # WAN-gated rather than startup-graced: the WAN gate covers the reboot transient.
+    # WAN-gated: the gate covers the reboot transient.
     PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
     # Proves ADR-0041's R2 lock over etcd-snapshots/ with a daily canary; holds a verdict a day.
     PushCheck(name="r2_etcd_lock", fn=r2.check_r2_etcd_lock, gate="wan_reachable", runbook="adr/background/longhorn-backup-tiering"),
@@ -55,7 +53,6 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="healthchecks_drift", fn=healthchecks.check_healthchecks_drift, gate="wan_reachable", runbook="monitoring/alerting/healthchecks-io-deadman"),
     # Down only when RDAP cannot be read; the days-left gauge carries the expiry thresholds.
     PushCheck(name="domain_registration", fn=domain_registration.check_domain_registration, gate="wan_reachable"),
-    # A failed read holds for DOTFILES_CI_UNREADABLE_CONSECUTIVE cycles; a verdict pages at once.
     PushCheck(name="dotfiles_mac_test", fn=dotfiles_mac.check_dotfiles_mac_test, gate="wan_reachable"),
     # Same cache shape as healthchecks_drift. A monitor that is down is Uptime Robot's own page.
     PushCheck(name="uptime_robot_monitors", fn=uptime_robot.check_uptime_robot_monitors, gate="wan_reachable", runbook="monitoring/alerting/uptime-robot-monitors"),

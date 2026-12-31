@@ -46,8 +46,8 @@ production code. Smoke test one pass with
 (**operator-only**); `--check <name>` runs a gated check without its gate, which reads as up
 (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py::test_check_flag_names_one_row_without_its_gate`).
 A session's `kubectl` cannot exec, so it reads the live pass's result with `probe.py monitors`.
-`probe.py monitors --checks [name]` prints each row's value, last-run age and note: a held
-streak, a skip behind a down gate, staleness, or a missing rule. A down row names each alert
+`probe.py monitors --checks [name]` prints each row's value, last-run age and note: a skip
+behind a down gate, staleness, or a missing rule. A down row names each alert
 that selects it. A live row that the probe's own checkout lacks reads `not in this checkout`,
 because that checkout's rules file predates the row
 (`scripts/diagnostics/probe_lib/monitor_checks.py:report`).
@@ -89,11 +89,8 @@ A row names its gate in the
   (`k8s/roles/monitor-bridge/files/bridge/streaks.py:confirmed`), so one refused request clears
   inside the rule's `for: 10m`
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_confirmed_down.py::test_one_refused_probe_clears_before_the_rule_pages`).
-- **The `*_CONSECUTIVE` streaks** (`k8s/roles/monitor-bridge/files/bridge/streaks.py:down_streak`)
-  are the per-check hysteresis: a held cycle exports 1 with a `down streak n/N` note, so a
-  streak delays a page, never suppresses one. The `startup_grace` rows' rules carry `for: 10m`
-  instead, which rides out the weekly reboot, as do the rules of both gates and of the rows
-  behind them
+- **The rule's `for: 10m` is the only hold.** A body reports a bad read at once, and the rule
+  rides out the weekly reboot and one bad cycle. `arr_queue` and the rows the test lists have none
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py::test_every_rows_rule_follows_its_row`).
 
 ## Checks
@@ -105,9 +102,9 @@ Three conventions hold across all of them:
   own configuration
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_domain_registration.py::test_an_empty_url_disables_the_check_without_a_read`).
 - An unreachable source pages through `k8s/roles/monitor-bridge/files/check.py:_evaluate` unless
-  the check names a streak or fails open at a `DECIDED:` marker, as
+  the check fails open at a `DECIDED:` marker, as
   `k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr` does.
-- Every threshold, window and streak is an env var in `templates/config/env.yaml.j2`; read the
+- Every threshold and window is an env var in `templates/config/env.yaml.j2`; read the
   template, not the constant
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_config_reads_the_rendered_env.py::test_no_rendered_key_carries_a_second_default_in_python`).
   The `monitor-bridge-env` Secret

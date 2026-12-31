@@ -155,7 +155,7 @@ def check_r2_usage(
     cycle, and Cloudflare's GraphQL API is rate-limited per account. A FAILURE is not cached: these
     calls are free and count against no R2 budget, so unlike b2_reachable there is nothing to
     protect by holding a stale verdict, and a re-probe next cycle detects recovery sooner. The
-    one-cycle blip that re-probing would otherwise page on is absorbed by STARTUP_GRACE.
+    one-cycle blip that re-probing would otherwise page on is absorbed by the rule's `for: 10m`.
     """
     if not cfg.CF_ACCOUNT_ID or not cfg.CF_ANALYTICS_TOKEN or not cfg.R2_BUCKET:
         return True, "R2 usage check disabled (no account id / token / bucket)"

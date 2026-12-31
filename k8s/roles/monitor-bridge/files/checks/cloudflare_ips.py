@@ -92,7 +92,7 @@ def cloudflare_ips_drift(
     A success is cached for CLOUDFLARE_IPS_PROBE_INTERVAL_S. A failure — drift, a bad page or a
     fetch that did not answer — is not, so the next cycle re-probes and the tile clears as soon
     as the list is fixed. The one-cycle blip a transient fetch failure would page on is
-    absorbed by STARTUP_GRACE and the tile's own beat window.
+    absorbed by the rule's `for: 10m`.
 
     `fetch` and `probe` are the seams: a test passes a canned fetch and a fresh cache dict
     rather than patching this module, which the repo's monkeypatch ratchet does not allow a

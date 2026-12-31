@@ -283,9 +283,8 @@ groups:
             A drain is nearly free, but a prune pays per deleted backup, so read
             longhorn-backup-tiering before deleting anything.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
-      # THE UNGATED ROW: no `requires` label or `for:`, because `arr_queue` streaks one arm in the
-      # body while other arms page at once, and a `for:` would hold the whole row. A row with no
-      # series is BridgeCheckStale's.
+      # `arr_queue` has no `for:`: a queue item needs review on sight, and the warning route's
+      # 15-minute wait covers an *arr rollout. A row with no series is BridgeCheckStale's.
       - alert: ArrQueueNeedsReview
         expr: homelab_check_success{job="monitor-bridge", check="arr_queue"} == 0
         labels:
@@ -298,10 +297,9 @@ groups:
             end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a Sonarr or Radarr queue item needs
             review, or an arr API stayed unreachable.{{ end }}
           description: >-
-            A queue item is in warning, importBlocked, or importPending with a status message.
-            An arr API that stays
-            unreachable past ARR_FETCH_CONSECUTIVE cycles pages the same way. The monitor-bridge
-            log in the homelab namespace names the release and the app.
+            A queue item is in warning, importBlocked, or importPending with a status message, or
+            an arr API is unreachable. The monitor-bridge log in the homelab namespace names the
+            release and the app.
       # An HA automation stamps input_datetime.ha_heartbeat every minute, so a stamp over 300s old
       # is an HA that answers its scrape while its automations do not run. A missing stamp pages only
       # while the scrape is up: an HA that cannot be scraped is ScrapeTargetDown's. `for: 5m`,
@@ -372,7 +370,7 @@ groups:
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`
       # fires on scrape alignment, while 10m needs two down cycles.
-      # `n8n` and `speedtest` keep in-body streaks, which the `for:` stacks on.
+      # `n8n` keeps an in-body streak, which the `for:` stacks on.
       - alert: N8nWorkflowsFailing
         expr: homelab_check_success{job="monitor-bridge", check="n8n"} == 0
         for: 10m

@@ -199,16 +199,14 @@ def _unreachable(*_a, **_k):
     )
 
 
-def test_the_third_straight_unreachable_cycle_pages(cfg):
-    # A rolling *arr refuses connections for a cycle or two.
+def test_an_unreachable_arr_is_down_on_the_first_cycle(cfg):
     cfg = replace(cfg, RADARR_API_KEY="x")
     src = FakeSources(get_json=_unreachable)
-    for _ in range(2):
-        assert checks.service.check_arr_queue(cfg, src)[0]
-    ok, msg = checks.service.check_arr_queue(cfg, src)
-    assert not ok
-    assert "Radarr unreachable" in msg
-    assert "Errno 111" in msg
+    result = CheckResult.of(checks.service.check_arr_queue(cfg, src))
+    assert not result.ok
+    assert "Radarr unreachable" in result.msg
+    assert "Errno 111" in result.msg
+    assert result.details == ("Radarr unreachable",)
 
 
 @pytest.mark.parametrize(
@@ -224,18 +222,6 @@ def test_a_queue_reply_that_is_not_a_full_page_fails_the_first_cycle(cfg, reply,
     src = FakeSources(get_json=lambda *a, **k: reply)
     with pytest.raises(ValueError, match="Radarr's queue " + error):
         checks.service.check_arr_queue(cfg, src)
-
-
-def test_a_reachable_arr_resets_the_fetch_streak(cfg, state):
-    cfg = replace(cfg, RADARR_API_KEY="x")
-    down = FakeSources(state=state, get_json=_unreachable)
-    assert checks.service.check_arr_queue(cfg, down)[0]
-    assert checks.service.check_arr_queue(
-        cfg, FakeSources(state=state, get_json=lambda *a, **k: _queue())
-    )[0]
-    ok, msg = checks.service.check_arr_queue(cfg, down)
-    assert ok, msg
-    assert "down streak 1/3" in msg
 
 
 def test_arr_queue_down_on_radarr_warning(cfg):

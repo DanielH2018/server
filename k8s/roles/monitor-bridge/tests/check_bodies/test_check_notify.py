@@ -49,9 +49,7 @@ def _discord_cycle(cfg, state, status=200, raises=None, url=None):
     return checks.notify.check_discord(cfg, FakeSources(state=state, get_json=get_json))
 
 
-def test_discord_two_consecutive_failures_alert(cfg, state):
-    # The 2nd straight failure is a genuinely dead webhook -> down.
-    assert _discord_cycle(cfg, state, status=404)[0]
+def test_a_dead_webhook_is_down_on_the_first_read(cfg, state):
     result = _discord_cycle(cfg, state, status=404)
     ok, msg = result
     assert not ok
@@ -59,20 +57,7 @@ def test_discord_two_consecutive_failures_alert(cfg, state):
     assert result.details == ("Alertmanager",)
 
 
-def test_discord_valid_read_resets_streak(cfg, state):
-    assert _discord_cycle(cfg, state, status=404)[0]  # streak 1
-    ok, msg = _discord_cycle(cfg, state, status=200)  # webhook recovered
-    assert ok
-    assert "valid" in msg
-    ok, msg = _discord_cycle(cfg, state, status=404)  # new streak, suppressed again
-    assert ok
-    assert "1/2" in msg
-
-
-def test_discord_unreachable_rides_grace(cfg, state):
-    ok, msg = _discord_cycle(cfg, state, raises=OSError("dns fail"))
-    assert ok
-    assert "1/2" in msg
+def test_an_unreachable_webhook_is_down_and_says_why(cfg, state):
     ok, msg = _discord_cycle(cfg, state, raises=OSError("dns fail"))
     assert not ok
     assert "dns fail" in msg
@@ -113,8 +98,7 @@ def test_discord_gitops_webhook_failure_pages(cfg):
         return {"name": "Homelab Alerts"}
 
     src = FakeSources(get_json=get)
-    assert checks.notify.check_discord(cfg, src)[0]  # streak 1, suppressed
-    ok, msg = checks.notify.check_discord(cfg, src)  # streak 2, pages
+    ok, msg = checks.notify.check_discord(cfg, src)
     assert not ok
     assert "GitOps/Renovate" in msg and "404" in msg
 
@@ -137,7 +121,7 @@ def test_email_backstop_caches_success_within_interval(cfg):
 
 
 def test_check_discord_email_backstop_failure_pages(cfg):
-    # webhooks fine but the email 2nd channel's SMTP login fails -> Discord Delivery pages after streak
+    # webhooks fine but the email 2nd channel's SMTP login fails -> Discord Delivery pages
     cfg = replace(
         cfg,
         DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/1/alertmanager",
@@ -149,8 +133,7 @@ def test_check_discord_email_backstop_failure_pages(cfg):
     def boom(_cfg):
         raise RuntimeError("auth refused")
 
-    assert checks.notify.check_discord(cfg, src, smtp_login=boom)[0]  # streak 1, held
-    ok, msg = checks.notify.check_discord(cfg, src, smtp_login=boom)  # streak 2, pages
+    ok, msg = checks.notify.check_discord(cfg, src, smtp_login=boom)
     assert not ok
     assert "email backstop" in msg
     assert "auth refused" in msg

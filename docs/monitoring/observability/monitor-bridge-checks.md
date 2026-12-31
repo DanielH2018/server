@@ -38,8 +38,8 @@ internals page lists which checks each gate suppresses.
     A queue item that needs review pages on the cycle it is seen.
   - **To fix:** open the app's queue and review the release. A poisoned release can sit seeding with
     nothing else reporting it.
-  - **An unreachable app** waits `ARR_FETCH_CONSECUTIVE` (3 cycles, 15 minutes), because each
-    rollout of the app refuses connections for a while.
+  - **An unreachable app** is `down` at once. A rollout of the app refuses connections for a while,
+    which the warning route's 15-minute wait covers.
   - **Also down** on the first reply that has no `records` list or no `totalRecords`, or that holds
     fewer records than `totalRecords` (`bridge/common.py:full_records`).
   - **Sonarr's self-clearing title holds wait** `ARR_TITLE_HOLD_GRACE_H` (48). Sonarr applies "TBA
@@ -151,7 +151,7 @@ internals page lists which checks each gate suppresses.
   sometimes has no Mac runner, and that repo's `mac-retry.yml` runs the test on main afterwards.
   - **Down** when the test failed on main, or the oldest landing without one is older than
     `DOTFILES_MAC_TEST_MAX_WAIT_S` (a day). The message names every landing since the last pass.
-  - A failed read holds for `DOTFILES_CI_UNREADABLE_CONSECUTIVE` cycles (an hour). Behind
+  - A failed read is `down`. Behind
     `wan_reachable`. An empty `DEPLOY_PIPELINE_GITHUB_TOKEN` disables it.
 - **`uptime_robot_monitors`** requires each monitor in `monitor_bridge_uptime_robot_monitors` to exist
   and not be paused. A monitor that is down is Uptime Robot's own page.
@@ -186,7 +186,7 @@ internals page lists which checks each gate suppresses.
   - **It also logs in to the alert email account** (`email_backstop`), so a revoked app password
     pages over Discord. A success is cached for `EMAIL_PROBE_INTERVAL_S` (6h), because Gmail flags
     frequent logins.
-  - A failure waits `DISCORD_CONSECUTIVE` (2) cycles. An empty webhook URL or `SMTP_PASSWORD`
+  - An empty webhook URL or `SMTP_PASSWORD`
     disables that part.
   - **Limit:** it does not prove that a route sends to the webhook.
     `tests/services/alertmanager/test_alertmanager_routing.py` checks the routing tree.
@@ -226,9 +226,8 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 - The pod-count, target and route checks use `prom_vector()`, which keeps series labels, so the alert
   names the failing one. The others use `prom_scalar()`.
-- **A `startup_grace` row holds nothing in the bridge.** Its rule carries `for: 10m`, which rides out
-  the weekly reboot. The rules of the gates and their dependents carry it too, so one bad cycle never
-  pages.
+- **The bridge holds no verdict back.** The `for: 10m` on a row's rule rides out the weekly reboot
+  and one bad cycle. `arr_queue` has none.
 - Thresholds are env-tunable in `templates/config/env.yaml.j2`, the only place each value is written.
   A failed query or unreachable source makes a check `down` with a message, so a broken exporter does
   not read green.
@@ -237,7 +236,7 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 Every value below is a literal in the template, so a change there moves this table on the next
 `gen_doc_fragments.py` run. A key rendered from a role variable or a secret is not listed.
-`*_CONSECUTIVE` is a count of cycles at `INTERVAL` seconds each.
+`N8N_CONSECUTIVE_MAX` counts failed executions, not cycles.
 
 --8<-- "assets/generated/fragments/bridge-thresholds.md"
 

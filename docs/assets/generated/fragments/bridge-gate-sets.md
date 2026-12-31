@@ -3,5 +3,4 @@
 |---|---|---|---|
 | `b2_reachable` | `b2_reachable` gate, which suppresses them | 1 | `b2_storage` |
 | `wan_reachable` | `wan_reachable` gate, which suppresses them | 8 | `discord`, `r2_usage`, `r2_etcd_lock`, `cloudflare_ips_drift`, `healthchecks_drift`, `domain_registration`, `dotfiles_mac_test`, `uptime_robot_monitors` |
-| `startup_grace` | their rule's `for: 10m`, which rides out the weekly reboot | 3 | `n8n`, `ha_trusted_proxies`, `ha_repairs` |
-| ungated | nothing | 3 | `arr_queue`, `maintainerr`, `long_mute` |
+| ungated | nothing | 6 | `n8n`, `arr_queue`, `maintainerr`, `ha_trusted_proxies`, `ha_repairs`, `long_mute` |

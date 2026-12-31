@@ -27,7 +27,6 @@ class ServiceConfig:
     SONARR_API_KEY: str = field(repr=False)
     RADARR_URL: str
     RADARR_API_KEY: str = field(repr=False)
-    ARR_FETCH_CONSECUTIVE: int
     ARR_TITLE_HOLD_GRACE_H: float
     HA_URL: str
     HA_TOKEN: str = field(repr=False)
@@ -38,7 +37,6 @@ class ServiceConfig:
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
     DOTFILES_MAC_TEST_MAX_WAIT_S: float
-    DOTFILES_CI_UNREADABLE_CONSECUTIVE: int
     CHECK_EXPORTER_PORT: int
     WEEKLY_REBOOT_MINUTE: int
     WEEKLY_REBOOT_HOUR: int
@@ -72,10 +70,6 @@ def service_config(
         SONARR_API_KEY=_env("SONARR_API_KEY"),
         RADARR_URL=_env("RADARR_URL").rstrip("/"),
         RADARR_API_KEY=_env("RADARR_API_KEY"),
-        # Consecutive cycles an *arr API must stay UNREACHABLE before paging, so a rollout (3 cycles
-        # = 15 min) does not page but a dead *arr is named within the hour.
-        # A queue item needing review still pages on sight.
-        ARR_FETCH_CONSECUTIVE=_int("ARR_FETCH_CONSECUTIVE"),
         # 48h is upstream's own window: EpisodeTitleSpecification stops applying once `airDateUtc`
         # is over 48h old, so a later "TBA title" hold is stuck. See
         # verdicts/service.py:queue_warnings for what turns the grace off.
@@ -103,7 +97,6 @@ def service_config(
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),
         DEPLOY_PIPELINE_PORT=_int("DEPLOY_PIPELINE_PORT"),
         DOTFILES_MAC_TEST_MAX_WAIT_S=_num("DOTFILES_MAC_TEST_MAX_WAIT_S"),
-        DOTFILES_CI_UNREADABLE_CONSECUTIVE=_int("DOTFILES_CI_UNREADABLE_CONSECUTIVE"),
         CHECK_EXPORTER_PORT=_int("CHECK_EXPORTER_PORT"),
         # Weekday 0 = Sunday, in UTC; the exporter derives homelab_deploy_reboot_window_active from
         # these.

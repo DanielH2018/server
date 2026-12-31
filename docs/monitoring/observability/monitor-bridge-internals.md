@@ -56,9 +56,6 @@ member. This table is generated from that column.
   dependents' rules carry `for: 10m`, two bridge cycles, because the first cycle after a daniel-box
   boot can run before DNS answers. It never probes a shared-anycast IP, because an outage can be DNS
   alone.
-- **`startup_grace`** is one value of the same column as the gate names. The bridge does nothing for
-  it: the row's rule in `bridge-exporter.yaml` carries `for: 10m`, which rides out the weekly reboot.
-  The value stays so the rules and the table agree on which rows have that grace.
 
 ## Exporter plumbing
 
@@ -192,7 +189,7 @@ member. This table is generated from that column.
 | `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
 | `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
-| `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
+| `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), `cached_success` and `confirmed` |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |
 | `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
@@ -218,7 +215,7 @@ member. This table is generated from that column.
   `time.sleep`, `bridge.common.touch_heartbeat` or `bridge.common.log`. No monitor-bridge test patches
   a runtime module, and `tests/repo/monkeypatch_allowlist.txt` has no row for this role.
 - **Per-check state is a parameter too.** Every streak counter and probe cache is a field of
-  `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.down_streaks` and a
+  `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.n8n_streaks` and a
   fresh `FakeSources` starts zeroed. A test whose cycles each build their own fake hands them one
   `State`: `FakeSources(state=...)`, or conftest's `state` fixture. Without that, a "resets the
   streak" test passes on a counter that never advanced.

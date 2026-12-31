@@ -5,9 +5,8 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
 - exactly one rule selects its `check` label, with no `shadow` label;
 - severity follows the `critical` column, and `service` names the thing checked, never the
   bridge (operator ruling 2026-10-23);
-- the rule has `for: 10m` exactly when the row is `startup_grace`, a reachability gate or a row
-  behind one (operator rulings 2026-10-31 and 2026-11-02).
-  An in-body streak (`arr_queue`) holds one arm that a `for:` would widen to the whole row;
+- the rule has `for: 10m` unless the row is in `UNHELD`, whose verdicts stand on one read
+  (operator rulings 2026-10-31 and 2026-11-02);
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
   the alert name, lowercased.
 
@@ -28,9 +27,9 @@ from lib.repo_paths import K8S_ROLES
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 DOCS = "https://docs.daniel-hunter.com"
-GRACE = "startup_grace"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
-GRACE_FOR = "10m"
+HOLD_FOR = "10m"
+UNHELD = frozenset({"arr_queue", "maintainerr", "long_mute"})
 
 GATES = {"wan_reachable": "WANUnreachable", "b2_reachable": "B2Unreachable"}
 
@@ -89,9 +88,7 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(f"{row.name}: service must name the thing checked")
         if "shadow" in labels:
             problems.append(f"{row.name}: {alert} carries a shadow label")
-        in_gate_family = row.is_gate or row.gate in GATES
-        held = row.gate == GRACE or in_gate_family
-        want_for = GRACE_FOR if held else None
+        want_for = None if row.name in UNHELD else HOLD_FOR
         if rule.get("for") != want_for:
             problems.append(
                 f"{row.name}: {alert} has for={rule.get('for')!r}, want {want_for!r}"
@@ -151,10 +148,10 @@ def _drop(key: str) -> Callable[[dict], None]:
 
 
 MUTATIONS = {
-    "a grace rule loses its for": ("n8n", _drop("for")),
+    "a held rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
     "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
-    "an ungated rule gains a for": ("arr_queue", _set("for", "5m")),
+    "an unheld rule gains a for": ("arr_queue", _set("for", "5m")),
     "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),
     "severity ignores critical": ("discord", _label("severity", "warning")),
     "a rule gains shadow": ("ha_repairs", _label("shadow", "true")),
