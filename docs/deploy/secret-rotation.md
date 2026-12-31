@@ -290,7 +290,7 @@ A dated secret is one on a tier with a reminder. `internal` and `ignore` have no
 | `authelia_secret`, `authelia_oidc_hmac_secret`, `authelia_oidc_rsa_key_content`, `calendar_1`, `calendar_2` | [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) |
 | `homelab_mcp_token`, `livesync_db_password`, `livesync_sync_token` | A new random value, land it, then set it on every client that [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) names |
 | `calendar_4` | The address of the gist that holds the Obsidian calendar. Store the new address and land it |
-| `claude_ha_token`, `monitor_bridge_ha_token`, `prometheus_ha_token`, `airflow_ha_token` | A new long-lived token in Home Assistant under the same user, which [Host bring-up](../recovery/host-bring-up.md) names. Land it, then delete the old token |
+| `claude_ha_token`, `monitor_bridge_ha_token`, `prometheus_ha_token` | A new long-lived token in Home Assistant under the same user, which [Host bring-up](../recovery/host-bring-up.md) names. Land it, then delete the old token |
 | `airflow_github_token` | A new fine-grained token with the access that `k8s/roles/airflow/CLAUDE.md` lists. Land it, then delete the old token |
 | `monitor_bridge_deploy_pipeline_github_token`, `homelab_builder_github_token`, `cloudflare_dns_token`, `karakeep_anthropic_api_key`, `discord_alert_webhook`, `monitor_discord_webhook_url` | [`external`](#external-provider-consoles-audit-only) |
 | `renovate_agent_gh_token`, `renovate_agent_gh_read_token`, `renovate_agent_claude_oauth_token` | [The Renovate agent's arming checklist](../repo/renovate/renovate-agent-bounds-and-digest.md#arming-it) |
@@ -360,8 +360,8 @@ Examples:
   - Each MCP client registered with homelab-mcp holds `homelab_mcp_token` in its own Claude
     configuration. The operator's desktop is one. After rotating it, set the new token on each
     client.
-  - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
-    grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
+  - n8n holds no copy of a SOPS key. A credential added to n8n that copies a SOPS key gets an
+    `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token`: the token of the cluster's read-only ServiceAccount
   (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
   `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and

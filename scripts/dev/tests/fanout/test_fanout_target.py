@@ -7,8 +7,6 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_target.py
 """
 
 import dataclasses
-import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -29,12 +27,10 @@ from lib.git_testing import (
     git,
     init_repo,
     scrub_process_git_env,
-    scrubbed_env,
 )
 from lib.proc_testing import run as proc_run
-from lib.repo_paths import PRIMARY_CHECKOUT, REPO as REPO_ROOT
+from lib.repo_paths import PRIMARY_CHECKOUT
 from _fanout_fakes import fake_tools, ok
-from _review_fakes import _pipeline
 
 DOTFILES = Target(
     "DanielH2018/dotfiles", "/home/ubuntu/.local/share/chezmoi", "origin/main"
@@ -97,63 +93,6 @@ def test_the_exclude_step_hides_fanout_in_a_linked_worktree_and_appends_once(
     assert git(wt, "status", "--porcelain").stdout == ""
     exclude = (repo / ".git" / "info" / "exclude").read_text().splitlines()
     assert exclude.count(".fanout/") == 1
-
-
-def _phase_hooks(tmp_path, target: Target) -> tuple[dict, str]:
-    """The `--settings` hooks a batch's implementer runs with, and the copy they name."""
-    pipeline, _ = _pipeline(tmp_path, [], target=target)
-    argv = pipeline._implementer()
-    settings = json.loads(argv[argv.index("--settings") + 1])
-    return settings["hooks"], str(pipeline.hook_root)
-
-
-def _push_guard_verdict(tmp_path, command: str) -> str:
-    """What the dotfiles batch's registered PreToolUse hook prints for `command` in its tree.
-
-    The registration names the pipeline's copy; this runs the same command against this
-    checkout, which is what that copy holds.
-    """
-    hooks, copy = _phase_hooks(tmp_path, DOTFILES)
-    [group] = hooks["PreToolUse"]
-    assert group["matcher"] == "Bash"
-    [hook] = group["hooks"]
-    registered = hook["command"].replace(copy, str(REPO_ROOT))
-    tree = init_repo(
-        tmp_path / "chezmoi/.claude/worktrees/fanout-763", branch="worktree-fanout-763"
-    )
-    (tree / ".fanout").mkdir()
-    (tree / ".fanout" / "brief.md").write_text("brief\n")
-    payload = {
-        "hook_event_name": "PreToolUse",
-        "tool_name": "Bash",
-        "tool_input": {"command": command},
-        "cwd": str(tree),
-    }
-    env = scrubbed_env(
-        RUN_HOOK_PROJECT_DIR=str(REPO_ROOT), RUN_HOOK_UV=shutil.which("uv") or ""
-    )
-    done = proc_run(
-        registered, shell=True, cwd=tree, env=env, input=json.dumps(payload), check=True
-    )
-    return done.stdout
-
-
-def test_a_dotfiles_batch_refuses_a_push_to_another_branch_through_settings(tmp_path):
-    """Its worktree registers no hooks, so the push guard must ride the argv too."""
-    verdict = json.loads(_push_guard_verdict(tmp_path, "git push origin HEAD:other"))
-    decision = verdict["hookSpecificOutput"]
-    assert decision["permissionDecision"] == "deny"
-    assert "`other`" in decision["permissionDecisionReason"]
-
-
-def test_a_dotfiles_batch_lets_its_own_branch_push(tmp_path):
-    assert _push_guard_verdict(tmp_path, "git push -u origin worktree-fanout-763") == ""
-
-
-def test_a_server_batch_takes_the_push_guard_from_its_project_settings(tmp_path):
-    """A second registration would judge each call twice."""
-    hooks, _ = _phase_hooks(tmp_path, SERVER_TARGET)
-    assert "PreToolUse" not in hooks
 
 
 def test_a_dotfiles_launch_claims_between_the_tree_and_the_agent():
@@ -226,7 +165,7 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     server = tmp_path / "server"
     git(tmp_path, "clone", "-q", str(origin), str(server))
     script = "scripts/dev/fanout.py"
-    files = {script: "old\n", ".claude/hooks/run-hook.sh": "hook\n", "README": "x"}
+    files = {script: "old\n", "README": "x"}
     files |= {"pyproject.toml": "p\n", "uv.lock": "l\n", ".python-version": "3.14\n"}
     ledger = "hosts/components/gh-quota/files/gh_quota.py"
     host_lib = "hosts/lib/host_lib.py"
@@ -249,7 +188,6 @@ def test_the_snapshot_holds_origin_master_while_the_primary_checkout_lags(
     assert (server / script).read_text() == "old\n"  # the lagging checkout, untouched
     snap = wt / ".fanout" / "server"
     assert (snap / script).read_text() == "new\n"
-    assert (snap / ".claude/hooks/run-hook.sh").read_text() == "hook\n"
     # The brief's `uv run --project` names the snapshot, so uv needs its project files.
     assert (snap / "uv.lock").read_text() == "l\n"
     assert (snap / ".python-version").read_text() == "3.14\n"

@@ -5,7 +5,7 @@ calls it. Every template filter under `scripts/renderer/template_filters/` and
 every Python reader of the list takes its result. So no filter re-checks an entry's shape, and one
 bad entry fails the read rather than being skipped by one filter and crashing another.
 
-`SERVICE_ENTRY` is a pydantic model naming every key an entry may carry, so a
+`service_model` builds a pydantic model naming every key an entry may carry, so a
 misspelt key fails the read with its name rather than being ignored. The model only validates: the
 `ContainerEntry` handed on is built from the YAML mapping itself, so no default, coercion or key
 order of the model's reaches a template.
@@ -21,12 +21,15 @@ Typical usage example:
     entries = parse_containers_list(yaml_fast.safe_load(text)["containers_list"])
 """
 
+import functools
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, Optional
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Optional
 
-import pydantic
 import yaml
 from yaml.representer import SafeRepresenter
+
+if TYPE_CHECKING:
+    import pydantic
 
 # The tiers an entry's `tier` may name, each with the PriorityClass its pods run at. One tier
 # maps to exactly one class, which is why the house's services split in two: the edge and SSO
@@ -47,57 +50,64 @@ def _known_tier(tier: str | None) -> str | None:
     return tier
 
 
-_NAME = Annotated[str, pydantic.StringConstraints(min_length=1)]
-_TIER = Annotated[str | None, pydantic.AfterValidator(_known_tier)]
-_STRINGS = list[str] | None
-_MAPPINGS = list[dict[str, Any]] | None
-_STRICT = pydantic.ConfigDict(extra="forbid", strict=True)
+@functools.cache
+def service_model() -> "type[pydantic.BaseModel]":
+    """The model that names every key an entry may carry.
 
-# What Claude's Authelia accounts may do on a gated entry's LAN name.
-# `k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it.
-_CLAUDE_ACCESS = pydantic.create_model(
-    "ClaudeAccess",
-    __config__=_STRICT,
-    level=(
-        Literal["closed", "tests_only", "operator_sessions", "read_only"],
-        ...,
-    ),
-    post_reads=(_STRINGS, None),
-)
+    Built at the first parse, because pydantic takes most of a short command's start time and
+    many of the importers parse no entry.
+    """
+    import pydantic
 
-# The keys an entry may carry, as `pydantic.create_model` fields: (type, default).
-_SERVICE_FIELDS: dict[str, Any] = {
-    "name": (_NAME, ...),
-    "tier": (_TIER, None),
-    "depends_on": (_STRINGS, None),
-    "port": (int | None, None),
-    "udp_port": (int | None, None),
-    "service_port_name": (str | None, None),
-    "service_extra_ports": (_MAPPINGS, None),
-    "host_backed": (bool | None, None),
-    "hostname": (str | None, None),
-    "extra_hostnames": (_STRINGS, None),
-    "public_route": (bool | None, None),
-    "auth_exempt": (Optional[_NAME], None),
-    "api_only": (Optional[_NAME], None),
-    "auth_tier": (str | None, None),
-    "claude_access": (_CLAUDE_ACCESS | None, None),
-    "bridge_bypass_prefixes": (_STRINGS, None),
-    "probe": (bool | None, None),
-    "metrics": (_MAPPINGS, None),
-    "homepage_widget": (bool | None, None),
-    "netpol_from": (_STRINGS, None),
-    "netpol_fences": (_MAPPINGS, None),
-    "netpol_role_owned": (bool | None, None),
-    "backup_claims": (_STRINGS, None),
-    "no_backup_claims": (dict[str, _NAME] | None, None),
-    "r2_backup_claims": (_STRINGS, None),
-    "weekly_backup_claims": (dict[str, int] | None, None),
-}
+    name = Annotated[str, pydantic.StringConstraints(min_length=1)]
+    tier = Annotated[str | None, pydantic.AfterValidator(_known_tier)]
+    strings = list[str] | None
+    mappings = list[dict[str, Any]] | None
+    strict = pydantic.ConfigDict(extra="forbid", strict=True)
 
-SERVICE_ENTRY: type[pydantic.BaseModel] = pydantic.create_model(
-    "ServiceEntry", __config__=_STRICT, **_SERVICE_FIELDS
-)
+    # What Claude's Authelia accounts may do on a gated entry's LAN name.
+    # `k8s/roles/authelia/builder_lib/claude_rules.py:claude_rules` renders it.
+    claude_access = pydantic.create_model(
+        "ClaudeAccess",
+        __config__=strict,
+        level=(
+            Literal["closed", "tests_only", "operator_sessions", "read_only"],
+            ...,
+        ),
+        post_reads=(strings, None),
+    )
+
+    # The keys an entry may carry, as `pydantic.create_model` fields: (type, default).
+    fields: dict[str, Any] = {
+        "name": (name, ...),
+        "tier": (tier, None),
+        "depends_on": (strings, None),
+        "port": (int | None, None),
+        "udp_port": (int | None, None),
+        "service_port_name": (str | None, None),
+        "service_extra_ports": (mappings, None),
+        "host_backed": (bool | None, None),
+        "hostname": (str | None, None),
+        "extra_hostnames": (strings, None),
+        "public_route": (bool | None, None),
+        "auth_exempt": (Optional[name], None),
+        "api_only": (Optional[name], None),
+        "auth_tier": (str | None, None),
+        "claude_access": (claude_access | None, None),
+        "bridge_bypass_prefixes": (strings, None),
+        "probe": (bool | None, None),
+        "metrics": (mappings, None),
+        "homepage_widget": (bool | None, None),
+        "netpol_from": (strings, None),
+        "netpol_fences": (mappings, None),
+        "netpol_role_owned": (bool | None, None),
+        "backup_claims": (strings, None),
+        "no_backup_claims": (dict[str, name] | None, None),
+        "r2_backup_claims": (strings, None),
+        "weekly_backup_claims": (dict[str, int] | None, None),
+    }
+
+    return pydantic.create_model("ServiceEntry", __config__=strict, **fields)
 
 
 class ContainerEntryError(ValueError):
@@ -141,9 +151,11 @@ def parse_containers_list(raw: object) -> tuple[ContainerEntry, ...]:
     Raises:
         ContainerEntryError: `raw` is not a list, or an entry is not a mapping, has no
             non-empty string `name`, repeats another entry's `name`, declares a `tier`
-            outside `SERVICE_TIERS`, carries a key `SERVICE_ENTRY` does not name, or gives a key
+            outside `SERVICE_TIERS`, carries a key `service_model` does not name, or gives a key
             a value of the wrong type.
     """
+    import pydantic
+
     if raw is None:
         return ()
     if not isinstance(raw, (list, tuple)):
@@ -158,7 +170,7 @@ def parse_containers_list(raw: object) -> tuple[ContainerEntry, ...]:
                 f"containers_list item {position} must be a mapping, got {item!r}"
             )
         try:
-            SERVICE_ENTRY.model_validate(item)
+            service_model().model_validate(item)
         except pydantic.ValidationError as exc:
             raise ContainerEntryError(_refusal(position, item, exc)) from exc
         name = item["name"]
@@ -171,7 +183,7 @@ def parse_containers_list(raw: object) -> tuple[ContainerEntry, ...]:
     return tuple(entries)
 
 
-def _refusal(position: int, item: dict, exc: pydantic.ValidationError) -> str:
+def _refusal(position: int, item: dict, exc: "pydantic.ValidationError") -> str:
     """The message for `item`'s first validation error, naming the entry and the key."""
     error = exc.errors()[0]
     field = str(error["loc"][0])

@@ -1,8 +1,8 @@
 """The host-side Prometheus and Loki client: endpoints, the curl read and the JSON parse.
 
-`lib/obs_api.py` builds the query URLs; this module finds the stores and reads them. A
-host shell's resolver bypasses the LAN DNS, so every cluster route is read through curl
-with a `--resolve` pin to the MetalLB ingress VIP (`k8s_endpoint`).
+`lib/obs_api.py` builds the query URLs; this module finds the stores and reads them. Every
+cluster route is read through curl with a `--resolve` pin to the MetalLB ingress VIP
+(`k8s_endpoint`), so a read needs no DNS.
 
 A read that fails raises `Unreadable`, a `SystemExit` with `PROBE_UNREADABLE` (75), so a
 probe that lets it propagate exits with probe's "could not read" code rather than 1.
@@ -26,16 +26,10 @@ from dataclasses import dataclass
 from lib import estate
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.json_types import JsonObject, JsonValue
-from lib.repo_paths import REPO
 
 DEFAULT_TIMEOUT = 10
 
 VIA_PROXY_ENV = "HOMELAB_PROBE_VIA_PROXY"
-
-# observability role defaults (plaintext) — source of that stack's pinned Loki ClusterIP.
-OBSERVABILITY_DEFAULTS_PATH = os.path.join(
-    REPO, "k8s", "roles", "observability", "defaults", "main.yml"
-)
 
 
 class Unreadable(SystemExit):
@@ -166,9 +160,8 @@ CLIENT = Client()
 def k8s_endpoint(hostname: str) -> tuple[str, str | None]:
     """(base_url, curl --resolve pin) for a cluster route.
 
-    This host's resolver bypasses the LAN DNS, so a `.local` name does not resolve to the cluster
-    edge from a shell here; curl pins it to the MetalLB ingress VIP instead. Containers get the
-    right answer from Pi-hole and need no pin.
+    A `.local` name resolves to the cluster edge on the hosts. curl pins it to the MetalLB ingress
+    VIP all the same, so a read still works while DNS is down.
 
     A T2 session sets HOMELAB_PROBE_VIA_PROXY=1 in its unit. The route is then plain HTTP with no
     pin: curl sends it through the session's HTTP_PROXY, and squid opens the TLS connection to
@@ -186,19 +179,13 @@ def prom_endpoint() -> tuple[str, str | None]:
 
 
 def observability_loki_ip() -> str:
-    """observability's Loki ClusterIP, read from the role default that pins it (plaintext).
+    """observability's Loki ClusterIP, read from the inventory that pins it (plaintext).
 
     That Loki has no IngressRoute: it publishes a `hostPort` on 127.0.0.1 of whichever node
     it lands on, so the ClusterIP — routed on every node — is the address that works from
     both hosts. `otelq` carries the same number as its fallback.
     """
-    with open(OBSERVABILITY_DEFAULTS_PATH) as f:
-        for line in f:
-            if line.startswith("observability_loki_cluster_ip:"):
-                return line.split(":", 1)[1].strip()
-    raise SystemExit(
-        f"observability_loki_cluster_ip not found in {OBSERVABILITY_DEFAULTS_PATH}"
-    )
+    return estate.group_var("observability_loki_cluster_ip")
 
 
 def loki_endpoint(

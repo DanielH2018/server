@@ -229,12 +229,12 @@ daniel-box has no room. A `--host` pin overrides this.
 runs `scripts/dev/fanout.py review`. A fresh reviewer reads only the issue text and the diff. A
 finding above the fix threshold resumes the agent once, and a finding above the hold threshold that
 survives that round holds the PR. Otherwise the pipeline lands the draft itself. It leaves for a
-person a PR that waits on an operator ruling, a PR whose review did not complete, and, on
-daniel-server or for a `claude` batch, a PR that `scripts/dev/fanout_lib/own_surface.py:pr_problems`
-holds. `place status` names each PR the pipeline did not land and its next step. You run that
+person a PR that waits on an operator ruling, a PR whose review did not complete, and, for
+a `claude` batch, a PR that `scripts/dev/fanout_lib/own_surface.py:pr_problems` holds. Such a PR
+stays a draft with no CI. `place status` names each PR the pipeline did not land and its next step. You run that
 `land.sh`, unless the step is the operator's. For `needs input: the review did not complete`, review
 the diff before you run it. The review's counts and costs go on the PR as a comment.
-`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a daniel-server batch's PR*, has
+`docs/claude/sessions/issue-claiming-and-fanout.md`, *Who lands a batch's PR*, has
 the thresholds and a table of who acts for each way a batch ends.
 
 To sum the review records into outcomes, mean cost and test findings, run `uv run python
@@ -267,7 +267,7 @@ Watch the run with a Monitor (`timeout_ms` 1800000) running `cc-wait fanout <run
 [<run-id> …] --budget 1740`, and re-arm it if it exits 75. Do not write the `while … status …
 sleep` loop by hand. The Monitor prints a line each time a batch finishes, and nothing in
 between. Its last line ends the run: `finished` (exit 0), `needs-attention` (1) or `failed` (5).
-That line names every batch that is not plain success. A daniel-server
+That line names every batch that is not plain success. A
 batch whose PR is yours to land is one of them, so `finished` means no PR waits on you. The source is
 `scripts/dev/fanout.py probe`, which reads the `status` command below and shares one read per
 90s among every watcher on the host.

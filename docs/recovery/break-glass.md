@@ -212,7 +212,7 @@ server. *The offline vault export* below is the operator's export routine.
       reads every fetch from the kit directory and checks each file against the pin the download
       path checks. A file that is missing or differs from its pin stops the script and names
       the file. The kit holds no `age` package, so step 3 installs it from Ubuntu's archive,
-      which step 5 also needs for the packages' Depends, `log2ram` on the Pi among them. The
+      which step 5 also needs for the packages' Depends. The
       directory holds, for the node's architecture:
         - `install.sh` at `K3S_VERSION`, whose sha256 is `K3S_INSTALL_SHA256` in the script;
         - the `k3s` binary (`k3s-arm64` on arm64) and the release's `sha256sum-<arch>.txt`;
@@ -626,9 +626,9 @@ first because it holds the Longhorn objects that name each copy. A new cluster k
 planned on 2026-12-22). That the volumes come back as they were is inferred, not proven. Two
 parts have evidence:
 
-- The monthly drill restores the snapshot in a guest, and a k3s agent joins the restored server
+- The weekly drill restores the snapshot in a guest, and a k3s agent joins the restored server
   under a name the snapshot does not hold
-  ([the etcd restore doc](k3s-etcd-restore.md#the-full-drill-runs-monthly-in-a-throwaway-guest)).
+  ([the etcd restore doc](k3s-etcd-restore.md#the-full-drill-runs-weekly-in-a-throwaway-guest)).
   It does not cover daniel-server rejoining under its own name, or the Longhorn reattach.
 - After both nodes went down together on 2026-10-05, Longhorn salvaged its volumes from the
   replicas on disk
@@ -946,16 +946,15 @@ Check these before you start:
     sudo sh /boot/firmware/bootstrap-host.sh daniel-pi0
     ```
 
-7. To move `/var/log` to RAM, reboot the Pi, because `log2ram` mounts only at boot. After the
-    reboot, check each:
+7. Reboot the Pi, because its memory settings take effect at boot. After the reboot, check each:
 
     ```bash
-    findmnt /var/log
+    swapon --show
     ls /var/lib/rkhunter/db/rkhunter.dat
     systemctl is-active homelab-wireguard.service
     ```
 
-    `findmnt` shows a tmpfs, `ls` finds the rkhunter database, and `systemctl is-active` prints
+    `swapon` lists `/dev/zram0`, `ls` finds the rkhunter database, and `systemctl is-active` prints
     `active`.
     The Pi runs no AIDE, so a rebuilt Pi has no `aide.db` and no mask on
     `dailyaidecheck.timer`.
@@ -1720,10 +1719,11 @@ last proof and what is not proven.
 
 - **Full total loss, in order, on empty hardware: never.** Some of the pieces below have a proof. The
   sequence has not been run together.
-- **k3s etcd restore: partly, every month since 2026-09-11.** A throwaway guest restores the newest
+- **k3s etcd restore: partly, since 2026-09-11 and every week.** A throwaway guest restores the newest
   off-box snapshot, and an agent joins it. Not drilled: the restore onto a replacement host,
-  daniel-server rejoining under its own name, and the Longhorn reattach
-  ([evidence](k3s-etcd-restore.md#the-full-drill-runs-monthly-in-a-throwaway-guest)).
+  daniel-server rejoining under its own name, the Longhorn reattach, and a restore beside daniel-box's
+  k3s settings file
+  ([evidence](k3s-etcd-restore.md#the-full-drill-runs-weekly-in-a-throwaway-guest)).
 - **A dead daniel-box recovered from daniel-server's copies: never.** Not drilled: daniel-server
   rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume
   whose other replica is gone. The operator closed

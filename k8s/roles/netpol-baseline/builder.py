@@ -19,7 +19,7 @@ from renderer.renderer_lib.digest_job import (
     script_configmap,
     script_container,
 )
-from renderer.template_filters.homepage_tiles import netpol_caller_fences
+from renderer.template_filters.homepage_tiles import caller_fences
 
 from .builder_lib.verify import exempt_sets, probe_rows, verify_rbac
 
@@ -213,20 +213,20 @@ def callers(ctx: Context) -> list[Manifest]:
     that has no entry of its own (freshrss's feed cache), or for an entry with no `port`
     (mosquitto). Each item carries its own pod label and port, because the entry's `port` describes the entry's workload, not the
     sub-workload. An item whose role renders it sets `role_owned: true`, and
-    `netpol_caller_fences` skips it (authelia's session store, karakeep's backends).
+    `caller_fences` skips it (authelia's session store, karakeep's backends).
 
     With `netpol_baseline_enforced` off, each fence admits everything.
     """
-    # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because its own role
-    # renders the policy.
-    fences = []
-    for entry in netpol_caller_fences(ctx["services"]):
-        caller_fence = edge.networkpolicy(
-            ctx, entry["app"], entry["port"], entry["callers"]
-        )
-        if not enabled(ctx, HOMELAB_LEVER):
-            caller_fence["spec"]["ingress"] = [{}]
-        fences.append(caller_fence)
+    # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because the renderer
+    # ships that policy with the entry's own role.
+    fences = [
+        edge.networkpolicy(ctx, *fence)
+        for entry in ctx["services"]
+        for fence in caller_fences(entry, role_owned=False)
+    ]
+    if not enabled(ctx, HOMELAB_LEVER):
+        for fence in fences:
+            fence["spec"]["ingress"] = allow_all()
     return fences
 
 
@@ -320,14 +320,7 @@ def pihole(ctx: Context) -> Manifest:
         [
             rule(ports=[port(53, "UDP"), port(53)]),
             # The admin UI and API.
-            rule(
-                [
-                    app("airflow-task"),
-                    app("pihole-exporter"),
-                    app("pihole-gravity"),
-                ],
-                [port(80)],
-            ),
+            rule([app("pihole-exporter"), app("pihole-gravity")], [port(80)]),
         ],
     )
 
@@ -457,20 +450,15 @@ def loki_callers(ctx: Context) -> Manifest:
 
     Host processes come from the observability baseline.
     """
-    # DECIDED: loki-callers sits in the observability namespace and admits homelab-mcp and
-    # airflow-task from the homelab namespace, so it stays bespoke.
+    # DECIDED: loki-callers sits in the observability namespace and admits homelab-mcp from the
+    # homelab namespace, so it stays bespoke.
     return observability_fence(
         ctx,
         "loki-callers",
         "loki",
         [
             rule(
-                [
-                    namespaced(
-                        ctx["k8s_namespace"],
-                        app_selector("airflow-task", "homelab-mcp"),
-                    )
-                ],
+                [namespaced(ctx["k8s_namespace"], app_selector("homelab-mcp"))],
                 [port(3100)],
             )
         ],

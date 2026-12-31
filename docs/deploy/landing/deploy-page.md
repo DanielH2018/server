@@ -60,6 +60,7 @@ Each game shows its state and the last lines of its console, a stopped game's la
 
 Press `start`, `restart` or `stop` on the game. The page asks first. A restart stops the game,
 waits for it to end and starts it again. When it does not end in time, the game stays stopped.
+A `start` or `stop` pressed during the wait ends the restart.
 A game that refuses to start shows the reason. When the page answers that a credential is
 missing, run the command the answer names.
 

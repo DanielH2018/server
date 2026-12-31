@@ -1,19 +1,19 @@
 """Guards `netpol_from:`, the caller list a containers_list entry declares for its fence.
 
-Two templates render the same key. netpol-baseline's `callers` builder loops over
-every entry carrying it, and a role that must carry its own fence (sonarr, radarr, prowlarr,
-qbittorrent, headlamp) renders it from its own template while its entry sets `netpol_role_owned: true`.
+netpol-baseline's `callers` builder renders the fence of every entry carrying the key. For an
+entry that sets `netpol_role_owned: true` (sonarr, radarr, prowlarr, qbittorrent, headlamp), the
+renderer ships the fence with the role instead (`scripts/renderer/builders/role.py:CALLER_FENCES`).
 The fence selects the pod labelled with the entry's name and takes that name. A sub-workload with
 no entry of its own is a `netpol_fences: [{app, port, from}]` item on its role's entry, rendered by
-the same template (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
+the same builder (freshrss -> freshrss-feed-cache), as is the fence of an entry with no `port`
 (mosquitto), unless the item sets `role_owned: true` and
-its role renders it (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
+ships with its role (authelia -> authelia-redis). Forgetting the `netpol_role_owned`
 flag renders one NetworkPolicy name from two roles, and whichever role deploys last silently
 wins. Rendering neither leaves the service with no caller fence, and every listed caller is
 denied by the baseline.
 
-Asserted against the RENDERED manifests, because the loop's filter and the macro are both
-Jinja: a text scan of the inventory says what was declared, not what renders.
+Asserted against the RENDERED manifests: a text scan of the inventory says what was declared,
+not what renders.
 
 Run: uv run pytest tests/k8s/edge/test_netpol_from.py
 """

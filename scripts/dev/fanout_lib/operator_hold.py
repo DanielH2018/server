@@ -7,7 +7,7 @@ coordinator reads before it lands one (`autoland.problems`). Two sources hold a 
 - The reviewer's `operator_ruling` field (`review_prompts.FINDINGS_SCHEMA`), which names a
   ruling only the operator can give. The record keeps it as `operator_ask`.
 - The PR body: an unchecked box under a heading that names an operator or before-merge step,
-  or a line in `HOLD_WORDING`.
+  sub-headings between them included, or a line in `HOLD_WORDING`.
 
 A body that could not be read holds the PR too, because a gate that cannot read its input
 must not pass it.
@@ -20,7 +20,8 @@ import re
 
 # A heading that names a step only a person can do.
 OPERATOR_HEADING = re.compile(r"(?i)before[- ]merge|operator")
-HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*)")
+HEADING = re.compile(r"^\s{0,3}(#{1,6})\s+(.*)")
+FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")
 UNCHECKED = re.compile(r"^\s*[-*]\s*\[ \]")
 
 # Directive wording that holds a PR. Each row names the case it was added for, so a reviewer
@@ -56,6 +57,43 @@ def first(waits: str, other: str) -> str:
     return f"{waits}{ALSO}{other})"
 
 
+def _prose(body: str) -> list[str]:
+    """`body`'s lines outside its code blocks; a block that never closes is read as prose."""
+    lines, prose, at = body.splitlines(), [], 0
+    while at < len(lines):
+        opened = FENCE.match(lines[at])
+        end = at
+        if opened:
+            closes = re.compile(rf"\s*{opened[1][0]}{{{len(opened[1])},}}\s*")
+            end = next(
+                (n for n in range(at + 1, len(lines)) if closes.fullmatch(lines[n])), at
+            )
+        if end == at:
+            prose.append(lines[at])
+        at = end + 1
+    return prose
+
+
+def _open_box(body: str) -> str:
+    """The operator heading over the first unchecked box that has one, "" when none has.
+
+    A level-one heading counts only for the boxes directly under it, because a page title that
+    names the operator stands over every box of the template.
+    """
+    above: list[tuple[int, str]] = []
+    for line in _prose(body):
+        found = HEADING.match(line)
+        if found:
+            level = len(found[1])
+            above = [*(h for h in above if h[0] < level), (level, found[2].strip())]
+        elif UNCHECKED.match(line):
+            enclosing = [title for level, title in above[:-1] if level > 1]
+            for title in (*(title for _, title in above[-1:]), *reversed(enclosing)):
+                if OPERATOR_HEADING.search(title):
+                    return title
+    return ""
+
+
 def hold(body: str | None, review_ask: str = "") -> str:
     """Why the PR waits on the operator, or "" when nothing holds it. First reason wins.
 
@@ -67,13 +105,9 @@ def hold(body: str | None, review_ask: str = "") -> str:
         return REVIEW + review_ask.strip()
     if body is None:
         return UNREAD
-    heading = ""
-    for line in body.splitlines():
-        found = HEADING.match(line)
-        if found:
-            heading = found.group(1).strip()
-        elif heading and OPERATOR_HEADING.search(heading) and UNCHECKED.match(line):
-            return f"{BOX}'{heading}'"
+    heading = _open_box(body)
+    if heading:
+        return f"{BOX}'{heading}'"
     for _, pattern in HOLD_WORDING:
         said = pattern.search(body)
         if said:

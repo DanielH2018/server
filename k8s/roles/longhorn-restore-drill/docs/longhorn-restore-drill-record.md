@@ -89,11 +89,9 @@ checks the data is real, and tears everything down.
   Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
   field per guarded clause. Keep the CEL to what cel-rust and the API server's cel-go evaluate
   alike: `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary operator. The
-  evaluator does not type-check the CEL against the API schema.
-  `scripts/validate/validate_lib/policy_cel_types.py` checks the types of the PV, claim and pod
-  comparisons in the commit hook and in CI. Nothing offline types the Longhorn Volume rule, so a type
-  error there surfaces only when the API server receives the policy. To check that, run a server-side
-  dry run as the drill's ServiceAccount, which is operator-only.
+  evaluator does not type-check the CEL against the API schema, so a type error in a comparison
+  no case turns on surfaces only when the API server receives the policy. To check that, run a
+  server-side dry run as the drill's ServiceAccount, which is operator-only.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
@@ -179,7 +177,7 @@ and writes each stamp with a merge `patch`. Its Role grants `get` and `patch` on
   it, one alert per volume, about an hour after the failed retry starts.
 - **The heartbeat also pages each line of the two `excluded` keys**, and clears on the next drill run after
   the cause is gone.
-- **Gate 2 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
+- **Gate 1 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
   ConfigMap.** An absent ConfigMap, or one with no `last-success`, is a drill that has never passed. A
   failed read is its own fault: the heartbeat reports a failed fetch, the gate exits 69, and the state
   page marks the row unreadable.

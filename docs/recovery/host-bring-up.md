@@ -169,12 +169,12 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
    start. Either paste the SOPS value into each app's Settings → General, or stop the
    container and write it into `config.xml`'s `<ApiKey>`. Skip this and every consumer 401s
    against a service that reports healthy.
-2. **Home Assistant onboarding**, then mint four long-lived tokens (Profile → Security).
+2. **Home Assistant onboarding**, then mint three long-lived tokens (Profile → Security).
     - Under your own profile: `monitor_bridge_ha_token` and `claude_ha_token`.
       The first must belong to an administrator.
-    - Under a user named `readers`: `prometheus_ha_token` and `airflow_ha_token`. Add the user under
+    - Under a user named `readers`: `prometheus_ha_token`. Add the user under
       Settings → People → Users with **Administrator** off and **Can only log in from the local
-      network** on, and sign in as it from the LAN. Both consumers call Home Assistant from inside
+      network** on, and sign in as it from the LAN. Prometheus calls Home Assistant from inside
       the cluster, which counts as local.
 
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,

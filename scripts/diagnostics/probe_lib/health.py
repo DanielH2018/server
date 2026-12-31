@@ -242,7 +242,7 @@ def _read(args: Sequence[str], tools: Tools = DEFAULT_TOOLS) -> JsonObject | Non
     Only kubectl's own `(NotFound)` answer means absent. Any other failure (a timeout, an
     apiserver that did not answer, a Forbidden, output that is not JSON) means the probe did
     not see the cluster, and reading it as None printed MISSING for a workload nobody looked
-    at, or the no-Deployment line `detach_notify` counts as a skip.
+    at, or the no-Deployment line `health_gate` counts as a skip.
 
     Raises:
         observability.Unreadable: the read failed for any reason but NotFound.

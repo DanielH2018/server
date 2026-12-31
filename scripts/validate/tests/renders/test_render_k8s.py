@@ -195,16 +195,15 @@ spec:
   routes:
     - {match: Host(`app.example.com`), kind: Rule, services: [{name: app, port: 80}]}
 """
-INT_WITH_STRING = """\
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
-metadata: {name: replicas}
-spec:
-  matchConstraints:
-    resourceRules:
-      - {apiGroups: [apps], apiVersions: [v1], resources: [deployments], operations: [CREATE]}
-  validations:
-    - {expression: 'object.spec.replicas == "3"', message: three}
+
+BROKEN_SCRIPT = """\
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: app}
+data:
+  run.sh: |
+    #!/bin/sh
+    echo $1
 """
 
 
@@ -218,11 +217,7 @@ spec:
             "renders 2 document(s) with no `kind`",
             id="app-config-with-no-kind",
         ),
-        pytest.param(
-            INT_WITH_STRING,
-            "ValidatingAdmissionPolicy replicas validations[0]",
-            id="policy-comparing-int-with-string",
-        ),
+        pytest.param(BROKEN_SCRIPT, "run.sh: shellcheck: ", id="unquoted-expansion"),
     ],
 )
 def test_a_document_the_cluster_would_refuse_or_ignore_fails_the_run(text, message):

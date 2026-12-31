@@ -14,61 +14,15 @@ It reaches a service by one of three transports:
 
 - The cluster route `<name>.local.<domain>`, pinned to the MetalLB ingress VIP with
   `curl --resolve` (`lib/observability.py:k8s_endpoint`). Prometheus, the homelab Loki
-  and Home Assistant go this way, because this host's resolver bypasses the LAN
-  DNS.
-- The observability Loki's ClusterIP, read from the role default that pins it
+  and Home Assistant go this way. The pin lets a read work while DNS is down.
+- The observability Loki's ClusterIP, read from the inventory that pins it
   (`lib/observability.py:observability_loki_ip`). That Loki has no route.
 - A k8s Service ClusterIP looked up through kubectl (`probe_lib/cluster_ip.py:
   resolve_service_ip`), for `arr`, whose API path has no Authelia bypass on the route.
 
 Everything it runs is read-only (HTTP GET / TLS handshake / kubectl get).
 
-Subcommands:
-    metric '<promql>'        Prometheus instant query [--json] (prometheus :9090)
-    targets                  Prometheus scrape-target health (prometheus :9090)
-    monitors                 firing alerts from ALERTS and Alertmanager by severity and
-                             service, and active silences (exit 0 = nothing
-                             paging), read through Prometheus and Alertmanager
-    loki-labels              Loki label names [--loki homelab|observability]
-    loki-query '<logql>'     Loki range query [--limit N] [--since 6h] [--until 1h]
-                             [--step 5m] [--timeout 60] [--json]
-                             --since/--until also take a UTC date: 2026-12-22
-                             [--loki homelab|observability]
-                             Two Lokis: `homelab` (the default; pod, syslog and
-                             monitor-bridge logs) and `observability` (Claude Code OTEL —
-                             the only home of `{service_name=~"claude-code.*"}`; that
-                             selector routes there on its own, and is refused at an
-                             explicit --loki homelab rather than answered empty)
-    alerts                   firing history as episodes, metric and log rules alike; for
-                             what is firing use `monitors`
-                             [--days N --check X --pi --all --json]
-    cert <host[:port]>       Served TLS cert subj/dates [--sni NAME]
-    stray-claims             live PersistentVolumeClaims that no role renders, such as
-                             one a retired role left behind (exit 1 names each)
-    flux [tag...]            Flux Kustomizations: Ready + reason, applied commit vs the
-                             source's, suspended; a tag adds its -verify etc. and soak
-    health <service>         k8s rollout + recent-restart rollup (exit 0 = healthy)
-    arr <app> <api-path>     Read-only *arr API GET [--json] (sonarr/radarr/prowlarr/lidarr)
-                             [--show-secrets prints the credential values it redacts]
-    ha state <entity_id>     Live HA entity state + attrs    (home-assistant :8123)
-    ha automation <id|alias> One automation's on/off + last_triggered (resolves alias!=id)
-    ha get <api-path>        Raw GET /api/<path>, e.g. `ha get error_log`
-    ha trace <id|alias>      Why an automation last ran/no-op'd (per-condition WS trace; alias: why)
-    ha verify-automations    Assert every automation in files/automations/ loaded (exit 0 = all loaded)
-    ha verify-entities       Assert something still provides every entity in external_entities.yml
-    ha-state [--inventory]   Live view of the derived HA state model
-    landing [--json]         What would stop a landing now, runs in flight, worktrees + claims
-    landing-verdicts [<pr>]  Newest recorded VERDICT line per landed PR, from both k3s hosts
-                             [--json --limit N --all] (exit 1 when <pr> has none, 75 when
-                             a host did not answer)
-    push-rules <branch>      Which ruleset rule a push to the branch meets and whether the gh
-                             login bypasses it [--rev HEAD] [--remote origin]
-    builder [-n N]           daniel-box's host-package builder: reason, published versions,
-                             newest builds, failures [--since 24h]
-    usage [--all]            requests per service over the retention window (all routes
-                             summed, monitoring apart), memory request/limit vs 7d p95,
-                             CPU request/limit vs 7d p95 with throttling and PSI, PVC fill
-                             and days to full (prometheus :9090)
+`--list` prints how to type each subcommand and what it answers.
 
 Exit codes: every verdict subcommand exits 0 or 1 for what it observed, and 75 when it could
 not read its source, with the failed read on stderr. `health` exits 3 when the tag names nothing
@@ -115,7 +69,11 @@ from diagnostics.probe_lib.health import (
     k8s_pods_args,
 )
 
-from diagnostics.probe_lib.subcommands import REGISTRY, build_parser
+from diagnostics.probe_lib.subcommands import (
+    REGISTRY,
+    build_parser,
+    list_lines,
+)
 
 from lib.exit_codes import (
     PROBE_FAILED,
@@ -171,7 +129,7 @@ def main(
     parser = build_parser()
     ns = parser.parse_args(argv)
     if ns.list:
-        print("\n".join(REGISTRY.render_list()))
+        print("\n".join(list_lines()))
         return 0
     if ns.cmd is None:
         parser.error("the following arguments are required: cmd")

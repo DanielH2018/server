@@ -35,7 +35,7 @@ def _admits(policy: dict, consumer: str, port: int) -> bool:
     ("consumer", "port"),
     [
         pytest.param(CONSUMER, 7701, id="wrong-port"),
-        pytest.param("karakeep-time-tagger", 7700, id="another-caller"),
+        pytest.param("karakeep-archive-pruner", 7700, id="another-caller"),
     ],
 )
 def test_a_policy_that_does_not_admit_the_caller_is_flagged(consumer: str, port: int):

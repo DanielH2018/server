@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Whether the staging egress fence FIRES, measured the way the monthly drill measures it.
+"""Whether the staging egress fence FIRES, measured the way the weekly drill measures it.
 
 test_staging_egress_fence.py holds the filter's shape and attachment, which is the ceiling of
 what a check that never leaves the repo can see: a libvirt nwfilter that is defined and

@@ -1,8 +1,8 @@
 """`checksum/restart` on the two roles that roll several workloads: observability and pihole.
 
 The module renders both through `homelab_render.cluster`, and pihole a second time with an
-edit to its ConfigMap. It holds grafana and Prometheus still across an edit to a ConfigMap each
-reloads in place. ADR-0020 records the decision.
+edit to its ConfigMap. It holds grafana, Prometheus and the cluster log store still across an
+edit to a ConfigMap each reloads in place. ADR-0020 records the decision.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart_fleet.py
 """
@@ -115,3 +115,37 @@ def test_a_board_rule_or_scrape_config_edit_moves_no_restart_value():
     after = _observability_values(edit=True)
     assert set(before) == OBSERVABILITY_STAMPED
     assert after == before
+
+
+def _loki_homelab_values(edited_file: str | None) -> dict[str, str]:
+    """loki-homelab's restart values, with one key added to `edited_file`'s ConfigMap."""
+    keys = secret_store.names()
+    (tag,) = render_placeholders(["loki-homelab"], keys).tags
+    if edited_file:
+        tag.files[edited_file] = _edit(
+            tag.files[edited_file], "\ndata:\n", '\ndata:\n  edit.yaml: "{}"\n'
+        )
+    source = {key: "d" * 64 for key in keys}
+    return restart_values("loki-homelab", tag.directories(), keys, source)
+
+
+def test_a_log_rule_edit_moves_no_restart_value():
+    """The ruler re-reads its rule directory, which only a whole-directory mount refreshes."""
+    # fact: k8s/roles/loki-homelab/CLAUDE.md#A new rule file joins `loki_homelab_rule_groups` in the same commit, and a rules edit restarts nothing
+    assert _loki_homelab_values("rules-configmap.yaml") == _loki_homelab_values(None)
+
+    (tag,) = render_placeholders(["loki-homelab"], secret_store.names()).tags
+    mounts = [
+        mount
+        for obj, _ in parse_documents([tag.files["deployment.yaml"]])
+        for container in obj.spec["template"]["spec"]["containers"]
+        for mount in container["volumeMounts"]
+        if mount["mountPath"].startswith("/etc/loki-rules")
+    ]
+    assert mounts and not any("subPath" in mount for mount in mounts)
+
+
+def test_a_loki_config_edit_moves_its_restart_value():
+    before = _loki_homelab_values(None)
+    after = _loki_homelab_values("configmap.yaml")
+    assert before["loki-homelab"] != after["loki-homelab"]

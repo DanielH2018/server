@@ -102,8 +102,7 @@ def get_via_service(
     specific pod selectors and no ipBlock for the node. postflight runs on daniel-box and
     nowhere else, so without this fallback the check would be structurally SKIP whenever its pod
     sat on daniel-server — a check that never runs rather than a false alarm. The route reaches
-    either node, pinned to the MetalLB ingress VIP because this host's resolver does not answer
-    `.local` names with the cluster edge.
+    either node, pinned to the MetalLB ingress VIP so it needs no DNS.
 
     Returns (status, body). status 0 means curl failed on BOTH paths — then the pod really is
     unreachable from here. Raises Skip when there is no Service at all, which means the
@@ -138,8 +137,7 @@ def _forward_auth_intercepted(app: str, status: int) -> tuple[str, str]:
 def _cluster_prom_query(promql: str) -> tuple[int, str]:
     """Query the cluster Prometheus through its LAN query route.
 
-    VIP-pinned — this host's resolver bypasses the LAN DNS, so the name alone does not reach
-    the cluster edge.
+    VIP-pinned, so the query needs no DNS.
     """
     base, pin = observability.prom_endpoint()
     return core.get_status(obs_api.prom_query_url(base, promql), resolve=pin)
@@ -219,13 +217,12 @@ def check_arr_key(app: str) -> tuple[str, str]:
     return FAIL, f"HTTP {status} — {app}_api_key doesn't match the app's own key"
 
 
-# Four consumers each hold their own token; one bad token silently disables just that consumer.
+# Three consumers each hold their own token; one bad token silently disables just that consumer.
 
 HA_TOKENS = [
     "monitor_bridge_ha_token",
     "prometheus_ha_token",
     "claude_ha_token",
-    "airflow_ha_token",
 ]
 
 

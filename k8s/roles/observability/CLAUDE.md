@@ -136,7 +136,8 @@ hashes the ConfigMap body into that pod template
 as `checksum/config` (`k8s/roles/observability/builder_lib/common.py:_checksum`). A Secret edit rolls
 its readers through the renderer's restart annotation.
 
-Prometheus' config and rules and the dashboard ConfigMaps reload in place and roll nothing
+Prometheus' config and rules, the dashboard ConfigMaps and the `loki-homelab` role's rules reload
+in place and roll nothing
 (`k8s/roles/observability/builder_lib/metrics.py:DECIDED: the config and the rules reload in place`,
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`). The `observability-verify` Job fails
 the deploy when Prometheus refuses a config. A rule file that does not load shows only as

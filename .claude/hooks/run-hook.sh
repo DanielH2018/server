@@ -1,7 +1,4 @@
 #!/bin/bash
-# gen-hooks: library
-#   reason: the one shell entry point for every hook here; a `.py` register block renders as `run-hook.sh <stem> <args>`
-#
 # Usage: run-hook.sh <name> [--project] [--ask-on-cd[=<guards>]]
 #
 # Runs `.claude/hooks/<name>.py` beside this script, under the one interpreter pin these hosts
@@ -32,12 +29,12 @@
 # run. The script is tested for before the `exec`, because no `ask` can follow a failed `exec`.
 #
 # `$HOOKS_DIR` is the session checkout's hooks directory, the one its `settings.json` was
-# rendered from. The `cd` names the primary checkout instead: it supplies the `.venv`, which a
+# read from. The `cd` names the primary checkout instead: it supplies the `.venv`, which a
 # fresh worktree has not built. When that venv cannot run, the session checkout's venv stands
 # in; with neither, the guards ask. A missing `uv` exits non-zero with its own stderr line.
 #
 # This file cannot report its own absence: when `$CLAUDE_PROJECT_DIR` is deleted, the
-# `--ask-on-cd` registrations deny through `gen_hook_settings.py`'s `GUARD_SUFFIX`.
+# `--ask-on-cd` registrations deny through the `||` suffix `settings.json` gives them.
 #
 # DECIDED: the `cd` arm and a missing `.py` both ask under `--ask-on-cd`; every other failure
 # stays fail-open, so a broken guard never bricks every tool call. An `ask` is a prompt, while a

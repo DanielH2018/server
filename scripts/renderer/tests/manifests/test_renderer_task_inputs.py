@@ -34,14 +34,14 @@ def _ctx(role: str, stubs: dict) -> dict:
 
 def test_dropping_a_context_file_changes_the_tag(stubs):
     """The red half: a build input the renderer leaves out must move the tag."""
-    (site,) = task_inputs.image_builder_sites(K8S_ROLES / "homelab-mcp")
+    (site,) = task_inputs.image_builder_sites(K8S_ROLES / "nut")
     files = site.vars["image_builder_context_files"]
     assert len(files) >= 2
     dropped = task_inputs.BuildSite(
         {**site.vars, "image_builder_context_files": dict(list(files.items())[1:])},
         site.when,
     )
-    ctx = _ctx("homelab-mcp", stubs)
+    ctx = _ctx("nut", stubs)
     before = derived.content_tag(
         image_context.context_data(task_inputs.site_variables(site, ctx))
     )

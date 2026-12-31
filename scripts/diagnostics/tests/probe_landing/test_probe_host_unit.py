@@ -133,3 +133,20 @@ def test_a_reset_unit_with_no_result_in_the_journal_reads_unknown_not_ok():
     assert code == PROBE_UNREADABLE
     assert "result unknown (systemd holds no run)" in text
     assert text.endswith("verdict: result unknown")
+
+
+FAILED = f"{BASE}.service: Failed with result 'exit-code'."
+
+
+@pytest.mark.parametrize(
+    "journal",
+    [
+        [[1794777095.0, 3, "r0", "systemd", FAILED], ENTRIES[1]],
+        [[1794777000.0, 3, "r0", "systemd", FAILED]],
+    ],
+    ids=["output-after-it", "a-trigger-after-it"],
+)
+def test_a_reset_unit_whose_stored_failure_is_an_earlier_runs_reads_unknown(journal):
+    text, code = _report(_reset(_doc(journal={"unit": _read(journal)})))
+    assert code == PROBE_UNREADABLE
+    assert text.endswith("verdict: result unknown")

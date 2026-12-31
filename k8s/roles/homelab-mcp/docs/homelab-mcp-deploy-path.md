@@ -1,7 +1,7 @@
 # Homelab MCP Server Deploys
 
 The homelab MCP server gives Claude read-only tools over the cluster, its metrics and logs, and the
-repo. It runs as one stateless pod, and Flux applies it after `promote` builds its image.
+repo. It runs as one stateless pod, and Flux applies it after `promote` publishes the bundle.
 `k8s/roles/homelab-mcp/CLAUDE.md` holds the rules for editing the role.
 
 ## The tool groups
@@ -20,7 +20,9 @@ The server has 15 `@mcp.tool()` functions in `files/app.py`, all read-only:
 ## The image build and rollout
 
 - The `images` job of `promote` (`scripts/deploy_tools/ci_images.py`) builds the image from
-  `templates/Dockerfile.j2` and the role's `files/`, and pushes it to GHCR.
+  `templates/Dockerfile.j2`, which holds the base and the pip packages, and pushes it to GHCR.
+- The server's code reaches the pod as a ConfigMap mounted at `/app`
+  (`k8s/roles/homelab-mcp/builder.py:script_configmap`), so a code edit builds no image.
 - The renderer writes the build context to `DIR/images/homelab-mcp/` and its content tag to
   `DIR/images/tags.json`. The Deployment's ref reads the same tag:
   `ghcr.io/danielh2018/homelab-mcp:<content tag>`, with `imagePullPolicy: IfNotPresent`.

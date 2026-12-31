@@ -129,7 +129,6 @@ def test_the_live_tree_classifies_the_names_we_already_know(live_verdicts):
         "probe.py": "gate",
         "docs_provenance.py": "library",
         "core.py": "library",
-        "etcd_restore_drill.sh": "scheduled",  # shipped under another name, on a timer
     }
     assert {name: verdicts[name][0] for name in expected} == expected
 

@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, PRIMARY, Fakes, annotations, build_tools
 from deploy_tools import land
 from deploy_tools.land_lib import verdict_log
@@ -40,17 +39,10 @@ def test_nothing_to_deploy_is_decided_before_the_ci_wait(land_run):
 _RESET = "read: connection reset by peer"
 
 
-@pytest.mark.parametrize(
-    "fault",
-    [
-        {"record": Attempts(refused=_RESET)},
-        {"repo": subprocess.CalledProcessError(1, ["gh"], stderr=_RESET)},
-    ],
-    ids=["the-attempts-record", "the-repos-visibility"],
-)
-def test_an_ending_that_needs_only_a_re_run_reaches_the_result_line(land_run, fault):
+def test_an_ending_that_needs_only_a_re_run_reaches_the_result_line(land_run):
     pr = {"state": "OPEN", "title": "t", "body": ""}
-    fakes = Fakes(gh_views={"state,title,body,reviewDecision": pr}, **fault)
+    reset = subprocess.CalledProcessError(1, ["gh"], stderr=_RESET)
+    fakes = Fakes(gh_views={"state,title,body,reviewDecision": pr}, repo=reset)
     rc, out, _, _, logline = land_run(["--arm-merge", "--await-merge"], fakes)
     assert rc == 1
     assert "LAND-RESULT: verdict=refused cause=read-failed exit=1 " in out

@@ -29,7 +29,7 @@ from renderer.renderer_lib.restart import opted_out, outside_secrets, sops_secre
 # deferred directory, and authelia's session store.
 MEMBERS = frozenset(
     {
-        ("karakeep", "karakeep-time-tagger"),
+        ("karakeep", "karakeep-meilisearch"),
         ("code-server", "code-server"),
         ("pihole", "pihole-2"),
         ("authelia", "authelia-redis"),
@@ -137,7 +137,7 @@ def _strip_annotation(path: Path) -> None:
 @pytest.mark.parametrize(
     ("tag", "workload", "file"),
     [
-        ("karakeep", "karakeep-time-tagger", "deployment-time-tagger.yaml"),
+        ("karakeep", "karakeep-meilisearch", "deployment-meilisearch.yaml"),
         ("code-server", "code-server", "deployment.yaml"),
     ],
     ids=["secretKeyRef", "envFrom-secretRef"],

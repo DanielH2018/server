@@ -60,8 +60,10 @@ docs/             # Runbooks, design specs, security notes
 
 Traefik is the single ingress on `daniel-box`, routing to workloads via Traefik
 `IngressRoute` CRDs; Authelia gates protected routes via forward-auth middleware and issues
-OIDC tokens for apps that speak it. Cloudflare proxies the public hostnames; `*.local.<domain>`
-names are resolved by Pi-hole on the LAN and are not exposed.
+OIDC tokens for apps that speak it. Cloudflare proxies the public hostnames. `*.local.<domain>`
+names answer the cluster's private ingress address and are not exposed: Pi-hole answers them for
+the servers, and a DNS-only public record answers them for devices that use the provider's DNS,
+such as phones.
 
 ```mermaid
 flowchart TD

@@ -1,9 +1,6 @@
-# DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
-# not a pin.
+{# DIGEST-PINNED — see k8s/roles/ical-proxy/templates/Dockerfile.j2 for why a version tag alone is
+   not a pin. #}
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
-WORKDIR /app
-# Every package is pinned exact, because a range re-resolves to the newest release on every
-# rebuild.
+{# Every package is pinned exact, because a range re-resolves to the newest release on every
+   rebuild. The pod mounts the server itself from a ConfigMap (builder.py:script_configmap). #}
 RUN pip install --no-cache-dir mcp==2.4.0 uvicorn==0.58.0 pyyaml==6.0.5 pyjwt[crypto]==2.15.1
-COPY . ./
-CMD ["python", "app.py"]

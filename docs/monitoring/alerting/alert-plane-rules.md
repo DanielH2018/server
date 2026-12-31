@@ -272,7 +272,9 @@ That entry is the only place a listed check's schedule and deadline are written:
 - `deadline_s` is the longest gap between two verdicts that is still normal. A schedule that
   repeats every N minutes leaves it out and gets two periods plus 300 seconds, so one missed run
   does not page.
-- When two checks share a timer, one entry holds both values and the other reads them.
+- When two checks share a timer, one entry holds the schedule and the other reads it. The other
+  also reads the deadline, unless it writes its own, as a check does that a run may leave
+  unwritten.
 
 The component's timer, unit and script read the entry as `checks["<check>"].deadline_s`, and the
 renderer writes the whole timer when the component ships no file for it. The render reads both
@@ -298,7 +300,7 @@ No other rule may name a check that is on the list, apart from the check's own `
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.
 - `kubelet-shutdown-lock`: `KubeletShutdownLockMissing` holds 15 minutes, for a k3s restart.
-- `pi-watchdog-health`, `pi-audit-health` and `pi-power-wake`: each `Failed` rule holds 30 minutes.
+- `pi-power-wake`: its `Failed` rule holds 30 minutes.
 - `pi-wireguard`: `PiWireguardFailed` holds 10 minutes, for a restart of the tunnel.
 - `aide-check` and `rkhunter-check`: `AideCheckFailed` and `RkhunterScanFailed` carry
   `escalate: "false"`.
@@ -322,12 +324,6 @@ entry gives. A timer that is not listed here and has no deadline is a gap to fil
 
 Covered by a signal downstream of the timer:
 
-- `homelab-pi-gz-integrity` (daniel-pi0) writes the verdict that `pi-sd-health` reads.
-  `pi-sd-health` reports `down` on a verdict older than
-  `hosts/components/pi-heartbeats/component.yml:optimize_pi_gz_integrity_max_age_h`, and
-  `CheckFailed` pages it.
-- `homelab-log2ram-hold` (daniel-pi0) also runs at every boot. An upgrade that gets past
-  the hold unmounts the `/var/log` tmpfs, which `CheckFailed` pages for `pi-sd-health`.
 - `homelab-updater-poll` (every host) only shortens the wait for a published package.
   `homelab-updater.timer` still runs, daily on daniel-pi0 and every 5 minutes on the other hosts,
   and `HostUpdateStale` pages an updater with no success inside the host's `limit_seconds`.

@@ -5,7 +5,7 @@
    authoritative on Cloudflare, and it STAYS. It is not managed by this repo — cloudflare-ddns
    handles only the apex, valheim and wireguard — so it reads as a stray record leaking the
    internal ingress VIP to anyone who asks 1.1.1.1, including for names that do not exist.
-   Removing it was proposed and is WRONG, because two paths depend on it:
+   Removing it was proposed and is WRONG, because three paths depend on it:
 
      1. CoreDNS forwards `policy sequential` with health_check/max_fails 2 (see
         k8s/roles/coredns/templates/config/coredns-corefile.j2), Pi-hole first and the public resolvers
@@ -20,6 +20,9 @@
         serves no `.local.` zone of its own, so during a Pi-hole outage host-level `.local.`
         lookups reach 1.1.1.1 too. Drop the record and those lookups on the control-plane
         node go NXDOMAIN for exactly as long as Pi-hole is down.
+
+     3. Every day, with Pi-hole healthy: a client of the router's DHCP gets the provider's DNS,
+        not Pi-hole. A phone at home resolves a `.local.` name through this public record.
 
    The exposure is reconnaissance only: 10.0.0.240 is unroutable from the internet, so the
    record discloses an RFC1918 address and the existence of the naming scheme, nothing more.

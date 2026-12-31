@@ -471,12 +471,15 @@ serving.
 - Otherwise read the newest `failure-*.log` in `/var/lib/homelab/docs-refresh.d` on daniel-box.
 - After the repair, run `sudo systemctl start homelab-docs-refresh.service`.
 
-#### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only` and `etcd-snapshot-offbox`
+#### `etcd-restore-drill-vm`, `etcd-restore-drill-egress-fence`, `etcd-restore-drill-list-only`, `etcd-snapshot-lock` and `etcd-snapshot-offbox`
 
 - [`k3s-etcd-restore.md`](../../recovery/k3s-etcd-restore.md) describes the two drills and says
   why the token stamp matters.
 - Read the newest run directory under `/var/log/etcd-restore-drill` on daniel-server for the
-  monthly drill. A run that dies before the fence leg writes no fence verdict.
+  weekly drill. A run that dies before the fence leg writes no fence verdict.
+- `etcd-restore-drill-list-only`, `etcd-snapshot-lock` and `etcd-snapshot-offbox` come from one
+  daily run on daniel-box. `journalctl -u homelab-etcd-token-drift` names each verdict and why.
+  A run with no answer from R2 writes neither of the first two.
 
 #### `longhorn-backup-health` and `recovery-kit`
 
@@ -486,19 +489,11 @@ serving.
 - `recovery-kit` is down when the kit's last refresh is too old:
   [Refresh the kit](../../recovery/break-glass.md#refresh-the-kit).
 
-#### `pi-sd-health`
+#### `sd-card-health`
 
-Down means one of three legs failed: the root filesystem's ext4 `errors_count` is nonzero or
-unreadable, the rotated-log integrity verdict is bad or stale, or `/var/log` is not log2ram's tmpfs.
-
-- The `pi-sd-health` line in `/var/log/pi-health/health.log` names the failing leg.
-- Only a nonzero `errors_count` calls for an `fsck` and a card replacement.
-- A `/var/log` that is not a tmpfs means log2ram is not mounted, for one of two reasons.
-  Either log2ram refused to start at boot, or a `log2ram` package upgrade stopped it: the
-  package's `prerm` stops the unit and its `postinst` waits for a reboot. A `log2ram` line in
-  `/var/log/dpkg.log` since the last boot names the second. The package is held, so that
-  upgrade ran by hand outside a planned window (#9940). Fix the cause if there is one, then
-  reboot.
+Down means the root filesystem's ext4 `errors_count` is nonzero or unreadable, on daniel-pi0 or
+daniel-pi5. Read `dmesg` and run `fsck`. A nonzero count means the SD card returned errors: back up
+what it holds and replace it.
 
 #### `renovate-running` and `renovate-lookups`
 
@@ -731,36 +726,6 @@ fallback never engages.
   10 minutes. Alertmanager runs on daniel-box, so a page about daniel-box's own gateway arrives
   after the link recovers.
 
-
-### `PiWatchdogFailed`
-
-The last `pi-watchdog-health` line in `/var/log/pi-health/health.log` on daniel-pi0 names one of
-two causes. Loki holds the same lines.
-
-**`watchdog.service` has not been active for 30 minutes.** Only `wd_keepalive` can feed the
-hardware watchdog then, and systemd can fail to start it: on 2026-12-03 a restart logged
-`Failed to enqueue OnFailure=wd_keepalive.service job`.
-
-- A stop, or a daemon that died, is the cause. A restart leaves the daemon running and raises
-  nothing.
-- Run `sudo systemctl start watchdog` on daniel-pi0.
-- The first line that names the state dates the stop.
-
-**The daemon rebooted the board in the last day.** The line ends with the daemon's own reason.
-
-- `/var/lib/pi-health/watchdog.log` holds the errors the daemon logged before it, such as
-  `file table overflow detected!` or a failed write to `/dev/watchdog`.
-- The alert clears a day after the reboot. To clear it earlier, run
-  `truncate -s 0 /var/lib/pi-health/watchdog.log` on daniel-pi0.
-
-### `PiAuditFailed`
-
-`pi-audit-health` on daniel-pi0 has read `status=down` for 30 minutes. Either `auditd.service`
-is not active, or it is active and `/var/log/audit/audit.log` has had no write for an hour.
-
-- `auditd` suspends logging when `/var/log` runs out of space, and only a restart resumes it.
-  Read `df -m /var/log` first, then run `sudo systemctl restart auditd`.
-- The `pi-audit-health` lines in `/var/log/pi-health/health.log` date the stop.
 
 ### `PiFilesystemReadOnly`
 
@@ -1174,13 +1139,12 @@ To read the full message, run `journalctl -t longhorn-backup-health -n 5` on dan
 
 | Word in the alert | What it means | What to do |
 |---|---|---|
-| `errored-backups`, `failed-jobs` | A backup failed in the last 24 hours. | Wait. It clears when a later backup of the same volume succeeds, or 24 hours after the failure. |
-| `freshness`, `tier-coverage` | A volume, or every volume, has no recent backup. | For a daily volume, wait for the next night's run. The `longhorn-seed` job repeats a missed weekly backup. If the alert is still there a day later, read the message. |
+| `errored-backups` | A backup failed in the last 24 hours. | Wait. It clears when a later backup of the same volume succeeds, or 24 hours after the failure. |
+| `tier-coverage` | A volume, or every volume, has no recent backup. | For a daily volume, wait for the next night's run. The `longhorn-seed` job repeats a missed weekly backup. If the alert is still there a day later, read the message. |
 | `targets` | A backup store does not answer, or none is set. | If `B2Unreachable` fires too, start there. Otherwise read the message for the store's own error. |
 | `restore-drill` | The test that restores a backup is overdue, or it leaves a volume out. | The backups exist, but nothing has proved them lately. The message names the volume. |
 | `etcd-s3` | The newest copy of the cluster's database outside the house is too old. | Run `kubectl get etcdsnapshotfiles.k3s.cattle.io` for the copies that exist. A row with an `s3://` location is outside the house. |
-| `trim` | The job that hands back free space failed or did not run. | No backup is at risk. Read the pod log that the message names. |
-| `recurring-jobs`, `backup-list`, `recurring-job-logs` | The check could not read the cluster. | Wait for the next run. If it stays, the Kubernetes API or its read-only account is the fault. |
+| `backup-list` | The check could not read the cluster. | Wait for the next run. If it stays, the Kubernetes API or its read-only account is the fault. |
 | `failed-restore` | A backup failed its restore test twice. | `LonghornRestoreTestFailed` reports this one, with its own steps. |
 
 An alert without a word means that the check itself failed. The same journal has its error.
@@ -1207,21 +1171,6 @@ with two replicas a rebuild or a new volume stays degraded.
 - The disk shares the node's root filesystem, so containerd's unused images count too. Run
   `sudo k3s crictl rmi --prune` on the node.
 - Then read `df -h /` and Longhorn's per-volume `actualSize` for what else holds the space.
-
-### `LonghornSnapshotNearCap`
-
-A claim's snapshot space is at 90% of its cap. Longhorn refuses new snapshots at the cap rather
-than pruning, so the next deploy of the service fails until snapshots are deleted by hand.
-
-- Delete snapshots of the volume by hand, keeping the ones a revert needs
-  (`docs/recovery/drills/volume-snapshot-drills.md`).
-
-### `LonghornSnapshotCapUnmonitored`
-
-A claim declares a snapshot cap and has no `longhorn_snapshot_actual_size_bytes` series, so
-its snapshot headroom is unmonitored, which is not the same as empty.
-
-- Check that the volume exists and that the `longhorn` scrape job still exports the series.
 
 ### `PVCFull`
 

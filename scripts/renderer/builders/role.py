@@ -40,7 +40,14 @@ from typing import Any, NamedTuple
 from lib.k8s_roles import declared_secret_file
 from lib.repo_paths import BUILDER_FILE, builder_defines
 from lib.tag_kinds import TagKind
-from renderer.builders.isolation import BuilderError, Shipped, run_builder
+from renderer.builders import edge
+from renderer.builders.isolation import (
+    BuilderError,
+    Context,
+    Manifest,
+    Shipped,
+    run_builder,
+)
 from lib import secret_store
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -49,13 +56,13 @@ from renderer.renderer_lib.prune_label import (
     PRUNE_DISABLED,
     PRUNE_LABEL,
 )
+from renderer.template_filters.homepage_tiles import caller_fences
 from renderer.template_filters.role_label import label_documents
-
-type Context = Mapping[str, Any]
-type Manifest = dict[str, Any]
 
 ENTRY = "manifests"
 DEFERRED_ENTRY = "deferred"
+# The caller fences of the role's services entry, beside its builder's own files.
+CALLER_FENCES = "networkpolicy-fences.yaml"
 
 
 def build(role_dir: Path, ctx: Context) -> dict[str, list[Manifest]]:
@@ -148,11 +155,12 @@ class TagFiles(NamedTuple):
     """The files of a builder role's own directory and of its `<tag>-deferred`.
 
     Attributes:
-        files: The text of each file `manifests` writes, then of `claim-<name>.yaml` for
-            each `k8s_claims` entry and `secret-<name>.yaml` for each declared Secret.
+        files: The text of each file `manifests` writes, then of `CALLER_FENCES` for the
+            fences the services entry gives the role, of `claim-<name>.yaml` for each
+            `k8s_claims` entry and of `secret-<name>.yaml` for each declared Secret.
         deferred: The text of each file `deferred` writes, unlabelled.
         documents: The documents of each file the builder writes, deferred ones included,
-            which `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Each
+            and of `CALLER_FENCES`, which `verify(ctx)` and `precheck(ctx)` read as `manifests_documents`. Each
             secret in them is Flux's `${key}`, so a Job name digested from them is the same
             in the placeholder render and in a stub render.
     """
@@ -184,7 +192,7 @@ def tag_files(
 
     Raises:
         RenderError: The builder fails (`build`), `manifests` leaves out a file its entry
-            earns, or it writes a file a declared Secret also writes.
+            earns, or it writes `CALLER_FENCES` or a file a declared Secret also writes.
     """
     try:
         own, later = _manifests(role_dir, ctx)
@@ -198,7 +206,13 @@ def tag_files(
             f"{tag}: its entry earns {missing}, which its {BUILDER_FILE} does not write. "
             "Write each one, or list it in OMITTED_DEFAULTS there"
         )
-    declared: dict[str, list[Manifest]] = {}
+    fences = _caller_fences(ctx)
+    if CALLER_FENCES in built:
+        raise RenderError(
+            f"{tag}: its {BUILDER_FILE} writes {CALLER_FENCES}, a name the renderer keeps "
+            "for the caller fences of the services entry"
+        )
+    declared: dict[str, list[Manifest]] = dict(fences)
     for entry in ctx.get("k8s_claims") or []:
         declared[f"claim-{entry['name']}.yaml"] = [claim(ctx, entry)]
     for entry in secrets:
@@ -213,10 +227,19 @@ def tag_files(
         return TagFiles(
             texts({**built, **declared}, tag if prune else None),
             texts(later.built, None),
-            {**own.digested, **later.digested},
+            {**own.digested, **later.digested, **fences},
         )
     except Exception as exc:
         raise RenderError(f"{tag}/{BUILDER_FILE}: {_failure(exc)}") from exc
+
+
+def _caller_fences(ctx: Context) -> dict[str, list[Manifest]]:
+    """The caller fences the role's services entry gives to the role, or no file at all."""
+    fences = [
+        edge.networkpolicy(ctx, *fence)
+        for fence in caller_fences(ctx.get("container_item") or {}, role_owned=True)
+    ]
+    return {CALLER_FENCES: fences} if fences else {}
 
 
 def job_files(tag: str, role_dir: Path, ctx: Context, kind: TagKind) -> dict[str, str]:

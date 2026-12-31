@@ -8,7 +8,6 @@
 # mechanism its owner allows:
 #
 # - conffiles, so the line arm: /etc/default/zramswap (zram-tools),
-#   /etc/watchdog.conf (watchdog), /etc/log2ram.conf (log2ram),
 #   /etc/logrotate.d/acct (acct), /etc/audit/auditd.conf (auditd);
 # - unowned, so the line arm: /boot/firmware/config.txt, /etc/locale.gen (written by locales'
 #   postinst) and /etc/hosts (the latter is in pi-resolver);
@@ -20,41 +19,33 @@
 # Older lines stay in the files as harmless duplicates: the line arm adopts each line by its
 # regexp, and the arm never removes one.
 #
-# Activation. zram, Log2Ram, the watchdog dtparam and the GPU split take effect at boot, so each of
-# those files declares `reboot`; the weekly reboot applies them. The watchdog daemon reads
-# /etc/watchdog.conf on start, so that file declares a restart of the daemon. Nothing here restarts
-# log2ram.service or zramswap.service live: a Log2Ram restart unmounts /var/log under whatever is
-# writing to it, and a zram restart swapoffs onto the SD swapfile and half-fails (see
-# docs/hosts/pi-host-tuning-record.md). log2ram.service carries `policy: manual` for that reason.
+# Activation. zram, the watchdog dtparam and the GPU split take effect at boot, so each of those
+# files declares `reboot`; the weekly reboot applies them. Nothing here restarts zramswap.service
+# live: a zram restart swapoffs onto the SD swapfile and half-fails (see
+# docs/hosts/pi-host-tuning-record.md).
+#
+# log2ram and the watchdog daemon are retired: the package installs neither, and a drop-in keeps a
+# host that still has one from starting it again. Nothing here restarts log2ram.service live, because
+# that unmounts /var/log under whatever is writing to it, so the unit carries `policy: manual`. Its
+# last stop, at a shutdown, syncs the logs to the card with the patched script below.
 #
 # What the package does not carry, and why:
 #
-# - The package installs zram-tools, watchdog, earlyoom and log2ram through `depends:`, all from
-#   Ubuntu's archive. dpkg configures log2ram before this package's postinst starts reconcile, so
-#   the four lines below edit the conffile log2ram already installed. log2ram mounts at the next
-#   boot.
+# - The package installs zram-tools and earlyoom through `depends:`, from Ubuntu's archive.
 # - No dotfiles. The Pi keeps the ones it holds; a rebuilt Pi gets Ubuntu's own ~/.bashrc and
 #   no ~/.gitconfig.
 # - The debloat purge (Open vSwitch, snapd, fwupd, appstream) and rsyslog's and wpa_supplicant's
 #   mask are one-time state. They persist on the live Pi, and step 4 of hosts/bootstrap-host.sh
-#   carries them for a rebuild. Step 4 also removes rsyslog's text logs, and step 7 removes the
-#   report aideinit leaves at /var/log/aide/aide.log. Audit rotations need no step, because
-#   auditd's cap below is in place before a rebuilt Pi has any to spare.
+#   carries them for a rebuild. Step 4 also removes rsyslog's text logs. Audit
+#   rotations need no step, because auditd's cap below is in place before a rebuilt Pi has any
+#   to spare.
 depends:
   - zram-tools
-  - watchdog
   - earlyoom
-  - log2ram
   - locales
 units:
   log2ram.service: {policy: manual}
 enable:
-  # docs/hosts/pi-host-tuning-record.md has the steps of a planned log2ram upgrade.
-  # DECIDED: log2ram stays held, and lifts only for a planned upgrade that ends in a reboot. The
-  # package's prerm unmounts /var/log and its postinst waits for a reboot, so an unplanned upgrade
-  # leaves every log write on the SD card until the weekly reboot.
-  homelab-log2ram-hold.service: multi-user.target
-  homelab-log2ram-hold.timer: timers.target
   homelab-kernel-upgrade.timer: timers.target
 files:
   # The script sits at /usr/lib/homelab/log2ram because the log2ram package owns /usr/bin/log2ram,
@@ -65,21 +56,15 @@ files:
   # `--sparse` with `--inplace` leaves stale bytes where a file holds NULs, which corrupts rotated
   # .gz files. Without `--inplace` a sync writes a full temp copy; the `cp` fallback never deletes.
   - {src: templates/log2ram, dst: /usr/lib/homelab/log2ram, mode: "0755"}
-  - {src: units/homelab-log2ram-hold.service, dst: /usr/lib/systemd/system/homelab-log2ram-hold.service}
-  - {src: units/homelab-log2ram-hold.timer, dst: /usr/lib/systemd/system/homelab-log2ram-hold.timer}
   - {src: units/log2ram-dropin.conf, dst: /usr/lib/systemd/system/log2ram.service.d/50-homelab.conf}
   - {src: units/earlyoom-dropin.conf, dst: /usr/lib/systemd/system/earlyoom.service.d/50-homelab.conf}
-  # Without it a restart of the watchdog daemon leaves the daemon stopped; the file has the reason.
+  - {src: units/log2ram-daily-dropin.conf, dst: /usr/lib/systemd/system/log2ram-daily.service.d/50-homelab.conf}
   - {src: units/watchdog-dropin.conf, dst: /usr/lib/systemd/system/watchdog.service.d/50-homelab.conf}
   - {src: templates/60-homelab-pi.conf, dst: /etc/systemd/journald.conf.d/60-homelab-pi.conf, activate: "try-restart:systemd-journald.service"}
   - {src: templates/apt-daily-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily.timer.d/50-homelab.conf}
   - {src: templates/apt-daily-upgrade-quiet-hour.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.conf}
   - {src: units/apt-daily-upgrade-dropin.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf}
   - {src: templates/logrotate-hourly.conf, dst: /usr/lib/systemd/system/logrotate.timer.d/50-homelab.conf}
-  # log2ram 1.7.2 ships its stanza inside a /etc/logrotate.d/log2ram directory, which logrotate's
-  # include skips. A second stanza for the same log fails the logrotate run, so this file goes once
-  # a log2ram version ships its stanza as a file.
-  - {src: templates/homelab-log2ram.logrotate, dst: /etc/logrotate.d/homelab-log2ram}
   - {src: templates/needrestart-homelab.conf, dst: /etc/needrestart/conf.d/50-homelab.conf}
   - {src: templates/apt-archives.conf, dst: /etc/apt/apt.conf.d/60homelab-pi-archives}
   # Kernel packages install on Sunday, never in the weekly unattended upgrade. The drop-in sorts
@@ -101,23 +86,8 @@ lines:
   # zram. PERCENT is the device's uncompressed capacity, not its RAM cost (about 4.6:1).
   - {path: /etc/default/zramswap, line: "PERCENT=100", regexp: '^PERCENT=', activate: reboot}
   - {path: /etc/default/zramswap, line: "ALGO=zstd", regexp: '^#?ALGO=', activate: reboot}
-  # The `^#?` anchor matters: an unanchored `SIZE=` also matches LOG_DISK_SIZE=.
-  - {path: /etc/log2ram.conf, line: "SIZE=128M", regexp: '^#?SIZE=', activate: reboot}
-  - {path: /etc/log2ram.conf, line: "ZL2R=false", regexp: '^#?ZL2R=', activate: reboot}
-  - {path: /etc/log2ram.conf, line: "LOG_DISK_SIZE=256M", regexp: '^#?LOG_DISK_SIZE=', activate: reboot}
-  - {path: /etc/log2ram.conf, line: "COMP_ALG=lz4", regexp: '^#?COMP_ALG=', activate: reboot}
   # The anchor matches only the UTF-8 line, not `# en_US ISO-8859-1` or `# en_US.ISO-8859-15`.
   - {path: /etc/locale.gen, line: "en_US.UTF-8 UTF-8", regexp: '^#?\s*en_US\.UTF-8 UTF-8\s*$', activate: locale-gen}
-  # The hardware watchdog resets a hung kernel or a dead daemon; it runs no load test. A limit of 0
-  # disables a test, and all three are declared because the daemon derives an unset one from
-  # max-load-1. The line arm never removes a line, so a dropped declaration would leave its old
-  # limit in place. The watchdog drop-in lets the restart finish.
-  # DECIDED: no load test on daniel-pi0 (operator, 2026-12-03). Load here counts tasks blocked on
-  # the SD card, so an unattended upgrade passed every limit tried while the board still worked.
-  - {path: /etc/watchdog.conf, line: "watchdog-device = /dev/watchdog", regexp: '^#?watchdog-device', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-1 = 0", regexp: '^#?max-load-1\s*=', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-5 = 0", regexp: '^#?max-load-5\s*=', activate: "try-restart:watchdog.service"}
-  - {path: /etc/watchdog.conf, line: "max-load-15 = 0", regexp: '^#?max-load-15\s*=', activate: "try-restart:watchdog.service"}
   # acct keeps pacct, an uncompressed pacct.0 and N-1 gzipped generations. The packaged lines are
   # tab-indented, and a regexp that missed one would append its line after the stanza's `}`.
   - {path: /etc/logrotate.d/acct, line: "\trotate 3", regexp: '^\s*rotate\s'}

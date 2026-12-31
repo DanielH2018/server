@@ -14,9 +14,9 @@ ruling). It also starts and stops the game servers, through the scale-only
 The daemon authenticates no person. Two gates stand in front of it, and each write also
 carries the route's key; removing any of the three is a visible decision:
 
-- ufw admits `deploy_ui_port` from the pod CIDR and both node IPs only, because flannel
-  masquerades pod→LAN traffic to the sending node. The `ufw:` rules in `component.yml` declare
-  them. ENFORCED: `hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.
+- ufw opens `deploy_ui_port` to no LAN client but daniel-server, which reads `/api/inflight`
+  from it. The `ufw:` rule in `component.yml` declares that one allow. ENFORCED:
+  `hosts/lib/tests/host_baselines/test_deploy_ui_component.py`.
 - Authelia `two_factor` gates `deploy.local`: `auth_tier: two_factor` on the `deploy-ui`
   containers_list entry, rendered into the authelia role's access_control rules.
   ENFORCED: `tests/services/authelia/test_authelia_access_tiers.py`.
@@ -35,8 +35,7 @@ Deployments `game_servers` lists and nothing else (ADR-0033).
 - To stop it on daniel-box for a while, run `sudo systemctl mask --now deploy-ui.service`
   (**operator-only**).
   To remove it, drop `deploy-ui` from `components:` in `hosts/daniel-box/package.yml`; the next
-  package version stops it, and reconcile deletes its three ufw rules over two runs, because
-  the arm deletes at most two in one run.
+  package version stops it, and reconcile deletes its ufw rule.
 - Remove the `deploy-ui` entry from `containers_list` in `k8s/services.yml` and
   deploy, which drops the route (`k8s/roles/deploy-ui/`) and `deploy.local`.
 

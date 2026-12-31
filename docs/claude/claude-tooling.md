@@ -12,11 +12,9 @@ Read-only homelab diagnostics, allow-listed (no prompt). It resolves a k3s workl
 Service ClusterIP through `kubectl`. Prefer it over curling a hand-copied IP, which goes stale
 when a Service is recreated.
 
-To see every subcommand with a one-line description, run
-`uv run python scripts/diagnostics/probe.py --list`. The list comes from the `REGISTRY` in
-`scripts/diagnostics/probe_lib/subcommands.py`, built on the shared `scripts/lib/cli_registry.py`
-(monitor-bridge's check registry,
-in that role's `files/registry.py`, uses the same shape).
+To see how to type each subcommand and what it answers, run
+`uv run python scripts/diagnostics/probe.py --list`
+(`scripts/diagnostics/probe_lib/subcommands.py:list_lines`).
 
 Each subcommand declares itself once, as a `scripts/diagnostics/probe_lib/cli_parser.py:Subcommand`
 in the `probe_lib` module that backs it. The declaration holds the name, the `--list` summary,
@@ -55,9 +53,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that every `probe_lib`
 module with a `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`
+### Measurements and invariant checks: `usage`, `vip-placement`, `stray-claims`
 
-Four subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Three subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
@@ -82,10 +80,6 @@ has its own test under `scripts/diagnostics/tests/`.
   that announces it (`probe_lib/vip_placement.py`). Host probes stay green through that
   blackout, which is why it exists. It also exits 1 naming any of those Services that holds a
   node port, which the render cannot show. A read that came back empty exits 75.
-- **`readonly-rbac`** asks live RBAC whether the SA plain `kubectl` runs as still refuses
-  `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
-  (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
-  prove nothing. A verb that got no `yes` or `no` exits 75 too.
 - **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
   such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run
@@ -356,10 +350,9 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 
 The wrapper supplies all three.
 
-- **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
-  the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
-  `lib/observability.py`'s `k8s_endpoint` documents.
+- **The address.** The wrapper passes Chrome `--host-resolver-rules` pinned to the MetalLB
+  ingress VIP, so a page load needs no DNS. It is the browser equivalent of the `curl --resolve`
+  pin `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
   session cookie minted by `uv run python scripts/diagnostics/ui_login.py`. That login sets
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`
@@ -812,11 +805,10 @@ carries.
 | Script | Runs on | What it does |
 |---|---|---|
 | `.claude/hooks/run-hook.sh` | every registration | Starts the hook under one interpreter. A guard that cannot start asks or denies, and any other hook that fails prints `[<name>] failed: <line>`. |
-| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the five arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
+| `.claude/hooks/bash-pretool.py` | PreToolUse, Bash | Runs the four arms below in one process and merges their verdicts, `deny` over `ask` over `allow`. |
 | `.claude/hooks/block-protected-bash.py` | arm | Asks before a Bash write to a SOPS-encrypted file or a generated page, and denies a write by a read-only agent. |
 | `.claude/hooks/block-footguns.py` | arm | Denies a command that returns a plausible wrong answer. |
 | `.claude/hooks/block-batch-full-suite.py` | arm | Denies a full or wide pytest run in a fan-out batch's worktree. |
-| `.claude/hooks/block-batch-push.py` | arm | Denies a batch's push or PR to a branch that is not its own. |
 | `.claude/hooks/inject-nested-docs.py` | arm | Adds the `CLAUDE.md` and rules that a Bash command would skip, once per session or subagent, and one pointer line per doc once the session's byte budget is spent. |
 | `.claude/hooks/block-protected-edits.py` | PreToolUse, the file-editing tools | Denies an edit to a SOPS-encrypted file or a generated page. |
 | `.claude/hooks/log-instructions.py` | InstructionsLoaded | Records each instruction file that loads in `.claude/logs/instructions.log`. |
@@ -857,10 +849,11 @@ The places auto mode and this repo have to talk (`PostToolUseFailure` and `PostT
 Bash, both for a `git push` only).
 
 Both registrations carry `if: Bash(git push*)`, so the harness spawns the hook only for a push.
-The gen-hooks grammar this repo shares with dotfiles accepts `if:` on the events the `if` row of
-the *Common fields* table in the [hooks reference](https://code.claude.com/docs/en/hooks) lists:
-`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`
-(`scripts/dev/gen_hook_settings.py:IF_EVENTS`).
+The harness evaluates `if` only on the events the `if` row of the *Common fields* table in the
+[hooks reference](https://code.claude.com/docs/en/hooks) lists: `PreToolUse`, `PostToolUse`,
+`PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On any other event the hook
+never runs, so
+`.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py:IF_EVENTS` refuses it there.
 
 It grants no retry on a classifier **denial**. On a **failure** it decodes only a
 ruleset-refused `git push`, as the `push-rules` section describes.
@@ -872,17 +865,11 @@ rather than as unverified application context.
 
 ## Permission auditing
 
-Two readers cover Claude Code's permission decisions:
+`otelq savings prompts --since 24h --rows` lists the commands behind the prompts a person
+answered. The script lives in the dotfiles repo.
 
-- **`otelq savings prompts --since 24h --rows`** lists the commands behind the prompts a person
-  answered. The script lives in the dotfiles repo.
-- **The Grafana panel *Claude Code permission prompts per day*** shows the daily counts from the
-  Airflow warehouse, for longer than Loki keeps the events
-  ([the warehouse page](../services/airflow-warehouse.md)).
-
-Both read Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
-rule, `hook`, `user`), and both apply the rules in
-`k8s/roles/airflow/files/dags/homelab_warehouse/claude_decisions.py:classify`. In auto mode a
+It reads Claude Code's OTEL `tool_decision` events, which name the deciding authority (`config`
+rule, `hook`, `user`). In auto mode a
 `config` source is a settings rule or a classifier verdict, and only an event the classifier
 decided carries `classifier_verdict`. Both hosts' Claude Code exports OTLP to their own node's
 collector hostPort (127.0.0.1:4317).
