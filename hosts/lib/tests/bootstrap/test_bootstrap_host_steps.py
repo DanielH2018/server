@@ -10,6 +10,33 @@ import pytest
 from _bootstrap_host import AGENT_ENV, NFPM_ARCHIVE, FakeHost, stocked_server
 
 
+def test_ubuntus_first_updates_end_before_the_first_apt_call(tmp_path):
+    host = FakeHost(tmp_path)
+    running = tmp_path / "apt-daily.running"
+    running.touch()
+    host._stub(
+        "systemctl",
+        f'[ "$1 $5" = "show apt-daily.service" ] && [ -e {running} ] && echo activating\n'
+        "[ $1 != is-failed ]",
+    )
+    host._stub("sleep", f'rm {running}; echo "sleep $*" >> {host.log}')
+    host._stub(
+        "apt-get",
+        f'echo "apt-get $1 $(cat "$APT_CONFIG")" >> {host.log}\n'
+        'if [ "$1" = download ]; then : > "$2_0_amd64.deb"; fi',
+    )
+
+    result = host.run("daniel-pi0")
+
+    assert result.returncode == 0, result.stderr
+    waits = ("cloud-init", "sleep", "apt-get")
+    calls = [c for c in host.commands() if c.startswith(waits)]
+    assert calls[:2] == ["cloud-init status --wait", "sleep 5"]
+    # A job that starts later is waited for by apt itself, in every call.
+    assert len(calls) > 2
+    assert all(c.endswith('DPkg::Lock::Timeout "3600";') for c in calls[2:])
+
+
 def test_the_pi_purges_only_what_is_installed(tmp_path):
     host = FakeHost(tmp_path)
     host._stub(
@@ -95,17 +122,15 @@ def test_a_resolv_conf_still_linked_to_the_stub_stops_step_6(tmp_path):
     assert not [c for c in host.commands() if "systemd-resolved" in c]
 
 
-def test_a_cluster_node_keeps_rsyslog_wpa_supplicant_and_resolved(tmp_path):
+def test_a_cluster_node_keeps_rsyslog_and_wpa_supplicant_and_stops_resolved(tmp_path):
     host = stocked_server(tmp_path)
 
     result = host.run("daniel-server", "--offline", str(host.kit), **AGENT_ENV)
 
     assert result.returncode == 0, result.stderr
-    assert not [
-        c
-        for c in host.commands()
-        if any(name in c for name in ("rsyslog", "wpa_supplicant", "systemd-resolved"))
-    ]
+    commands = host.commands()
+    assert not [c for c in commands if "rsyslog" in c or "wpa_supplicant" in c]
+    assert "systemctl stop systemd-resolved.service" in commands
 
 
 def test_the_online_local_build_asks_the_anchor_and_a_refusal_installs_nothing(

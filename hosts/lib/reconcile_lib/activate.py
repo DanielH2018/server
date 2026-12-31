@@ -14,6 +14,10 @@ and the renderer writes the entries into the manifest's `activations` map, path 
     reboot                       mark the host reboot-pending
     manual:<unit>                mark the unit pending and change nothing live
 
+A file the package drops runs its recorded action once too, when the kind is in UNDONE, so a
+reverted drop-in stops applying at once. Loading sysctl values or modules again undoes nothing,
+so a dropped file of those kinds waits for the next boot.
+
 A unit the manifest marks `manual` or
 `windowed` is never restarted here, so an action on one marks it pending, as `manual:` does.
 
@@ -36,6 +40,7 @@ REBOOT_PENDING = RUN_DIR / "reboot-pending"
 _UNIT = r"[A-Za-z0-9@_.:-]+\.(?:service|timer|socket|path)"
 KINDS = ("none", "sysctl", "tmpfiles", "modules-load", "locale-gen", "reboot")
 UNIT_KINDS = ("try-restart", "reload", "manual")  # each followed by :<unit>
+UNDONE = frozenset({*UNIT_KINDS, "reboot"})
 ACTION = re.compile(rf"{'|'.join(KINDS)}|(?:{'|'.join(UNIT_KINDS)}):{_UNIT}")
 # The commands that check a service's configuration before reconcile reloads or restarts it.
 COMMANDS = {
@@ -151,30 +156,38 @@ def perform(
     return called[unit]
 
 
-def refresh_pending(pending: dict, activations: dict) -> dict:
-    """The pending units still owed a restart: named by the manifest and not restarted since."""
-    named = {action.partition(":")[2] for action in activations.values()}
+def refresh_pending(pending: dict) -> dict:
+    """The pending units still owed a restart: running, and not restarted since."""
     return {
         unit: seen
         for unit, seen in pending.items()
-        if unit in named and invocation(unit) == seen
+        if seen and invocation(unit) == seen
     }
+
+
+def known(unit: str) -> bool:
+    """Whether systemd has a unit file for `unit`."""
+    loaded = systemctl("show", "-p", "LoadState", "--value", unit).stdout.strip()
+    return loaded != "not-found"
 
 
 def activate(
     activations: dict,
     prev_files: dict,
+    prev_actions: dict[str, str],
     policies: dict[str, str | None],
     called: dict[str, bool],
     pending: dict,
-) -> tuple[bool, dict]:
-    """Run the changed entries' actions. Return whether all succeeded, and the advanced hashes.
+) -> tuple[bool, dict, dict]:
+    """Run the actions of the changed and the dropped files.
+
+    Return whether all succeeded, and the hash and the action of each file whose action ran.
 
     `pending` is updated in place. The flag file clears first, so a failure a revert removed
     does not block the reboot.
     """
     VALIDATE_FAILED.unlink(missing_ok=True)
-    ok, files = True, {}
+    ok, files, owed = True, {}, {}
     changed: dict[str, list[str]] = {}
     now = {path: file_hash(path) for path in activations}
     for path, action in sorted(activations.items()):
@@ -185,8 +198,15 @@ def activate(
             changed.setdefault(action, []).append(path)
         else:
             files[path] = now[path]
-    for action, paths in sorted(changed.items()):
+    dropped: dict[str, list[str]] = {}
+    for path, action in sorted(prev_actions.items()):
+        if path not in activations and action.partition(":")[0] in UNDONE:
+            dropped.setdefault(action, []).append(path)
+    for action in sorted(changed.keys() | dropped.keys()):
+        paths, gone = changed.get(action, []), dropped.get(action, [])
         kind, _, unit = action.partition(":")
+        if not paths and unit and not known(unit):
+            continue
         problem = validate(kind, unit, paths)
         if problem:
             log(f"{action}: {problem}; leaving the running service as it is", ERR)
@@ -195,5 +215,8 @@ def activate(
         applied = not problem and perform(kind, unit, paths, policies, called, pending)
         kept = now if applied else prev_files
         files.update({path: kept[path] for path in paths if path in kept})
+        if not applied:
+            owed.update(dict.fromkeys(gone, action))
         ok = ok and applied
-    return ok, files
+    actions = {path: activations[path] for path in files} | owed
+    return ok, files, actions

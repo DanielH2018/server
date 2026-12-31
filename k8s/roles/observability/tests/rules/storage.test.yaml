@@ -135,18 +135,14 @@ tests:
         exp_alerts: []
 
   # PVC fullness. `full` is 90% full and fires after the 5m hold. `roomy` is 50% full. `media-data`
-  # is 99% full and excluded. The same claim scraped under two jobs reads once. valheim-server
-  # has 1 GiB free, under its 3 GiB floor. zot-data's page names zot's retention count.
+  # is 99% full and excluded. valheim-server has 1 GiB
+  # free, under its 3 GiB floor. zot-data's page names zot's retention count.
   # PVCCoverageShortfall stays quiet with 32 claims.
   - interval: 1m
     input_series:
       - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="full"}'
         values: '1000x30'
       - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="full"}'
-        values: '100x30'
-      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="full"}'
-        values: '1000x30'
-      - series: 'kubelet_volume_stats_available_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="full"}'
         values: '100x30'
       - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="roomy"}'
         values: '1000x30'
@@ -321,7 +317,7 @@ tests:
   # The claim census with one claim reporting: PVCCoverageShortfall fires and names the count.
   - interval: 1m
     input_series:
-      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-apiserver", namespace="homelab", persistentvolumeclaim="a"}'
+      - series: 'kubelet_volume_stats_capacity_bytes{job="kubernetes-kubelet", namespace="homelab", persistentvolumeclaim="a"}'
         values: '1x30'
     alert_rule_test:
       - eval_time: 16m
@@ -337,80 +333,6 @@ tests:
                 of 32. PVC fullness is UNKNOWN, not OK. Read the kubernetes-kubelet targets, one
                 per node.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvccoverageshortfall
-
-  # Snapshot headroom. jellyfin-config has a 16 GiB cap. Two snapshots of 8 GiB and 7 GiB sum to
-  # 15 GiB, over 90% (14.4 GiB). A snapshot both managers report counts once. Another claim's
-  # snapshots are not capped and are not read.
-  - interval: 1m
-    input_series:
-      - series: 'longhorn_volume_capacity_bytes{job="longhorn", volume="pvc-jf", pvc="jellyfin-config", node="a"}'
-        values: '1x30'
-      - series: 'longhorn_volume_capacity_bytes{job="longhorn", volume="pvc-other", pvc="other", node="a"}'
-        values: '1x30'
-      - series: 'longhorn_snapshot_actual_size_bytes{job="longhorn", volume="pvc-jf", snapshot="s1", node="a"}'
-        values: '8589934592x30'
-      - series: 'longhorn_snapshot_actual_size_bytes{job="longhorn", volume="pvc-jf", snapshot="s1", node="b"}'
-        values: '8589934592x30'
-      - series: 'longhorn_snapshot_actual_size_bytes{job="longhorn", volume="pvc-jf", snapshot="s2", node="a"}'
-        values: '7516192768x30'
-      - series: 'longhorn_snapshot_actual_size_bytes{job="longhorn", volume="pvc-other", snapshot="s3", node="a"}'
-        values: '99999999999999x30'
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: LonghornSnapshotNearCap
-        exp_alerts: []
-      - eval_time: 16m
-        alertname: LonghornSnapshotNearCap
-        exp_alerts:
-          - exp_labels:
-              pvc: jellyfin-config
-              severity: critical
-              service: longhorn
-            exp_annotations:
-              summary: 'longhorn: snapshot space of jellyfin-config is at 90% of its cap.'
-              description: >-
-                jellyfin-config holds 15GiB of snapshots against a cap of
-                16 GiB. Longhorn refuses new snapshots at the cap rather than pruning, so the next
-                deploy of the service fails until snapshots are deleted by hand.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornsnapshotnearcap
-      - eval_time: 16m
-        alertname: LonghornSnapshotCapUnmonitored
-        exp_alerts: []
-
-  # Under the cap: 10 GiB of 16 GiB does not fire.
-  - interval: 1m
-    input_series:
-      - series: 'longhorn_volume_capacity_bytes{job="longhorn", volume="pvc-jf", pvc="jellyfin-config"}'
-        values: '1x30'
-      - series: 'longhorn_snapshot_actual_size_bytes{job="longhorn", volume="pvc-jf", snapshot="s1"}'
-        values: '10737418240x30'
-    alert_rule_test:
-      - eval_time: 20m
-        alertname: LonghornSnapshotNearCap
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'longhorn_volume_capacity_bytes{job="longhorn", volume="pvc-jf", pvc="jellyfin-config"}'
-        values: '1x30'
-    alert_rule_test:
-      - eval_time: 14m
-        alertname: LonghornSnapshotCapUnmonitored
-        exp_alerts: []
-      - eval_time: 16m
-        alertname: LonghornSnapshotCapUnmonitored
-        exp_alerts:
-          - exp_labels:
-              pvc: jellyfin-config
-              severity: critical
-              service: longhorn
-            exp_annotations:
-              summary: >-
-                longhorn: no snapshot series is reported for the capped claim jellyfin-config.
-              description: >-
-                jellyfin-config declares a snapshot cap and has no longhorn_snapshot_actual_size_bytes
-                series, so its snapshot headroom is UNMONITORED, which is not the same as empty.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornsnapshotcapunmonitored
 
   - interval: 1m
     input_series:
@@ -477,7 +399,7 @@ tests:
   # case is no input at all: the bridge reads it as UP, so nothing fires.
   - interval: 1m
     input_series:
-      - series: 'apiserver_storage_size_bytes{job="kubernetes-apiserver", storage_cluster_id="etcd-0"}'
+      - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1932735283x30'
       - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1932735283x30'
@@ -500,7 +422,7 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#etcddbnearquota
   - interval: 1m
     input_series:
-      - series: 'apiserver_storage_size_bytes{job="kubernetes-apiserver", storage_cluster_id="etcd-0"}'
+      - series: 'apiserver_storage_size_bytes{job="kubernetes-kubelet", storage_cluster_id="etcd-0"}'
         values: '1073741824x30'
     alert_rule_test:
       - eval_time: 20m

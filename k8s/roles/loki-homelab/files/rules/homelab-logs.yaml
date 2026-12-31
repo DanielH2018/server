@@ -72,8 +72,8 @@ groups:
         annotations:
           summary: 'daniel-pi0: no log line has reached loki-homelab in 3 hours.'
           description: >-
-            The Pi's heartbeats write a line every 5 minutes, and none reached loki-homelab in 3
-            hours. Read `systemctl status homelab-log-forwarder` on daniel-pi0.
+            homelab-log-forwarder on daniel-pi0 sends a line every 30 minutes, and none reached
+            loki-homelab in 3 hours. Read `systemctl status homelab-log-forwarder` there.
       # Counts, per container, the lines that match the pattern over 1h in the cluster pod
       # stream. `error` is deliberately absent from the pattern: it appears in ordinary output
       # constantly. `for: 5m` is the startup grace. Loki logs the text of each query it runs, and

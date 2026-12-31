@@ -6,7 +6,7 @@ Serves the site Zensical builds from `docs/`
 and generated reference pages are readable in a browser.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=docs` gates the rollout
 - **Image:** `nginx/nginx-unprivileged` (`docs_k8s_image`)
 - **Route:** `docs.<domain>` · `docs.local.<domain>`, Authelia one_factor
@@ -29,9 +29,7 @@ and generated reference pages are readable in a browser.
   a deploy renders manifests, it does not rebuild the site.
 - Flux applies this tag only after the authelia and traefik Kustomizations are Ready. The
   Deployment is `RollingUpdate` with one replica, so a roll keeps one pod serving.
-- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
-  renderer stamps on the Deployment rolls the pod, so an nginx config edit reaches it. The
-  site directory is the host package's (below).
+- **The site directory is the host package's** (below).
 
 ## The build runs on the host, never in the pod
 

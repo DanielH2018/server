@@ -1,16 +1,15 @@
 # authelia — SSO / forward-auth for the cluster
 
 Authelia guards most public routes as a Traefik forward-auth middleware. The second factors, the
-redis incident, the notifier's history and the OIDC derivations are in
-`docs/edge/authelia-sessions-and-crowdsec-init.md`; how the CrowdSec sidecar starts is in
-`docs/edge/crowdsec-waf-record.md`.
+redis incident and the notifier's history are in `docs/edge/authelia-sessions-and-crowdsec-init.md`;
+the OIDC clients are below. How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
 
 `builder.py` renders the role's manifests (`docs/deploy/homelab-render.md`, *A role's builder*).
 `configuration.yml` and `users_database.yml` stay Jinja templates under `templates/config/`, which
 the builder embeds in the `authelia-config` Secret.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=authelia` gates the rollout
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `authelia/authelia`
   (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
@@ -65,6 +64,11 @@ The pod's crowdsec-agent sidecar restarts its agent inside the container, so ver
   routes must never name it, or no sign-in holds. ENFORCED:
   `tests/k8s/edge/test_route_gates.py::test_every_router_strips_the_sign_in_cookies_after_the_gate`.
 - **`authelia-config` is on the daily R2 tier.** Sessions live in redis, not on the claim.
+- **A failed `snapshot-authelia-<digest8>` Job holds every deploy, and sign-in keeps running.** The
+  Job snapshots `authelia-config` before each change to this role, so the running pod is untouched
+  when it fails. To clear it, the operator fixes what the Job's log names, runs `sudo k3s kubectl -n
+  flux-system delete job <the failed Job>` and `gh variable set DEPLOY_HOLD --body none -R
+  DanielH2018/server`, and dispatches `promote`.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
   `authelia-forwardauth` directly; the same unit is copied into the observability namespace. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
@@ -116,56 +120,19 @@ on a TOTP prompt no test can answer. **Headlamp's relying party is the KUBERNETE
 issuers must be trusted there. Each confidential client's secret is stored hashed, so one that
 needs the plaintext too takes two SOPS keys that rotate together.
 
-**`vault-mcp` is the claude.ai custom connector, and its relying party is the vault-mcp
-server.** The server accepts only an RS256 access token whose `aud` holds
-`k8s/vars.yml:vault_mcp_connector_url`, the client's only `audience`. Its `vault_mcp`
-authorization policy admits the operator alone, at `two_factor`, and every sign-in shows the
-consent page (`consent_mode: 'explicit'`).
-`tests/services/authelia/test_authelia_vault_mcp_client.py` holds the public client type, the
-policy, PKCE, grant types, consent, the consent page's client name and the 7d lifespan.
-`k8s/roles/vault-mcp/tests/test_oauth_resource.py::test_authelia_grants_the_audience_and_issuer_the_rendered_server_requires`
-holds the client and the server to the same URL and issuer.
+**`vault-mcp` is the claude.ai custom connector.**
+`tests/services/authelia/test_authelia_vault_mcp_client.py` holds its client settings.
 
 **`vault-mcp` is a public client, with no secret.** The operator ruled so, because
 claude.ai's token calls sent a secret that did not match
 (`docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md`). A connector added
 with the secret left blank uses the client ID as a public client.
 
-**Without a secret, consent and 2FA are the only guards against a tricked approval.** Anyone can
-add a claude.ai connector with the client ID `vault-mcp`. It shares the one redirect URI, so the
-consent page looks the same whoever started the sign-in. The operator must approve only a
-sign-in they started themselves, and the client name on the consent page says so. A browser that
-holds a live `two_factor` session, which `remember_me: '1M'` keeps for a month, asks for no 2FA,
-so there the consent click is the only guard. S256 PKCE protects only a flow the real client
-started, because in a flow an attacker starts, the attacker holds the verifier. An approved
-attacker-started flow, plus a leak of the callback URL within the code's 1m lifespan, therefore
-yields a token at Authelia's public token endpoint. A dynamic-registration proxy would be no
-stronger, because it would register any caller too. The vault-mcp server pins the operator's
-`sub`, which refuses a token
-issued to any other Authelia user. It does not refuse a tricked approval, because that token
-carries the operator's own `sub`. The operator ruled out limiting consent
-approvals to known networks.
-
-**A connector in use never asks for 2FA again.** The `vault_mcp` lifespan gives a refresh token
-7 days, and Authelia 4.39.28's provider (authelia.com/provider/oauth2 v0.3.2) gives each
-refreshed token a fresh 7 days from the refresh. The 7 days are therefore an idle limit, not a
-login limit, and the provider has no cap on a grant's total age. A connector in use refreshes
-hourly, so the limit bounds only an unused or stolen grant. The provider rotates the refresh
-token on every refresh, and a reused one revokes its whole grant
-(`handler/oauth2/flow_refresh.go:handleRefreshTokenReuse`). A theft therefore shows up as the
-connector suddenly needing a fresh sign-in, not as silent access for the whole lifespan.
+**The operator must approve only a sign-in they started themselves,** because a public client has no
+secret. `docs/adr/0043-the-vault-is-exposed-through-an-oauth-remote-mcp-server.md` has the threat.
 
 **Two switches end the connector's access, and only one is permanent.**
-
-- `authelia_k8s_vault_mcp_client: false` suspends every grant once it lands. The OAuth2 sessions
-  stay in Authelia's storage, so they work again when the switch is turned back on. Leaving it
-  off past the 7d idle lifespan also revokes them.
-- Rotating `authelia_oidc_hmac_secret` (`docs/deploy/secret-rotation.md`) revokes permanently: every
-  refresh token stops verifying. It costs little, because grafana and headlamp hold no refresh
-  token: each lists only the `authorization_code` grant, and neither requests `offline_access`.
-
-Either way, an access token already issued stays valid for up to its 1h lifespan, because the
-vault-mcp server checks the RS256 token offline and does not introspect.
+`docs/deploy/secret-rotation.md` has both.
 
 The signing key has a Secret of its own, `authelia-oidc-jwk`, which `builder.py` writes as
 `oidc-jwk-secret.yaml`, because Flux strips the newlines from a placeholder's value. The role

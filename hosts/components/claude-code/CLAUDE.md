@@ -6,7 +6,7 @@
 - Pin the lander's and triage's settings in their `-pins.j2` files; those and `component.yml` are on the lander's approval list (*The host packages own it*).
 - Pass `--spawn=`, name `/usr/local/bin` in `PATH`, set `MemoryMax` on `user.slice` alone, never set swap max 0, and keep the pytest worker cap equal to chezmoi's `settings.json` (*Unit traps*).
 - Stop any hand-run Remote Control host before a deploy; a restart that applies a `Slice=` change drops its sessions (*Activating it*).
-- Take a toggle's subject back through the package, never an apply; a disarming PR deletes its `NotReporting` rule (*Monitoring*).
+- Take a toggle's subject back through the package, never an apply; a PR that disarms a timer adds the `legacy:` entry that removes its check file, where `component.yml` has none (*Monitoring*).
 - Change a timer's schedule or deadline in its entry under `checks:` in `component.yml`, never in the timer or the script (*Monitoring*).
 - Root writes nothing in the agent's home that the agent could replace with a link (*The host packages own it*).
 - Keep the comment-only `zprofile` block declared (*The fleet bound*).
@@ -43,8 +43,8 @@ and `homelab-daniel-box`. The dotfiles repo installs the operator's own Claude C
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and enable
   links all carry the toggle's `when:`. The agent user is the exception: the users arm takes no
   `when:`, so switching the agent off means deleting the host's `users:` entry too.
-- **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
-  false, and reconcile never restarts it (`policy: manual`).
+- **The Remote Control host ships only where `claude_code_rc_enabled` is true**, and reconcile
+  never restarts it (`policy: manual`).
 - **The lander and triage take their settings from a pins file**,
   `hosts/components/claude-code/templates/claude-land-pins.j2` or `claude-triage-pins.j2` beside it. A block var would pin nothing,
   because the host package renderer puts the inventory above a component's defaults.
@@ -71,8 +71,9 @@ shell** spawns sessions **on demand** up to `--capacity`, so only it lets the ph
 
 ## Activating it: stop any hand-run host before deploying, and re-check the trust dialog when a phone session hangs
 
-`claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
-it and its restart timer, which is the rollback. `hosts/tests/claude_code/test_claude_rc_unit.py` pins both directions.
+`claude_code_rc_enabled: true` ships, enables and starts the host; back to `false` drops its units
+from the package, and reconcile stops it and its restart timer, which is the rollback.
+`hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py` pins both directions.
 
 One prerequisite the host package cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a spawn-mode change, and when a phone session hangs at its start: `homelab-claude-update.timer` upgrades daniel-box every week with no such check.**
 
@@ -281,8 +282,8 @@ does, the reasons and the tests that hold it. Read a unit's section there before
   the operator's launcher starts
   (`hosts/tests/host_checks/test_claude_update.py::test_the_agent_gets_the_version_the_operator_runs`).
   Triage, the Renovate agent and the desktop app each have a copy this run never touches.
-- **Mode:** `claude_code_update_enabled`. The PR that sets it false takes the host out of the two alert
-  rules' `hosts:`.
+- **Mode:** `claude_code_update_enabled`. False drops the timer, its check and, through a `legacy:`
+  entry, its check file.
 - **Authoritative sources:** the release channel in the operator's `settings.json`.
 - **Abort valves:** a failure, a timeout or a version that does not start puts the launcher back
   (`hosts/tests/host_checks/test_claude_update.py::test_a_failed_update_keeps_the_version_it_found`).
@@ -295,9 +296,10 @@ does, the reasons and the tests that hold it. Read a unit's section there before
 
 ## Going back to the Claude Code version before
 
-`docs/claude/sessions/claude-code-host-units.md` has the steps, under this heading. Two of them are easy to
-miss: a plain `stop` of `homelab-claude-update.timer` does not last, because reconcile starts an
-enabled timer again, so mask it. After a rollback on daniel-box, mask it on daniel-server too.
+`docs/claude/sessions/claude-code-host-units.md` has the steps, under this heading. Three of them are
+easy to miss: a plain `stop` of `homelab-claude-update.timer` does not last, because reconcile
+starts an enabled timer again, so mask it. After a rollback on daniel-box, mask it on
+daniel-server too. `claude-update-agent` moves the agent user's copy.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
 
@@ -357,7 +359,7 @@ enabled timer again, so mask it. After a rollback on daniel-box, mask it on dani
 
 ## Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
 
-- **Scope:** a `--ff-only` pull of the agent's clone, then its venv if the lock moved, and a pull and
+- **Scope:** a `--ff-only` pull of the agent's clone, then `uv sync` on its venv, and a pull and
   `chezmoi apply` of the operator's dotfiles.
 - **Mode:** `claude_code_agent_user_enabled` gates both, and `claude_code_agent_dotfiles` the second.
 - **Authoritative sources:** the clone's `git status`, `origin/master` and the dotfiles upstream.
@@ -420,6 +422,6 @@ git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
 `docs/claude/claude-tooling.md` holds the grant.
-rootq reads root-only host state through a sudo line, and the
-agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
+rootq reads root-only host state through a sudo line, which the
+agent user does not have. Read that page before you change a
 helper, its allowlist or its grant.

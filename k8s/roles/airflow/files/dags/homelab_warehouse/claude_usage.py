@@ -4,8 +4,8 @@ Claude Code exports cumulative counters, one series per session, so a session's 
 day is how far its counter rose from where it last stood before the day began. Three things
 make that harder than PromQL's `increase()`, which gets all three wrong:
 
-- A restarted collector pod re-exports every live session under a new `instance`, so series
-  are merged `without (instance)` into one counter per session.
+- A session can be exported under more than one `instance`, so series are merged
+  `without (instance)` into one counter per session.
 - The collector forgets a series `metric_expiration` (168h) after its last update, and a
   restart forgets every idle one. A session that resumes later reappears with its whole
   lifetime total, so its baseline is its last value in the `BASELINE_LOOKBACK` before the day,
@@ -74,9 +74,6 @@ METRICS = (
     UsageMetric("tokens", "claude_code_token_usage_tokens_total", 1e11, "type"),
     UsageMetric("sessions", "claude_code_session_count_total", 100_000.0),
     UsageMetric("active_time_s", "claude_code_active_time_seconds_total", 30 * 86400.0),
-    UsageMetric("lines_of_code", "claude_code_lines_of_code_count_total", 1e7, "type"),
-    UsageMetric("commits", "claude_code_commit_count_total", 10_000.0),
-    UsageMetric("pull_requests", "claude_code_pull_request_count_total", 10_000.0),
 )
 
 

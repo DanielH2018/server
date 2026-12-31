@@ -5,7 +5,7 @@
 
 import json
 
-from renderer.builders import workload
+from renderer.builders import cron, rbac, workload
 from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
@@ -274,16 +274,10 @@ def _tagger_rbac(ctx: Context) -> list[Manifest]:
     recording client and holds this grant to the calls it records.
     """
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": TAGGER, "namespace": ctx["k8s_namespace"]},
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": TAGGER},
-            "rules": [
+        rbac.account(TAGGER, ctx["k8s_namespace"]),
+        *rbac.grant(
+            TAGGER,
+            [
                 {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
                 {
                     "apiGroups": ["apps"],
@@ -306,24 +300,8 @@ def _tagger_rbac(ctx: Context) -> list[Manifest]:
                     "verbs": ["list"],
                 },
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": TAGGER},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "ClusterRole",
-                "name": TAGGER,
-            },
-            "subjects": [
-                {
-                    "kind": "ServiceAccount",
-                    "name": TAGGER,
-                    "namespace": ctx["k8s_namespace"],
-                }
-            ],
-        },
+            (TAGGER, ctx["k8s_namespace"]),
+        ),
     ]
 
 
@@ -333,56 +311,18 @@ def _tagger(ctx: Context) -> list[Manifest]:
     prefixes = {
         upstream["host"]: upstream["prefix"] for upstream in ctx["k8s_zot_upstreams"]
     }
-    container = {
-        "name": TAGGER,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/jobs/zot_tagger.py"],
-        "env": [
-            {
-                "name": "ZOT_URL",
-                "value": f"http://zot.{namespace}.svc.cluster.local:{ctx['k8s_zot_port']}",
-            },
-            {"name": "ZOT_UPSTREAMS", "value": json.dumps(prefixes, sort_keys=True)},
-            {"name": "ZOT_PLATFORM", "value": ctx["zot_k8s_tagger_platform"]},
-            {
-                "name": "ZOT_NEW_PER_RUN",
-                "value": str(ctx["zot_k8s_tagger_new_per_run"]),
-            },
-            {"name": "ZOT_USER", "value": ctx["zot_k8s_writer_user"]},
-            workload.secret_env("ZOT_PASSWORD", WRITER_SECRET, "password"),
-            # The API server's CA, which the automounted token volume carries.
-            {
-                "name": "SSL_CERT_FILE",
-                "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-            },
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-            {"name": "PYTHONUNBUFFERED", "value": "1"},
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {"name": "zot-tagger-code", "mountPath": "/jobs", "readOnly": True}
-        ],
-        "resources": workload.container_resources(
-            cpu_limit="200m", mem_limit="128Mi", cpu_request="10m", mem_request="48Mi"
-        ),
-    }
-    pod = {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
-        "serviceAccountName": TAGGER,
-        "automountServiceAccountToken": True,
-        "securityContext": {
-            "runAsNonRoot": True,
-            "runAsUser": 65534,
-            "runAsGroup": 65534,
-            "seccompProfile": {"type": "RuntimeDefault"},
+    env = [
+        {
+            "name": "ZOT_URL",
+            "value": f"http://zot.{namespace}.svc.cluster.local:{ctx['k8s_zot_port']}",
         },
-        "priorityClassName": "homelab-best-effort",
-        "containers": [container],
-        "volumes": [{"name": "zot-tagger-code", "configMap": {"name": TAGGER}}],
-    }
+        {"name": "ZOT_UPSTREAMS", "value": json.dumps(prefixes, sort_keys=True)},
+        {"name": "ZOT_PLATFORM", "value": ctx["zot_k8s_tagger_platform"]},
+        {"name": "ZOT_NEW_PER_RUN", "value": str(ctx["zot_k8s_tagger_new_per_run"])},
+        {"name": "ZOT_USER", "value": ctx["zot_k8s_writer_user"]},
+        workload.secret_env("ZOT_PASSWORD", WRITER_SECRET, "password"),
+        {"name": "PYTHONUNBUFFERED", "value": "1"},
+    ]
     return [
         {
             "apiVersion": "v1",
@@ -390,35 +330,24 @@ def _tagger(ctx: Context) -> list[Manifest]:
             "metadata": {"name": TAGGER, "namespace": namespace},
             "data": role_scripts(ctx, "files/zot_tagger.py"),
         },
-        {
-            "apiVersion": "batch/v1",
-            "kind": "CronJob",
-            "metadata": {"name": TAGGER, "namespace": namespace},
-            "spec": {
-                "schedule": ctx["zot_k8s_tagger_schedule"],
-                "timeZone": "Etc/UTC",
-                "concurrencyPolicy": "Forbid",
-                # A missed run is not made up: the next one reads the workloads again.
-                "startingDeadlineSeconds": 300,
-                "successfulJobsHistoryLimit": 1,
-                "failedJobsHistoryLimit": 2,
-                "jobTemplate": {
-                    "metadata": {"labels": {"app": TAGGER}},
-                    "spec": {
-                        "activeDeadlineSeconds": ctx["zot_k8s_tagger_deadline_seconds"],
-                        # No retry: the next run is one period away.
-                        "backoffLimit": 0,
-                        "ttlSecondsAfterFinished": ctx[
-                            "zot_k8s_tagger_job_ttl_seconds"
-                        ],
-                        "template": {
-                            "metadata": {
-                                "labels": {"app": TAGGER, "netpol-baseline": "enforced"}
-                            },
-                            "spec": pod,
-                        },
-                    },
-                },
-            },
-        },
+        cron.cron_job(
+            TAGGER,
+            namespace,
+            ctx["zot_k8s_tagger_schedule"],
+            cron.script_pod(
+                ctx,
+                TAGGER,
+                "/jobs/zot_tagger.py",
+                env,
+                {"name": TAGGER},
+                cpu_limit="200m",
+                mem_limit="128Mi",
+                mem_request="48Mi",
+            ),
+            deadline=ctx["zot_k8s_tagger_deadline_seconds"],
+            ttl=ctx["zot_k8s_tagger_job_ttl_seconds"],
+            # A missed run is not made up: the next one reads the workloads again.
+            starting_deadline=300,
+            labels={"netpol-baseline": "enforced"},
+        ),
     ]

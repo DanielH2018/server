@@ -5,9 +5,8 @@
 `{{ ... }}` the moment a value it asserts on — a retry count, a URL, a threshold — moves into
 a role default, and a pattern that matches nothing passes (#3178).
 
-The render goes through `validate/render_lib/shell.py`, the gate that already renders these for
-its `bash -n` and shellcheck pass, so what a guard asserts on cannot drift from what that gate
-lints. Secret values render as `STUB` (the `DECIDED:` rule in `lib/render_guard.py`), so a
+`scripts/validate/render_lib/` lints the scripts each host package and k8s role ships, not the
+renders here. Secret values render as `STUB` (the `DECIDED:` rule in `lib/render_guard.py`), so a
 guard built on this keys on field names, never on credential-shaped values.
 
 A template is addressed by its (plane, role, name) triple rather than a role name: shell
@@ -19,9 +18,48 @@ name as its role, which is where its path puts them: `hosts/components/<name>/te
 from functools import cache
 from pathlib import Path
 
-from lib.repo_paths import K8S_ROLES
-from validate.render_lib.shell import COMPONENTS, discover_templates, template_context
-from validate.validate_lib.shipped_render import render_shipped_text
+from _setup_render import COMPONENTS
+from _shipped_render import render_shipped_text
+from lib.estate import role_defaults
+from lib.git import tracked_matching
+from lib.render_context import render_context
+from lib.repo_paths import K8S_ROLES, REPO
+from validate.validate_lib.host_specs import load_component, load_package
+
+
+def _component_host(name: str) -> str | None:
+    """The first host, by name, whose `package.yml` lists component `name`, else None."""
+    for spec in sorted(COMPONENTS.parent.glob("*/package.yml")):
+        if name in load_package(spec).components:
+            return spec.parent.name
+    return None
+
+
+def template_context(path: Path, overrides: dict | None = None) -> dict:
+    """The context `path` renders with: `lib.render_context`, with `overrides` on top.
+
+    It carries the template's own defaults, because `StubUndefined` iterates empty: without them
+    a `{% for %}` over a list a role declares renders its whole body away. A host component's
+    template takes its `component.yml` `defaults:` and the host whose package lists the
+    component, as the host renderer does.
+    """
+    component = path.parents[1]
+    if component.parent != COMPONENTS:
+        return render_context(path, overrides=overrides or {})
+    spec = load_component(component / "component.yml")
+    return render_context(
+        None,
+        _component_host(component.name),
+        overrides=overrides or {},
+        component_defaults={**role_defaults(component), **spec.defaults},
+    )
+
+
+def shell_templates() -> list[Path]:
+    """Every *.sh.j2 under k8s/roles/ and under a host component's templates/."""
+    return tracked_matching(
+        REPO, "k8s/roles/**/*.sh.j2", "hosts/components/*/templates/*.sh.j2"
+    )
 
 
 def shell_template_path(plane: str, role: str, template: str) -> Path:
@@ -54,11 +92,7 @@ def render_shell_script(
     stopped rendering cannot read as a script with no findings.
     """
     path = shell_template_path(plane, role, template)
-    ctx = template_context(path, overrides=overrides)
-    try:
-        return render_shipped_text(path, ctx)
-    except RuntimeError as exc:
-        raise AssertionError(f"{plane}/{role}/{template}: {exc}") from exc
+    return render_shipped_text(path, template_context(path, overrides))
 
 
 def render_shell_texts(
@@ -73,23 +107,19 @@ def render_shell_texts(
     after, so a default aliasing an overridden secret (`x: "{{ some_secret }}"`) carries the
     override rather than the secret's STUB.
 
-    `templates` defaults to every `*.sh.j2` the gate discovers; a test hands it paths under a
+    `templates` defaults to `shell_templates()`; a test hands it paths under a
     `tmp_path` tree laid out `<plane>/<role>/templates/<name>.sh.j2`.
     """
     texts = []
-    for path in discover_templates() if templates is None else templates:
-        plane, role = _plane(path), path.parents[1].name
-        try:
-            rendered = render_shipped_text(path, template_context(path, overrides))
-        except RuntimeError as exc:
-            raise AssertionError(f"{plane}/{role}/{path.name}: {exc}") from exc
-        texts.append((plane, role, path.name, rendered))
+    for path in shell_templates() if templates is None else templates:
+        rendered = render_shipped_text(path, template_context(path, overrides))
+        texts.append((_plane(path), path.parents[1].name, path.name, rendered))
     return tuple(texts)
 
 
 @cache
 def rendered_shell_texts() -> tuple[tuple[str, str, str, str], ...]:
-    """(plane, role, template name, rendered TEXT) for every `*.sh.j2` the gate discovers.
+    """(plane, role, template name, rendered TEXT) for every `*.sh.j2` in the tree.
 
     The whole set is rendered rather than only what a caller asks for, so the render failure of
     a template no guard reads yet still arrives as a failure here — the reason

@@ -33,9 +33,9 @@ def _wait_in_a_slot(sim: Sim, held: list) -> None:
     ln = _on_the_lock_files()
     ln.merge_sha = M
 
-    def sleep(_seconds):
+    def sleep(seconds):
         held.append(slots._held_by_another(slots.lock_of(ln), slots.SLOT_NAMES))
-        sim.sleeps += 1
+        sim.slept.append(seconds)
 
     def land_wait(
         sha, services, primary, cap_s, window_grace_s, on_root_alone, on_ready

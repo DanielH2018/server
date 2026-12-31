@@ -110,8 +110,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. `journalctl -t longhorn-backup-health` names it. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
   # The backup check is red for tier-coverage from minute 1, and a second problem class,
@@ -143,8 +143,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for tier-coverage.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. `journalctl -t longhorn-backup-health` names it. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
       - eval_time: 5m
@@ -162,8 +162,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for tier-coverage.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. `journalctl -t longhorn-backup-health` names it. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
           - exp_labels:
@@ -178,8 +178,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for failed-jobs.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. `journalctl -t longhorn-backup-health` names the check. Read
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. `journalctl -t longhorn-backup-health` names it. Read
                 docs/recovery/longhorn-disaster-recovery.md after it.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/
 
@@ -221,8 +221,7 @@ tests:
               description: >-
                 The newest backup of notes-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -234,12 +233,11 @@ tests:
               volume: old-data
             exp_annotations:
               summary: >-
-                daniel-box: old-data failed its restore test twice; no tested copy is left.
+                daniel-box: old-data failed its restore test twice; no tested copy is listed.
               description: >-
                 The newest backup of old-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -255,8 +253,7 @@ tests:
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -272,8 +269,7 @@ tests:
               description: >-
                 The newest backup of odd-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
       - eval_time: 75m
         alertname: LonghornRestoreTestFailed
@@ -288,12 +284,11 @@ tests:
               volume: old-data
             exp_annotations:
               summary: >-
-                daniel-box: old-data failed its restore test twice; no tested copy is left.
+                daniel-box: old-data failed its restore test twice; no tested copy is listed.
               description: >-
                 The newest backup of old-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -309,8 +304,7 @@ tests:
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -326,8 +320,7 @@ tests:
               description: >-
                 The newest backup of odd-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
 
   - interval: 1m
@@ -996,9 +989,10 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the weekly AIDE check failed or found an unexplained change.'
               description: >-
-                Cause: unexplained-changes. Run `journalctl -t aide-check` on daniel-box. Once
-                every path is reviewed, run `sudo /usr/lib/homelab/aide-check --accept`, then
-                `sudo systemctl start homelab-aide-check.service`.
+                Cause: unexplained-changes. Run `journalctl -t aide-check` on daniel-box. For
+                unexplained-changes, review every path, then run
+                `sudo /usr/lib/homelab/aide-check --accept`, which clears this. For any other cause,
+                fix it, then run `sudo systemctl start homelab-aide-check.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#aidecheckfailed
   # A check no host package lists stops writing at time 0 with a 600s deadline. HostCheckOverdue
   # crosses its own deadline series at 11m, holds pending through 12m and fires at 13m. A pod exporter's check with
@@ -1641,79 +1635,6 @@ tests:
         exp_alerts: []
 
   # The daniel-pi0 verdicts that need a hold.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x40 1x10'
-    alert_rule_test:
-      - eval_time: 33m
-        alertname: PiWatchdogFailed
-        exp_alerts: []
-      - eval_time: 35m
-        alertname: PiWatchdogFailed
-        exp_alerts:
-          - exp_labels: {check: pi-watchdog-health, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
-            exp_annotations:
-              summary: 'daniel-pi0: the watchdog daemon is stopped, or it rebooted the board.'
-              description: >-
-                Either watchdog.service on daniel-pi0 has not been active for 30 minutes, or the daemon
-                rebooted the board in the last day. Run `grep watchdog-health
-                /var/log/pi-health/health.log | tail -1` on daniel-pi0 to read which, and the reason.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
-      - eval_time: 46m
-        alertname: PiWatchdogFailed
-        exp_alerts: []
-
-  # An apply's stop, 8 minutes long, ends before the `for` does, so the rule never fires.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="pi-watchdog-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x7 1x40'
-    alert_rule_test:
-      - eval_time: 9m
-        alertname: PiWatchdogFailed
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: PiWatchdogFailed
-        exp_alerts: []
-
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x40 1x10'
-    alert_rule_test:
-      - eval_time: 33m
-        alertname: PiAuditFailed
-        exp_alerts: []
-      - eval_time: 35m
-        alertname: PiAuditFailed
-        exp_alerts:
-          - exp_labels: {check: pi-audit-health, instance: daniel-pi0, job: node-pi, origin: daniel-pi0, severity: warning, service: daniel-pi0}
-            exp_annotations:
-              summary: 'daniel-pi0: auditd is not writing its log.'
-              description: >-
-                pi-audit-health on daniel-pi0 has read status=down for 30 minutes: auditd.service is not
-                active, or /var/log/audit/audit.log has had no write for an hour. Read
-                `df -m /var/log` on daniel-pi0, then run `sudo systemctl restart auditd`.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
-      - eval_time: 46m
-        alertname: PiAuditFailed
-        exp_alerts: []
-
-  # The cycles after a boot read the restored log's old mtime. They end before the `for` does, so
-  # the rule never fires.
-  - interval: 1m
-    input_series:
-      - series: 'homelab_check_success{check="pi-audit-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
-        values: '1x3 0x15 1x40'
-    alert_rule_test:
-      - eval_time: 18m
-        alertname: PiAuditFailed
-        exp_alerts: []
-      - eval_time: 40m
-        alertname: PiAuditFailed
-        exp_alerts: []
-
   - interval: 1m
     input_series:
       - series: 'homelab_check_success{check="pi-power-wake", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'

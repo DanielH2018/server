@@ -1,7 +1,4 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# The image's content tag is computed from the build inputs, with no upstream version scheme, so Renovate's k8s-defaults manager has nothing to bump. Flux
-# applies this role, so the flag's live reader is Renovate's automerge denylist.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version scheme — Renovate can never generate an update PR for it, so there is no bump event to auto-deploy regardless of the migrating-state PVC shape below"
 # DECIDED: no claim is snapshotted before a deploy (operator, 2026-12-28). A failed revision
@@ -26,7 +23,7 @@ code_server_k8s_workspace_size: 1Gi
 # .npm and friends are root-owned, so they stay out of the workspace claim, which holds only
 # user-owned state.
 
-# Mirrors resources('4.0', '4096M', '0.10', '256M') — a dev env that runs builds.
+# A dev env that runs builds.
 code_server_k8s_cpu_limit: "4"
 code_server_k8s_mem_limit: 4096Mi
 code_server_k8s_cpu_request: "100m"
@@ -124,7 +121,6 @@ code_server_k8s_rust_sha256: cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e
 code_server_k8s_rust_src_url: "https://static.rust-lang.org/dist/rust-src-{{ code_server_k8s_rust_version }}.tar.xz"
 code_server_k8s_rust_src_sha256: 7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128
 
-# The claims the renderer emits for this role, which the code-server Kustomization applies.
 k8s_claims:
   - name: "{{ code_server_k8s_claim }}"
     storage_class: "{{ code_server_k8s_storage_class }}"
@@ -133,13 +129,7 @@ k8s_claims:
     storage_class: "{{ code_server_k8s_workspace_storage_class }}"
     size: "{{ code_server_k8s_workspace_size }}"
 
-# The budget of the code-server-prepull Kustomization, whose Job pulls this role's image onto
-# its node before the code-server Kustomization applies (scripts/renderer/renderer_lib/prepull.py).
-# The Deployment is `Recreate`, so without it the old pod stops before the new pod's pull
-# starts, and the editor is down for the whole pull. With it, the old pod keeps serving while
-# the image arrives. 4500s covers a full re-pull at the slowest GHCR rate seen to daniel-box. The
-# Job has no deadline, so a slower pull costs that revision its verdict, the Job keeps pulling, and
-# Flux applies code-server on a later retry.
+# The budget of `code-server-prepull`. It covers a full re-pull at the slowest GHCR rate seen to daniel-box.
 flux_prepull_timeout: 4500s
 
 image_builder_builds:

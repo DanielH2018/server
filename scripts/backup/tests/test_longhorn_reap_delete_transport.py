@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Unit tests for the two entry points' own delete transport.
+"""The reaper's own delete transport: the server wait and the client cap above it.
 
-Both deletes go through host_lib.kubectl_runner, like the reads, but with a longer timeout
+The delete goes through host_lib.kubectl_runner, like the reads, but with a longer timeout
 bound to the runner: kubectl's own `--timeout` is a SERVER-side wait, so a client-side cap
 under it would kill the process before the server-side bound could ever return. Imported directly
 here (not run as a subprocess like test_longhorn_reap_entrypoints.py) so `subprocess.run`
@@ -12,95 +12,27 @@ ever sees argv, never the Python-side `timeout=` the caller passed in. The patch
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_delete_transport.py
 """
 
-import json
+import subprocess
 
 import host_lib
-import pytest
-from backup.longhorn_reap_lib import backups as backups_mod
+from backup import longhorn_reap
 from backup.longhorn_reap_lib import logic
-from backup.longhorn_reap_lib import snapshots as snapshots_mod
 
 
-class _FakeCompleted:
-    def __init__(self, returncode=0, stdout="", stderr=""):
-        self.returncode = returncode
-        self.stdout = stdout
-        self.stderr = stderr
-
-
-class _FakeResponse:
-    """Stands in for what `urlopen` yields; `_purge` uses it only as a context manager."""
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_exc):
-        return False
-
-
-def _record_subprocess_run(monkeypatch, calls, result=None):
-    """Capture every `subprocess.run` the shared kubectl runner makes, returning `result`."""
+def test_a_delete_passes_both_the_server_wait_and_the_subprocess_cap(monkeypatch):
+    calls = []
 
     def fake_run(argv, **kwargs):
         calls.append((argv, kwargs))
-        return result or _FakeCompleted()
+        return subprocess.CompletedProcess(argv, 0, stdout="", stderr="")
 
     monkeypatch.setattr(host_lib.subprocess, "run", fake_run)
-
-
-@pytest.mark.parametrize(
-    "delete",
-    [backups_mod._delete_backup, snapshots_mod._delete_snapshot],
-    ids=["backups", "snapshots"],
-)
-def test_a_delete_passes_both_the_server_wait_and_the_subprocess_cap(
-    monkeypatch, delete
-):
-    calls = []
-    _record_subprocess_run(monkeypatch, calls)
     config = logic.parse_reap_config({"LONGHORN_REAP_DELETE_TIMEOUT_S": "100"})
-    rc, _out = delete("some-cr", config)
+    rc, _out = longhorn_reap._delete_backup("some-cr", config)
     assert rc == 0
     argv, kwargs = calls[0]
     assert "--timeout=100s" in argv
     assert kwargs["timeout"] == 100 + logic.DELETE_TIMEOUT_MARGIN_S, (
-        "an unbounded delete hangs the whole run with nothing reported -- the snapshot "
-        "reaper wedged for 23 minutes that way on 2026-08-16"
-    )
-
-
-# Snapshots: a rejected purge POST is counted
-
-
-def _kubectl_with_a_ready_manager(*_args):
-    status = {
-        "phase": "Running",
-        "podIP": "10.0.0.5",
-        "containerStatuses": [{"ready": True}],
-    }
-    pod = {"spec": {"nodeName": "this-node"}, "status": status}
-    return 0, json.dumps({"items": [pod]})
-
-
-def test_purge_returns_zero_when_every_post_is_accepted(monkeypatch):
-    monkeypatch.setattr(
-        snapshots_mod.urllib.request, "urlopen", lambda *a, **k: _FakeResponse()
-    )
-    rc = snapshots_mod._purge(
-        _kubectl_with_a_ready_manager, "this-node", {"vol-a", "vol-b"}
-    )
-    assert rc == 0
-
-
-def test_purge_counts_every_rejected_post(monkeypatch):
-    def reject(*_args, **_kwargs):
-        raise OSError("connection refused")
-
-    monkeypatch.setattr(snapshots_mod.urllib.request, "urlopen", reject)
-    rc = snapshots_mod._purge(
-        _kubectl_with_a_ready_manager, "this-node", {"vol-a", "vol-b"}
-    )
-    assert rc == 2, (
-        "a run whose purges were all rejected reclaims nothing; returning 0 made it exit as a "
-        "success with every deleted snapshot marked removed but never coalesced"
+        "an unbounded delete hangs the whole run with nothing reported -- one "
+        "wedged for 23 minutes that way on 2026-08-16"
     )

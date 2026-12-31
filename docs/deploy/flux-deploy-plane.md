@@ -7,12 +7,152 @@ No other path deploys a workload. `k8s/roles/flux/CLAUDE.md` holds the rules for
 
 This page covers these jobs:
 
-- **Read what Flux does**, and what its alerts mean: *Alerts* and *Reading Flux objects*.
-- **Stop one service**: *Stopping one service: `flux_suspend`*.
-- **Recover a broken or rebuilt Flux**: *Recovering Flux by hand* and *Bootstrapping Flux on a
-  rebuilt cluster*.
-- **Clear a deploy hold**: *Verification*.
-- **Remove a service**: *Retiring a flux-owned service*.
+- **Stop, undo or resume a deploy**: [A held or failed deploy](#a-held-or-failed-deploy).
+- **Read what Flux does**, and what its alerts mean: [Alerts](#alerts) and
+  [Reading Flux objects](#reading-flux-objects).
+- **Stop one service**: [Stopping one service](#stopping-one-service-flux_suspend).
+- **Recover a broken or rebuilt Flux**: [Recovering Flux by hand](#recovering-flux-by-hand) and
+  [Bootstrapping Flux on a rebuilt cluster](#bootstrapping-flux-on-a-rebuilt-cluster).
+- **Remove a service**: [Retiring a flux-owned service](#retiring-a-flux-owned-service).
+
+## A held or failed deploy
+
+When a deploy fails its check, `promote` writes the repository variable `DEPLOY_HOLD`. No deploy
+runs while it reads anything but `none`. `land.sh` also refuses to merge a PR that changes a
+role, a secret the cluster reads or the service list. Read the hold before you change anything:
+
+```bash
+gh variable get DEPLOY_HOLD -R DanielH2018/server
+uv run python scripts/diagnostics/probe.py landing
+```
+
+`probe.py landing` also shows whether `prod` is `last-good`. `prod` is the version Flux applies,
+and `last-good` is the last version that passed its check.
+
+**To stop all deploys**, set a hold with a reason. An agent may set a hold without asking. Read
+the variable first, because a set over a standing hold replaces the commit it records, which
+`land.sh` and the reset check read.
+
+```bash
+gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
+```
+
+A hold stops new deploys only. To stop one service, see
+[Stopping one service](#stopping-one-service-flux_suspend). To stop Flux itself, see
+[Stopping everything](#stopping-everything).
+
+### Clearing a hold
+
+Find the value in this table, do what its row says, then clear.
+
+| `DEPLOY_HOLD` reads | Was the cluster put back? | What next |
+|---|---|---|
+| `<commit> failed=<names>` | Yes, to `last-good`. Not when the reset itself failed. | Read why the named parts failed. Land a fix or a revert (*Undo a change*). For a cause outside the commit, repair it, then see *A failed deploy Job*. |
+| `<commit> unverified` | The check ended with no verdict. `probe.py landing` shows whether `prod` is `last-good`. | When `prod` is not `last-good`, dispatch [the reset](#the-reset-input) first (**operator-only**). Then clear. |
+| `<commit> stateful=<names>` | No. The commit gives a snapshot role a new version, so a reset could put the old version on changed data. | Work [the revert runbook](../recovery/drills/volume-snapshot-drills.md#choosing-the-branch). Its last step clears the hold. |
+| `<commit>` alone | No. A [forward-only tag](#forward-only-tags) failed, or its gate refused the commit before anything moved. | Fix forward. Never revert. |
+| `<commit> suspended-changed=<tags>` | Nothing moved. | Merge a commit that reverts the change or resumes the tag, then clear. A clear without one holds again. |
+| A word that someone set | Nothing moved. | Ask whoever set it. Before you resume a suspended tag, follow [Break Glass](../recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag). |
+
+Clearing a hold is the operator's decision: set `DEPLOY_HOLD` back to `none`, then dispatch
+`promote` for the tip of master. An agent may run the clear once the operator approves its
+permission prompt.
+
+```bash
+gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
+gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
+```
+
+`decide` promotes the newest eligible commit, a fix that merged after the failed commit
+included. With no newer commit it promotes the failed one again.
+
+Two faults hold again after a clear:
+
+- **A failed Job that stands under an unchanged name.** Flux does not re-run it (*A failed
+  deploy Job*).
+- **A broken daniel-pi5 that still reads Ready.** The `homepage` Deployment prefers that node
+  for its second copy, so a pod that cannot start there fails the rollout. When the failed name
+  is `homepage` and its stuck pod is on daniel-pi5, first run
+  `sudo k3s kubectl cordon daniel-pi5` on daniel-box (**operator-only**). After the repair, run
+  `sudo k3s kubectl uncordon daniel-pi5`, or the node stays unused.
+
+### A failed deploy Job
+
+A promotion runs Jobs before and after a tag applies. Flux never re-runs a failed Job under the
+same name. Deleting a Job is **operator-only**.
+
+| Kustomization | What failed, and what still runs | Next step |
+|---|---|---|
+| `<tag>-snapshot` | The snapshot before the update. `<tag>` did not apply, so its data is unchanged. | Fix the cause and delete the Job, and Flux creates it again. The tag's next version also renames it. |
+| `<tag>-prepull` | The image pull before the update, after three retries. `<tag>` did not apply. A pull that only outlasts its timeout keeps going, and a later retry applies `<tag>`. | Fix the cause and delete the Job, or land a new image tag, which renames it. |
+| `traefik-precheck` | The CrowdSec LAPI rejected the bouncer key. The old Traefik pod serves. | Follow *To recover from a failed `traefik-precheck`* in [Secret Rotation](secret-rotation.md). |
+| `pihole-precheck` | pihole-2 had no ready endpoint, so the first Pi-hole did not roll. | Repair pihole-2. Deleting the Job does not release the hold. When only a new version of the first Pi-hole repairs pihole-2, land a PR that sets `pihole_k8s_sibling_guard` to `false`. |
+| `<tag>-verify` | The check after the update. | For a cause outside the commit, delete the Job before the clear, by [the drills page](../recovery/drills/volume-snapshot-drills.md#a-verify-job-that-failed-for-an-environmental-reason). |
+| `soak` | A service alerted or its pods failed after the update. | Read the Job's `failed-services:` line (*The soak Job*). For a soak that does not end, see *Ending a stuck soak*. |
+
+### Undo a change
+
+A change that passed its check is undone by a revert. Press *Revert* on the merged pull request,
+then land the revert:
+
+```bash
+./scripts/deploy_tools/land.sh --pr <revert PR> --arm-merge --await-merge --detach && cc-wait land <revert PR>
+```
+
+**While a hold stands**, `land.sh` refuses the revert, so the operator merges it by hand
+(**operator-only**):
+
+1. Open the revert as a ready pull request, not a draft, and wait for green checks.
+1. Merge it on GitHub with *Squash and merge*. Keep any `Removes-Object:` line in the message
+   (*Removing an object on purpose*).
+1. Wait until CI on master is green for that merge.
+1. Clear the hold and dispatch `promote`, with the two commands under *Clearing a hold*. Clear
+   only now, because an earlier clear lets the next promotion apply the bad commit again.
+1. To see the result, run
+   `./scripts/deploy_tools/land.sh --pr <revert PR> --detach && cc-wait land <revert PR>`.
+
+A revert does not undo everything:
+
+- **Never revert an upgrade of k3s, Longhorn or MetalLB.** Fix forward. See
+  [the k3s upgrade](../recovery/upgrades/k3s-upgrade.md),
+  [the Longhorn upgrade](../recovery/upgrades/longhorn-upgrade.md) and *Forward-only tags*.
+- **A revert restores the old image, not the old data.** For a service with a snapshot, work
+  [the revert runbook](../recovery/drills/volume-snapshot-drills.md#choosing-the-branch).
+- **A host package rolls back its own way.** See
+  [Rolling a host back](host-packages.md#rolling-a-host-back).
+
+### The reset input
+
+A `promote` dispatch with `reset_to_last_good` moves `prod` to `last-good` and does nothing else.
+Dispatching it is **operator-only**.
+
+```bash
+gh workflow run promote.yml -R DanielH2018/server --ref master -f reset_to_last_good=true
+```
+
+- **Never reset across a snapshot role with a new version, or a changed forward-only tag.** The old
+  version would meet data that the new one may have changed. The reset does not check this.
+- **It refuses without a hold**, because the next promotion would move `prod` forward again.
+- **It refuses while a run is between its move of `prod` and its verdict.** The refusal names
+  `prod`'s commit and the running `promote` runs. Wait for that run's `settle`, or cancel it with
+  `gh run cancel <run-id> -R DanielH2018/server`, then dispatch again.
+- It refuses a dispatch that also sets `sha` or `verify_drill`, and it ignores the reboot window.
+
+Only the operator's account and the workflow's own `GITHUB_TOKEN` can start or re-run `promote`.
+A run that any other account starts skips every job and fails in `refuse-starter`. The reset runs
+in the concurrency group `promote-reset`, so it does not wait behind a verification.
+`scripts/deploy_tools/promote_lib/reset.py` holds the rules.
+
+### A registry with no `last-good`
+
+A registry with neither `prod` nor `last-good` is the first run. When that run fails its check,
+there is nothing to reset to, so `settle` writes the hold and leaves `prod`. Once the hold is
+cleared, every `decide` ends as `error`. After a second read confirms that `last-good` is absent,
+the operator tags the digest they accept as good (**operator-only**):
+
+```bash
+flux tag artifact oci://ghcr.io/danielh2018/homelab-manifests@<digest> --tag last-good
+```
 
 ## What runs
 
@@ -122,47 +262,24 @@ true. A rule about suspension therefore matches `suspended="true"`.
 
 ### The reconcile rate
 
-**Each promotion and each expired 30-minute interval starts a reconcile.** The Kustomizations
-all follow the one `OCIRepository` `homelab`. Each `promote` run pushes
-`sha-<commit>` with the revision `master@sha1:<commit>`, so the digest changes even when the
-bundle does not. When `prod` moves, the Kustomize controller reconciles every Kustomization, and
-the reconcile restarts its 30-minute interval. The interval fires only when no promotion
-lands within 30 minutes of the last one, so a change made by hand in the cluster is undone
-within 30 minutes. The root Kustomization `homelab`, which applies only the Kustomizations,
+**Every promotion and every expired 30-minute interval reconciles every Kustomization.** All
+follow the one `OCIRepository` `homelab`, and each promotion changes its digest. A change made by
+hand in the cluster is therefore undone within 30 minutes. The root Kustomization `homelab`
 keeps a 10-minute interval. The extra reconciles are accepted as a cost of the one-artifact
-design. Flux reconciles every Kustomization whose source revision changes, and it has no
-setting that skips a Kustomization whose path is unchanged. Scoping the reconciles would need
-one source per tag. `verify` does not need the extra reconciles, because it expects statuses
-only from T's changed set (*Verification*, where T is the commit being verified). For a
-Kustomization outside that set, the reconcile is an apply that changes nothing.
+design. A Kustomization that waits on a dependency also requeues every 5 seconds, the
+`--requeue-dependency` the flux role sets, and the controller has a 2-CPU limit to pay for that.
 
-**Dependency requeues add more reconcile attempts than the applies do.** When `prod` moves,
-a Kustomization whose dependency has not yet applied the new revision reads
-`DependencyNotReady`. It requeues every 5 seconds, the `--requeue-dependency` the flux role
-sets, until the dependency is Ready (*The timeout follows the chain*). Each attempt patches the
-Kustomization's status, but it builds nothing and applies nothing. The deepest chain ends
-requeue most, and a Kustomization with no `dependsOn` never requeues. The requeues are
-accepted too. A longer `--requeue-dependency` would cut them, but each `dependsOn` hop of
-every rollout could then wait up to that longer interval. The role gives the controller a
-2-CPU limit to pay for the short interval. The controller's throttled share is the share of its
-CPU periods that hit the limit. If that share goes above 20% over a day, return the flag to 30
-seconds. This prints the share, from 0 to 1:
+If the controller's throttled share goes above 20% over a day, return the flag to 30 seconds.
+`chained_timeout.py` sizes `verify`'s wait from the same interval, and `test_chained_timeout.py`
+fails when the two differ. This prints the share, from 0 to 1:
 
 ```bash
 uv run python scripts/diagnostics/probe.py metric \
   'sum(increase(container_cpu_cfs_throttled_periods_total{namespace="flux-system",pod=~"kustomize-controller.*",container="manager"}[1d])) / sum(increase(container_cpu_cfs_periods_total{namespace="flux-system",pod=~"kustomize-controller.*",container="manager"}[1d]))'
 ```
 
-`chained_timeout.py` sizes `verify`'s wait from the same interval, and
-`scripts/deploy_tools/tests/promote/test_chained_timeout.py` fails when it differs from the flag
-the role renders.
-
-The interval sets the floor of the rate, and each merge to master adds to it. To read it, use
-`gotk_reconcile_duration_seconds_count` from the `flux` scrape job. The audit log does not carry
-it, because the audit policy drops the Kustomize controller's status patches. Loki does not carry
-it either: the Alloy pods pipeline drops both log lines at info
-(`k8s/roles/loki-homelab/CLAUDE.md`), so count them in `kubectl -n flux-system logs`. A full
-reconcile and a requeue each count once.
+To read the reconcile rate, use `gotk_reconcile_duration_seconds_count` from the `flux` scrape
+job.
 
 ## Alerts
 
@@ -179,8 +296,9 @@ Alertmanager. Every rule carries `service="flux"`.
       target for a controller with no pod, so `ScrapeTargetDown` cannot see that loss. This rule
       carries no shadow label.
 - **`FluxNotReady`, warning.** A Kustomization, or the `OCIRepository` `homelab`, has had a
-  Ready condition other than `True` for 15 minutes. The rule names `homelab`, so the verify
-  drill's `verify-drill`, which is meant to read Ready=False, never fires it. The `soak`
+  Ready condition other than `True` for 15 minutes. So has the `OCIRepository` `last-good`. The
+  rule names those two sources, so the verify drill's `verify-drill`, which is meant to read
+  Ready=False, never fires it. The `soak`
   Kustomization reads Ready=Unknown for as long as its Job runs, which passes 15 minutes on
   a busy revision, so the rule fires for `soak` only on Ready=False. The Job's deadline sits
   below the Kustomization's `timeout`, so a stuck soak ends Ready=False and fires it. The rule also
@@ -245,7 +363,7 @@ series each, which the `deploy-pipeline` scrape job collects. The rules read fiv
 The sixth, `homelab_deploy_read_timestamp_seconds`, is the epoch second the cycle read that
 state. No rule reads it. The deploy page reads it beside
 `homelab_deploy_unpromoted_age_seconds`, the age it dates
-(`docs/deploy/landing/deploy-page.md`, *Needs attention*).
+(`hosts/components/deploy-ui/CLAUDE.md`, *Rules for editing the daemon and the page*).
 
 The seventh, `homelab_deploy_last_good_pushed_timestamp_seconds`, is the epoch second
 `last-good`'s commit was pushed to master. No rule reads it either. The deploy page reads it
@@ -259,13 +377,14 @@ gate.
 
 - **`DeployHoldActive`, warning.** A hold has stood for 15 minutes, so `promote` moves `prod`
   nowhere. Alertmanager repeats it every 24 hours while the hold stands, not every 6. Read
-  the hold with `probe.py landing`, and clear it as *Clearing a hold* below says.
+  the hold with `probe.py landing`, and clear it as [Clearing a hold](#clearing-a-hold) says.
 - **`PromotionStalled`, warning.** A green master commit that `prod` lacks went green more
   than 2 hours ago, and no hold stands. Either `promote` is not running, or its runs end
   without moving `prod`, such as a run that never settles and leaves every later run
   reporting `current`. Read the workflow's recent runs. A run that ended without its
   `settle` job is named in the next run's Decide step, and that run's `reconcile` job
-  moves `last-good` or writes the hold (*Verification* below). After a move, `reconcile`
+  moves `last-good` or writes the hold
+  ([A promotion that never settles](#a-promotion-that-never-settles)). After a move, `reconcile`
   dispatches a run for master's newest green commit, so that commit does not wait for the
   next merge. A hold silences this alert, because
   `DeployHoldActive` already pages that state. The reboot window silences it too, because
@@ -308,44 +427,24 @@ takeover drops the annotation and the pod rolls once.
 
 ## A Flux-owned service stays Flux-owned
 
-**The operator ruled on 2026-11-06 that a service does not move off Flux.** A Flux-owned
-service stays Flux-owned, or it retires through *Retiring a flux-owned service*. No procedure
-moves a service off Flux.
-
-To recover from a bad role change, fix the role forward. To stop the role's reconciliation
-meanwhile, use *Stopping one service: `flux_suspend`*.
-
-Three things hold the ruling on the tree:
-
-- **The tag rule.** `scripts/deploy_tools/tag_rule.py:refusals` refuses a tag that leaves the
-  bundle while its role directory stays. Arm 6 of the render-diff gates prints this on a pull
-  request, and `promote.py check-bundle --against-prod` applies the same rule before any push:
-
-  ```text
-  arm 6: nut leaves the bundle while k8s/roles/nut/ stays. Restore its containers_list
-  entry, or remove the role with it to retire the service (docs/deploy/flux-deploy-plane.md, *Retiring
-  a flux-owned service*).
-  ```
-
-- **No ownership flag.** Every `k8s/services.yml` entry is Flux's, so no key marks one.
-- **No local path.** No local script applies a k8s entry: `promote` and Flux do, and
-  `land.sh` gates the tags a PR changed.
+**The operator ruled on 2026-11-06 that a service does not move off Flux.** It stays Flux-owned,
+or it retires through *Retiring a flux-owned service*. To recover from a bad role change, fix the
+role forward. To stop the role's reconciliation meanwhile, use *Stopping one service:
+`flux_suspend`*. The tag rule refuses a bundle that drops a tag while its role directory stays
+(*The tag rule*). No `k8s/services.yml` key marks ownership, and no local script applies a k8s
+entry.
 
 ## Reading Flux objects
 
-The read-only identity that plain `kubectl` uses reads every Flux kind. The vendored
-ClusterRole `flux-view-flux-system` carries the label
-`rbac.authorization.k8s.io/aggregate-to-view`, so Kubernetes adds its `get`, `list` and
-`watch` on six Flux API groups to `view`, which that identity binds. No change to
-`k3s_readonly_crd_api_groups` is needed. The operator accepted the aggregation on 2026-10-12.
+Plain `kubectl` reads every Flux kind. The vendored ClusterRole `flux-view-flux-system`
+aggregates into `view`, which the read-only identity binds. The operator accepted that
+aggregation on 2026-10-12, and `tests/k8s/rbac/test_aggregated_clusterroles.py` fails a Flux
+upgrade that widens it. To check the controllers after a deploy:
 
-Two guards in `tests/k8s/rbac/test_aggregated_clusterroles.py` keep the grant from
-widening unseen. Every ClusterRole that aggregates into `view`, `edit` or `admin` must be on
-that module's allowlist with a reason. `flux-view-flux-system` must stay read-only on exactly
-its six groups, so a Flux upgrade that widens it fails CI.
-
-To check the controllers after a deploy, run `kubectl -n flux-system get deploy` and
-`uv run python scripts/diagnostics/probe.py health flux`.
+```bash
+kubectl -n flux-system get deploy
+uv run python scripts/diagnostics/probe.py health flux
+```
 
 ## What Flux follows
 
@@ -388,8 +487,15 @@ applies the suspended object (*A hand suspend uses its own field manager* under 
 service* below).
 
 The two branches that apply by hand render at `last-good`'s commit. Read it, as
-`<last-good SHA>`, from the `org.opencontainers.image.revision` key of `last-good`'s manifest
-in GHCR. While source-controller runs, the `OCIRepository` `last-good` reports the same key:
+`<last-good SHA>`, from `last-good`'s manifest in GHCR. The `REVISION` column of this command
+reads `master@sha1:<commit>`, and the SHA is the part after the last colon. Keep the filter,
+because without it the command times out:
+
+```bash
+flux list artifacts oci://ghcr.io/danielh2018/homelab-manifests --filter-regex '^(prod|last-good)$'
+```
+
+While source-controller runs, the `OCIRepository` `last-good` reports the same revision:
 
 ```bash
 kubectl -n flux-system get ocirepository last-good -o jsonpath='{.status.artifact.metadata.org\.opencontainers\.image\.revision}'
@@ -411,7 +517,10 @@ A release whose controllers do not run leaves the Kustomization `flux` applying 
 components. The restored controller would re-apply them from `prod` at its next reconcile of
 `flux`, so this branch has the same shape as *A broken sync object*, in this order:
 
-1. Hold promotions, so no promotion moves `prod` past the reset:
+1. Hold promotions, so no promotion moves `prod` past the reset. Read the hold first with
+   `gh variable get DEPLOY_HOLD -R DanielH2018/server`. When it reads `none`, set it. When it
+   holds a value already, leave it, because promotions are stopped and the reset checks the
+   commit that the value names:
 
     ```bash
     gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
@@ -465,13 +574,8 @@ components. The restored controller would re-apply them from `prod` at its next 
     sudo k3s kubectl -n flux-system patch kustomization flux --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
     ```
 
-    Then land the revert of the upgrade, clear the hold and dispatch `promote`, by *Clearing
-    a hold* under *Verification*:
-
-    ```bash
-    gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
-    gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
-    ```
+    Then revert the upgrade and clear the hold, by the steps for a standing hold under
+    [Undo a change](#undo-a-change).
 
 ### Stopping everything
 
@@ -538,8 +642,8 @@ to fetch the commit that fixes it. In this order:
     sudo k3s kubectl -n flux-system patch kustomization flux-deferred --type merge --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
     ```
 
-    Then land the revert of the broken change, clear the hold and dispatch `promote`, as step 6
-    of *A broken controller upgrade* does.
+    Then revert the broken change and clear the hold, by the steps for a standing hold under
+    [Undo a change](#undo-a-change).
 
 - **Why `--force-conflicts`.** `kustomize-controller`'s own Apply entry owns every field of the
   sync objects. A server-side apply by another manager that sets a different value on an
@@ -628,9 +732,15 @@ step 1, or run them from another logged-in machine.
       snapshot role would apply `last-good`'s image onto data R may have migrated. The
       forward-only hold forbids a reset across a forward-only tag for the same reason.
 
-    Once the hold is settled, read `prod`'s commit without the cluster, from the
-    `org.opencontainers.image.revision` key of `prod`'s manifest in GHCR. Render at that
-    commit, in placeholder mode. Name every published tag with
+    Once the hold is settled, read `prod`'s commit without the cluster, from `prod`'s manifest
+    in GHCR. The `REVISION` column reads `master@sha1:<commit>`, and the SHA is the part after
+    the last colon. Keep the filter, because without it the command times out:
+
+    ```bash
+    flux list artifacts oci://ghcr.io/danielh2018/homelab-manifests --filter-regex '^(prod|last-good)$'
+    ```
+
+    Render at that commit, in placeholder mode. Name every published tag with
     `--role`, as `promote`'s *Build the bundle* step does: a render without `--role` writes
     `cluster/` alone, and steps 6 and 9 need its `flux/` files.
 
@@ -643,9 +753,9 @@ step 1, or run them from another logged-in machine.
       Follow [the break-glass scenario for that outage](../recovery/break-glass.md#scenario-github-ghcr-or-sigstore-is-unreachable)
       instead.
 
-3. Apply the Flux components and wait for the three controllers. `cluster/flux/secret.yaml`
-   holds `${...}` placeholders, so it is not applied by hand: the `flux` Kustomization
-   applies it with substitution once `cluster-vars` is up.
+3. Apply the Flux components and wait for the three controllers. Apply only `components.yaml`
+   by hand. The `flux` Kustomization applies the other files of `cluster/flux/` after step 9,
+   with the `sops-age` key from step 4.
 
     ```bash
     sudo k3s kubectl apply --server-side --field-manager=kustomize-controller -f <out>/cluster/flux/components.yaml
@@ -820,10 +930,10 @@ three checks hold it there:
 **A hand suspend uses its own field manager.** It is **operator-only**, because it needs the
 k3s admin kubeconfig. To stop one service now:
 
-1. Set the promotion hold with
-   `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`, and note the reason.
-   A hand suspend is not in `digests.json`, so a revision that changes a hand-suspended tag
-   times out `verify`.
+1. Read the hold with `gh variable get DEPLOY_HOLD -R DanielH2018/server`. When it reads
+   `none`, set it with `gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server`, and
+   note the reason. When it holds a value already, leave it. A hand suspend is not in
+   `digests.json`, so a revision that changes a hand-suspended tag times out `verify`.
     - **When GitHub cannot be reached**, skip this step and record the reason and the time in
       a local file on daniel-box. Steps 2 and 3 need only the LAN. Once the WAN returns, run
       this step's `gh variable set DEPLOY_HOLD` first, before any resume, because a queued
@@ -855,10 +965,8 @@ the `kubectl` prefix, and the next reconcile would revert it.
 The `promote` workflow, `.github/workflows/promote.yml`, runs after each successful push run
 of CI on master. It publishes the commit as the OCI artifact
 `ghcr.io/danielh2018/homelab-manifests:sha-<commit>` and moves the tag `prod` to the newest
-published master commit. The `OCIRepository` `homelab` follows `prod`. While no
-`containers_list` entry was published, the bundle's root Kustomization is empty, so a
-move changes nothing in the cluster but the commit Flux reports. These are the
-main jobs of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
+published master commit. The `OCIRepository` `homelab` follows `prod`. These are the main jobs
+of a promotion, and the header of `.github/workflows/promote.yml` describes every job:
 
 1. `contexts` checks out the triggering commit and refuses one that is not on master. It builds
    the bundle (*The bundle*), runs `promote.py check-bundle` over it, and scans it with
@@ -872,16 +980,17 @@ main jobs of a promotion, and the header of `.github/workflows/promote.yml` desc
    that loses no object without a declaration (*Removing an object on purpose*). A serial
    commit changes that order (*A serial commit deploys alone*). `decide` prints
    one line, `trigger=<sha> verdict=<verdict> target=<sha>`, where the verdict is
-   `promote`, `held`, `current` or `error`. On `promote` it pulls `prod`'s bundle and the
-   target's before anything moves, and hands both to `verify`. Its one write is
-   `DEPLOY_HOLD`, set to the target's SHA when the target fails the forward-only gate
-   (*Forward-only tags*).
+   `promote`, `held`, `current`, `deferred` or `error`. On `promote` it pulls `prod`'s bundle
+   and the target's before anything moves, and hands both to `verify`. Its one write is
+   `DEPLOY_HOLD`: the target's SHA when the target fails the forward-only gate
+   (*Forward-only tags*), or `<sha> suspended-changed=<tags>` when it changes a suspended tag.
 1. `tag` checks out no repository code. On the verdict `promote` it moves `prod` to
    `sha-<target>` and writes that digest to the repository variable `PROD_DIGEST`.
 1. `verify` runs `promote.py verify <target>` with `contents: read` and `statuses: read`, and
    prints `good` or `failed` (*Verification*).
 1. `settle` checks out no repository code. It moves `last-good` on `good`, and otherwise
-   writes the hold and resets `prod`, unless the target changes a forward-only tag. Then it reads CI's green push runs on master, newest
+   writes the hold and resets `prod`, unless the target changes a forward-only tag or gives a
+   snapshot role a new version. Then it reads CI's green push runs on master, newest
    first. When the newest is for a commit newer than the target, `settle`
    dispatches `promote` again with `-f sha=<that commit>`. The job token makes the dispatch,
    under `actions: write`, which only `settle` and `reconcile` hold. A run whose `tag` found `prod`
@@ -889,12 +998,8 @@ main jobs of a promotion, and the header of `.github/workflows/promote.yml` desc
 
 The repository variable `DEPLOY_HOLD` stops promotion. The value `none` means no hold, and any
 other value holds, so a mistyped hold still holds. An empty or missing variable makes `decide`
-print `error`, and no tag moves. To set a hold, write a reason. To clear it, write `none`:
-
-```bash
-gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
-gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
-```
+print `error`, and no tag moves. [A held or failed deploy](#a-held-or-failed-deploy) has the
+commands that set and clear a hold.
 
 The `block-footguns` hook (`.claude/hooks/_deploy_plane_rule.py`) treats each direction
 differently:
@@ -909,14 +1014,10 @@ differently:
 
 Reading either variable with `gh variable get` stays allowed.
 
-A dispatch from master with the input `sha` publishes and promotes from that commit rather
-than master's tip. `contexts` refuses it unless it descends from `origin/master`, then re-reads
-its CI through the check-runs API with `promote.py ci-verdict`, and refuses anything but
-green. This is how a run resumes after a hold is cleared:
-
-```bash
-gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>
-```
+A dispatch from master with the input `sha` publishes that commit. `decide` still promotes the
+newest eligible commit on master, so a dispatch with an old SHA is not a rollback. `contexts`
+refuses the SHA unless it is on `origin/master`, then re-reads its CI through the check-runs API
+with `promote.py ci-verdict`, and refuses anything but green.
 
 A dispatch of the workflow from master with the input `verify_drill` pushes the bundle
 unsigned to the tag `verify-drill`, for the flux role's signature drill. It skips `promote`
@@ -928,148 +1029,50 @@ run fails if the verification succeeds.
 
 ## Verification
 
-`scripts/deploy_tools/promote_lib/verify_promotion.py` holds the rules. After `tag` moves `prod` to T, `verify` waits on the commit statuses that
-notification-controller posts on T:
+After `tag` moves `prod` to a commit T, `verify` waits for the commit statuses that
+notification-controller posts on T, one per Kustomization.
+`scripts/deploy_tools/promote_lib/verify_promotion.py` holds the rules.
 
-- **What it expects.** `flux/homelab`, plus `flux/<name>` for every name in T's changed set.
-  `changed_set.changed_set` computes the set from T's `digests.json` and `prod`'s, as it does
-  for `land.sh`'s wait. The set holds each name whose `footprint` moved, and every
-  Kustomization whose `dependsOn` chain reaches one, such as a tag's `-deferred`. It also holds
-  each per-tag kind a moved tag depends on, such as its `-prepull` or `-precheck`: those sit
-  above the tag in the chain, so only the tag's footprint brings them in. A suspended
-  Kustomization is left out: one whose document sets `spec.suspend: true`, and every
-  Kustomization of a tag that T's `digests.json` marks `suspended`. A change under `_unclassified`, or a bundle with no
-  `digests.json`, expects every name, and an empty set expects `flux/homelab` alone. The set
-  also holds `soak` whenever it holds a tag, because `soak` has no `dependsOn` chain to join
-  through.
-- **The soak gates.** `verify` expects `flux/soak` like any other name in the set, so a
-  revision whose soak never posts times out and holds, and a `flux/soak` `failure` holds.
-  `land-wait` never waits on `soak` Ready. It reads the `flux/soak` status on R, the merge
-  commit it waits on (`docs/deploy/landing/landing.md`).
-- **What it never expects.** A Kustomization outside the set, so a failure that T did not
-  cause never holds; the Flux alerts page it instead. A dependent whose status on `prod`'s
-  commit already read `failure` is logged as `excused <name>` and not expected. `decide`
-  records those statuses before `prod` moves, and `verify` reads that record rather than
-  `prod`'s commit. A dependent is a member of the set only through its `dependsOn`
-  chain, so a name whose footprint T changed is never excused.
-- **Superseded.** Each poll reads `prod`'s digest before T's statuses, and once more before
-  a `failed` verdict. When `prod` names another digest, a later run moved it past T, and
-  `verify` prints `superseded` and exits 0. A failed read keeps the wait going and never reads
-  as superseded. So does a read that finds `prod` absent, because no run deletes `prod`.
-  GHCR has answered such a 404 for a `prod` that exists. The next poll is the retry, and the
-  timeout bounds it. `verify` logs such a 404 with the response's `x-github-request-id` and
-  `Date`, and so does every workflow step that reads a tag through `live_tag`, so a report to
-  GitHub can name the request. A run is superseded only while `promote.SUPERSEDE` is on
-  (*A superseding promotion skips the wait*, below).
-- **T, not the trigger.** `decide` may pick a commit newer than the one whose CI started the
-  run, and Flux posts statuses only on the commit `prod` names. `verify` reads T's own bundle,
-  which `decide` pulled, never the `out/` this run rendered.
-- **Only this promotion's statuses count.** `tag` stamps the time just before it moves
-  `prod`, and `verify` ignores any status on T updated more than a minute before that. A
-  commit promoted a second time, after a hold on it was cleared, still carries the first
-  promotion's statuses, and an old `failure` would otherwise hold it again at the first read.
-- **A second promotion of T resets those statuses.** Flux posts nothing for a result that
-  repeats its newest status on a commit, so `verify` would wait for a post that never comes.
-  Before the move, `tag` therefore posts `pending` for every `flux/` status on T, about one a
-  second. The first promotion of a commit has none to reset. A post that fails logs a warning
-  and does not stop the move.
+- **What it expects.** `flux/homelab`, plus `flux/<name>` for every name T changes and every
+  Kustomization that depends on one (`scripts/deploy_tools/changed_set.py`). A set that holds a
+  tag also holds `soak`. A suspended Kustomization is left out. A failure of a name T did not
+  change never holds, and the Flux alerts page it instead.
 - **The verdict.** Every expected status `success` is `good`. Any `failure` or `error` is
-  `failed`. A missing or `pending` status keeps the wait going and never reads as success, so
-  the timeout ends it as `failed`, naming each name that had no `success`. *The timeout
-  follows the chain* below derives it.
-- **A Longhorn hop's failures are provisional.** The longhorn-manager pods serve the admission
-  webhook that every PersistentVolumeClaim's dry run calls. The manager DaemonSet rolls one pod
-  at a time, so a webhook call can still fail while the one serving pod is busy, or on a node
-  loss. A Kustomization holding a claim that reconciles in that window posts
-  `failure`, then recovers on its next retry. So while `longhorn` is in
-  the set, a `failure` or `error` on any other name is provisional, not only on a claim
-  holder, because `crowdsec`'s failed claim also holds `traefik` and the routed tags behind
-  it. A provisional failure ends the wait in one of two ways:
-  - once `flux/longhorn` has read `success` for two of the bundle's largest
-    `retryInterval`, 4 minutes;
-  - while `flux/longhorn` has not read `success`, once `longhorn`'s own `timeout` plus
-    those 4 minutes have passed since `verify` first read the failure, 14 minutes. So a
-    `longhorn` that hangs or never posts holds then, not at `verify`'s timeout.
-  - A `flux/longhorn` failure stays final. The cost is that a real failure during a
-    Longhorn hop holds up to 14 minutes later than it would otherwise.
-    `scripts/deploy_tools/promote_lib/storage_rollout.py` holds the rule.
-  - Notification-controller's status description carries only the event reason, such as
-    `reconciliation failed`. So `verify` cannot match on the message the webhook returned.
-  - A `dependsOn` edge from every claim-holding tag to `longhorn` was the other remedy. It
-    pulls 95 dependents into a Longhorn hop's set through `crowdsec` and `traefik`. A
-    `longhorn` that stays not-Ready through a node outage would also hold every one of them
-    at `DependencyNotReady`, so it was rejected.
-- **A `kustomize-controller` rollout's failures are provisional.** A hop that changes
-  `kustomize-controller`'s own Deployment replaces the pod that is reconciling. The old pod
-  posts `failure` for `flux` and for `soak` as it goes, and the new pod posts `success` for
-  `flux` about 12 seconds later and waits on the same soak Job again. So while `flux` is in
-  the set, a `failure` or `error` on `flux` or `soak` is provisional, and a later `success`
-  reads good. With none, each turns final at its own bound:
-  - `flux` 15 minutes after the poll that first read the failure, so a real `flux` failure
-    does not hold at `verify`'s timeout, which can run to hours.
-  - `soak` at `verify`'s timeout, because its `success` comes only when the soak Job
-    completes. The cost is that a real soak failure in a Flux hop resets `prod` only then.
-  - A failure on any other name stays final.
-    `scripts/deploy_tools/promote_lib/controller_rollout.py` holds the rule.
+  `failed`. A status that is still missing or `pending` at the timeout is `failed` too.
+- **Only this promotion's statuses count.** `verify` ignores a status older than the move of
+  `prod`. Flux posts nothing for a result that repeats its newest status on a commit, so before
+  a second promotion of T, `tag` posts `pending` for every `flux/` status on T.
+- **Superseded.** When `prod` names another digest, a later run moved it, and `verify` prints
+  `superseded` and writes nothing. GHCR has answered 404 for a tag that exists, so every job
+  reads an absent tag again before it acts on it.
+- **Provisional failures.** While Longhorn upgrades, a failure of any other name can still turn
+  into a success (`storage_rollout.py`). The same holds for `flux` and `soak` while
+  `kustomize-controller` upgrades (`controller_rollout.py`).
+- **Excused dependents.** A dependent whose own files T did not change, and whose status read
+  `failure` before the move, is logged as `excused <name>`.
 
-`settle` applies the verdict:
+`settle` then applies the verdict. `good` tags the bundle `last-good`. Anything else writes one of
+the holds under *Clearing a hold*. For `failed=` and `unverified` it then resets `prod` to
+`last-good`. For `stateful=` and for a commit alone it leaves `prod` on T and tags T `held`.
 
-- **`good`** tags `sha-<T>` as `last-good`.
-- **Anything else** writes `<T> failed=<names>` to `DEPLOY_HOLD`, then resets `prod` to the
-  digest `decide` read for `last-good`, then writes that digest to `PROD_DIGEST`. The hold
-  comes first, so a reset
-  that fails still stops the next promotion. A hold write that fails still attempts the
-  reset, and the step names both results. A `verify` that ended with no verdict, because it
-  crashed, timed out as a job or was cancelled, holds as `<T> unverified`.
-- **Anything else, when T changes a forward-only tag**, writes T's SHA alone to
-  `DEPLOY_HOLD`, tags `sha-<T>` as `held` and leaves `prod` on T (*Forward-only tags*).
-- **Anything else, when T changes a snapshot role**, writes `<T> stateful=<names>` to
-  `DEPLOY_HOLD`, tags `sha-<T>` as `held`, leaves `prod` on T, and the `post` job posts the
-  hold (*Snapshot roles hold without a reset*). This branch comes before the forward-only one.
+**Every move of `prod` writes `PROD_DIGEST`**: `tag` on a promotion, `settle` on a reset and
+`reset-move` on a hand reset. `ProdMovedOutsidePromote` pages on a mismatch.
 
-**Every move of `prod` writes `PROD_DIGEST`**: `tag` on a promotion, and `settle` on a reset.
-A failed write fails the job after the move. The deploy-pipeline exporter compares the variable
-with `prod`'s live digest, and `ProdMovedOutsidePromote` pages on a mismatch.
+**A verification in flight blocks the next one.**
 
-**Both `prod` and `last-good` exist, or neither does.** A registry with neither tag is the
-first run, which promotes the newest eligible commit. Only a `good` verdict writes
-`last-good`. `decide` therefore never takes `prod`'s digest for a verified one: that version
-may still be in verification, and a later failure would reset to it.
+- While `prod` and `last-good` differ and `prod` is not the `held` digest, `decide` waits, for up
+  to 350 minutes, and then ends as `current`. That commit waits for the next merge, a manual
+  dispatch or the window-end dispatch.
+- `tag` moves `prod` only while it still names the digest `decide` read and `DEPLOY_HOLD` still
+  reads `none`. `settle` writes nothing once a later run has moved `prod`.
+- `verify` and `settle` join no concurrency group, because GitHub would drop a pending `settle`
+  with its hold unwritten.
+- With `promote.SUPERSEDE` on, `decide` may promote T over a verification of P instead of
+  waiting, under the conditions in `scripts/deploy_tools/promote_lib/supersede.py`. T's
+  verification then covers P's changes too. One window stays open by decision: `settle` reads
+  `prod` and then writes, so a P that fails as T's `tag` moves `prod` can still reset it.
 
-A first run on an empty registry has two costs:
-
-- From its move of `prod` until its `settle` tags `last-good`, every other `decide` reads
-  `prod` alone and ends as `error`. Each commit such a run would have promoted waits for the
-  next run.
-- A first run that fails its verification has no `last-good` to reset to, so `settle` writes
-  the hold and leaves `prod` where it is. Once the hold is cleared, every `decide` ends as
-  `error`. After a second read confirms that the tag is absent, the operator tags the
-  digest they accept as good (**operator-only**):
-
-  ```bash
-  flux tag artifact oci://ghcr.io/danielh2018/homelab-manifests@<digest> --tag last-good
-  ```
-
-**A verification in flight blocks the next one.** Two checks enforce it:
-
-- `prod` and `last-good` name the same digest except between a run's `tag` and its `settle`,
-  or after a hold without a reset. While they differ and `prod` is not the `held` digest,
-  `decide` waits, re-reading `DEPLOY_HOLD` each 30 seconds, and gives up as `current` after
-  350 minutes (*The cap*). A read of `DEPLOY_HOLD` or of a tag's digest, `superseding`
-  included, that answers with a 5xx is tried again 10 seconds later, three reads in all,
-  before it ends the run as `error`. One of `prod` and `last-good` that
-  reads absent beside the other is read again up to three more times, 10 seconds apart,
-  because GHCR has answered 404 for a tag that exists. A tag still absent after those reads
-  ends the run as `error`, with the 404's `x-github-request-id` and `Date`. Any other read
-  failure ends the wait at once. After the wait, `decide` reads the commits the tags name,
-  and there a 404 on either ends the run at once. The commit such a run would have promoted
-  waits for the next merge, a manual dispatch or the window-end dispatch, and `PromotionStalled`
-  pages after two hours.
-- `tag` moves `prod` only while it still names the digest `decide` read. Two runs can decide on
-  the same `prod` when the second run's `promote` job runs while the first run's `tag` waits
-  on the group. The first `tag` moves `prod`, and the second finds it moved, logs a warning,
-  and moves and verifies nothing. The first run's `settle` then dispatches one more run, so
-  the second run's commit does not wait for the next merge (*Publishing and promotion*).
+### A serial commit deploys alone
 
 **A serial commit deploys alone.** A serial commit changes the role of a forward-only pin,
 the `flux` role, a secret's file or the service list
@@ -1089,1001 +1092,297 @@ every service, so its verdict covers no other change:
   it. `decide` reads the failure from the commit's `homelab/promote-verdict` status and promotes
   the newest eligible commit, because the fix merged after the commit it repairs.
 
-**A superseding promotion skips the wait.** With `promote.SUPERSEDE` on, a
-`decide` that finds a verification in flight may promote T over it instead of waiting, under
-the conditions `scripts/deploy_tools/promote_lib/supersede.py` states. T's verification then
-expects the names T changes against `last-good`, which covers the superseded commit's
-changes too, and `tag` tags T `superseding` so it is not superseded in turn. `decide` prints
-`<T> supersedes the verification of <P>`. Any failed condition prints why and waits as before.
-`SUPERSEDE` is on. Setting it to `False` restores the wait for every run.
+### A promotion that never settles
 
-One window stays open by decision. `settle` reads `prod` and then writes, so a P that fails as
-T's `tag` moves `prod` can still reset it. T's `verify` then prints `superseded`, and the cluster
-ends on `last-good` with P's hold set, as it would without T.
+A run that ends without its `settle` job leaves `prod` and `last-good` apart, so every later run
+reports `current`, and `PromotionStalled` pages. Once that has lasted 10 minutes
+(`LOST_SETTLE_S`), `decide` names the lost run, and the same run's `reconcile` job finishes it
+from the `homelab/promote-verdict` status that the lost run posted on `prod`'s commit:
 
-**A verdict counts only while `prod` names its target.** `settle` reads `prod`'s
-digest before it writes anything, and again before its reset. When a later run has moved
-`prod` past T, `settle` writes neither `last-good`, the hold, `held` nor the reset, and
-dispatches nothing. A failed read applies the verdict as before, and so does a read that finds
-`prod` absent. `tag` reads `DEPLOY_HOLD`
-again just before it moves `prod`, and moves nothing unless it still reads `none`. A
-superseding `tag` also moves
-nothing once `last-good` has moved since `decide` read it. A run is superseded only
-while `SUPERSEDE` is on, and both reads are inert while it is off. `scripts/deploy_tools/tests/promote/test_promote_settle_owner.py` runs both steps against fake
-binaries.
+- **`success`** moves `last-good`, then dispatches a run for master's newest green commit.
+- **`failure`** writes the hold `settle` would have written, unless a hold already stands. It
+  writes `<commit> stateful=unverified`, `<commit>` alone or `<commit> unverified`. It never
+  resets `prod`, so after `<commit> unverified` the operator dispatches *The reset input*.
+- **No status** takes the form from the roles the commit changes, and writes the same three
+  values.
 
-`tag` also reads `prod` just before the move, and moves nothing unless `prod` still names the
-digest `decide` read. When `decide` read a digest and `prod` reads absent, `tag` reads it up
-to three more times, 10 seconds apart, because no run deletes `prod` and GHCR has answered 404
-for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
-moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
-
-`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group by default and a
-newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
-the two checks, a second run could move `prod` past a T that `verify` still waits on, Flux
-would never post T's statuses, and the timeout would write a false hold. A run that never
-settles leaves `prod` and `last-good` apart, and every later run reports `current`. The
-`PromotionStalled` alert pages that stall.
-
-`decide` names one cause of that stall: a run that ended without its `settle` job, as when
-GitHub never creates the job. Once no other `promote` run whose `promote` job has
-completed has been in progress for `LOST_SETTLE_S` (10 minutes), `decide` stops waiting and
-ends `current`. A later run whose `promote` job waits behind this one on the concurrency group
-does not count: it has moved nothing. Nor does a run GitHub still lists as in progress after
-every one of its jobs completed: it can settle nothing. `decide` outputs `prod`'s commit and digest as
-`lost_settle` and `lost_settle_digest`, and the same run's `reconcile` job acts on them.
-`decide` never moves `last-good` itself, because its job holds no write to the
-registry.
-
-`reconcile` reads the `homelab/promote-verdict` commit status that the lost run's
-`verdict-status` job posted on `prod`'s commit. `verdict-status` runs beside `settle`, not
-before it, so a run that lost its `settle` still posts it. While `prod` still names the
-digest, `reconcile` acts as follows:
-
-- A `success` status described `good <digest>` moves `last-good` to the digest. Then
-  `reconcile` dispatches a run for master's newest green commit when that commit is newer,
-  as `settle` does. This run's `decide` ended `current`, so without the dispatch the
-  commit that started it would wait for the next merge.
-- A `failure` status for the digest writes the hold `settle` would have written, unless a
-  hold already stands. The status's last word is that form. `stateful`, for a commit that
-  changes a snapshot role, writes `<commit> stateful=unverified`. `no-reset`, for one that
-  changes a forward-only tag, writes `<commit>` alone. Both tag the digest `held` and leave
-  `prod`, because a reset would roll back migrated state. `reset` writes
-  `<commit> unverified`, and the operator then dispatches `reset_to_last_good` and clears the
-  hold once the reset lands.
-- A missing status, or one for another digest, takes the form from `decide`, unless a hold
-  already stands. On the lost-settle path, `decide` reads `prod`'s and `last-good`'s
-  bundles, and its `hold_form` output names the form the snapshot roles and forward-only
-  tags `prod` changes need. `stateful` writes `<commit> stateful=unverified`, and
-  `no-reset` writes `<commit>` alone; both tag the digest `held`. `reset` writes
-  `<commit> unverified`.
-
-A failed read of `prod`, the hold or the statuses writes nothing and fails the job, and the
-next run names the state again. A read that finds `prod` absent counts as a failed read. A failed read of either bundle ends `decide` as `error`, so
-`reconcile` does not run and writes no hold that would invite a reset. `decide`'s reason keeps the two operator-only commands for
-a `reconcile` that keeps failing.
-
-### Clearing a hold
-
-Clearing a hold is the operator's decision: set `DEPLOY_HOLD` back to `none` (*Publishing
-and promotion*), then dispatch `promote` with `-f sha=<master tip>`. An agent may run the clear
-once the operator approves its permission prompt. `decide` promotes the newest
-eligible commit, a fix that merged after the failed commit included. With no newer commit it
-promotes the failed one again.
-
-**A clear alone re-holds while a failed Job stands under an unchanged name.** Flux does not
-re-run a failed `<tag>-verify` Job, and the next promotion applies the same Job name, so the
-same failure holds again. When a verify Job failed for an environmental reason, delete the
-Job before the clear (**operator-only**). `docs/recovery/drills/volume-snapshot-drills.md`, *A verify Job
-that failed for an environmental reason*, has the steps.
-
-**A clear also re-holds while daniel-pi5 is broken but still reads Ready.** The `homepage`
-Deployment prefers that node for its second copy, so a pod that cannot start there fails the
-rollout. When the failed name is `homepage` and its stuck pod is on daniel-pi5, first run
-`sudo k3s kubectl cordon daniel-pi5` on daniel-box (**operator-only**). After the repair, run
-`sudo k3s kubectl uncordon daniel-pi5`, or the node stays unused.
-
-**`probe.py landing` shows the hold:**
-
-```text
-DEPLOY_HOLD (promote workflow, Flux-owned tags): none
-prod: 3cf44936 sha256:4e55da43005e   last-good: the same digest as prod
-```
-
-It reads `DEPLOY_HOLD` with one `gh variable get`, `prod` from the `OCIRepository`
-`homelab`'s `status.artifact` with the read-only `kubectl`, and `last-good` with one GHCR
-manifest fetch. Each read has a 5-second timeout. A read that fails prints `unknown` on its own
-line, and `prod` is reported equal to `last-good` only when both digests were read.
+A failed read writes nothing and fails the job, and the next run names the state again. For a
+`reconcile` that keeps failing, `decide`'s reason prints the two operator-only commands.
 
 ### Forward-only tags
 
 Longhorn supports no downgrade, and MetalLB's CRDs carry a conversion webhook, so a reset of
-`prod` after a failed bump would re-apply the older version over upgraded objects. A k8s role
-whose `defaults/main.yml` sets `flux_forward_only: true` is a forward-only tag. Three rules in
-`scripts/deploy_tools/promote_lib/forward_only.py` follow from it.
+`prod` would apply the older version over upgraded objects. A role that sets
+`flux_forward_only: true` in its defaults is a forward-only tag. A failed change to one leaves
+`prod` on the commit and holds as that commit alone
+(`scripts/deploy_tools/promote_lib/forward_only.py`).
 
-- **A hold without a reset.** `decide` names, in its `no_reset` output, each forward-only tag
-  whose `footprint` differs between T's `digests.json` and `last-good`'s, or that one of
-  the two lacks, and a name there makes its `hold_form` output `no-reset` unless T is
-  stateful. On anything but `good`, `settle` then writes T's SHA alone to `DEPLOY_HOLD`,
-  never the `failed=` form. It leaves `prod` on T and
-  tags `sha-<T>` as `held`. `decide` reads `held` once the hold is cleared: a `prod` that
-  names the `held` digest is settled, so the in-flight wait does not stall the next run.
-- **The gate.** Every commit in (`last-good`, T] that changes `k3s_longhorn_version` or
-  `k3s_metallb_version` must map to the merged PR whose merge commit it is, and that PR's
-  head must carry a successful `homelab/upgrade-gates` status. `land.sh` posts the status at
-  the merge, and `land.sh --regate <pr>` re-posts it. For a commit the move newly applies,
-  in (`prod`, T], the status must be at most six hours old.
-- **The backstop.** (`prod`, T] may change each pin in one commit only, and
-  `k3s_longhorn_version` may move one minor release at most between `prod` and T. It catches
-  a merge that bypassed `land.sh`.
-
-A commit that fails the gate or the backstop makes `decide` write T's SHA to `DEPLOY_HOLD`
-and print `held`, so nothing moves. A failed PR lookup or status read prints `error`. The way
-out is **operator-only**: fix forward through a PR, run `land.sh --regate <pr>` for each bump
+`decide` also refuses to move to a bump of `k3s_longhorn_version` or `k3s_metallb_version` whose
+PR head lacks a `homelab/upgrade-gates` status at most six hours old, which `land.sh` posts. It
+refuses two bumps of one pin in one move, and a Longhorn jump of more than one minor release. The
+way out is **operator-only**: fix forward through a PR, run `land.sh --regate <pr>` for each bump
 the hold names, then clear the hold. For a failed Longhorn bump, the recovery is
 `docs/recovery/longhorn-disaster-recovery.md`, never a revert.
 
 ### Plumbing tags are never pruned
 
 A role whose loss is an outage sets `flux_prune: false` in its defaults, so a render that drops an
-object, or the whole tag, leaves it serving. An object removed from such a tag therefore stays
-live: a dropped RecurringJob keeps running with its own `retain`. The PR that removes one names it
-and carries its **operator-only** delete. The publish fails when a member that
+object, or the whole tag, leaves it serving. A dropped RecurringJob therefore keeps running with
+its own `retain`. The PR that removes an object names it and carries its **operator-only**
+delete. The publish fails when a member that
 `scripts/deploy_tools/bundle_census.py:NAMED_MEMBERS` lists drops. Nothing reports any other
-dropped object, except that `scripts/dev/vendor_manifest.py` prints each object that a refreshed
+dropped object, except that `scripts/dev/vendor_manifest.py` prints each object a refreshed
 vendored file lacks.
 
 ### Snapshot roles hold without a reset
 
-`promote` runs in CI and cannot reach Longhorn. A reset of `prod` after a failed revision would
-apply the old image onto data the failed image may have migrated, the state `volume-snapshot`
-exists to prevent. So a failed revision that changes a snapshot role holds without a reset.
-`scripts/deploy_tools/promote_lib/stateful.py` holds the rules.
+A reset after a failed update would put the old image on data the failed image may have migrated.
+`promote` runs in CI and cannot reach Longhorn. So a failed revision that gives a snapshot role a
+new version holds without a reset (`scripts/deploy_tools/promote_lib/stateful.py`). One that changes
+only the role's settings is reset, because the same version reads the same data. The operator ruled
+on 2026-10-17 that any change to a snapshot role holds, and approved this narrower form on
+2026-12-31.
 
-- **Which revisions.** `decide` names, in its `stateful` output, each snapshot role whose
-  `own` digest differs between T's `digests.json` and `last-good`'s, or that one of the two
-  lacks. A snapshot role is a tag whose `cluster/<tag>-snapshot/job.yaml` T's bundle holds
-  (*The snapshot Job*). `own` is the digest that renames the snapshot Job, so a role whose
-  `own` is unchanged took no snapshot for T and does not count.
-- **The trigger is a changed snapshot role, not a failed one.** A revision that changes sonarr
-  and breaks traefik holds without a reset too, and traefik stays broken until the operator
-  acts. A reset would roll sonarr, which applied T, back onto data T may have migrated.
-- **The hold.** On anything but `good`, `settle` writes `<T> stateful=<names>`, where
-  `<names>` are the names `verify` printed as failed or timed out, or `unverified` when it
-  printed none. The value never takes the `failed=` form.
-  `settle` tags `sha-<T>` as `held` and leaves `prod` on T. When T also changes a
-  forward-only tag, the stateful form wins
-  (`scripts/deploy_tools/promote_lib/decision.py:Decision.hold_form`);
-  neither resets.
-- **The post.** Once the hold is written, the `post` job runs `promote.py hold`, which posts
-  to the `discord_alert_webhook` channel through the `DEPLOY_DISCORD_WEBHOOK` repository secret,
-  a copy of `discord_alert_webhook`. It names the held SHA, every changed tag and
-  every failed name, each marked as a snapshot role or not, and, when `soak` failed, the soak
-  Job and the command that reads the services it named. Then, for each changed snapshot
-  role, it prints the `digest8`, each claim's snapshot prefix, and a command block in the
-  revert runbook's Branch 1 order: classify, two suspends, the `volume_revert.py` run, two
-  resumes. Beside the classify command it prints `prod@sha256:<digest of sha-<T>>`, the
-  string a role that attempted T reads in `.status.lastAttemptedRevision`. CI cannot read the
-  cluster, so every changed snapshot role gets a block, and the classify step picks which to
-  revert. A message never passes Discord's 2,000 characters: a header that lists every tag
-  splits across messages, and no line or block is cut. Each block runs the revert once per
-  claim namespace, passing `--namespace`, and the header says so when the checkout lacks
-  `scripts/backup/volume_revert.py`. A 429
-  gets one retry after its `retry_after`, up to 10 seconds. A failed post fails the run red;
-  the hold is already written by then.
-- **The way out** is **operator-only**: the runbook in `docs/recovery/drills/volume-snapshot-drills.md`, then
-  a clear of `DEPLOY_HOLD`. A hold whose verify Job failed for an environmental reason takes
-  that runbook's *A verify Job that failed for an environmental reason*.
-
-### The reset input
-
-A `promote` dispatch with `reset_to_last_good` set moves `prod` to `last-good` and does nothing
-else. It runs only from master's copy of the workflow, and dispatching it is **operator-only**.
-It skips render, publish and promotion, and refuses a dispatch that also sets `sha` or
-`verify_drill`. `scripts/deploy_tools/promote_lib/reset.py` holds the rules.
-
-**Only two accounts can start a `promote` dispatch or re-run.** They are the operator's
-account and the workflow's own `GITHUB_TOKEN`, which `settle` dispatches with. Every job's
-`if` reads `github.triggering_actor`, so a dispatch or re-run by any other account, such as
-DanielClaudeBot, skips every job. The `refuse-starter` job then fails the run, so the refusal
-shows red. A re-run is gated too, because a re-run keeps the original run's inputs and
-`github.actor`.
-
-- **Its concurrency group is `promote-reset`, not `promote`.** In `promote`, the reset would
-  wait behind a `decide` that waits on a verification in flight, for up to 6 hours, and a
-  run that the next merge starts would evict it while it was pending.
-- **It decides, then writes.** The `reset-check` job reads with read-only tokens. The
-  `reset-move` job checks out nothing and holds `packages: write`. It moves `prod` only while
-  `prod` still names the digest `reset-check` read, and then records PROD_DIGEST. A live
-  `prod` already on `last-good` succeeds and moves nothing. Any other digest moves nothing
-  and fails, naming both.
-- **It refuses without a hold.** `DEPLOY_HOLD` reading `none`, an empty value, a missing
-  variable and a failed read all refuse. Without a hold, the next promote run would move
-  `prod` forward again. To set a hold, run `gh variable set DEPLOY_HOLD --body <reason> -R
-  DanielH2018/server` (**operator-only**).
-- **It refuses while a verification is in flight.** When `prod` and `last-good` name the same
-  digest, the reset moves nothing and succeeds. When they differ, it proceeds only if
-  `DEPLOY_HOLD`'s first word is a commit X and the digest of `sha-<X>` equals `prod`'s. That
-  hold means the run that moved `prod` has settled. Any other difference means a run is
-  between its `tag` and its `settle`. The refusal names `prod`'s commit and the in-progress
-  `promote` runs. To proceed, wait for that run's `settle`, or cancel it with `gh run cancel
-  <run-id> -R DanielH2018/server` (**operator-only**), then dispatch again.
-- **It ignores the reboot window below.** It moves `prod` back to a revision the cluster
-  already ran.
+- **A snapshot role** is a tag that renders a `<tag>-snapshot` Job. It counts when its data version
+  differs between the commit's bundle and `last-good`'s.
+- **The data version** is every image its workloads run, every claim it renders or snapshots, and its
+  `homelab/data-version` annotation. The annotation names a version that no image names, such as
+  Jellyfin's plugins.
+- **What it cannot tell counts too.** A role that `last-good` lacks counts, and so does every snapshot
+  role when `last-good`'s bundle cannot be read.
+- **A new version is enough.** A revision that gives sonarr a new image and breaks traefik holds
+  without a reset too, and traefik stays broken until the operator acts.
+- **The hold** reads `<commit> stateful=<names>`, with `unverified` when `verify` named nothing.
+  It wins over the forward-only form.
+- **The post.** `promote.py hold` sends it to the Discord alert channel. It names every changed
+  tag and failed name, and prints the revert commands for each role in `stateful`.
+- **The way out** is **operator-only**:
+  [the revert runbook](../recovery/drills/volume-snapshot-drills.md), then a clear of
+  `DEPLOY_HOLD`.
 
 ### No promotion runs into the weekly reboot
 
-The reboot kills the soak Job's pod, recreates pods and fires critical rules after the move.
-The `weekly-reboot` mute is an Alertmanager route, so it silences nothing `verify` reads. A
-promotion verifying across the reboot would therefore hold.
-`scripts/deploy_tools/promote_lib/reboot_window.py` holds the rules.
+A promotion that verifies across the reboot would hold, because the reboot kills the soak Job
+and fires critical rules. `scripts/deploy_tools/promote_lib/reboot_window.py` holds the rules.
 
-- **The window.** It opens T's own derived verify timeout before the reboot, and it closes when
-  the mute ends. The reboot is the cron's fire plus `weekly_reboot_shutdown_delay_minutes`,
-  and the mute ends `weekly_reboot_mute_recovery_minutes` after the reboot. `decide` reads the
-  `weekly_reboot_*` variables from `estate/vars.yml` in its checkout.
-  At the committed schedule, the window closes at 08:15 UTC on Sunday and opens between about
-  02:05 and 07:30, depending on T.
-- **Which timeout `decide` reads.** It is T's own, from `verify_promotion.expected_set`, the
-  function `verify` calls, so the two cannot disagree.
-- **`deferred`.** Inside the window, `decide` ends the run with the verdict `deferred` and
-  moves nothing. It never waits in its job, because a wait before `verify` would come out of
-  `verify`'s budget and time out into a false hold.
-- **The window-end dispatch.** daniel-box's `homelab-promote-window-end.timer`
-  (`hosts/components/promote-window-end/`) fires at the window's end and dispatches
-  `promote.yml` with `sha` set to master's newest green commit, as `sys_user`, whose gh login
-  `refuse-starter` accepts. Its minute renders from the same `estate/vars.yml` keys, and
-  `hosts/lib/tests/components/test_promote_window_end_component.py::test_the_timer_fires_at_the_minute_the_window_ends`
-  fails when the two differ. When the dispatch fails twice, the window's commits wait for the
-  next merge, and `PromotionStalled` pages after two hours.
-- **`land-wait`.** Each poll inside the window moves the give-up deadline to the window's end
-  plus the base timeout, and prints when the window ends. `land-wait` holds no T's bundle,
-  so it reads the widest window any T has, `promotion_window.VERIFY_CAP_S`. A `land.sh`
-  deadline still caps the wait.
+- The window opens T's own verify timeout before the reboot and closes when the reboot's alert
+  mute ends. At the committed schedule it closes at 08:15 UTC on Sunday.
+- Inside it, `decide` ends as `deferred` and moves nothing. `land.sh` waits past it.
+- `homelab-promote-window-end.timer` on daniel-box dispatches `promote` when the window ends.
+  When the dispatch fails twice, the commits wait for the next merge, and `PromotionStalled`
+  pages after two hours.
 
 ### The timeout follows the chain
 
-`scripts/deploy_tools/chained_timeout.py:promote_timeout` derives `verify`'s wait from T's bundle and its changed set, the same set
-`verify` expects, so the two cannot disagree. With `dependsOn` edges, a Kustomization starts
-only after its dependencies finish, so the wait sums five terms:
+`scripts/deploy_tools/chained_timeout.py:promote_timeout` derives `verify`'s wait from the bundle
+and the changed set. It sums the longest `dependsOn` path to a changed name, the time changed
+names queue behind the `kustomize-controller` workers, the soak's own wait, the
+`OCIRepository`'s 15-second interval and the largest `retryInterval`. A change to one tag
+with no dependents waits about 22 minutes, plus the soak. The flux role sets `--concurrent` to
+`k8s_rollout_batch_width` plus one worker for the soak.
 
-- **The longest path.** The longest `dependsOn` path in T's bundle that ends at a changed
-  name. A changed name on the path counts its own `timeout`. An unchanged ancestor counts no
-  `timeout`: Flux still waits for it to reconcile T, but its apply changes nothing, and a
-  healthy one passes its health check at once. Each edge on the path counts one
-  `--requeue-dependency` interval, 5 seconds. A Kustomization whose dependency is
-  not Ready requeues after that interval and no sooner. The walk covers every Kustomization in
-  the bundle, so `cluster-vars` counts whenever it sits on the path.
-- **The queueing term.** The smaller of two bounds on when the last changed name, dependents
-  included, finishes. The first is the number of changed names divided by `--concurrent` and
-  rounded up, times the largest `timeout` among them. The second is Graham's bound for
-  greedy list scheduling: the other names' `timeout`s summed, divided by `--concurrent` and
-  rounded up, plus the largest. The first is the smaller for equal `timeout`s. The second is
-  the smaller when one long `timeout` sits among short ones, which the first would charge in
-  every round. `scripts/deploy_tools/chained_timeout.py:queueing_s` has the proof, and
-  `scripts/deploy_tools/tests/promote/test_chained_timeout.py::test_greedy_scheduling_never_finishes_past_the_queueing_bound`
-  simulates it. A Kustomization that
-  waits on health holds one of the Kustomize controller's workers, so a revision that changes more
-  names than `--concurrent` queues behind the workers. The flux role sets `--concurrent` to
-  `k8s_rollout_batch_width`, 5, plus one worker for the soak. Without the term `verify` would time out on such a revision and write a false
-  hold.
-- **What the soak needs once the changed names are Ready.** `soak` has no edges and holds its
-  own worker from the start of the rollout, so it is in neither term above. The render sizes its
-  `timeout` for every Kustomization in the bundle, so `verify` takes that wait off and keeps the
-  rest: the fleet's longest soak wait and two minutes, 18.5 minutes in all with a 15-minute rule
-  (`chained_timeout.py:_judging_s`). `verify` may therefore give up on a stuck change while the
-  Job still waits. The Job ends within a poll once `homelab` moves off R, which a reset or the
-  next promotion does. When `prod` and `last-good` differ, as after a hold with no reset, the
-  soak judges what T changes against `last-good`. The first two terms then count those names
-  too, and the expected statuses do not change.
-- **The `OCIRepository` interval**, 15 seconds.
-- **The largest `retryInterval`**, 2 minutes on every Kustomization the renderer writes.
-
-The root `homelab`'s 5-minute `timeout` is the floor of the first two terms.
-`scripts/deploy_tools/tests/promote/test_chained_timeout.py` holds
-`chained_timeout.REQUEUE_DEPENDENCY_S` equal to the `--requeue-dependency` the flux role
-renders. `tests/k8s/workloads/test_flux_role.py` holds `chained_timeout.CONCURRENT` equal to
-the `--concurrent` the role renders, less the soak's worker.
-A `dependsOn` naming a Kustomization the bundle does not hold, or a cycle, fails `verify`
-with no verdict, and `settle` holds it as `<T> unverified`.
-
-**The cap.** The derived timeout is capped at 5.5 hours, `promotion_window.VERIFY_CAP_S`. A
-`verify` job that its own `timeout-minutes` stops leaves no verdict, and `settle` writes
-`<T> unverified`, which names no Kustomization. At the cap `verify` prints `failed` with the
-names that never passed, and `settle` writes that hold like any other timeout. Three limits
-are sized from the cap, and the `promote-verify-*` and `promote-job-timeout-*` rows of
-`tests/repo/census_rows/test_census_rows_workflows.py` hold them against each other:
+The wait is capped at 5.5 hours, `promotion_window.VERIFY_CAP_S`, and three limits are sized
+from the cap:
 
 | Limit | Value | Why |
 |---|---|---|
 | `verify`'s `timeout-minutes` | 335 | above the 330-minute cap plus one poll |
-| `decide`'s in-flight wait, `IN_FLIGHT_WAIT_S` | 350 minutes | `verify`'s 335 and `settle`'s 5, plus 10 for runner queueing |
+| `decide`'s wait on a run in flight, `IN_FLIGHT_WAIT_S` | 350 minutes | `verify`'s 335 and `settle`'s 5, plus 10 for runner queueing |
 | the `promote` job's `timeout-minutes` | 360 | above the wait, and GitHub's limit for a hosted job |
-
-A wait shorter than a verification is safe and costs a promotion. `decide` gives up as
-`current` and moves nothing, and the commit waits for the next run.
-
-**The size.** At the defaults, each Kustomization's `timeout` is
-`scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`, 10 minutes:
-
-- a change to bento-pdf alone expects bento-pdf: one timeout and one queueing round, 22.3
-  minutes with the interval and the retry;
-- a change to a tag and its `-deferred` dependent: two timeouts, one hop and one round, 32.4
-  minutes;
-- a rotation that changes `cluster-vars` and the one tag that substitutes from it: the same
-  32.4 minutes for the tags;
-- the soak, which every set holding a tag also holds, adds its longest wait and two minutes. For
-  a bundle holding that rotation's two Kustomizations alone, with a longest soak wait of 210
-  seconds, the wait is 37.9 minutes. `land-wait` restates that figure as
-  `wait.py:PROMOTE_TIMEOUT_S` and gives up at twice it;
-- in the bundle published on 2026-12-26, a change to one tag and its dependents waits 1.0 to 1.8
-  hours for 60 of the 77 tags, 2.0 for sonarr, 2.9 for valheim, 3.1 for jellyfin and up to 4.2 for
-  the rest below the cap. `home-assistant`, `authelia`, `crowdsec`, `traefik`, `traefik-crds`,
-  `homelab-namespace` and `cluster-vars` reach the cap;
-- `land-wait` holds no bundle to size a wait from, so each poll it reads the listed `soak`
-  Kustomization's `timeout`, which no `verify` outlasts by more than the interval and the
-  retry, and gives up no sooner than twice that sum (`wait.py:soak_deadline_s`). A hold
-  that `settle` writes ends it sooner. A lander unit's `LAND_DEADLINE` caps the wait below that,
-  and `docs/deploy/landing/landing.md` says how the units size it. While a verification
-  of an earlier commit is in flight, M's `decide` waits on it (M is the merge commit), so
-  `land-wait` counts its timeout again from each poll that reads one, for up to
-  `IN_FLIGHT_WAIT_S`;
-- a revision that changes every caller of `workload.pod_shell` queues in rounds of up
-  to each role's `timeout`, so it can reach the cap. The soak's own chain over a whole bundle
-  is longer than the cap, so the soak's wait is clamped at the cap, as `verify`'s is. The
-  `# DECIDED:` at `promotion_window.py:VERIFY_CAP_S` records why.
 
 ## The bundle
 
-The bundle publishes the deploy tags of every entry in `k8s/services.yml`. `promote.py published-tags`
-prints them. A tag whose entry goes is left out, and the tag rule refuses that change while its role stays (*A Flux-owned service stays
-Flux-owned*). The publish floor fails `published-tags` and `check-bundle` when the list
-publishes no `coredns`, `longhorn`, `metallb` or `traefik`, so an empty or shrunken list
-publishes nothing (`scripts/deploy_tools/bundle_census.py:PUBLISH_FLOOR`).
+The bundle is the package of rendered files that Flux applies. It holds the deploy tags of every
+entry in `k8s/services.yml`, which `promote.py published-tags` prints. A list without `coredns`,
+`longhorn`, `metallb` or `traefik` publishes nothing (`bundle_census.py:PUBLISH_FLOOR`). CI
+renders it in placeholder mode (`docs/deploy/homelab-render.md`, *Placeholder mode*), so it holds
+no plaintext secret. The composite action `.github/actions/render-bundle` renders, checks, scans
+and uploads it.
 
-The build step passes each published tag to the renderer with `--role` and no
-`--secret-stubs`. No `--secret-stubs` is what selects placeholder mode, the only mode that
-publishes (`docs/deploy/homelab-render.md`, *Placeholder mode*). With no published tag the step runs
-`homelab_render.py cluster` with `--shared-only --all-images` instead, because `cluster`
-without `--role` renders every tag. That bundle holds the shared kinds and a root listing them,
-and no tag. Both branches pass `--all-images`, so the bundle's `images/digests.json` records every built image.
+- `cluster/<tag>/` holds a tag's manifests, and `flux/<tag>.yaml` holds its Kustomizations. The
+  Kustomization `<tag>` sets `prune: true` and `wait: true`.
+- The per-tag Kustomizations follow `<tag>` in that file, in the order
+  `scripts/lib/tag_kinds.py:TAG_KINDS` gives: `-deferred`, `-snapshot`, `-prepull`, `-precheck`
+  and `-verify`.
+- `<tag>`, `-snapshot`, `-prepull`, `-precheck` and `-verify` take the default deletion policy
+  (`scripts/lib/tag_kinds.py:TagKind`), so removing one deletes its objects. Every other
+  Kustomization sets `deletionPolicy: Orphan`, `flux` included, so deleting `flux` never deletes
+  the Flux CRDs.
+- `digests.json`, `images/digests.json` and the shared kinds, such as `cluster-vars` and `soak`,
+  complete it.
 
-The bundle's own steps are the composite action `.github/actions/render-bundle`. It renders the
-bundle with each ref pinned at its digest (`--image-digests`), checks it, scans it and uploads
-it. One of two jobs runs it, depending on whether the commit needs an image built:
+Each file below holds the rules of one part.
 
-1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
-   out of the newest published bundle that cosign verifies. When that bundle lacks an image and
-   an earlier run has not published, it reads again for up to 5 minutes
-   (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), so two merges close
-   together build the image once. When the record holds every image and GHCR serves each digest
-   (`scripts/deploy_tools/ci_images.py:reuse`), `contexts` runs the action itself. `images` and
-   `render` are then skipped, and `publish` follows.
-1. Otherwise `images` reuses each digest the bundle records, and builds and pushes every other
-   image.
-1. `render` then runs the action with the digests `images` settled.
+| Part | File that owns its rules |
+|---|---|
+| Layout, `digests.json`, shared kinds, reserved names | `scripts/renderer/renderer_lib/bundle.py` |
+| `dependsOn` | `scripts/renderer/renderer_lib/ordering.py` |
+| `checksum/restart` | `scripts/renderer/renderer_lib/restart.py` |
+| Placeholders, and what a render refuses | `scripts/renderer/renderer_lib/placeholders.py`, `secret_checks.py` |
+| Secrets that ship whole | `scripts/renderer/renderer_lib/sops_entries.py` |
+| The `homelab` Namespace | `scripts/renderer/renderer_lib/namespace.py` |
+| Publish census, tag rule, publish gates | `scripts/deploy_tools/bundle_census.py`, `tag_rule.py`, `bundle_gates.py` |
+| Reuse of built image digests | `scripts/deploy_tools/promote_lib/known_digests.py` |
+| Job rules and gate Jobs | `scripts/renderer/tests/_job_census.py`, `scripts/renderer/renderer_lib/cronjob_gate.py` |
+| Pre-pull, snapshot and soak | `scripts/renderer/renderer_lib/prepull.py`, `snapshot.py`, `soak.py` |
+| What the snapshot and soak Jobs do | `scripts/renderer/job_files/flux_snapshot.py`, `flux_soak.py` |
 
-`contexts` and `render` both hold read permissions only, so the shorter path gives rendering
-code no token it lacked. The `promote-publishes-the-bundle-one-job-checked` row of
-`tests/repo/census_rows/test_census_rows_workflows.py` holds the conditions that choose the path.
+A role changes how its tag is built with these.
 
-The `promote-render-tag-branch-writes-every-image-context` row of
-`tests/repo/census_rows/test_census_rows_workflows.py` fails a no-tag branch without
-`--shared-only` or `--all-images`.
-
-After the census, the step `ciphertext` runs `secret.py check <file>…` on
-every `*.sops.*` file under `out/cluster/`, and fails when it finds none. `.gitleaks.toml`
-skips those copies, so this check stands in for the scan there. The same test fails the
-workflow when the step is missing or runs after gitleaks.
-
-The bundle holds:
-
-- `cluster/<tag>/`, each published tag's manifests and their `kustomization.yaml`, with a
-  byte copy of each secret file its role ships whole (*Secrets that ship whole* below).
-- `flux/<tag>.yaml`, the Kustomization `<tag>` in `flux-system`. It applies
-  `./cluster/<tag>` from the `OCIRepository` `homelab` with `prune: true`, `wait: true`, the
-  default deletion policy and `scripts/lib/k8s_roles.py:ROLLOUT_TIMEOUT_DEFAULT`.
-  The default policy follows `prune`, so deleting the Kustomization deletes the objects it
-  applied. A tag's `-snapshot` and `-prepull` take the default policy too. `flux` and every
-  other Kustomization in the bundle set `deletionPolicy: Orphan`
-  (`docs/archive/contracts.md`, *Deletion policy*). Deleting `flux` under the default policy would
-  delete the Flux CRDs, and every Kustomization with them. Deleting `flux-deferred` would cut Flux
-  off from its source. `Orphan` is also what lets a role stop deferring a file: `<tag>` adopts the
-  objects `<tag>-deferred` applied, where a finalizer would race that and delete them first.
-  A role changes two of those fields. `flux_prune: false` in its `defaults/main.yml` renders
-  `prune: false`, and `ROLLOUT_TIMEOUT` in its `builder.py` replaces the default `timeout`.
-  Each must be a literal, and `scripts/lib/k8s_roles.py:role_defaults` refuses anything else.
-  It substitutes exactly when the render of its own directory, `cluster/<tag>/`, holds a
-  placeholder, as *Which Kustomizations substitute* below says.
-- `flux/cluster-vars.yaml` and `cluster/cluster-vars/`, the `cluster-vars` shared kind,
-  described below.
-- `flux/kustomization.yaml`, which lists every other file in `flux/`. The root Kustomization
-  `homelab` applies it.
-- `digests.json`, described below.
-
-A published tag that defers files also gets the Kustomization `<tag>-deferred`, the second
-document of `flux/<tag>.yaml`. It applies `./cluster/<tag>-deferred` with the tag's `timeout`
-and depends on `<tag>`. It always renders `prune: true`, because `flux_prune: false` reaches
-`<tag>` alone (operator ruling, 2026-10-22). A deferred object that must never
-be pruned therefore belongs in the role's own directory. The publish census admits that second document only for a tag that
-defers files (*The publish census*, the per-file rule).
-
-The per-tag kinds `<tag>-snapshot`, `<tag>-prepull` and `<tag>-verify`, follow in the same
-file in that order, each applying its own `./cluster/<tag><suffix>`. `<tag>-snapshot` inherits
-`<tag>`'s edges, and `<tag>` then depends on `<tag>-snapshot`, so the role applies only after its
-snapshot is taken. `<tag>-prepull` does the same beside it, never after it (*The pre-pull Job*
-below). `<tag>-verify` depends on the tag's last Kustomization: `<tag>-deferred` when the
-tag has one, `<tag>` otherwise. It also depends on the last Kustomization of each tag the role
-names in `flux_verify_after`, so its Jobs probe that tag's rolled pod; `crowdsec` names `traefik`
-(`RoleDefaults.verify_after`). A `K8S_APPLIES_LAST` tag waits on no other tag's
-`-snapshot` or `-verify`. A published tag whose role declares `k8s_autodeploy_snapshot_pvcs`
-renders `<tag>-snapshot` (*The snapshot Job* below). A published tag whose builder defines
-`verify(ctx)` renders `<tag>-verify`.
-`<tag>-verify` keeps the bundle's default `timeout` unless a
-Job in it sets an `activeDeadlineSeconds` within 60 seconds of it, and then takes that deadline
-plus 60 seconds, so a hung Job fails on its own deadline (`ordering.verify_timeout`).
+| Setting | Where | Effect |
+|---|---|---|
+| `flux_prune: false` | `defaults/main.yml` | `<tag>` is never pruned. `<tag>-deferred` still is. |
+| `flux_suspend: true` | `defaults/main.yml` | Flux stops reconciling the role (*Stopping one service*). |
+| `flux_forward_only: true` | `defaults/main.yml` | A failed change holds without a reset (*Forward-only tags*). |
+| `flux_prepull_timeout`, `flux_prepull_workloads` | `defaults/main.yml` | A pre-pull Job, and the workloads it pulls for. |
+| `k8s_autodeploy_snapshot_pvcs`, `flux_snapshot_migrators` | `defaults/main.yml` | A snapshot Job before each change, and whose image it records. |
+| `flux_cronjob_gates` | `defaults/main.yml` | A copy of a CronJob runs as a gate Job in `<tag>-verify`. |
+| `flux_verify_after` | `defaults/main.yml` | `<tag>-verify` also waits for another tag. |
+| `flux_health_check_exprs` | `defaults/main.yml` | `spec.healthCheckExprs` on `<tag>`. |
+| `render_sops_manifests` | `defaults/main.yml` | A Secret ships as its encrypted file (*Secrets that ship whole*). |
+| `deferred(ctx)`, `verify(ctx)`, `precheck(ctx)` | `builder.py` | The `-deferred`, `-verify` and `-precheck` files. |
+| `ROLLOUT_TIMEOUT` | `builder.py` | Replaces the default `timeout` of 10 minutes. |
+| `NO_RESTART`, `OUTSIDE_SECRETS` | `builder.py` | Which workload never rolls on a config change, and another role's Secret this one reads. |
+| `homelab/gate: schedule` | a CronJob annotation | The health gate waits for the schedule instead of a gate Job. |
 
 ### Which Kustomizations substitute
 
-The renderer decides substitution per Kustomization directory, not per tag. A directory
-substitutes when its placeholder key set is not empty: the secret keys whose sentinel value
-survives the first placeholder pass in that directory's render. `placeholders.py` computes the
-set in process, and every consumer reads that one set.
-
-- **A substituting directory's Kustomization gets two fields.**
-  `postBuild.substituteFrom` names the Secret `homelab-cluster-vars`, and `dependsOn` names
-  `cluster-vars`. The edge makes Flux wait until `cluster-vars` is Ready,
-  so the Secret exists before the build substitutes from it. The renderer also writes a
-  literal `$` there as `$$` when `$`, `{` or a secret reference follows it, and
-  substitution turns it back into `$`.
-- **Any other directory gets neither field.** Flux never substitutes it, so a literal `${`
-  reaches the cluster as written, with no escape. A route alone does not make a directory substitute,
-  because `domain` is published and renders as a literal.
-- **`cluster-vars` never substitutes.** Its directory holds no rendered template.
-- **`<tag>` and `<tag>-deferred` decide separately.** A placeholder in `cluster/<tag>/`
-  alone gives `<tag>` both fields and `<tag>-deferred` neither, and the reverse split the
-  reverse. The footprint rule still counts per tag, so a cluster-file edit moves the
-  footprint of a tag whose either directory substitutes.
-- **The projection is `spec.postBuild`.** A reader that sees only the written bundle reads
-  that field: the publish gate *source* below, and `promote.py verify`'s timeout.
-
-`scripts/renderer/tests/bundle/test_renderer_bundle.py` holds the predicate: a fixture with a
-placeholder gets both fields, one without gets neither and keeps `${HOME}` as written.
+The renderer decides substitution per directory. A directory substitutes when its render holds a
+secret placeholder (`placeholders.py`). Its Kustomization then gets `postBuild.substituteFrom`
+and a `dependsOn` on `cluster-vars`. Any other directory gets neither, so a literal `${` reaches
+the cluster as written.
 
 ### Ordering: `dependsOn`
 
-The renderer generates every `dependsOn` from its own dependency map, and no template
-writes one. The `no-template-hand-writes-depends-on` row of
-`tests/repo/census_rows/test_census_rows_text.py` fails a template that does.
-`scripts/renderer/renderer_lib/cluster.py:bundle_ordering` builds the map with `build_k8s_dep_map` over the full k8s
-`containers_list`, so a `--role` render gives a tag
-the same toposort edges as a full one. The `<tag>-deferred` edges come from the tags the
-render publishes, and the publish job renders every published tag. The edges are:
-
-- **A tag's toposort edges.** `<tag>` depends on each member of its `build_k8s_dep_map`
-  edges, whether or not the render names that member with `--role`.
-- **An edge to a name that is no k8s tag fails the render.** The keys of the dependency map
-  are every k8s tag. A `dependsOn` naming any other name would name a missing Kustomization,
-  which fails every reconcile, so `kustomization_edges` in
-  `scripts/renderer/renderer_lib/ordering.py` refuses it and the render writes nothing.
-- **A `K8S_APPLIES_LAST` tag waits on the deferred applies.** It also depends on every other
-  tag's `<tag>-deferred`, never its own, which depends on it.
-- **`<tag>-deferred` depends on `<tag>`.** It also depends on the role that creates a
-  namespace one of its documents names, by the same rule.
-  `NAMESPACE_ROLE_VARS` in the same file maps `k8s_observability_namespace` to
-  `observability`, so `netpol-baseline-deferred` waits on `observability`.
-- **`cluster-vars`**, for a substituting directory, as above.
-- **`homelab-namespace`**, for a tag with a document in `k8s_namespace` in any of its
-  directories. `bundle_ordering` passes that name, and the tag's `-snapshot`, `-prepull` and
-  `-precheck` Kustomizations copy the edge with the tag's others. The shared kind is in every
-  bundle, so the edge never names a missing Kustomization.
-- **An edge to a suspended tag is dropped.** An edge to a Kustomization of a tag whose role
-  sets `flux_suspend: true` is left out, and the annotation `homelab/suspended-deps` lists it. netpol-baseline's edges to every `<tag>-deferred` drop
-  the same way, and so do the edges among the suspended tag's own Kustomizations. The PR that
-  removes the key restores every edge in the same render. The suspended set is read over
-  every flux-owned role, so a `--role` render drops the same edges.
-
-`dependsOn` lists the names in sorted order. A cycle among the edges refuses the render, since
-Flux would hold every Kustomization on it at `DependencyNotReady`. An edge governs from the
-revision after the one that adds it, so a PR that adds an edge does not also change the
-dependent's render. `scripts/renderer/renderer_lib/ordering.py` derives the edges, and
-`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py` holds the rules.
+The renderer generates every `dependsOn`, and no template writes one. A tag depends on the tags
+it needs, on `cluster-vars` when it substitutes and on `homelab-namespace`. An edge to a
+suspended tag is dropped, and the annotation `homelab/suspended-deps` lists it. A cycle fails the
+render. An edge governs from the revision after the one that adds it, so a PR that adds an edge
+does not also change the dependent's render.
 
 ### Restart triggers: `checksum/restart`
 
-The renderer stamps the annotation `checksum/restart` on the pod template of each restart target of a
-flux-owned tag, and Kubernetes rolls the pod when the value moves.
-`scripts/renderer/renderer_lib/restart.py` holds the rule.
-
-- **Every workload is a target by default.** A Deployment, DaemonSet or StatefulSet that
-  reads a ConfigMap or Secret of its own render gets the annotation, and no role has to name
-  it. pihole's instance 2 gets its annotation in `pihole-deferred`, which waits on `pihole`,
-  so a shared ConfigMap edit rolls instance 2 only after instance 1 is Ready.
-- **A builder opts a workload out with `NO_RESTART`.** The constant maps each workload name to
-  the reason a config change must not roll it, as CoreDNS's does. The renderer
-  refuses an entry without a reason
-  (`scripts/renderer/tests/manifests/test_renderer_restart.py::test_an_opt_out_without_a_reason_is_flagged`).
-- **A builder lists another role's Secret in `OUTSIDE_SECRETS`.** The constant maps the Secret
-  name to the secrets it holds, because the render the value hashes does
-  not include that Secret.
-- **The value is per workload.** It is one SHA-256 over the ConfigMaps and Secrets
-  that the workload's own pod template names through `envFrom`, `env[].valueFrom` or
-  `volumes`, each re-serialised in canonical form. It also covers the ciphertext digest of
-  every secret those objects reference, a ConfigMap's included: traefik's static
-  ConfigMap holds `${email}`, whose text does not move when the key rotates. A YAML comment
-  edit moves nothing, and a rotated key moves the value of each workload that reads it, in
-  the revision that carries its new ciphertext.
-- **Secrets are hashed in placeholder form,** so the annotation exposes no plaintext. A
-  Secret that ships whole contributes the digest of each secret in it, never the ciphertext.
-- **A stub render stamps the same value.** It hashes the placeholder-form documents too,
-  never its own stub output.
-- **A workload that names no ConfigMap or Secret gets no annotation.** bento-pdf's is one.
-- **The render refuses** a `NO_RESTART` name that is no rendered Deployment, DaemonSet or
-  StatefulSet, and a secret that has no file. Either would leave a workload
-  that a rotation never rolls.
-
-The stamp inserts one block of lines at the place the YAML parser marks, and keeps every other
-byte of the file. A re-serialised document would drop the quotes around a `"${key}"` and change
-the type Flux substitutes into it.
-
-Two tests keep the annotation honest:
-
-- **The outside-role reference test**, in `scripts/renderer/tests/manifests/test_renderer_restart.py`,
-  fails when a flux-owned pod template names a Secret or ConfigMap that its own role does not
-  render. The annotation sees only the role's own render, so such a reference would roll
-  nothing. peanut is its named member.
-- **The restart fleet test**, `scripts/renderer/tests/manifests/test_renderer_restart_fleet.py`,
-  renders observability and pihole. It fails when a workload of either that reads a ConfigMap
-  or Secret carries no `checksum/restart`, pihole's deferred instance included.
+The renderer stamps `checksum/restart` on the pod template of each Deployment, DaemonSet and
+StatefulSet that reads a ConfigMap or Secret of its own role. The value covers those objects and
+the ciphertext of each secret they use, so a rotated key rolls every workload that reads it. A
+builder opts a workload out with `NO_RESTART`, which needs a reason. A pod that names a Secret or
+ConfigMap of another role fails
+`scripts/renderer/tests/manifests/test_renderer_restart.py`, unless `OUTSIDE_SECRETS` lists it.
 
 ### Secrets that ship whole
 
 Flux cannot substitute a value of several lines, or one that is all digits and stands alone in
-its field. Such a secret has a file in SOPS's binary format, `secrets/values/<name>.sops.bin`
-(`scripts/lib/secret_store.py`), and reaches the cluster without a placeholder. The role lists
-the Secret that holds it in `render_sops_manifests`.
-
-- **The file is copied byte for byte.** For a published tag whose role lists
-  `render_sops_manifests`, the renderer copies each file into `cluster/<tag>/` and adds a
-  `secretGenerator` entry to that directory's `kustomization.yaml`. The entry carries the
-  Secret's name, namespace, type and labels, and one `<field>=<name>.sops.bin` line per field.
-- **The tag's Kustomization gets `decryption`**, provider `sops` with the Secret `sops-age`,
-  exactly when its role lists `render_sops_manifests`. `kustomize-controller` decrypts
-  nothing without it.
-- **`kustomize-controller` decrypts each file before `kustomize` generates the Secret.** It
-  takes the file's format from the field's name, not the file's. It reads a field that ends in
-  `.json` as SOPS JSON, and the Secret then holds something other than the value. So
-  `sops-manifest-entries` refuses such a field name.
-- **Substitution cannot change the value.** A generated Secret holds base64, which has no `$`.
-- **The publish job's `ciphertext` step covers the copies**, because each has `.sops.` in its
-  name under `out/cluster/`.
-
-`scripts/renderer/tests/bundle/test_renderer_bundle_sops.py` holds the pair: vault-mcp with
-a fixture file gets the copy, the generator and `decryption`, and bento-pdf beside it gets none.
-
-**Each value arrives byte for byte.** CI's `sops-manifest-type-proof` job measures that in a kind
-cluster running the vendored controller images. Its green half ships `0123`,
-`9007199254740993` (2**53 + 1, which a float64 cannot hold) and a value of several lines, and
-compares each field of the live Secret with what went in. Its red half gives one field a name
-ending in `.json`, and must fail or bring that value back changed. The job runs on a PR that
-touches the flux pin, the SOPS pin, the registry image pin, the code that writes or attaches the
-files, or `.github/workflows/ci.yml`.
+its field. Such a secret has a file in SOPS's binary format, `secrets/values/<name>.sops.bin`,
+and the role lists the Secret that holds it in `render_sops_manifests`. The renderer copies the
+file byte for byte and adds a `secretGenerator`, and `kustomize-controller` decrypts it with
+`sops-age`. It reads a field name that ends in `.json` as SOPS JSON, so the renderer refuses
+such a name. CI's `sops-manifest-type-proof` job proves that each value arrives byte for byte.
 
 ### Shared kinds and reserved names
 
-A Kustomization that belongs to no deploy tag is a shared kind. `SHARED_KINDS` in
-`scripts/renderer/renderer_lib/bundle.py` names every one, such as `cluster-vars`. A shared kind publishes `flux/<name>.yaml` and `cluster/<name>/`, and the
-census fails a bundle that lacks either. Each member needs a footprint rule in
-`FOOTPRINT_RULES` there, which names the tags its files count for, and
-`test_every_shared_kind_has_a_footprint_rule` fails a member without one.
-
-`cluster-vars` delivers the Secret `homelab-cluster-vars` that a substituting tag's
-`postBuild` names:
-
-- `cluster/cluster-vars/` holds a byte copy of `secrets/values/<name>.sops.env` for each secret
-  a published tag substitutes, and a `kustomization.yaml` whose `secretGenerator` makes
-  `homelab-cluster-vars` in `flux-system` from them, with no name suffix.
-- `flux/cluster-vars.yaml` sets the same fields as a tag's Kustomization, no `postBuild`, and
-  `decryption` with provider `sops` and the Secret `sops-age`, the cluster's age key.
-  Flux decrypts the copies with that key in the cluster. CI holds no key, so the bundle stays
-  ciphertext until it reaches the cluster.
-- Every bundle carries the kind, whichever tags it publishes. A tag that names a secret with no
-  file fails the render under the `known-key` rule, so a deleted file cannot drop a value from the
-  Secret unnoticed.
-- Its footprint rule counts its files for every substituting tag, so a change to one secret
-  the cluster reads moves each such tag's `footprint` and no other tag's.
-- `promote.py verify` expects `flux/cluster-vars` like a tag's status whenever the kind's
-  footprint moves, its first promotion included.
-
-`homelab-namespace` is the only writer of the `homelab` Namespace and its LimitRange
-(`scripts/renderer/renderer_lib/namespace.py`):
-
-- `cluster/homelab-namespace/` holds the Namespace `k8s_namespace`, labelled with
-  `k8s_psa_labels` and `kustomize.toolkit.fluxcd.io/prune: disabled`, and the LimitRange
-  `default-container-limits` from `k8s_default_limitrange` with `type: Container`. An empty
-  `k8s_default_limitrange` renders no LimitRange, and the kind's prune then deletes the live one.
-- `flux/homelab-namespace.yaml` sets a tag's fields and no edge. Its `deletionPolicy: Orphan`
-  keeps both objects if the kind leaves the bundle.
-- Its footprint rule counts its files for every flux-owned tag, because both objects admit
-  every tag's pods.
-
-Every `cluster` render refuses a deploy tag named `homelab`, the root's name, after a
-`SHARED_KINDS` member, or after a member of `RESERVED_NAMES`, the literal list beside it. It
-also refuses a tag ending in `-deferred`, `-snapshot`, `-prepull`, `-precheck` or `-verify`. `RESERVED_NAMES` holds
-`soak` and `homelab-namespace`. Both are rendered and in `SHARED_KINDS`
-(*The soak Job*, and `homelab-namespace` above). The suffixes keep a tag's Kustomization from colliding with another tag's per-tag kind.
-The publish census refuses a published tag that takes any of these names as well.
+A shared kind is a Kustomization that belongs to no deploy tag, listed in `bundle.py:SHARED_KINDS`.
+`cluster-vars` delivers the Secret `homelab-cluster-vars` from encrypted copies, and
+`homelab-namespace` is the only writer of the `homelab` Namespace. A deploy tag cannot be named
+`homelab`, `soak` or `homelab-namespace`, or end in a per-tag suffix.
 
 ### `digests.json`
 
-The renderer computes `digests.json` in its own process. It maps each published tag and each
-shared kind to two SHA-256 digests:
-
-- `own` covers `cluster/<name>/` alone.
-- `footprint` covers every path that counts for the name: the tag's own directories, with
-  each per-tag suffix stripped, its `flux/<tag>.yaml`, and the files of each shared kind
-  whose rule lists the tag.
-
-A published tag's object also holds two fields:
-
-- `claims` lists the snapshot claims the tag's role declares in
-  `k8s_autodeploy_snapshot_pvcs`, sorted. The publish census's `-snapshot` rule reads the
-  same function, `scripts/lib/k8s_roles.py:role_defaults`.
-- `suspended` is true when the tag's rendered Kustomization sets `spec.suspend: true`.
-
-`flux/kustomization.yaml`, `digests.json` itself and `images/` count for no name. Any other
-path that no rule claims lands under `_unclassified`, with the same two digests and a `paths`
-list. `land.sh`'s wait reads `footprint` through `scripts/deploy_tools/changed_set.py`, and a
-change under `_unclassified` counts as every name changed. The docstring of
-`scripts/renderer/renderer_lib/bundle.py` defines the classification.
+The renderer maps each tag and shared kind to two digests. `own` covers `cluster/<name>/`.
+`footprint` covers every file that counts for the name, and decides which names a promotion
+waits on. A path that no rule claims counts as every name changed.
 
 ### The publish census
 
-`promote.py check-bundle out` fails the rendering job before gitleaks and before the push. It
-computes its allowlist from the inventory, `SHARED_KINDS` and the published tags' roles,
-never from the render, so a renderer bug cannot widen it. Each per-tag kind has its input:
-
-- `-deferred` when the role's builder defines `deferred(ctx)` (`deferring_tags`);
-- `-snapshot` when the role's defaults declare a non-empty `k8s_autodeploy_snapshot_pvcs`;
-- `-verify` when the role's builder defines
-  `verify(ctx)` (`verifying_tags`, which reads the same `ships_jobs` the renderer reads), or opts a CronJob into a gate Job with
-  `flux_cronjob_gates` (`RoleDefaults.cronjob_gates`). sonarr, radarr, n8n and prowlarr do
-  the first; karakeep, configarr and n8n do the second.
-
-It fails when:
-
-- `flux/` lacks a file for a published tag or a shared kind, or holds any other file;
-- `flux/kustomization.yaml` omits a file in `flux/`, or lists one that is not there;
-- `flux/<name>.yaml` breaks the per-file rule. The file must hold exactly the Kustomization
-  `<name>` applying `./cluster/<name>`, followed by each per-tag kind its inputs call for, in
-  the order `-deferred`, `-snapshot`, `-verify`, each applying `./cluster/<name><suffix>`.
-  An extra document, or a kind the inputs do not call for, fails. A shared kind's file holds
-  exactly its own Kustomization;
-- a published tag or a shared kind has no `cluster/<name>/`, or a per-tag kind its inputs
-  call for has no `cluster/<name><suffix>/`;
-- a published tag takes a reserved name;
-- a published tag's role cannot be read, or its `k8s_autodeploy_snapshot_pvcs` is not a
-  literal list;
-- `digests.json` is missing or names another set.
+`promote.py check-bundle out` fails the render job before anything is pushed. It builds its list
+of expected files from the service list and each role's settings, never from the render, so a
+renderer bug cannot widen it. A missing, extra or misplaced Kustomization fails.
 
 ### The tag rule
 
-`promote.py check-bundle out --against-prod` also compares the bundle's tags with those of the
-bundle at `prod`, which the step pulls from GHCR. `scripts/deploy_tools/tag_rule.py`
-refuses the publish when:
+`check-bundle --against-prod` compares the tags with those of the bundle at `prod`. It refuses
+the publish when:
 
 - a tag at `prod` is missing while its role directory stays;
-- `flux` is missing, whatever `prod` holds;
-- a tag at `prod` is missing and its render there holds a PersistentVolume, whether or not its
-  role directory stays. PersistentVolumes get no prune exemption
-  (`docs/archive/contracts.md`, *Wider prune exemptions*), so media-volume cannot
-  be renamed or retired while it renders `media-data`;
+- `flux` is missing;
+- a missing tag's render at `prod` holds a PersistentVolume, so media-volume cannot be renamed or
+  retired while it renders `media-data`;
 - the pull of `prod` fails.
 
-`prod` moves only on promotion, so a refusal persists through later unrelated commits until the
-tag returns or its role directory goes. The first line refuses a tag that
-leaves the bundle while its role stays (*A Flux-owned service stays Flux-owned*). To retire a service, remove its entry and its role in
-one PR (*Retiring a flux-owned service*). A registry with no `prod` is the first run, and only
-the `flux` line applies. A `prod` that reads absent while `last-good` exists is a failed pull,
-which refuses the publish. The rule reads `last-good` only when `prod` reads absent, so a 404 on
-`last-good` alone blocks no publish. Arm 6 of the render-diff gates runs the same rule on a pull
-request against the base render, so a PR usually fails before it merges.
+A refusal lasts until the tag returns or its role directory goes. Arm 6 of the render-diff gates
+runs the same rule on a pull request.
 
 ### The publish gates
 
-`check-bundle` runs three gates beside the census, in
-`scripts/deploy_tools/bundle_gates.py`. Each refusal prints one line that opens with the
-gate's name.
-
-- **source**: the gate judges each Kustomization document in `flux/<tag>.yaml` against its
-  own `spec.path` directory, so `<tag>-deferred` is judged against
-  `cluster/<tag>-deferred/`. A document with no `postBuild` applies a directory that
-  holds no `${K}` whose `K` is a secret's name. Flux would not substitute such a reference.
-  The gate pairs each `$$` first, as Flux does, so `$${K}` and a shell `${HOME}` pass. A
-  document with `postBuild` may name in `substituteFrom` only a Secret that a `secretGenerator` in
-  the bundle makes. The `cluster-vars` kind generates `homelab-cluster-vars`, the one Secret
-  a tag's `postBuild` names. The gate also fails a published tag or a shared kind whose file
-  holds no Kustomization, and a document whose `spec.path` is not a directory under
-  `cluster/`.
-- **host**: every `Host(...)` in an IngressRoute ends in `.<domain>`, the literal that
-  `estate/vars.yml` defines. A `${domain}`, a `stub-domain` and a
-  hand-written host each fail. While bento-pdf is published, its `.local.` route is the
-  gate's named member, and the gate fails when that route holds no matching Host rule.
-- **no-stub**: no file in the bundle holds a stub value, `stub-<key>` for a secret's name.
-  The gate decodes each Secret's `data` before it searches.
+`bundle_gates.py` refuses a bundle with a placeholder that Flux would not substitute, an
+IngressRoute host that does not end in the published domain, or a stub secret value. Each refusal
+opens with the gate's name.
 
 ### The Job census
 
-A Job Flux applies runs again whenever its object comes back: after a TTL deletes it, and
-after a reset or a revert restores an older bundle. A changed spec under the same name fails
-the apply, because a Job's pod template is immutable. The census in
-`scripts/renderer/tests/_job_census.py` holds every Job in the bundle to these rules, and
-`test_renderer_job_census.py` runs it over the live bundle in CI.
+A Job that Flux applies runs again whenever its object comes back, and a changed spec under the
+same name fails the apply. So each Job's name ends in a digest of its spec, no Job sets a TTL,
+and each runs one Python script from a mounted ConfigMap. `_job_census.py` holds these rules.
 
-- **Kind.** Each Job's `homelab/job-kind` annotation names its kind, and its directory must
-  admit that kind. `<tag>-snapshot/` admits `snapshot`, `soak/` admits `soak`, and
-  `<tag>-verify/` admits `verify` and `mutation`. No other directory holds a Job.
-- **No TTL.** No Job sets `ttlSecondsAfterFinished`. Prune deletes a Job once its name leaves
-  the bundle.
-- **Name.** Each name ends in `-<digest8>`, the first 8 hex digits of the SHA-256 of the
-  Job's `spec` as sorted-key JSON (`job_spec_digest8` in
-  `scripts/renderer/renderer_lib/digest8.py`). The spec holds no `${...}` placeholder,
-  because Flux substitutes it after the digest is taken. A substituted value reaches a Job
-  through a Secret.
-- **Script delivery.** Every container runs `python3 <mount>/<script>.py`, where `<mount>`
-  mounts a ConfigMap whole and `<script>.py` is one of its keys. No `-c`, no `-m` and no
-  shell. The one exception is the pre-pull Job's fixed no-op (*The pre-pull Job*). Each ConfigMap a Job mounts ends its name in `-<digest8>` of its content
-  (`configmap_digest8`). The Job's spec names the ConfigMap, so a script fix renames the Job.
-  A builder ships a script with `scripts/renderer/builders/payload.py:role_scripts`, which reads
-  the script's imports and adds each module they reach
-  (`scripts/lib/import_closure.py:closure`). To give a script a shared module, import it. An
-  import that would not ship fails the render.
-- **`backoffLimit`.** Every Job sets one: 1 for a snapshot Job, 3 for a pre-pull Job (*The
-  pre-pull Job*), 0 for a soak or verify Job, and a mutation Job's own value, with its reason
-  beside it.
-- **Rerun safety.** A mutation Job carries `homelab/rerun-safe`, naming as `<path>::<test>`
-  the test that runs it twice and finds the second run changes nothing.
-- **Connections.** A Python script in a ConfigMap the Job mounts opens every connection
-  through `open_url` in `scripts/renderer/job_files/flux_job_connect.py`, shipped
-  byte-identical beside it. A script imports only the modules in the census's
-  `ALLOWED_IMPORTS`, none of which can connect, and the modules shipped beside it, which the
-  census reads too. It builds its request with the helper's `Request`. It reads from the helper only the names in its `__all__`, reaches `urllib` only
-  through `urllib.error` or `urllib.parse`, and never touches `sys.modules`, so it cannot walk
-  through an allowed module to `urllib.request` or `socket`. It uses neither the helper module
-  nor `urllib` as a value, and reads no double-underscore name such as `__globals__`. The helper retries a refused or timed-out connect for 60
-  seconds, because kube-router can refuse a new pod until it learns its address. It never
-  retries an answer, so a flaky check fails rather than passing on its second try.
 - **Fences.** A Job's pod is a caller like any other, so each fenced Service it dials needs a peer
   that admits the Job's labels. Land the peer before the Job. No test checks this.
-- **API calls.** `scripts/renderer/job_files/flux_job_kube.py:Kube` is the shared API-server
-  client. The
-  `pod-scripts-share-one-kube-client` row (`tests/repo/_kube_client_row.py`) fails a pod script
-  that reads the ServiceAccount token without it.
-- **Parsing.** A script that reads EndpointSlice readiness or a Prometheus query
-  parses it through `scripts/renderer/job_files/flux_job_parse.py`. `parse_prom_result` raises on a `"data": null`, so a malformed
-  answer never reads as an empty one. `parse_prom_vector` also types an instant query's
-  samples. `EndpointState` keeps an absent `ready` apart from an explicit `true`, so each
-  script states which of the two it counts as ready.
-
-**A CronJob that a gate Job cannot copy is gated on its schedule.** The restore drill is one:
-a copy of it runs a real restore beside the scheduled one. Such a role goes in
-`UNGATED_BY_DESIGN` in `tests/deploy/test_cronjob_only_roles_include_the_gate.py`, and
-its CronJob carries the annotation `homelab/gate: schedule`. That test holds the two sets
-equal. `probe.py health` passes a marked CronJob with no Job for one schedule period after Flux
-first applied the revision, and fails it after that
-(`scripts/diagnostics/probe_lib/health_cronjob.py:format_schedule_gated`).
+- **A CronJob that a gate Job cannot copy is gated on its schedule**, as the restore drill is. It
+  goes in `UNGATED_BY_DESIGN` in `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
+  carries the annotation `homelab/gate: schedule`.
 
 ### The pre-pull Job
 
-A `Recreate` Deployment stops its old pod before the new pod's pull starts, so a large image
-from a slow registry is an outage as long as the pull. A registry's rate can vary by two orders
-of magnitude, and at the slow end a pull of a large image takes most of an hour.
+A `Recreate` Deployment stops its old pod before the new image is pulled, so a slow registry
+would turn a large pull into an outage. A role that sets `flux_prepull_timeout` gets
+`<tag>-prepull`, and `<tag>` depends on it, so the old pod serves through the pull.
 
-A role that sets `flux_prepull_timeout` in its `defaults/main.yml` gets
-`cluster/<tag>-prepull/` and the Kustomization `<tag>-prepull`
-(`scripts/renderer/renderer_lib/prepull.py`). The directory holds one Job per distinct
-placement among the tag's Deployments and StatefulSets. A placement is the pod's
-`nodeSelector`, node affinity and `tolerations`, and the Job copies it, so the scheduler puts
-the Job where it would put the workload. A workload that names no node by
-`kubernetes.io/hostname` fails the render. Each Job runs one container per distinct image those
-workloads run, with `imagePullPolicy: IfNotPresent` and a script that exits at once, so the
-Job completes when the kubelet holds every image. `<tag>` depends on `<tag>-prepull`, so the
-old pod keeps serving through the pull and the rollout pays only the container start.
-
-A role that also sets `flux_prepull_workloads` scopes the Jobs to the Deployments and
-StatefulSets it names (`scripts/renderer/renderer_lib/ordering.py:prepull_workloads`).
-Only those must name a node and carry `sh`, and a name the render lacks fails it.
-observability names Grafana alone: its image is the role's one large pull, while
-Loki, Tempo and kube-state-metrics pin no node and ship no shell.
-
-- **The wait moves, it does not go away.** `<tag>-prepull`'s `timeout` is the role's
-  `flux_prepull_timeout`, and it holds a
-  `kustomize-controller` worker for the pull. It sits on `verify`'s chained timeout like any
-  other Kustomization, so the pull's budget stays on the critical path. What changes is
-  that the service keeps serving through it.
-- **The Job has no deadline.** A slow pull never fails a Pod, so a deadline is the only way
-  the Job could fail. Flux never re-runs a failed Job under the same name, so every later
-  revision that kept the image would hold `<tag>` at `DependencyNotReady`. Without one, a
-  pull that outlasts the `timeout` costs that revision its verdict, the Job keeps pulling,
-  and a later retry applies `<tag>`.
-- **The Job retries a failed Pod three times.** A Pod can fail without a deadline: the
-  kubelet evicts it under disk pressure, or a node reboot interrupts the pull. With no retry,
-  either one would leave a Failed Job that holds `<tag>` at `DependencyNotReady` for every
-  revision that keeps the image, until a new content tag renames the Job. An image without `sh`
-  fails every attempt, so that Job still fails, about a minute later than without the retries.
-- **A revision that keeps the images keeps the Job.** The Job's name carries a digest of its
-  spec, image refs and placement included, so only a content-tag change runs a new pull.
-- **The Job and the pod are scheduled separately.** A node cordoned between the two sends the
-  pod elsewhere, and there the rollout pays the cold pull. The rollout's own budget stays the
-  backstop for that case.
-- **Every image the Jobs pull must carry `sh`.** Each container runs `sh /opt/prepull/prepull.sh`, a
-  mounted script that echoes one line. It is a shell script because n8n's image and the
-  `alpine` init container of its runners carry no `python3`, and a container that
-  cannot start fails the Job. The census's script-delivery rule admits the shell form only in
-  a pre-pull Job, and only when the script is byte-identical to `SCRIPT` in `prepull.py`.
-- **Kubelet image garbage collection can still remove the image** between the pull and the
-  rollout if the node passes its disk high-water mark, which the rollout budget also covers.
-
-Every flux-owned role with a `Recreate` Deployment on a large image sets
-`flux_prepull_timeout`: code-server, n8n, airflow, home-assistant, valheim, jellyfin, karakeep,
-observability and `crowdsec`. The bundle holds a `<tag>-prepull` Kustomization for each, and
-`scripts/deploy_tools/bundle_census.py:prepull_tags` reads the full list from the tree. A GHCR
-role's budget is sized for the slow case, most of an hour, because a budget sized for the fast
-case fails every revision during a slow week. A Docker Hub role's budget stays minutes.
+- One Job runs per distinct placement of the tag's Deployments and StatefulSets, and copies its
+  `nodeSelector`, affinity and `tolerations`. A workload that names no node by
+  `kubernetes.io/hostname` fails the render.
+- `flux_prepull_workloads` limits the Jobs to the workloads it names
+  (`scripts/lib/k8s_roles.py:RoleDefaults.prepull_workloads`).
+- The Job has no deadline, and it retries a failed pod three times. A pull that outlasts the
+  Kustomization's `timeout` costs that revision its verdict, and the Job keeps pulling.
+- Every image a Job pulls must carry `sh`.
+- A node cordoned between the Job and the rollout sends the pod elsewhere, where the rollout pays
+  the cold pull.
 
 ### The snapshot Job
 
-A flux-owned role that declares `k8s_autodeploy_snapshot_pvcs` gets the Kustomization
-`<tag>-snapshot`, which `<tag>` depends on. It holds one Job, `snapshot-<tag>-<spec digest8>`,
-in `flux-system`, which runs `scripts/renderer/job_files/flux_snapshot.py`
-(`scripts/renderer/renderer_lib/snapshot.py` renders it). The Job's spec carries the role's
-`digest8`, the first 8 hex digits of the tag's `own` digest in `digests.json`, so every change
-to `cluster/<tag>/` renames the Job and Flux runs it again before the change applies.
+A role that declares `k8s_autodeploy_snapshot_pvcs` gets `<tag>-snapshot`, which `<tag>` depends
+on. Its Job's name carries the tag's `own` digest, so every change takes a snapshot before it
+applies. `scripts/backup/volume_revert.py` finds these snapshots by `--sha <digest8>`.
 
-- **The snapshot name** is `autodeploy-<tag>-<digest8>-<claim>-<token>`, the shape
-  `volume-snapshot` writes. `<claim>` drops a leading `<tag>-`, and `<token>` is the UTC time
-  the Job's pod starts. `volume-revert` reads these snapshots with
-  `--sha <digest8>`. The render fails when the longest name could pass 63 bytes,
-  and the Job checks again before it creates anything.
-- **The same version keeps its snapshot.** When a volume's newest `autodeploy-<tag>-` snapshot is
-  ready and carries this `digest8`, the Job keeps it, and creates and prunes nothing for that
-  claim. A change to the Job's own script or image therefore runs every Job once and costs no
-  recovery point. When the snapshot list cannot be read, every claim takes a snapshot.
-- **One copy is from before the app's last update.** Each snapshot records the app image of the
-  revision it precedes in the annotation `homelab/app-image`, and the prune spares the copy at
-  the last change of it. `k8s/roles/volume-snapshot/CLAUDE.md` has the rule and how the app's
-  image is chosen.
-- **The checks.** The Job resolves every claim, and reads the snapshot-space cap of each one
-  that needs a snapshot, before it creates any. A cap fails the Job only when the volume's
-  numbers say it is full; an empty or `"0"` cap, or a failed read, counts as uncapped. Then,
-  per claim, it creates the snapshot, waits up to `volume_snapshot_timeout` for `readyToUse`,
-  checks the listing holds the snapshot it created, and prunes the claim's `autodeploy-<tag>-`
-  snapshots to `volume_snapshot_retain`, floor 3. A `markRemoved` CR never counts toward the
-  window.
-- **An existing CR of the same name fails the Job.** The Job never adopts it, because it is
-  another run's recovery point or a `markRemoved` one. The one retry (`backoffLimit: 1`)
-  starts at least a second later, so it takes another token.
-- **A new claim is skipped.** A PVC absent live and absent from `<tag>`'s `status.inventory`
-  is new in this revision: `<tag>` has never applied it, so it holds no data. The Job logs
-  the skip with the claim's name and passes, and `<tag>` then creates the claim. On a tag's
-  first apply `<tag>` has no inventory, so every absent claim is new. A PVC the inventory
-  lists and the cluster lacks fails the Job, naming the PVC, because a claim that held data
-  is gone.
-- **A failed Job stays failed.** Flux never re-runs a Job under the same name, so after both
-  tries fail, `<tag>-snapshot` stays not Ready and `<tag>` waits. Two things clear it: the
-  role's next revision, which renames the Job, or deleting the failed Job once its cause is
-  fixed, after which Flux creates it again (operator-only, because the agent's `kubectl` is
-  read-only).
-- **RBAC.** The ServiceAccount `snapshot-<tag>` may create, list, patch and delete Snapshots and
-  read Volumes in `longhorn-system`, and read the `<tag>` Kustomization. A ClusterRole lets it read
-  the claims' PVCs by name and every PV. The PVC grant is cluster-wide because a Role in a
-  namespace `<tag>` creates would fail the snapshot's apply on the tag's first revision.
+- A volume whose newest `autodeploy-<tag>-` snapshot already carries that digest keeps it, and
+  takes and prunes nothing.
+- The Job resolves every claim before it creates any snapshot.
+- It then creates each snapshot, waits for it to be ready and prunes the claim to
+  `volume_snapshot_retain`, at least 3. The copy from before the app's last image change is kept
+  (`k8s/roles/volume-snapshot/CLAUDE.md`).
+- A snapshot of the same name that exists already fails the Job, which tries once more.
+- A claim that the tag has never applied is skipped. A claim that the tag applied before and the
+  cluster lacks fails the Job.
+- The ServiceAccount `snapshot-<tag>` may create, read and delete Snapshots and read Volumes in
+  `longhorn-system`, read the `<tag>` Kustomization, and read the claims' PVCs and every PV.
 
 ### The soak Job
 
-Every bundle carries the shared kind `soak` (`scripts/renderer/renderer_lib/soak.py`). Its
-Kustomization holds one Job, `soak-<spec digest8>`, in `flux-system`, which runs
-`scripts/renderer/job_files/flux_soak.py` against R, the commit the bundle was rendered
-from. The Job's exit is the `flux/soak` status.
+Every bundle carries the shared kind `soak`. Its Job waits until every Kustomization that the
+commit changed reads Ready, then watches the pods and alerts, and its exit is the `flux/soak`
+status. It has no `dependsOn`, and it exits 1 once `homelab` moves off the commit.
 
-- **No `dependsOn`.** The Job waits at run time until every Kustomization R changed reads
-  Ready with `lastAppliedOriginRevision` at R, less the dependents that were failing before R
-  (*A fault older than R*). A suspended tag is outside its scope, and the
-  Kustomization's `homelab/suspended-deps` annotation names the suspended tag's
-  Kustomizations. Each poll of that wait re-reads `homelab`, and the Job exits 1 once it
-  moves off R, as after a reset. `kustomize-controller` runs one worker more than the rollout width, because
-  the soak holds one from the start of the rollout.
-- **The scope settles when the root reads Ready at R.** `digests.json` keys no reserved-suffix
-  name, so the live list decides those. Until the root has applied and pruned R, that list
-  holds a Kustomization R removes and lacks one R adds. So each poll takes the
-  changed set from a fresh list, and the wait also requires `homelab` to read Ready at R.
-  `kustomize-controller` writes that status after the root's apply and prune. A revision
-  whose first read names no service still exits at once.
-- **R's SHA moves the Job, not the footprint.** The Job's arguments carry R's SHA, so its name
-  changes on every commit. `digests.json` records `soak` over a render at an all-zero SHA, so a
-  docs-only commit still has an empty changed set. `homelab_render.py cluster --revision`
-  names R, and defaults to the checkout's `HEAD`, which the publish job pins.
-- **W.** The Job first waits W, 90 s past the last Ready, whatever R changes. The last Ready is
-  the later of two times: when the last pod R created became Ready, and when the last
-  Kustomization R changed directly became Ready. The second covers a change that restarts no
-  pod, such as an alert rule or a NetworkPolicy. A Kustomization in the set through its
-  `dependsOn` chain alone does not count. W is one 60 s scrape and two 15 s rule evaluations,
-  so a fault present at the last Ready is a pending alert when W ends. The operator chose it on 2026-12-25
-  (`flux_soak.py:SCRAPE_AND_EVAL_SECONDS`, `DECIDED:`). They accepted the cost: a fault that
-  starts after W pages but does not undo the deploy.
-- **Past W.** When W ends, the Job judges the pods and reads the alerts that can fail it. With
-  none pending it passes. With one pending it reads them again every 15 s, and ends when one
-  fires, which fails R, or when none is pending. It then judges the pods again. An alert that
-  starts after W counts only if another is still pending. The ConfigMap's `services.json` maps
-  each published tag to the longest `for:` among the critical or `verify="true"` rules under
-  `k8s/roles/observability/files/rules/` that can fire for it, and to the namespaces its tag
-  renders into. A rule with no static `service` label counts for every tag. The Job stops
-  waiting at the longest entry among the changed tags plus 90 s, counted from the last Ready. That is at least 210 s, because `IngressProbeFailedCritical` counts for every tag at
-  `for: 2m`. An alert pending when W ends moves that limit to the end of its own hold
-  (`flux_soak.py:wait_limit`). An alert still pending at the limit does not fail R. The operator
-  chose this rule on 2026-12-24 (`flux_soak.py:next_pause`, `DECIDED:`).
-- **A fault older than R.** The Job prints a fault that predates R as `soak: advisory:` and does
-  not fail R for it. An alert already pending or firing at T0 is one. A container that restarts
-  in a pod R created is another, when all three of these hold:
-    - Prometheus shows the same container of the same Deployment in `CrashLoopBackOff` in the 11
-      minutes before T0.
-    - The old and new ReplicaSets hold the same pod template, less the Deployment's other
-      `containers`. A checksum annotation that moved therefore counts as a change by R.
-    - `last-good` has moved to a later revision since the old ReplicaSet was created. Otherwise a
-      loop that a failed or superseded promotion introduced would pass under the next one.
+- It waits 90 seconds past the last Ready, which the operator chose on 2026-12-25. The last
+  Ready is the later of two times: when the last pod the commit created became Ready, and when
+  the last Kustomization it changed directly became Ready.
+- After the wait, it fails the commit when an alert that can fail it fires, and passes when none
+  is pending. It stops waiting at the changed services' longest alert hold plus 90 seconds,
+  counted from the last Ready. An alert still pending then does not fail the commit.
+- A fault that is older than the commit does not fail it. The Job prints it as
+  `soak: advisory:`. A dependent that was failing for 30 minutes before the commit counts as
+  older. The soak fails a commit whose own changed Kustomization never reads Ready.
+- To read why a soak failed, read the failed Job's termination message, its `failed-services:`
+  line.
 
-  When the container was looping but another condition does not hold, R fails, and the message
-  says why the soak cannot tell the two crashes apart. A DaemonSet's or StatefulSet's container
-  always fails, because the Job may not read a ControllerRevision (`soak_prior.py`).
-
-  The third kind is a dependent that was failing before R and still does not read Ready. Once only dependents are pending, the
-  Job reads each one's last report of Ready True or False, and skips Unknown, which a running
-  health check reports. It stops waiting for a dependent that had read False for 30 minutes
-  (`soak_prior.py:FAILING_SECONDS`), both at T0 and when `homelab` last held `last-good`'s
-  artifact. The 30 minutes keep out a dependent that is only queued behind the revision before R,
-  because it reads False too and the series carry no reason. The second reading keeps a failure that a
-  failed or superseded promotion introduced from passing under the next one
-  (`soak_prior.py:failing_before`). `verify` excuses a dependent on its own record
-  (*Verification*).
-
-  Three faults that look older than R still fail it:
-
-    - **A fault that starts between T0 and the workload's own rollout.** R may have caused it
-      through a dependency that it changed first.
-    - **A Kustomization whose own footprint R moved and that never reads Ready at R.** The Job
-      fails at its Ready deadline before it judges any pod, whatever the Kustomization read before
-      R. `verify` never excuses such a name either.
-    - **A dependent that began failing under a revision that never passed.** `verify` may excuse
-      it, because it reads only the status on `prod`'s commit. The soak fails R, because a pass
-      would move `last-good` onto a failure that no soak has cleared.
-
-- **Its timeout.** The Job starts beside the tags, so its wait for them to read Ready at R,
-  `--wait-seconds`, is `chained_timeout.promote_timeout` over the bundle's other
-  Kustomizations with every one counted as changed. The render cannot know which ones R
-  changes, so a Job can outlast `verify` on a stuck change (*The timeout follows the chain*).
-  `activeDeadlineSeconds` adds the fleet's longest soak wait, which is the map's
-  largest entry plus 90 s, and a minute. The Job stops waiting on an alert before that
-  deadline. The Kustomization's `timeout` adds another minute.
-- **RBAC.** The ServiceAccount `soak` may get and list `OCIRepository` and Kustomization objects in
-  `flux-system`, and list its Events. The soak dates T0 from R's first store, A, by the earlier
-  of two records. kube-state-metrics' `gotk_resource_info` series for `homelab` names the
-  artifact's revision each scrape, so the last scrape that names another revision precedes A.
-  source-controller's first `NewArtifact` Event for the artifact dates A exactly, but the API
-  server often drops it. When neither record survives, T0 falls back to the earlier of the
-  artifact's `lastUpdateTime` and the soak pod's creation, and a source-controller restart
-  moves both past A. A ClusterRole lets it list pods and get and list ReplicaSets in every
-  namespace. The grant is cluster-wide because `soak` has no `dependsOn` edges, so Flux may
-  apply it before a tag whose first revision creates a namespace. A Role in that namespace
-  would fail `soak`'s apply, and `flux/soak` would read `failure`.
-- **Its base.** The flux role renders the `OCIRepository` named `last-good`, which follows the
-  `last-good` tag with `homelab`'s `verify` block. The Job diffs R's `digests.json` against
-  it, and widens to the fleet when it cannot.
-- **It gates promotion.** A `failure` holds, and for a revision with no snapshot role resets
-  `prod` (*Verification*). To read why a soak failed, read the failed Job's termination
-  message, its `failed-services:` line. A pass that judged a service prints the revision, the
-  services and the seconds from T0 to the last alert read, then the `event=deploy` annotation
-  line, which Grafana reads through `observability_deploy_annotation_expr`.
+`flux_soak.py`, `soak_prior.py` and their `DECIDED:` markers hold the exact rules.
 
 #### Ending a stuck soak
 
@@ -2095,8 +1394,8 @@ holds every later promotion's `soak` behind it. The Job prints `soak: waiting fo
 kubectl -n flux-system logs job/soak-<digest8>
 ```
 
-A soak that prints `soak: waiting on pending: <alert> on <service>` is past W, and its own limit
-ends it (*Past W*, above).
+A soak that prints `soak: waiting on pending: <alert> on <service>` is past its 90-second wait,
+and its own limit ends it (*The soak Job*, above).
 
 When a named Kustomization is broken, fix that. When you decide the wait cannot finish, ending
 the Job is **operator-only**, because it needs `sudo k3s kubectl`:
@@ -2175,30 +1474,21 @@ checks strip the suffix and read the prune exemption through `stem` and `prune_d
 
 A flux-owned service retires through its own render, in this order:
 
-1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
-   that kind's files.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
-   Kustomization that leaves the bundle. The builder's `deferred(ctx)`, `verify(ctx)` or
-   `precheck(ctx)` writes the kind's files. Keep the function and each file name it returns,
-   and map each name to an empty list, such as `return {"networkpolicy-observability.yaml": []}`. The
-   renderer writes a directory, and so a Kustomization, only for a kind that still has a file.
-   The Kustomization then holds no object, and its inventory prune deletes the old ones.
-   Deleting the function instead removes the Kustomization and leaves its objects behind, and
-   so does a `verify` or `precheck` that returns `{}`. The renderer adds a gate Job to
-   `<tag>-verify` for each `flux_cronjob_gates` entry. To remove a gate Job, the PR removes
-   the entry and the CronJob it names together, because
-   `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
-   `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
-   gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
-   role whose only verify Jobs are gates gains a `verify(ctx)` that returns
-   `{"job.yaml": []}`, which keeps the Kustomization. The PR also
-   removes each alert rule, `netpol_from` peer and test entry that names a workload it stops
-   rendering. An alert rule left behind can page once a CronJob's runs stop. The PR carries a `Removes-Object:` line
-   for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
-   names an emptied workload goes too, because the renderer refuses a name with no workload in
-   the render. `promote` must move `prod` to a commit
-   that holds this PR, and the objects must read `NotFound`, before the next step.
+1. **If the tag renders `<tag>-deferred`, a first PR empties its files.** This kind keeps
+   `deletionPolicy: Orphan`, so its objects outlive a Kustomization that leaves the bundle.
+   The builder's `deferred(ctx)` writes the kind's files. Keep the function and each file name
+   it returns, and map each name to an empty list, such as
+   `return {"networkpolicy-observability.yaml": []}`. The renderer writes a directory, and so
+   a Kustomization, only for a kind that still has a file. The Kustomization then holds no
+   object, and its inventory prune deletes the old ones. Deleting the function instead removes
+   the Kustomization and leaves its objects behind. The PR also removes each alert rule,
+   `netpol_from` peer and test entry that names a workload it stops rendering. The PR carries a
+   `Removes-Object:` line for each object (*Removing an object on purpose*). A `NO_RESTART`
+   entry that names an emptied workload goes too, because the renderer refuses a name with no
+   workload in the render. `promote` must move `prod` to a commit that holds this PR, and the
+   objects must read `NotFound`, before the next step.
    `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
-   emptied form and the deleted function.
+   emptied form.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for
@@ -2206,9 +1496,9 @@ A flux-owned service retires through its own render, in this order:
    root prunes `<tag>`, whose finalizer deletes the objects of `cluster/<tag>/`. The Kustomization still exists
    when this PR merges, and the merge is what makes the root prune it. `land.sh` does not read
    the Kustomization before the merge.
-   `<tag>-snapshot` and `<tag>-prepull` need no first PR. The renderer derives them from
-   the role's claims and defaults, and both take the default deletion policy, so the root's
-   prune of each deletes its objects with it. A `-snapshot` directory holds a
+   `<tag>-snapshot`, `<tag>-prepull`, `<tag>-precheck` and `<tag>-verify` need no first PR.
+   All four take the default deletion policy, so the root's prune of each deletes its objects
+   with it. The renderer derives the first two from the role's claims and defaults. A `-snapshot` directory holds a
    ServiceAccount, Roles, RoleBindings, a ClusterRole, a ClusterRoleBinding, a ConfigMap and
    a Job, and a `-prepull` directory holds a ConfigMap and Jobs. Each is named
    `snapshot-<tag>` or `prepull-<tag>`.
@@ -2218,12 +1508,10 @@ A flux-owned service retires through its own render, in this order:
 1. **Delete the claim by hand (operator-only).** Prune never deletes a claim labelled
    `kustomize.toolkit.fluxcd.io/prune: disabled`, so the claim and its Longhorn volume
    outlive the retirement. Once the retiring PR is on master, and only when the data is no
-   longer wanted, the operator deletes the claim with `kubectl delete pvc -n <namespace> <claim>`.
-   The agent's ServiceAccount cannot run that write. A `longhorn`-class claim that the entry
-   listed in `no_backup_claims` leaves the no-backup list with the entry. `longhorn-reconcile`
-   then moves its volume to the `default` group, and `daily-backup` backs up that volume even
-   while it is detached. To keep the volume out of B2, delete the claim after the `<tag>`
-   Kustomization reads `NotFound` and before the next `daily-backup` run.
+   longer wanted, the operator deletes the claim with `sudo k3s kubectl delete pvc -n <namespace> <claim>`.
+   The agent's ServiceAccount cannot run that write. The claim leaves the tier lists with the
+   entry, and `longhorn-reconcile` leaves its volume in the group and on the target it had. A
+   backed-up volume therefore stays on its schedule until the claim is deleted.
    `uv run python scripts/diagnostics/probe.py stray-claims` confirms the step: it exits 1
    naming each live claim that no role renders.
 
@@ -2281,23 +1569,25 @@ storage only.
 
 ## Tokens
 
-No agent token ever carries the `write:packages` scope. Pushing an artifact, signing it and
-moving its `prod` tag belong only to the code-free `publish` and `tag` jobs, under each job's
-own `GITHUB_TOKEN`. The `prune` job's `GITHUB_TOKEN` also holds `packages: write`, for its
-deletes. That job runs only master's copy of `promote.py`, because it refuses any ref but
+No agent token ever carries the `write:packages` scope. Only code-free jobs of `promote.yml`
+write the registry, each under its own `GITHUB_TOKEN`: `publish` pushes and signs, `tag`,
+`settle` and `reset-move` move `prod`, and `settle` and `reconcile` move `last-good`. The
+`prune` job's `GITHUB_TOKEN` also holds `packages: write`, for its deletes. That job runs only master's copy of `promote.py`, because it refuses any ref but
 `refs/heads/master`.
 
 The repository secret `PROMOTE_TOKEN` is a fine-grained token with Variables read and write
 on two repositories, `DanielH2018/server` and `DanielH2018/dotfiles`, and a 90-day expiry.
-`promote` reads `DEPLOY_HOLD` with it, and `tag` writes `PROD_DIGEST` with it. It never
+With it, `tag`, `settle` and `reset-move` write `PROD_DIGEST`, and `decide`, `settle` and
+`reconcile` write `DEPLOY_HOLD`. It never
 starts a run: `settle` dispatches the follow-up `promote` run with its own `GITHUB_TOKEN`
 under `actions: write`, because a `workflow_dispatch` is the one event that token may start a
 run with. The flux role's `CLAUDE.md` has its rotation steps, and the
 rotation registry's `external-90d` tier is the one its SOPS copy belongs on.
 
 The repository secret `DEPLOY_DISCORD_WEBHOOK` holds the value of the SOPS key
-`discord_alert_webhook`, the homelab's Discord alert channel. Only the `post` job reads it,
-for the stateful hold's post, and that job holds `contents: read` alone. `promote.py` never
+`discord_alert_webhook`, the homelab's Discord alert channel. Two jobs read it: `post`, for the
+stateful hold's post, and `promote`, in its step that posts a `suspended-changed` hold. Neither
+step carries a token that can write `DEPLOY_HOLD`. `promote.py` never
 prints the URL, and a failed post names only the HTTP status. `docs/deploy/secret-rotation.md` has
 the rotation step for the copy.
 
@@ -2319,13 +1609,3 @@ Each controller is limited to 1Gi. Its request, in
 | `kustomize-controller` | 288Mi | 254.8Mi |
 | `source-controller` | 160Mi | 131.9Mi |
 | `notification-controller` | 128Mi | 110.9Mi |
-
-## Why it works this way
-
-- **2026-10-13:** the drill's first dispatch passed falsely, because its digest equalled
-  `prod`'s signed digest. The drill push therefore carries its own annotation (*Publishing and
-  promotion*).
-- **2026-11-04:** ending a stuck soak by hand left `DEPLOY_HOLD` holding R and `prod` on R. An
-  ended soak is a real verdict (*Ending a stuck soak*).
-- **2026-12-10:** GHCR answered one 404 for a `prod` that existed. `verify`, `decide` and `tag`
-  therefore read an absent tag again before they act on it.

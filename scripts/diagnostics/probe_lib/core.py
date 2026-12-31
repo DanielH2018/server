@@ -45,9 +45,8 @@ def ha_host() -> str:
     """HA's unsuffixed .local hostname.
 
     Carries no Authelia and pointed at the same HA before AND after the cutover. Since
-    the bridge teardown (slice-7 BT4) the name serves from the cluster edge, and
-    host-shell DNS for it rides the Cloudflare grey-cloud wildcard — so callers pin it
-    to the ingress VIP (ha_resolve) instead of trusting DNS.
+    the bridge teardown (slice-7 BT4) the name serves from the cluster edge. Callers pin it
+    to the ingress VIP (ha_resolve), so a read needs no DNS.
     """
     return f"home-assistant.local.{estate.domain()}"
 
@@ -55,7 +54,7 @@ def ha_host() -> str:
 def ha_resolve() -> str:
     """A curl --resolve pin for ha_host(), aimed at the MetalLB ingress VIP.
 
-    Same reason as k8s_endpoint: the host shell's answer for the name is not the cluster edge.
+    Same reason as k8s_endpoint: a read works while DNS is down.
     """
     return f"{ha_host()}:443:{estate.metallb_vip()}"
 
@@ -169,6 +168,14 @@ def since_window_ns(
             f"--since {since} must reach further back than --until {until}"
         )
     return int(start_s * 1e9), int(end_s * 1e9)
+
+
+def searched_window_ns(since: str | None, until: str | None) -> tuple[int, int]:
+    """The (start_ns, end_ns) a log query reads, with Loki's own default where a flag is unset."""
+    start, end = since_window_ns(since, until)
+    if end is None:
+        end = int(datetime.now(_CHICAGO).timestamp() * 1e9)
+    return end - int(_LOKI_DEFAULT_WINDOW_S * 1e9) if start is None else start, end
 
 
 def step_covers_window(step: str | None, start: int | None, end: int | None) -> bool:
@@ -376,7 +383,7 @@ _ENCODED_QUERY_PARAM_RE = re.compile(
 _WHOLE_QUERY_RES = (
     re.compile(
         r"((?:(?<![A-Za-z0-9_.~%-])|https?://[^/\s\"?]+)/(?:rest|share/img)/[^\"?\s]*\?)"
-        r"(?:[^\"\\\s]|\\.)+"
+        r"(?!(?:<|\\u003c)redacted)(?:[^\"\\\s]|\\.)+"
     ),
     re.compile(
         r"(%3A%2F%2F[^%\s\"]+%2F(?:rest|share%2Fimg)%2F(?:(?!%3F)[^\"&\s])*%3F)[^\"&\s\\]+",

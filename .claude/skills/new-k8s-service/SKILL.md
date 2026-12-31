@@ -16,8 +16,15 @@ Docker, so a Compose file deploys nothing. A service for the Pi is a component u
 ```bash
 uv run python scripts/dev/new_k8s_service.py <name> \
     --image <repo:tag@sha256:digest> --port <port> --uid <the image's own uid> \
-    [--authelia one_factor|two_factor | --auth-exempt REASON] [--no-route] [--strategy Recreate]
+    (--public | --home-only | --no-route) \
+    [--authelia one_factor|two_factor | --auth-exempt REASON] [--strategy Recreate]
 ```
+
+**Ask the operator who reaches the service: public, or home network only.** The scaffolder has no
+default and stops without an answer. `--public` routes the `.local.` name and the public one.
+`--home-only` writes `public_route: false` on the entry, which renders the `.local.` name alone, and
+remote use then goes through WireGuard. `--no-route` is for a service with no web page. An entry
+written by hand stays public unless it sets `public_route: false`.
 
 That appends the `containers_list` entry and writes `builder.py`, whose `manifests(ctx)`
 returns the role's Deployment and the Service and routes of its entry
@@ -84,16 +91,14 @@ that differs from the name or a LoadBalancer, is a Service the builder writes it
 **The scaffolder writes no PVC, Secret or NetworkPolicy.** Each is a decision about the
 service. A PVC is a `k8s_claims` entry and a Secret a `render_secrets` entry in
 `defaults/main.yml`, and the renderer writes each file. A NetworkPolicy is another file that
-`manifests` returns, from `edge.networkpolicy`.
+`manifests` returns, from `edge.networkpolicy` for its callers and from `edge.egress` for what it
+can dial.
 
 **The namespace baseline fences every pod in `homelab` and `observability`**, and admits
 Traefik and Prometheus to it. For a tighter fence, label the pod `netpol-baseline-exempt: "true"`,
 give the role its own NetworkPolicy and add the workload to
 `netpol_baseline_exempt_workloads`; `tests/k8s/edge/test_netpol_baseline_labels.py` holds the two
 equal.
-
-The new role moves the Renovate stance docs fragment. The `regen-doc-fragments` prek hook
-rewrites it on your commit and fails once, so stage what it wrote and commit again.
 
 **The pod-spec shell comes from two shared shapes, which the scaffolder already calls.** A
 Deployment spreads `workload.spec_shell(strategy)` into `spec` and
@@ -116,6 +121,11 @@ no matching volume, a volume nothing mounts, or a name declared twice. No schema
 
 App config a builder embeds with `payload` goes in `templates/config/`, and static assets
 in `files/`. `Dockerfile*` may sit in `templates/` directly.
+
+**A role that builds its own image needs an operator step.** GHCR creates the new package
+private, and no workload carries a pull secret. Tell the operator before the landing. After the
+`images` job first pushes the name, the operator sets the package public (**operator-only**).
+`k8s/roles/image-builder/CLAUDE.md` has the rule.
 
 **Every role under `k8s/roles/` declares `k8s_autodeploy` and `k8s_autodeploy_reason` in
 `defaults/main.yml`.** `lib.k8s_roles.k8s_autodeploy_denylist` derives the Renovate denylist
@@ -145,7 +155,7 @@ the sources it reads.
 
 ## 2. The inventory entry — ordering is automatic, position is not
 
-An entry carries only the keys `scripts/lib/container_entry.py:SERVICE_ENTRY` names, each
+An entry carries only the keys `scripts/lib/container_entry.py:service_model` names, each
 with its type. A key the model lacks fails the render with the key's name, so a new entry key
 gets a line in that model in the same change.
 
@@ -165,6 +175,14 @@ three edges are derived automatically —
 If the new entry needs an ordering constraint no template carries — crowdsec before traefik,
 sonarr and radarr before configarr, dri-device-plugin before jellyfin — declare it
 with `depends_on: [<name>]` on the entry rather than moving it in the list.
+
+A routed entry answers on the public domain unless it carries `public_route: false`.
+
+**A claim needs a backup choice on the entry.** `backup_claims` is a daily copy of a
+home-critical entry's volume, `r2_backup_claims` a daily copy for an untiered entry whose data
+nothing can re-derive, `weekly_backup_claims` a weekly one, and `no_backup_claims` none, with a
+reason. The comment at the top of `k8s/services.yml` defines the four keys. Ask the operator when
+the data cannot be made again.
 
 A routed entry is gated unless it carries `auth_exempt: <reason>`, and a gated entry needs
 `auth_tier: one_factor | two_factor` — the Authelia

@@ -276,7 +276,8 @@ def kubectl(
     or one it cannot name, and ``MissingKubectl`` when there is no binary or readable
     kubeconfig. ``check=False`` by default, unlike ``lib.gh``: most callers here treat a
     non-zero exit as "not found" rather than as an error. Pass ``check=True`` to raise
-    ``CalledProcessError`` with kubectl's stderr attached.
+    ``CalledProcessError`` with kubectl's stderr attached. A call that outlives ``timeout``
+    raises ``subprocess.TimeoutExpired`` whatever ``check`` is.
     """
     if cluster not in CLUSTER_NODES:
         raise ValueError(f"unknown cluster {cluster!r}; one of {sorted(CLUSTER_NODES)}")

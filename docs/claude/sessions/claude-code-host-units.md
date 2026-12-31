@@ -10,6 +10,17 @@ and the short form of each contract.
 T2 below means the confined sessions that run with no person watching: triage and the Renovate
 agent.
 
+## What you want to do
+
+| To | Do this |
+|---|---|
+| Work as the user `claude` | Run `claude-agents` for the list of its sessions, or `claude-shell` for its shell. [Which session starts as whom](claude-agent-user.md#sessions-that-start-as-claude) |
+| Undo a bad Claude Code release | [Go back to the version before](#going-back-to-the-claude-code-version-before) |
+| Restart what phone sessions connect to | `sudo systemctl restart homelab-claude-rc.service`, which ends the phone sessions on that host |
+| Stop alerts from starting a session | `sudo systemctl stop homelab-claude-triage-poll.timer`, until the host restarts |
+| Switch one unit off for good | The unit's own section below says how |
+| Find out why a phone session does not start | [The phone check](claude-code-rc-caps.md#the-phone-check-no-test-can-run) |
+
 ## The host packages own it: an edit here changes both hosts' next package version
 
 `hosts/components/claude-code/` ships Claude Code's host half in `homelab-daniel-server`
@@ -42,8 +53,8 @@ updates it.
   back means removing its entries from `component.yml`. The agent user is the one
   exception: the users arm takes no `when:`, so switching the agent off means deleting the
   host's `users:` entry, which the arm then expires. A test holds the two together.
-- **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
-  false, and reconcile never restarts it (`policy: manual`).
+- **The Remote Control host ships only where `claude_code_rc_enabled` is true**, and reconcile
+  never restarts it (`policy: manual`).
 - **Two keys log in to the agent, both from daniel-box alone.** The operator's machine key
   (`ssh_machine_key` in `hosts/daniel-box/vars.yml`) logs in on both hosts. The agent's own peer
   key logs in where `claude_agent_ssh_login_enabled` is true. The package cannot read that key, so
@@ -80,8 +91,9 @@ updates it.
 - **The homelab-ui browser is `homelab-claude-agent-browser.service`**, a oneshot run as the
   agent, which `homelab-claude-agent-browser.timer` starts 10 minutes after boot and every six
   hours. Its script installs the pinned Node and `@playwright/mcp` and registers the
-  MCP server, or removes all of it while `claude_code_agent_homelab_ui_enabled` is false. The
-  timer ships wherever the agent exists, so the way out runs, and a pin bump or a failed run
+  MCP server. The browser ships only where `claude_code_agent_homelab_ui_enabled` is true.
+  Switching the variable off drops the units and the login link, and leaves the Node tree, the
+  Chromium cache and the registration for the operator to remove. A pin bump or a failed run
   converges on the next run. The Node and `@playwright/mcp` pins are in the component's
   `defaults:`, where Renovate and `asset_pins.py --refresh node` read them.
 - **Triage's token is a `LoadCredential=` file, `/etc/claude-triage/oauth-token`,** which only
@@ -316,7 +328,7 @@ it off on daniel-server.
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
 
 `homelab-claude-config-render.timer` runs
-`hosts/components/claude-code/files/claude_config_render.py` on daniel-box every 15 minutes, in
+`hosts/components/claude-code/files/claude_config_render.py` on daniel-box once an hour, in
 two steps of one unit.
 
 - **Scope:** `render` runs as `claude-triage-render`, which no session runs as, with no network
@@ -384,8 +396,7 @@ two steps of one unit.
   `minimumVersion` both users' settings name.
 - **Mode:** `claude_code_update_enabled`, true on both hosts. False in a host's
   `hosts/<host>/vars.yml` drops the timer, its unit and its script from that host's next package
-  version, and the toggle-gated `legacy:` entry removes the check file. The PR that sets it false
-  takes the host out of the two alert rules' `hosts:`.
+  version, and the toggle-gated `legacy:` entry removes the check file.
 - **Authoritative sources:** the release channel that `autoUpdatesChannel` names in the
   operator's `settings.json`, which the dotfiles repo owns.
 - **Abort valves:** `claude update` gets 240 seconds, and one run ends inside 5 minutes. A failed
@@ -420,13 +431,18 @@ two steps of one unit.
 
 ## Going back to the Claude Code version before
 
-A bad release reaches every batch on the host at once. As the operator, on that host:
+A bad release reaches every batch on the host at once. Do steps 1 to 3 on each host that has the
+bad release. As the operator, on that host:
 
 1. List the versions on disk with `ls -t ~/.local/share/claude/versions/`. The installer keeps
    at least the two newest, so the version before is there.
 1. Point the launcher at it:
    `ln -sfn ~/.local/share/claude/versions/<version> ~/.local/bin/claude`. For a version no
-   longer on disk, run `claude install <version>`. The next batch phase starts on it.
+   longer on disk, run `claude install <version>`. The next phase of a batch that runs as you
+   starts on it.
+1. Most batches run as the user `claude`. To move that copy too, run
+   `sudo /usr/lib/homelab/claude-update-agent`. It installs the version your launcher starts and
+   prints the version before and after.
 1. On daniel-box, to move the phone host too, run
    `sudo systemctl restart homelab-claude-rc.service`. It ends the host's phone sessions.
 1. To stop the next Sunday's run from moving it forward again, run
@@ -439,7 +455,7 @@ A bad release reaches every batch on the host at once. As the operator, on that 
 1. An interactive session updates itself in the background too. While you stay back, set
    `DISABLE_AUTOUPDATER` to `"1"` under `env` in the dotfiles repo's `settings.base.json`.
 
-To move forward again, take back steps 4 to 6, then on daniel-box first run
+To move forward again, take back steps 5 to 7, then on daniel-box first run
 `sudo systemctl start homelab-claude-update.service`.
 
 ## Autonomous-role contract (`sync-artifacts`, a mirror of another host's tree)
@@ -550,8 +566,8 @@ To move forward again, take back steps 4 to 6, then on daniel-box first run
 
 - **Scope:** per agent: a `--ff-only` pull of its clone
   (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_clean_master_advances_to_origin`),
-  then the venv if its lock moved
-  (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_moved_lock_resyncs_the_venv_and_installs_no_collections`);
+  then `uv sync` on its venv
+  (`hosts/tests/claude_code/test_agent_clone_fast_forward.py::test_a_sync_that_failed_is_tried_again_although_the_clone_is_up_to_date`);
   and a pull and `chezmoi apply` of the operator's dotfiles
   (`hosts/tests/claude_code/test_agent_dotfiles.py::test_the_agent_variant_is_applied_in_two_passes_that_spare_the_role_owned_dirs`).
 - **Mode:** `claude_code_agent_user_enabled` gates both, and `claude_code_agent_dotfiles` gates
@@ -601,8 +617,9 @@ week. A host that lists the `claude-code` component lists
 
 This timer lands nothing. It says who each unlanded PR waits on, for the batches of
 daniel-server and of the agent user on each host, sweeps finished
-batches' worktrees and pages for a project with no coordinator. Each of those review batches
-lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, and the
+batches' worktrees and pages for a project with no coordinator. A review batch of the agent user
+lands its own draft when `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it, an
+operator's batch lands its draft on either host unless its pipeline holds it, and the
 session that coordinates the batch lands every other PR. The unit, the subcommand `land-server`
 and the state directory keep the names they had when the timer also landed PRs, because the unit
 ships in a host package and the code in the checkout, and a rename would fail each pass between
@@ -613,7 +630,7 @@ the two.
   reads the repo's open PRs in one `gh` call, and
   prints one ruling for each PR both name
   (`scripts/dev/fanout_lib/autoland.py:problems`). An eligible PR comes from a batch that ran
-  its review phase, ended `pr`, passed its CI gate and left no finding. It is still at
+  its review phase, ended `pr`, left no finding and met no CI run that stayed red. It is still at
   the head the review read, and `scripts/dev/fanout_lib/operator_hold.py:hold` does not
   hold it: no `operator_ruling` from its review, no unchecked box under an operator or
   before-merge heading, no hold wording in the body, and a body the pass could read. A

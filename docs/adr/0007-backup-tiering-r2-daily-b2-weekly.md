@@ -79,7 +79,7 @@ annotation at step 4 of the break-glass, only once `longhorn-backup`'s
 
 **A volume that moves tiers waits a shard week for coverage.** The rotation check matches the tier's
 RecurringJob label. `longhorn-reconcile` stamps `homelab/tier-since` on a moved volume, and backup
-health allows the wait until the tier's first run after that stamp
+health allows the wait for the tier's own age limit counted from that stamp
 (`scripts/lib/longhorn_lib/longhorn_backup_health_logic.py:check_tier`). A volume moved from the
 daily tier keeps its daily backups as its off-site copy meanwhile.
 

@@ -5,7 +5,7 @@ Prowlarr, with a `flaresolverr` Deployment beside it
 challenges for the indexers by rendering attacker-supplied pages in a headless browser.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=prowlarr` gates the rollout
 - **Images:** `lscr.io/linuxserver/prowlarr` (`prowlarr_k8s_image`),
   `ghcr.io/flaresolverr/flaresolverr` (`prowlarr_k8s_flaresolverr_image`), `python`
@@ -67,7 +67,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   stale key the snapshot restored.
 - **flaresolverr admits ingress from prowlarr alone**
   (`k8s/roles/prowlarr/builder.py:flaresolverr_fence`). A pod that must reach prowlarr but not
-  flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
+  flaresolverr, such as the key repair's `prowlarr-verify`, never joins the fence's allow list.
 - **Prowlarr reaches Sonarr, Radarr, Lidarr, flaresolverr, DNS and the internet, and no other
   private address**, through the `prowlarr-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).

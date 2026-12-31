@@ -121,7 +121,7 @@ ETCD_SNAPSHOT_LONG_FLAGS = Census(
     must_find=frozenset(
         {
             "docs/recovery/k3s-etcd-restore.md",
-            "scripts/backup/etcd_restore_drill.sh",
+            "hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2",
             "scripts/deploy_tools/runbook_gates_lib/etcd_restore.py",
         }
     ),

@@ -23,15 +23,15 @@ A check runs where its source is.
   Its ruling is
   `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2:DECIDED: a host cron, not a monitor-bridge check`.
 
-The weekly etcd restore drill follows the rule. Its unit on daniel-box writes the
-`etcd-restore-drill-list-only` verdict
-(`hosts/components/k3s-host-checks/units/homelab-etcd-restore-drill.service.j2`), so the bridge mounts
+The daily etcd check follows the rule. Its unit on daniel-box writes the
+`etcd-restore-drill-list-only` and `etcd-snapshot-lock` verdicts
+(`hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2`), so the bridge mounts
 no hostPath. The bridge stays pinned to `k8s/vars.yml:k8s_primary_node`, so a drain of daniel-server
 never takes alerting down.
 
 Two values have a copy on each side, because both a host check and a bridge row read them.
 `hosts/tests/host_checks/test_wan_probe_urls_match_the_bridge.py` holds the WAN probe URLs equal. The
-host scripts read a Prometheus answer through `hosts/lib/prom_envelope.py:prom_result`, and the bridge
+host scripts read a Prometheus answer through `scripts/renderer/job_files/flux_job_parse.py:parse_prom_result`, and the bridge
 reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 
 ## Gate membership
@@ -43,9 +43,9 @@ member. This table is generated from that column.
 
 --8<-- "assets/generated/fragments/bridge-gate-sets.md"
 
-- **There is no Loki gate.** A Loki fault pages from the `loki-homelab` ruler's
-  `LokiHomelabMetricsMissing`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki
-  error.
+- **There is no Loki gate.** Prometheus watches Loki: a Loki that is down pages as
+  `ScrapeTargetDown`, and a fault in its ruler as `LokiRulerEvaluationFailing` or
+  `LokiRulerNotEvaluating`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki error.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED outcome
   cached, because the fault it detects is a transaction cap. The first refusal is probed again on the
@@ -77,8 +77,9 @@ member. This table is generated from that column.
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing
   `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`, `SPEEDTEST_TOKEN_FILE`,
-  `HEALTHCHECKS_API_KEY_FILE`) are rendered 0600 and read through `bridge.config._env_file`. An empty
-  file disables the check. Ids stay inline.
+  `HEALTHCHECKS_API_KEY_FILE` and every other `*_FILE` key in `templates/config/env.yaml.j2`) are
+  mounted 0440, readable through the pod's `fsGroup`, and read through `bridge.config._env_file`. An
+  empty file disables the check. Ids stay inline.
 - **Thresholds** are env-tunable in `templates/config/env.yaml.j2`, the only place each value is
   written: `bridge/config*.py` reads a rendered key with no default. A failed query makes that check
   `down` with an explanatory message.
@@ -89,9 +90,8 @@ member. This table is generated from that column.
   suppression. It runs on the `metrics` item of the role's `containers_list` entry, and
   observability's `monitor-bridge` scrape job collects it. `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` carry
-  `check="<row>"`. `homelab_check_rows` counts the enabled rows of `CHECKS`, gate rows included, so it
-  is not the length of `registry.build_checks`, which drops every gate row. `BridgeCheckStale`
-  compares the exported row count against it.
+  `check="<row>"`. `homelab_check_rows` counts the enabled rows of `CHECKS`, gate rows included.
+  `BridgeCheckStale` compares the exported row count against it.
   `homelab_check_detail{check="<row>", detail="<member>"}` is 1 for each member a down row names in
   its `CheckResult.details` (`files/bridge/types.py:CheckResult`): an indexer, a drive, an R2 arm. A
   row's alert summary reads it with a template `query`. A detail is a member's name, never a count or
@@ -123,8 +123,7 @@ member. This table is generated from that column.
 
 - **One ConfigMap per module.** `k8s/roles/monitor-bridge/builder.py:script_configmaps` renders each
   module `cli.py` imports as its own ConfigMap, and the Deployment's projected volume mounts every one
-  back at its path under `/app`. The shared role's client-side apply caps each object near 256 KiB,
-  and the modules total about 700 KB.
+  back at its path under `/app`.
 - **A module from `scripts/` ships at its path under `scripts/`.** It mounts at the same path under
   `/app`, so `deploy_pipeline.py` imports `from deploy_tools import forge_state, promotion_window` in
   the pod as on a host. `forge_state.py` owns the names `promote` keeps its state under and the parse
@@ -149,9 +148,12 @@ member. This table is generated from that column.
    `/config/config.xml` inside the pod if needed.
 3. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics → Read**.
    Never give it write or R2 permissions, which would let the bridge hard-stop the bucket it guards:
-   the check pages and a person decides. Store it with `secret.py set`, then smoke-test with
-   `--once`: the unit tests mock the payload, so only the live run proves Cloudflare accepts the query
-   and the token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
+   the check pages and a person decides. Store it with `secret.py set` and land the PR
+   (*Rotating a value the cluster reads* in `docs/deploy/secret-rotation.md`). Then test it on
+   daniel-box (**operator-only**):
+   `sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --check r2_usage`.
+   The unit tests mock the payload, so only the live run proves Cloudflare accepts the query and the
+   token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
     - **Break-glass stop:** a hard stop is a manual step, never routine. Revoke the key under
       R2 → Manage R2 API Tokens, and restore the path by re-minting it and updating
       `r2_access_key_id` and `r2_secret_access_key`. A token that could revoke R2 access would park a
@@ -171,9 +173,6 @@ member. This table is generated from that column.
 6. `uptimerobot_api_key`: Uptime Robot's **read-only** API key (Dashboard → Integrations & API →
    API), tier `assisted`. The `uptime_robot_monitors` check only lists the monitors, so it must never
    hold the main key, which can edit and delete them.
-7. `r2_access_key_id` / `r2_secret_access_key`: the R2 S3 key Longhorn and k3s write with, which the
-   `r2_etcd_lock` row uploads and deletes its canaries with. It needs no separate key: the canary
-   proves the lock against the key the lock must bind.
 
 ## The module table
 
@@ -187,11 +186,10 @@ member. This table is generated from that column.
 | `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table, `homelab_domain_registration_expiry_days` and `homelab_log_alert`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
 | `log_alerts.py` | `firing(cfg, src)`, the label sets of the alerts Loki's ruler holds firing; a failed read logs a line and returns none |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
-| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. `host_edge`'s entry points take the probe function as `tcp_open` so a test injects a port map |
+| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan` |
 | `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
-| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (any method, raw body), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
-| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`, `send`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
-| `bridge/sigv4.py` | `sign()`, the AWS SigV4 headers for an S3 request, which the `r2_etcd_lock` row signs its R2 requests with. `tests/check_bodies/test_sigv4.py` holds it to signatures `curl --aws-sigv4` produced |
+| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (the GET the three `_get` helpers share), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
+| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
 | `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |

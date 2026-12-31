@@ -63,7 +63,7 @@ dev = [                              # `dev` is uv's default group for `uv run`/
   "pytest>=8",
   "requests",                       # ical-proxy ical_proxy.py imports requests (test_app.py)
   "flask",                          # ical-proxy ical_proxy.py imports flask at module top (test_app.py)
-  "shellcheck-py==0.12.0.1",        # validate.render_lib.shell; pinned to match prek.toml's shellcheck-py rev
+  "shellcheck-py==0.12.0.1",        # validate.validate_lib.shell_lint; pinned to match prek.toml's shellcheck-py rev
   "pytest-xdist",                   # -n auto in addopts below; pytest was 13.5s of CI's hook budget
   "jsonschema",                     # validate.render_lib.k8s checks every object against the
   "zensical==0.1.7",                # builds the docs site; test_site_extensions.py runs a real build.
@@ -152,7 +152,7 @@ pythonpath = [
   # tests/services/crowdsec imports crowdsec_verify.py by bare name, which otherwise resolves only
   # when a crowdsec role test collected first.
   "k8s/roles/crowdsec/files",
-  # vault-mcp's image ships homelab-mcp's safe_reads.py and refusing_server.py beside
+  # vault-mcp's pod mounts homelab-mcp's safe_reads.py and refusing_server.py beside
   # vault_server.py, so its tests import them from here.
   "k8s/roles/homelab-mcp/files",
   "k8s/roles/home-assistant/simulator",
@@ -197,7 +197,7 @@ forbidden_modules = ["docs.reference.scripts"]
 name = "the render rule modules never import their render family"
 type = "forbidden"
 source_modules = ["lib.k8s_yaml", "validate.validate_lib.k8s_net_rules", "validate.validate_lib.k8s_schema", "validate.validate_lib.shell_lint"]
-forbidden_modules = ["validate.render_lib.k8s", "validate.render_lib.shell"]
+forbidden_modules = ["validate.render_lib.package_files", "validate.render_lib.k8s"]
 
 [[tool.importlinter.contracts]]
 name = "catalog_lib never imports service_catalog, and catalog_model imports no sibling"
@@ -437,7 +437,7 @@ ignore_names = [
   # TypedDict keys: the gh JSON shapes in land_lib/pr_json.py, and a monitor-bridge cache.
   "messageHeadline", "messageBody", "baseRefName", "changedFiles",
   "headRefName", "headRefOid", "isCrossRepository", "isDraft", "mergeCommit",
-  "reviewDecision", "previous_filename", "submitted_at", "commit_id",
+  "reviewDecision", "mergeable", "previous_filename", "submitted_at", "commit_id",
   "expiry",
   # The IngressProbeTarget key the blackbox ingress template reads.
   "behind_sso",
@@ -468,9 +468,8 @@ ignore_names = [
   "ua",
   # Fixtures a test requests for their effect and never reads.
   "restore_sigint", "ssh_here",
-  # Read from the extensionless hosts/lib/homelab-reconcile and homelab-k3s-restart, which
-  # vulture does not read.
-  "refresh_pending", "last_heartbeat",
+  # Read from the extensionless hosts/lib/homelab-reconcile, which vulture does not read.
+  "refresh_pending",
   # Fields of a test dataclass, read through dataclasses.fields().
   "KUMA_URL", "NEW_SERVICE_TOKEN", "NEW_DISCORD_WEBHOOK_URL",
 ]

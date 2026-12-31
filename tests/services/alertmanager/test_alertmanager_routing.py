@@ -158,7 +158,6 @@ ROUTED = [
     (
         "k3s-upgrade.yaml",
         [
-            "K3sConfigRestartFailed/daniel-box",
             "K3sUpgradeJobFailed/system-upgrade",
         ],
     ),
@@ -207,8 +206,6 @@ ROUTED = [
             "EtcdDBNearQuota/etcd",
             "KubeletCSIMountReadOnly/longhorn",
             "LonghornDiskOverSchedulingFloor/longhorn",
-            "LonghornSnapshotCapUnmonitored/longhorn",
-            "LonghornSnapshotNearCap/longhorn",
             "LonghornVolumeDegraded/longhorn",
             "LonghornVolumesMissing/longhorn",
             "PVCBelowFreeFloor/longhorn",

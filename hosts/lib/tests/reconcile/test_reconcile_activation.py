@@ -6,6 +6,7 @@ reads the flag file this suite asserts.
 Run: uv run pytest hosts/lib/tests/reconcile/test_reconcile_activation.py
 """
 
+import json
 import os
 
 import pytest
@@ -193,6 +194,84 @@ def test_a_failed_tmpfiles_create_fails_the_run_and_the_next_run_retries_it(node
 
     assert verbs(node) == [["systemd-tmpfiles", "--create", TMPFILES_FILE]]
     assert TMPFILES_FILE in node.applied()["files"]
+
+
+# A file the package drops.
+
+
+def dropped(node: Node, path: str) -> None:
+    """Remove `path` as an upgrade to a package without it would."""
+    del node.manifest["activations"][path]
+    (node.root / path.lstrip("/")).unlink()
+
+
+def test_a_dropped_file_runs_its_recorded_action_once(node):
+    live_unit(node, "ssh.service")
+    ship(node, SSHD_FILE, "MaxAuthTries 3\n", "reload:ssh.service")
+    settled(node)
+    dropped(node, SSHD_FILE)
+
+    settled(node)
+    assert verbs(node) == [["sshd", "-t"], ["systemctl", "reload", "ssh.service"]]
+
+    settled(node)
+    assert verbs(node) == []
+
+
+def test_a_dropped_file_whose_action_fails_is_retried(node):
+    live_unit(node, "ssh.service")
+    ship(node, SSHD_FILE, "MaxAuthTries 3\n", "reload:ssh.service")
+    settled(node)
+    dropped(node, SSHD_FILE)
+    node.state["commands"]["sshd"] = "line 3: Bad configuration option"
+    assert node.run().returncode == 1
+
+    del node.state["commands"]["sshd"]
+    settled(node)
+
+    assert ["systemctl", "reload", "ssh.service"] in verbs(node)
+
+
+def test_a_dropped_file_of_a_unit_that_is_gone_too_runs_nothing(node):
+    live_unit(node, "rsyslog.service")
+    ship(node, SSHD_FILE, "x\n", "try-restart:rsyslog.service")
+    settled(node)
+    dropped(node, SSHD_FILE)
+    del node.state["units"]["rsyslog.service"]
+
+    settled(node)
+
+    assert verbs(node) == []
+
+
+def test_a_dropped_manual_file_keeps_its_unit_pending_until_it_restarts(node):
+    live_unit(node, "app.service")
+    ship(node, "/etc/app/app.json", "{}\n", "manual:app.service")
+    settled(node)
+    node.state["units"]["app.service"]["invocation"] = "inv1"
+    dropped(node, "/etc/app/app.json")
+
+    settled(node)
+    settled(node)
+    assert node.applied()["pending"] == {"app.service": "inv1"}
+
+    node.state["units"]["app.service"]["invocation"] = "inv2"
+    settled(node)
+    assert node.applied()["pending"] == {}
+
+
+def test_a_record_from_before_actions_were_kept_runs_nothing_for_a_dropped_file(node):
+    live_unit(node, "ssh.service")
+    ship(node, SSHD_FILE, "MaxAuthTries 3\n", "reload:ssh.service")
+    settled(node)
+    record = node.applied()
+    del record["actions"]
+    node.applied_path.write_text(json.dumps(record))
+    dropped(node, SSHD_FILE)
+
+    settled(node)
+
+    assert verbs(node) == []
 
 
 # Validation failures.

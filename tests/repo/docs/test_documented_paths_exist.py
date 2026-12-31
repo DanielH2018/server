@@ -1,13 +1,15 @@
 """Every citation in the operator docs must point at a file, a test or a heading that exists.
 
 A doc is what an agent reads before it edits, and a stale citation still reads as an instruction.
-Four citation shapes are checked, whose grammars `scripts/lib/facts/citations.py` owns:
+Five citation shapes are checked, whose grammars `scripts/lib/facts/citations.py` owns:
 
 - A `file:line` path. Only one with a line number counts, because a bare path can name a planned
   file, another repo's file or a runtime directory. That is why there is no allowlist here.
 - A bare `tests/...py` path, a directory that exists nowhere but this tree.
 - A `file.py::test_name` node id, in docs and in runtime modules, which names the check that
   holds an invariant.
+- A bare `test_...` name in a comment of a runtime file, which names the check that holds
+  what the comment says.
 - A pointer at one part of another doc: the doc's path and the part's name in italics.
 
 Each lookup asks `git ls-files` for only the paths it could match, so the affected-test table
@@ -29,11 +31,18 @@ from lib.facts.citations import (
     node_citations,
     tracked_files,
 )
+from lib.repo_paths import CRON_STAGED
 
 
 _MIN_DOCS = 100
 
-DOCS = discover_docs()
+# A page the docs-refresh cron writes copies text from the tree, so a citation in it is checked
+# where it was written.
+DOCS = [
+    d
+    for d in discover_docs()
+    if not d.relative_to(REPO).as_posix().startswith(CRON_STAGED)
+]
 
 
 # Extensions this repo contains. A citation in another extension is another repository's file.
@@ -113,6 +122,13 @@ def test_a_citation_of_upstream_go_is_not_extracted(line):
     assert cited_paths(line) == []
 
 
+def test_a_line_numbered_repo_path_is_extracted():
+    """No doc may cite one, so the walk itself holds no proof that the pattern matches."""
+    assert cited_paths("see `scripts/diagnostics/probe.py:12`") == [
+        "scripts/diagnostics/probe.py"
+    ]
+
+
 def test_resolution_rejects_a_path_that_moved():
     """The proof this guard can go red, using a renamed file.
 
@@ -189,14 +205,7 @@ def _runtime_modules() -> list[Path]:
     ]
 
 
-# DECIDED: docs/reference/decisions.md is excluded here, not from DOCS itself -- it mirrors
-# `# DECIDED:` comments verbatim, so a node citation in it is a second copy, and a name that
-# wraps across two comment lines reads there as a shorter, nonexistent one.
-_NODE_CORPUS_EXCLUDED = frozenset({"docs/reference/decisions.md"})
-NODE_CORPUS = sorted(
-    {p for p in DOCS if p.relative_to(REPO).as_posix() not in _NODE_CORPUS_EXCLUDED}
-    | set(_runtime_modules())
-)
+NODE_CORPUS = sorted({*DOCS, *_runtime_modules()})
 
 
 def candidates(cited: str, source: Path) -> list[Path]:
@@ -218,17 +227,6 @@ def defines_test(path: Path, name: str) -> bool:
 
 def node_resolves(cited: str, name: str, source: Path) -> bool:
     return any(defines_test(p, name) for p in candidates(cited, source))
-
-
-def test_node_corpus_excludes_the_generated_decisions_page():
-    """decisions.md mirrors comment prose it did not author -- see the DECIDED marker above
-    NODE_CORPUS. A node citation appearing only because this page quoted it is not a claim
-    this page makes; the source file carries the same words and is checked in its own right
-    wherever it happens to also be a doc or a runtime module.
-    """
-    assert not any(
-        p.as_posix().endswith("docs/reference/decisions.md") for p in NODE_CORPUS
-    )
 
 
 def missing_tests(corpus: list[Path]) -> list[str]:
@@ -268,6 +266,47 @@ def test_every_cited_test_exists():
     assert not missing, (
         "a doc or module cites a test that no file defines, so the invariant it says is "
         "pinned may be pinned by nothing:\n  " + "\n  ".join(missing)
+    )
+
+
+_COMMENTED_TEST = re.compile(r"(?<![\w/.:])test_\w*[^\W_]\b(?!\*)")
+
+
+def unknown_test_names(corpus: list[Path], known: set[str]) -> list[str]:
+    """Every test named in a `#` comment of ``corpus`` that is not in ``known``."""
+    return [
+        f"{path.as_posix()}:{line_no} names {name}"
+        for path in corpus
+        for line_no, line in enumerate(path.read_text().splitlines(), 1)
+        if (comment := re.search(r"(?:^|\s)# (.*)", line))
+        for name in _COMMENTED_TEST.findall(comment[1])
+        if name not in known
+    ]
+
+
+def test_a_comment_naming_a_deleted_test_is_flagged(tmp_path):
+    source = tmp_path / "builder.py"
+    source.write_text(
+        "# test_a_gone_check keeps it.\n# test_a_kept_check holds this.\ntest_file = 1\n"
+    )
+    assert unknown_test_names([source], {"test_a_kept_check"}) == [
+        f"{source.as_posix()}:1 names test_a_gone_check"
+    ]
+
+
+def test_every_test_a_runtime_comment_names_exists():
+    modules = [REPO / p for p in tracked_files(REPO, ["**/test_*.py"])]
+    known = {m.stem for m in modules}
+    known.update(
+        *(re.findall(r"def (test_\w+)", module.read_text()) for module in modules)
+    )
+    config = [REPO / p for p in tracked_files(REPO, ["*.yml", "*.toml"])]
+    corpus = [*_runtime_modules(), *config]
+    assert "test_the_walk_ignores_other_worktrees_on_disk" in known
+    missing = unknown_test_names(corpus, known)
+    assert not missing, (
+        "a comment says a test holds something, and no such test exists:\n  "
+        + "\n  ".join(missing)
     )
 
 
@@ -328,7 +367,6 @@ def test_a_pointer_at_a_renamed_heading_or_a_moved_doc_is_flagged(tmp_path):
 @pytest.mark.parametrize(
     ("corpus", "find", "floor"),
     [
-        pytest.param(DOCS, cited_paths, 1, id="line-numbered-paths"),
         pytest.param(LIVE_DOCS, guard_path_citations, 50, id="test-paths"),
         pytest.param(NODE_CORPUS, node_citations, 8, id="test-nodes"),
         pytest.param(POINTER_CORPUS, heading_pointers, 50, id="heading-pointers"),

@@ -10,7 +10,7 @@ Cluster objects keep the name `valheim-stats`, not `game-stats`: the scrape job,
 netpol-baseline Loki policy and the claim.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=game-stats` gates the rollout
 - **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -18,11 +18,7 @@ netpol-baseline Loki policy and the claim.
 <!-- /generated_from -->
 
 - The Deployment is `Recreate` over an RWO claim, so a roll stops the old pod before the new one
-  starts and the exporter's metrics gap for that interval. `k8s_autodeploy: false` gates no apply.
-  It stops Renovate automerging the image bump.
-- **Its rollout.** The Kustomization's `wait` holds the rollout. The restart checksum the
-  renderer stamps on the Deployment rolls the pod. `defaults/main.yml` names `valheim-stats` as
-  the rollout.
+  starts and the exporter's metrics gap for that interval.
 - **Must sort AFTER `loki-homelab`**: `depends_on: [loki-homelab]` on the `containers_list`
   entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
@@ -41,10 +37,6 @@ netpol-baseline Loki policy and the claim.
   `k8s/roles/game-stats/builder.py:configmap` embeds the entry script and what it imports
   with `role_scripts`. The scripts are Jinja-hostile, since Prometheus exposition carries
   `{…}`, and `role_scripts` reads a file's text without rendering it.
-- **A script edit rolls the pod with no annotation of the role's own.** The edit changes the
-  render, and the renderer's restart checksum hashes the ConfigMap the pod
-  mounts (`docs/deploy/flux-deploy-plane.md`, *Restart triggers*).
-  `scripts/renderer/tests/manifests/test_renderer_restart_properties.py` holds that for any ConfigMap.
 
 ## valheim-stats
 
@@ -80,7 +72,7 @@ game's `Store` subclasses it to declare its own `players` schema in `_init_game_
 write `load_state`/`write_state`. `run_cycle` (`k8s/roles/game-stats/files/stats_lib.py:run_cycle`)
 restores the in-memory state when a page's fold or save raises, so the retry folds the page
 once. `run` (`k8s/roles/game-stats/files/stats_lib.py:run`) is the entry point the game's `main()` reduces to, reading its
-tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`) the game builds from its own env constants.
+tunables from a `RunConfig` (`k8s/roles/game-stats/files/stats_lib.py:RunConfig`) the game builds from its own constants.
 
 ### How it ships
 

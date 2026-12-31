@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 import worktree_holders
-from lib.socket_testing import listening, short_socket_path
+from _socket_testing import listening, short_socket_path
 from lib.worktrees import (
     WORKTREE_HOLDER_ROOTS,
     escape_holder,

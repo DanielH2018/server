@@ -11,7 +11,7 @@ DAGs pass the Postgres hook's connection, which is psycopg 3 or psycopg2 by what
 
 Typical usage example:
 
-    table = ("prom.cpu_temp_daily", ["day", "host", "max_c"], rows)
+    table = ("prom.series_daily", ["day", "metric", "key", "max"], rows)
     replace_partitions(conn, "day", day, [table])
 """
 
@@ -51,7 +51,7 @@ def ensure_schema(cursor, schema: str, ddl: Iterable[str]) -> None:
     Args:
       cursor: A DB-API cursor on the warehouse or the sports database, inside a transaction.
       schema: The source's schema name, such as `prom`.
-      ddl: `CREATE TABLE IF NOT EXISTS` statements for the schema's tables.
+      ddl: The statements that create and update the schema's tables, each safe to run again.
     """
     cursor.execute(f"SELECT pg_advisory_xact_lock({DDL_LOCK_KEY})")
     cursor.execute("SELECT current_database()")
@@ -257,7 +257,7 @@ def load_day(
       day: The loaded day, which every row carries in its `day` column.
       tables: Each table's schema-qualified name and its columns, in its rows' order. All of
         them share one schema.
-      ddl: `CREATE TABLE IF NOT EXISTS` statements for `tables`.
+      ddl: The statements that create and update `tables`, each safe to run again.
       rows: Each table's rows for `day`, keyed as `tables` is. An empty list clears the day.
       placeholder: The driver's parameter marker; `%s` for psycopg.
 

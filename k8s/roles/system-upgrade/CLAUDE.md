@@ -6,7 +6,7 @@ nothing else upgrades k3s. The decision is
 `docs/adr/0025-suc-upgrades-k3s-and-homelab-k3s-restart-restarts-it.md`.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=system-upgrade` gates the rollout
 - **Images:** `rancher/system-upgrade-controller` (`system_upgrade_controller_image`), `python`
   (`k8s_python_image`)
@@ -39,8 +39,8 @@ nothing else upgrades k3s. The decision is
   the patch reads them.
   - `system-upgrade-controller.yaml` pins the controller image by digest and sets the pod's
     `priorityClassName` to the platform tier's class. It also sets the controller's
-    requests and limits, because a BestEffort pod is evicted first under memory pressure
-    whatever its class. Changing them rolls the controller pod.
+    requests and limits, because the kernel kills a BestEffort pod before any other when
+    memory runs out, whatever its class. Changing them rolls the controller pod.
   - `system-upgrade-controller-env.yaml` sets the default Job deadline, no maximum, and the Job
     backoff limit. A maximum would also end `k3s-pi`'s Job, which has no deadline.
     The controller reads its environment at start, so a change moves `checksum/controller-env` in
@@ -50,7 +50,7 @@ nothing else upgrades k3s. The decision is
   in `defaults/main.yml`), because its render holds the Plan CRD and
   `scripts/renderer/tests/bundle/test_renderer_crd_census.py` refuses a CRD under prune. A Plan
   removed from the render stays live until the operator deletes it (**operator-only**):
-  `kubectl -n system-upgrade delete plan <name>`.
+  `sudo k3s kubectl -n system-upgrade delete plan <name>`.
 - **The tag is forward-only** (`flux_forward_only: true`). A failed or timed-out revision holds
   without a reset, so `promote` never lowers the Plans below a version a node already runs.
 - **The Kustomization judges the Plans.** `flux_health_check_exprs` and `flux_timeout` in
@@ -90,20 +90,31 @@ nothing else upgrades k3s. The decision is
   `scripts/renderer/tests/manifests/test_renderer_job_census.py::test_the_live_bundle_passes_every_row`
   holds the census.
 
+## After a change to the API paths the gates read, the operator checks the ServiceAccount
+
+SUC's `prepare` container reads the API as the `k3s-plan` ServiceAccount. Impersonating it needs
+more than the read-only account holds, so these are **operator-only**. Each must print `yes`.
+The list is the API paths `hosts/lib/k3s_gates.py` reads in its two `prepare` modes. No check
+holds it, so a change to those paths updates it by hand.
+
+```bash
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list volumes.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list backups.longhorn.io --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i list nodes --as=system:serviceaccount:system-upgrade:k3s-plan
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get deployments.apps/coredns --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get leases.coordination.k8s.io/kube-controller-manager --as=system:serviceaccount:system-upgrade:k3s-plan -n kube-system
+cd /home/ubuntu/server && sudo k3s kubectl auth can-i get plans.upgrade.cattle.io/k3s-server --as=system:serviceaccount:system-upgrade:k3s-plan
+```
+
 ## Autonomous-role contract
 
-SUC and `homelab-k3s-restart` change state with no human in the loop. This section is their
-contract.
+SUC changes state with no human in the loop. This section is its contract.
 
 - **Scope.** SUC replaces the k3s binary with the pinned version on a selected node, daniel-pi5 last, and never
-  drains, cordons or downgrades. The restart unit restarts one k3s unit once per changed config
-  hash, inside the window.
-- **Mode and arming.** `system_upgrade_nodes`, the node pause label `homelab/k3s-upgrade-paused`,
-  and the restart timer's mask.
-- **Abort valves.** The `prepare` gates, the Job deadline, the restart unit's gates with their
-  SUC and Flux in-flight checks, and one attempt per hash, a killed attempt included.
-- **Required evidence.** The Plans' `Complete` condition and `flux/system-upgrade`, the restart
-  unit's notice lines and textfile metrics, and the five alerts. `K3sUpgradeJobFailed` is in
-  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`.
-- **Next-run review.** Read the last bump's Plan conditions and the restart unit's journal
-  before widening the scope or narrowing the window.
+  drains, cordons or downgrades.
+- **Mode and arming.** `system_upgrade_nodes` and the node pause label
+  `homelab/k3s-upgrade-paused`.
+- **Abort valves.** The `prepare` gates and the Job deadline.
+- **Required evidence.** The Plans' `Complete` condition, `flux/system-upgrade`, and the alerts in
+  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`, `K3sUpgradeJobFailed` first.
+- **Next-run review.** Read the last bump's Plan conditions before widening the scope.

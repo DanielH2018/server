@@ -84,6 +84,26 @@ def test_a_ready_head_master_moved_past_while_it_waited_gives_the_turn_back(
     assert "gave the landing turn back" in capsys.readouterr().out
 
 
+def test_a_head_that_got_its_run_while_it_waited_in_line_rejoins_on_an_overlap(
+    landing,
+):
+    """A landing run again after a fix takes the turn before the fix's run has finished."""
+    updated = {**OPEN, "headRefOid": UPDATED}
+    first_read = iter([SKIPPED_RUN])
+    ln, calls = turn_landing(
+        landing,
+        polls=(OPEN, updated, updated, {**MERGED, "headRefOid": UPDATED}),
+        start=(READY, READY, REJOINED, REJOINED),
+        head_runs=lambda head: next(first_read, A_RUN) if head == HEAD else SKIPPED_RUN,
+        compare=[["docs/notes.md"], []],
+        pr_files=[{"filename": "docs/notes.md", "status": "modified"}],
+        turn=[False, True, True],
+    )
+    land_in_turn(ln)
+    assert _undo_calls(calls) == 1
+    assert merged_sha(calls) == UPDATED
+
+
 def test_a_ready_head_master_left_alone_while_it_waited_keeps_the_turn(landing):
     ln, calls = turn_landing(
         landing,

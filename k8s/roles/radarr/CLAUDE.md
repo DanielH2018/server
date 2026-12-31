@@ -6,7 +6,7 @@ Radarr, part of the *arr stack. Imports by hardlinking from `/data/torrents` int
 when both paths share one mount.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
 - **Images:** `ghcr.io/danielh2018/radarr` (built here), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
@@ -34,8 +34,7 @@ when both paths share one mount.
   `k8s_autodeploy: true` still lets Renovate automerge the image bump, which is safe for the
   same reason: a bad swap can be reverted to the snapshot. The bump is the Dockerfile's `FROM`
   line, and `renovate.json` has a `dockerfile`-manager rule for radarr that automerges it.
-- **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). A
-  revert can desync import/rename history from files left in place, recoverable by a library
+- **`media-data` is neither snapshotted nor reverted.** A revert of the config volume can desync import/rename history from files left in place, recoverable by a library
   rescan.
 - **Its snapshot and rollout.** The `radarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout.

@@ -34,7 +34,7 @@ from renderer.renderer_lib.prepull import (
     preferred_nodes,
     required_nodes,
 )
-from renderer.renderer_lib.restart import any_pod_template
+from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.targets import vendored_paths
 
 __all__ = [
@@ -189,7 +189,7 @@ def k8s_route(
 def auth_tier(entry: dict[str, Any], route: str) -> str:
     """The auth cell of a service whose route cell is `route`."""
     if not gated(entry):
-        return "none (no route)" if route == NO_ROUTE else "none (public/no-auth)"
+        return "none (no route)" if route == NO_ROUTE else "no Authelia"
     policy = entry.get("auth_tier")
     tier = f"Authelia {policy}" if policy else "Authelia"
     skipped = open_paths(entry)

@@ -11,6 +11,7 @@ Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_backup_h
 import json
 import re
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -54,10 +55,10 @@ def test_reader_exits_nonzero_naming_a_missing_env_var(tmp_path):
 
 
 def test_reader_green_path_pins_the_transport(tmp_path):
-    """Every query answered, verdict UP: the jsonpath literals and row readers meet real shapes."""
+    """Every query answered, verdict UP: the argv and the record readers meet real shapes."""
     out = run_reader(tmp_path)
     assert verdict(out).startswith("up\t"), out
-    assert "backup target(s) default r2 available" in out
+    assert "backup target(s) default r2 armed" in out
     assert "2 backed-up volume(s) covered across daily+weekly" in out
     assert "newest S3 etcd snapshot 1h old" in out
 
@@ -77,29 +78,21 @@ def test_reader_derives_the_snapshot_bound_from_the_installed_drop_in(tmp_path):
     assert verdict(fresh).startswith("up\t"), fresh
 
 
-def test_reader_pages_when_the_trim_cronjob_is_gone(tmp_path):
-    """Check 10 through the real wiring: the CronJob read reaches the verdict.
-
-    The green path above proves the logic stays quiet; this proves the reader actually reads
-    the trim CronJob, rather than the arm being unreachable in production.
-    """
-    out = run_reader(tmp_path, STUB_TRIM_CRONJOB="")
+def test_reader_is_down_on_an_empty_volume_list(tmp_path):
+    """An empty list would otherwise check nothing and read green."""
+    out = run_reader(tmp_path, STUB_VOLUMES='{"items": []}')
 
     assert verdict(out).startswith("down\t"), out
-    assert "the trim RecurringJob has no CronJob" in out, out
+    assert "no volume is in a backup tier" in out, out
+    assert "detail\ttier-coverage" in out.splitlines(), out
 
 
-def test_reader_pages_naming_a_volume_the_trim_failed_on(tmp_path):
-    """Check 9 through the real pod-log read."""
-    failed = (
-        f'[pod/trim-1-abcde/trim] time="{_rfc3339(NOW - 30)}" level=error '
-        'msg="Failed to run volume job" job=trim volume=pvc-web-data\n'
-    )
-    out = run_reader(tmp_path, STUB_POD_LOGS=failed)
+def test_a_dead_api_server_is_one_problem_class(tmp_path):
+    out = run_reader(tmp_path, Path("/bin/false"))
 
     assert verdict(out).startswith("down\t"), out
-    assert "the trim job failed on 1 volume(s)" in out, out
-    assert "pvc-web-data" in out, out
+    details = [line for line in out.splitlines() if line.startswith("detail\t")]
+    assert details == ["detail\tbackup-list"], out
 
 
 def test_reader_argv_hands_now_to_main(tmp_path):
@@ -110,7 +103,7 @@ def test_reader_argv_hands_now_to_main(tmp_path):
     """
     out = run_reader(tmp_path, now=NOW + 40 * 86400)
     assert verdict(out).startswith("down\t"), out
-    assert "960h old (limit 30h)" in out, out
+    assert "default/web-data (daily, 960h)" in out, out
 
 
 @pytest.mark.parametrize(
@@ -119,29 +112,26 @@ def test_reader_argv_hands_now_to_main(tmp_path):
         ("targets", "backup target list fetch failed (rc=124)"),
         ("jobs", "recurring job list fetch failed (rc=124)"),
         ("backups", "backup list fetch failed (rc=124)"),
-        ("tier-default", "daily tier volumes fetch failed (rc=124)"),
-        ("failed-jobs", "failed-jobs fetch failed (rc=124)"),
-        ("pod-logs", "recurring-job pod logs fetch failed (rc=124)"),
+        ("volumes", "volume list fetch failed (rc=124)"),
         ("drill-stamps", "restore-drill stamp ConfigMap fetch failed (rc=124)"),
-        ("trim-cronjob", "could not read the trim CronJob"),
         ("etcd-snapshots", "etcd snapshot list fetch failed (rc=124)"),
     ],
 )
 def test_a_timed_out_fetch_is_flagged_by_name(tmp_path, branch, named):
     """rc 124 is host_lib's timeout code — the case that must not read as an empty result.
 
-    None of these fetches may turn a nonzero rc into `[]`/`set()`: a check that reads
-    empty as clean ("nothing errored", "no failed jobs", or a tier silently dropped from the
-    coverage count) would leave the whole verdict UP with a quietly smaller number in it after
-    a 30s API-server timeout on one call.
+    None of these fetches may turn a nonzero rc into `[]`: a check that reads empty as clean
+    ("nothing errored", or a volume silently dropped from the coverage count) would leave the
+    whole verdict UP with a quietly smaller number in it after a 30s API-server timeout on one
+    call. Every one of them is the same problem class.
     """
     out = run_reader(tmp_path, STUB_FAIL_BRANCH=branch)
 
     assert verdict(out).startswith("down\t"), out
     log = logged(out)
     assert named in log, log
-    # The trim line is the one that carries no kubectl error text.
-    assert branch == "trim-cronjob" or f"STUB_FETCH_FAILED {branch}" in log, log
+    assert f"STUB_FETCH_FAILED {branch}" in log, log
+    assert "detail\tbackup-list" in out.splitlines(), out
 
 
 @pytest.mark.parametrize(
@@ -150,22 +140,19 @@ def test_a_timed_out_fetch_is_flagged_by_name(tmp_path, branch, named):
         ("targets", "backup target list fetch returned an unparseable body"),
         ("jobs", "recurring job list fetch returned an unparseable body"),
         ("backups", "backup list fetch returned an unparseable body"),
-        ("failed-jobs", "failed-jobs fetch returned an unparseable body"),
+        ("volumes", "volume list fetch returned an unparseable body"),
         (
             "drill-stamps",
             "restore-drill stamp ConfigMap fetch returned an unparseable body",
         ),
-        ("trim-cronjob", "could not read the trim CronJob"),
         ("etcd-snapshots", "etcd snapshot list fetch returned an unparseable body"),
     ],
 )
 def test_an_unparseable_json_body_is_flagged_by_name(tmp_path, branch, named):
     """A `null` body parses cleanly and carries no `items` — kubectl's answer on a truncated read.
 
-    `json.loads("null")` returns None rather than raising, so the reader's old `except ValueError`
-    never saw this one: it reached `.get("items")` as an AttributeError. Only the two `-o json`
-    fetches are covered — for the jsonpath fetches a garbage body is indistinguishable from
-    data, and a malformed jsonpath makes kubectl exit nonzero, which the rc pair above covers.
+    `json.loads("null")` returns None rather than raising, so an `except ValueError` alone would
+    reach `.get("items")` as an AttributeError instead of a verdict.
     """
     out = run_reader(tmp_path, STUB_NULL_BRANCH=branch)
 
@@ -180,32 +167,6 @@ def test_reader_is_up_with_an_empty_exclusion_key(tmp_path, key):
     out = run_reader(tmp_path, STUB_DRILL_CM=fresh_drill_cm(**{key: ""}))
 
     assert verdict(out).startswith("up\t"), out
-
-
-@pytest.mark.parametrize(("failed_ago_s", "status"), [(7200, "up"), (30, "down")])
-def test_reader_clears_a_failed_job_only_on_a_later_backup_of_its_volumes(
-    tmp_path, failed_ago_s, status
-):
-    """The green path's backups are 60s old, and `daily-backup` holds `pvc-web-data`."""
-    job = {
-        "metadata": {
-            "name": "daily-backup-1",
-            "labels": {"recurring-job.longhorn.io": "daily-backup"},
-        },
-        "status": {
-            "conditions": [
-                {
-                    "type": "Failed",
-                    "status": "True",
-                    "lastTransitionTime": _rfc3339(NOW - failed_ago_s),
-                }
-            ]
-        },
-    }
-
-    out = run_reader(tmp_path, STUB_FAILED_JOBS=json.dumps({"items": [job]}))
-
-    assert verdict(out).startswith(f"{status}\t"), out
 
 
 def test_reader_does_not_count_an_errored_backup_as_a_copy(tmp_path):
@@ -255,7 +216,8 @@ def test_the_runbook_explains_each_problem_class():
     first_cells = re.findall(r"^\| (`.*?) \|", section, re.M)
     explained = re.findall(r"`([\w-]+)`", " ".join(first_cells))
     reader = (K3S_FILES / "longhorn_backup_health.py").read_text()
-    assert sorted(explained) == sorted(re.findall(r'classes\.close\("(.+?)"\)', reader))
+    printed = re.findall(r'(?:classes\.close|self\._name)\("(.+?)"\)', reader)
+    assert sorted(explained) == sorted(printed)
 
 
 def test_a_volume_moved_into_the_tier_is_graced_from_its_tier_since_stamp(tmp_path):

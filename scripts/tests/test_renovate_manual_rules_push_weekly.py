@@ -4,9 +4,10 @@
 A `manual —` group names a half Renovate cannot write: a ledger row, a paired checksum, a
 coupled pin. Its PR is red by design until a person pushes that half, so every push Renovate
 makes reruns the same red CI. Most of those pushes carry a new upstream release, not a rebase:
-9 of the 10 retained pushes to the n8n and code-server branches did. So the rule needs three keys.
+9 of the 10 retained pushes to the n8n and code-server branches did. So each group needs three keys.
 
-- `schedule` limits the rule to one weekday window. On its own it gates only branch creation.
+- `schedule` limits the rule to one weekday window, or to `MONTHLY` for a group the operator chose
+  to see once a month. On its own it gates only branch creation.
 - `updateNotScheduled: false` makes Renovate skip updating an existing branch outside that
   window. A ticked rebase box still forces an update, so a person finishing the PR can refresh
   it any day.
@@ -14,11 +15,17 @@ makes reruns the same red CI. Most of those pushes carry a new upstream release,
   top-level `"auto"` behaves this way today only because these rules do not automerge and
   master does not require up-to-date branches.
 
-The windows are spread from Monday to Friday, and each rule carries `prPriority: 1`. One window
+The windows are spread from Monday to Friday, and each group takes `prPriority: 1`. One window
 holds few Renovate runs, and `prHourlyLimit` lets each open two PRs. With every manual group
 on Monday, about thirty branches waited for those two slots, and Renovate fills them digests
 and patches first, so a minor or major manual bump could wait indefinitely. The priority puts
 a window's manual groups ahead of the daily digests and patches that fill every run's slots.
+
+Each rule names its weekday, and one later rule that matches `(manual` in the group name holds
+`updateNotScheduled`, `rebaseWhen`, `prPriority` and `groupSingleUpdates`, which keeps the group
+name in the title of a single update. `automerge: false` is on each rule itself. On a security
+update Renovate forces `groupName: null`, which hides `(manual` from the shared rule, and the
+image-bump rule at the top would then automerge the PR.
 
 The fast lane rule lifts the weekly window for the minor and patch bumps of the images it names,
 which the operator chose on 2026-12-25. Most of those bumps have no half to finish, so their PR is
@@ -33,17 +40,20 @@ Run: uv run pytest scripts/tests/test_renovate_manual_rules_push_weekly.py
 from collections import Counter
 
 from _renovate import _PACKAGE_RULES
+from _renovate_groups import group_settings
 
 # Named rather than derived, so a renamed group fails here instead of leaving the census short.
 MUST_FIND = ("n8n (manual", "code-server build pins (manual")
 
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday")
 WINDOWS = {f"before 6am on {day}": day for day in WEEKDAYS}
+MONTHLY = "before 6am on the first day of the month"
 
 REQUIRED = {
     "updateNotScheduled": False,
     "rebaseWhen": "conflicted",
     "prPriority": 1,
+    "groupSingleUpdates": True,
 }
 
 
@@ -56,9 +66,14 @@ def _weekday(rule: dict) -> str | None:
     return WINDOWS.get(schedule[0]) if len(schedule) == 1 else None
 
 
-def _missing_keys(rule: dict) -> list[str]:
-    missing = [] if _weekday(rule) else ["schedule"]
-    return missing + [k for k, v in REQUIRED.items() if rule.get(k) != v]
+def _missing_keys(rule: dict, rules: list[dict] = _PACKAGE_RULES) -> list[str]:
+    once = _weekday(rule) or rule.get("schedule") == [MONTHLY]
+    missing = [] if once else ["schedule"]
+    # On the rule itself, not through a group-name rule, which a security update skips.
+    if rule.get("automerge") is not False:
+        missing.append("automerge")
+    settings = group_settings(rule, rules)
+    return missing + [k for k, v in REQUIRED.items() if settings.get(k) != v]
 
 
 def _manual_rules() -> list[dict]:
@@ -73,22 +88,27 @@ def test_manual_rule_without_the_weekly_keys_is_flagged() -> None:
     rule = {
         "groupName": "x (manual — finish it)",
         "schedule": ["before 6am on monday", "before 6am on friday"],
+        "automerge": False,
         "rebaseWhen": "conflicted",
         "prPriority": 1,
+        "groupSingleUpdates": True,
     }
-    assert _is_manual(rule) and _missing_keys(rule) == [
+    assert _is_manual(rule) and _missing_keys(rule, [rule]) == [
         "schedule",
         "updateNotScheduled",
     ]
 
 
-def test_manual_rule_with_the_weekly_keys_is_clean() -> None:
+def test_the_shared_rule_gives_a_manual_rule_every_key_but_automerge() -> None:
     rule = {
         "groupName": "x (manual — finish it)",
         "schedule": ["before 6am on thursday"],
-        **REQUIRED,
     }
-    assert _is_manual(rule) and not _missing_keys(rule)
+    shared = {"matchJsonata": ["$contains($string(groupName), '(manual')"], **REQUIRED}
+    assert _missing_keys(rule, [rule, shared | {"automerge": False}]) == ["automerge"]
+    assert not _missing_keys(
+        rule | {"automerge": False}, [rule | {"automerge": False}, shared]
+    )
 
 
 def test_every_manual_rule_pushes_at_most_weekly_ahead_of_the_daily_queue() -> None:
@@ -103,7 +123,7 @@ def test_every_manual_rule_pushes_at_most_weekly_ahead_of_the_daily_queue() -> N
 
 def test_the_manual_rules_spread_over_every_weekday() -> None:
     manual = _manual_rules()
-    per_day = Counter(_weekday(r) for r in manual)
+    per_day = Counter(day for r in manual if (day := _weekday(r)))
     assert set(WEEKDAYS) <= set(per_day), (
         f"a weekday window holds no manual rule: {per_day}"
     )

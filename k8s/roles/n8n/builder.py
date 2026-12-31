@@ -1,15 +1,8 @@
-"""n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence.
+"""n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence."""
 
-`verify(ctx)` writes the Job Flux runs in `n8n-verify`, which proves the fence holds.
-"""
-
-from renderer.builders import edge, workload
-from renderer.builders.payload import role_scripts
+from renderer.builders import cron, edge, workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
 
-VERIFY_SA = "n8n-verify"
 
 RUNNER_TOKEN = {
     "name": "N8N_RUNNERS_AUTH_TOKEN",
@@ -150,7 +143,7 @@ def deployment(ctx: Context) -> Manifest:
             # The install path is PVC state, not image state: n8n npm-installs each package
             # under /home/node/.n8n/nodes, a child of the n8n-data PVC mounted below.
             # The `.cache` emptyDir shadows only /home/node/.n8n/.cache, never `nodes`. So
-            # an installed package survives a pod restart and an image rebuild, and NOTHING
+            # an installed package survives a pod restart and an image bump, and NOTHING
             # in this repo records which packages are installed.
             "N8N_COMMUNITY_PACKAGES_ENABLED": "true",
             # Held at "true": installed packages cannot be enumerated, so tightening has an
@@ -200,7 +193,7 @@ def deployment(ctx: Context) -> Manifest:
     )
     container = {
         "name": "n8n",
-        "image": workload.built_image(ctx, "n8n"),
+        "image": ctx["n8n_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"containerPort": port},
@@ -220,7 +213,6 @@ def deployment(ctx: Context) -> Manifest:
             # and a Memory medium would charge it to the memory limit.
             {"name": "n8n-tmp", "mountPath": "/tmp"},
             {"name": "n8n-data", "mountPath": "/home/node/.n8n"},
-            {"name": "n8n-files", "mountPath": "/files"},
             # n8n's .cache is re-derived (kopia's .cache/ rule).
             {"name": "n8n-cache", "mountPath": "/home/node/.n8n/.cache"},
         ],
@@ -264,21 +256,13 @@ def deployment(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
-                    # Prefers daniel-box: CPU-bound workflow execution, and daniel-box has
-                    # 16 threads to daniel-server's 8.
-                    **workload.node_affinity_preference(ctx["k8s_primary_node"]),
+                    **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
                     "volumes": [
                         {
                             "name": "n8n-data",
                             "persistentVolumeClaim": {
                                 "claimName": ctx["n8n_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "n8n-files",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["n8n_k8s_files_claim"]
                             },
                         },
                         {"name": "n8n-cache", "emptyDir": {}},
@@ -321,6 +305,9 @@ def runners_deployment(ctx: Context) -> Manifest:
             {"name": "runners-tmp", "mountPath": "/tmp"},
         ],
         "env": [
+            # The launcher passes TZ to both runners, and the JavaScript runner reads
+            # GENERIC_TIMEZONE for `$now` and `$today`, defaulting to America/New_York.
+            *_env({"TZ": ctx["tz"], "GENERIC_TIMEZONE": ctx["tz"]}),
             {
                 "name": "N8N_RUNNERS_TASK_BROKER_URI",
                 "value": f"http://n8n:{broker_port}",
@@ -362,9 +349,7 @@ def runners_deployment(ctx: Context) -> Manifest:
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
                     "initContainers": [wait_for_broker],
-                    # Prefers daniel-box: CPU-bound workflow execution, and daniel-box has
-                    # 16 threads to daniel-server's 8.
-                    **workload.node_affinity_preference(ctx["k8s_primary_node"]),
+                    **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
                     "volumes": [
                         {"name": "runners-home", "emptyDir": {}},
@@ -380,7 +365,7 @@ def export_cronjob(ctx: Context) -> Manifest:
     """The nightly export of every workflow to the `n8n-export` claim, credentials excluded."""
     container = {
         "name": "export",
-        "image": workload.built_image(ctx, "n8n"),
+        "image": ctx["n8n_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["/bin/sh", "-euc", EXPORT_SCRIPT],
         "env": _env(
@@ -406,10 +391,7 @@ def export_cronjob(ctx: Context) -> Manifest:
         ),
     }
     pod = {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
         "automountServiceAccountToken": False,
-        "priorityClassName": "homelab-best-effort",
         # fsGroup makes the fresh n8n-export claim writable by uid 1000; kubelet skips it on
         # the read-only n8n-data volume.
         "securityContext": {
@@ -445,84 +427,17 @@ def export_cronjob(ctx: Context) -> Manifest:
             },
         ],
     }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "n8n-export", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["n8n_k8s_export_schedule"],
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "spec": {
-                    "backoffLimit": 1,
-                    "activeDeadlineSeconds": ctx["n8n_k8s_export_deadline_seconds"],
-                    "ttlSecondsAfterFinished": ctx["n8n_k8s_export_job_ttl_seconds"],
-                    "template": {
-                        "metadata": {
-                            # `n8n-export`, never `n8n`: the Service, the n8n-broker policy
-                            # and this pod's own podAffinity all select `app: n8n`.
-                            "labels": {
-                                "app": "n8n-export",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": pod,
-                    },
-                }
-            },
-        },
-    }
-
-
-def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The verify Job of `n8n-verify`, which Flux applies once `n8n` is Ready."""
-    return {
-        "job.yaml": verify_job(ctx),
-        # No Role: the Job dials traefik and n8n over the pod network and execs into no pod.
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
-    }
-
-
-def verify_job(ctx: Context) -> list[Manifest]:
-    """The Job that proves `n8n-broker` refuses an unlisted pod on both of n8n's ports.
-
-    DECIDED: the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only
-    the Deployment as sonarr's does. The policy is what this Job tests, so a change that only
-    edits `networkpolicy` must rename the Job.
-
-    The Deployment is in the digest because a roll replaces the pod the policy selects.
-
-    The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
-    `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
-      - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
-        pod port 8000 from `k3s_pod_cidr`, one of `netpol_baseline_traefik_sources`, so
-        this pod reaches it and no peer is added;
-      - traefik:443, because :80 answers with a redirect to `https://traefik/` and urllib
-        follows it. The same rule admits pod port 8443. If the pod range left that list,
-        the control's connect would be refused, so the Job fails closed;
-      - n8n:<web port> and n8n:<broker port>. `n8n-broker` must REFUSE this pod on both, so
-        no peer is added there either: admitting `n8n-verify` would open the hole the Job
-        proves closed. k8s/roles/n8n/tests/test_n8n_verify.py fails if either port admits
-        the label.
-    """
-    namespace = ctx["k8s_namespace"]
-    n8n_host = f"{ctx['container_item']['name']}.{namespace}.svc.cluster.local"
-    return digest_job(
-        ctx,
-        VERIFY_SA,
-        role_scripts(ctx, "files/n8n_verify.py"),
-        # No retry: a flaky check fails rather than passing on a second try.
-        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        _env(
-            {
-                "CONTROL_URL": f"http://traefik.{namespace}.svc.cluster.local:80/",
-                "N8N_WEB_URL": f"http://{n8n_host}:{ctx['container_item']['port']}/",
-                "N8N_BROKER_URL": f"http://{n8n_host}:{ctx['n8n_k8s_broker_port']}/",
-                "N8N_RENDER_DIGEST8": digest8([networkpolicy(ctx), deployment(ctx)]),
-            }
-        ),
+    return cron.cron_job(
+        # `n8n-export`, never `n8n`: the Service, the n8n-broker policy and this pod's own
+        # podAffinity all select `app: n8n`.
+        "n8n-export",
+        ctx["k8s_namespace"],
+        ctx["n8n_k8s_export_schedule"],
+        pod,
+        deadline=ctx["n8n_k8s_export_deadline_seconds"],
+        ttl=ctx["n8n_k8s_export_job_ttl_seconds"],
+        starting_deadline=3600,
+        labels={"netpol-baseline": "enforced"},
+        job_labels=False,
+        retries=1,
     )

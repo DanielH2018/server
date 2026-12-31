@@ -1,8 +1,8 @@
 """The GitHub rollup's paging, its run windows and its check, against a recorded day.
 
-`fixtures/github-2026-11-19.json` holds the two search pages of PRs merged on 2026-11-19 UTC,
-the Actions runs created from 12:00 to 13:00 that day, and the day's findings-issue counts,
-each reduced to the fields the rollup reads.
+`fixtures/github-2026-11-19.json` holds the two search pages of PRs merged on 2026-11-19 UTC
+and the Actions runs created from 12:00 to 13:00 that day, each reduced to the fields the
+rollup reads.
 """
 
 import json
@@ -19,7 +19,7 @@ FIXTURE = json.loads(
 
 
 class FakeGitHub:
-    """Answers the three reads from the fixture: runs only for the recorded hour."""
+    """Answers both reads from the fixture: runs only for the recorded hour."""
 
     def __init__(self, runs_total=None):
         self.calls = []
@@ -28,11 +28,7 @@ class FakeGitHub:
     def __call__(self, path, params):
         self.calls.append((path, dict(params)))
         if path == "search/issues":
-            query = params["q"]
-            if "is:pr" in query:
-                return FIXTURE["pr_pages"][params["page"] - 1]
-            qualifier = "created" if "created:" in query else "closed"
-            return {"total_count": FIXTURE[f"issues_{qualifier}"], "items": []}
+            return FIXTURE["pr_pages"][params["page"] - 1]
         lo = params["created"].split("..")[0]
         if self.runs_total is not None:
             return {
@@ -48,13 +44,11 @@ def rows_by_key(rows):
     return {(r[1], r[2], r[3]): (r[4], r[5]) for r in rows}
 
 
-def test_both_pr_pages_count_per_author_beside_the_findings_issues():
+def test_both_pr_pages_count_per_author():
     rows = rows_by_key(gh.day_rows(DAY, FakeGitHub()))
 
     assert rows[("prs_merged", "DanielH2018", "")][0] == 160
     assert rows[("prs_merged", "renovate[bot]", "")][0] == 14
-    assert rows[("issues_opened", "claude", "")] == (126, 0.0)
-    assert rows[("issues_closed", "claude", "")] == (119, 0.0)
 
 
 def test_runs_count_per_workflow_and_conclusion_without_a_run_number():

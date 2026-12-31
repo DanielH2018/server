@@ -397,7 +397,7 @@ def test_a_saved_session_must_hold_the_login_files_account(tmp_path):
 
 def test_a_refused_password_is_posted_again_only_after_the_hold(tmp_path):
     """Authelia bans an address that several sessions share after three refusals."""
-    refusal = "HTTP/2 401\r\n"
+    refusal, restarting = "HTTP/2 401\r\n", "HTTP/2 502\r\n"
     session = f"HTTP/2 200\r\nset-cookie: {ui_login.COOKIE_NAME}=abc\r\n"
     posts = []
 
@@ -416,11 +416,13 @@ def test_a_refused_password_is_posted_again_only_after_the_hold(tmp_path):
             clock=lambda: now,
         )
 
+    with pytest.raises(SystemExit, match="answered 502"):
+        login(restarting, 999)
     with pytest.raises(SystemExit, match="issued no session cookie"):
         login(refusal, 1000)
     with pytest.raises(SystemExit, match="none was tried"):
         login(session, 1000 + ui_login.REFUSED_HOLD - 1)
-    assert len(posts) == 1
+    assert len(posts) == 2
     assert login(session, 1000 + ui_login.REFUSED_HOLD) == "abc"
 
 

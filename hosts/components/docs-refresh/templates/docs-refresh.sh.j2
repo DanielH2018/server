@@ -42,18 +42,14 @@
 #   ! [remote rejected]   (declined due to repository rule violations)
 #
 # A PR satisfies the ruleset (the check runs on the PR), and the landing publish_pr.py starts
-# merges it once CI is green, so the cron stays unattended. When every landing slot is busy no
-# landing starts, and the next run's unlanded check merges the green PR instead. This script runs
-# no tests: CI judges the PR, and a red one stays open until the next run's unlanded check reports
-# it down. Nobody reviews the PR, which is acceptable because every byte it commits was produced
-# by a generator whose output is itself tested.
+# merges it once CI is green, so the cron stays unattended. This script runs no tests: CI judges
+# the PR. Nobody reviews it, which is acceptable because every byte it commits was produced by a
+# generator whose output is itself tested.
 #
-# ONE UNLANDED BRANCH AT A TIME. After publishing one this script resets the tree back to
-# the commit it started from, so the next run regenerates the same diff and would publish a duplicate. It asks
-# `publish_pr.py unlanded` first and exits instead. That gate reads origin rather than the
-# open-PR list: `gh pr create` runs after the push, so a create failure leaves the branch on
-# origin with no PR and no local trace at all, and an open-PR check reads exactly that state as
-# clean.
+# ONE SAVE PR AT A TIME. A save that has not landed is still due, so the next run makes it again:
+# publish_pr.py first deletes every earlier save branch on origin, which closes its PR. A red,
+# conflicting or orphaned one needs nobody to judge it. A save that never lands is reported by
+# age: nine days after the last one landed, a run that publishes reports down.
 #
 # NO DEADMAN. Every generated page carries the timestamp its content was last built from, and
 # the served site carries build-info.json saying when this script last ran, so a cron that stops
@@ -83,6 +79,8 @@ SAVE_SUBJECT="docs: refresh generated reference pages"
 # 6 days and 18 hours: the run 7 days after the last save lands clears it, and the one 12 hours
 # before that run does not.
 SAVE_EVERY_S=583200
+# 9 days: a save that has not landed by then has failed on several runs.
+SAVE_STALE_S=777600
 
 # Kept OUTSIDE $TREE because the next run's prepare_tree cleans it.
 STAMP_DIR="/var/lib/homelab/docs-refresh.d"
@@ -151,8 +149,7 @@ build_docs_failure() {
 }
 
 # A gone link is the WAN check's page; an HTTP-level refusal (a 403, the `gh` quota) keeps `down`.
-# Only the two call sites that reach out use it, so a generator or commit failure is never
-# suppressed.
+# Only the publish reaches out, so a generator or commit failure is never suppressed.
 reachout_down() { # msg
   reachout_verdict {{ wan_probe_urls | join(' ') }}
   PUSH_STATUS="$REACHOUT_STATUS"
@@ -198,23 +195,27 @@ keep_tree_evidence() {
 }
 
 # `clean -ffdx`: -x drops ignored files that keep a role directory alive; -ff drops nested repos.
-# The worktree is locked against prune; `add -f -f` re-adds one whose directory went missing.
+# The worktree is locked against prune; `add -f -f` re-adds one whose directory went missing. A
+# tree that a power cut left with a stale index lock or an empty index is built again.
 prepare_tree() {
-  if ! git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1; then
+  if ! git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1 \
+    || ! git -C "$TREE" checkout --quiet --force --detach "$1"; then
     rm -rf -- "$TREE"
     git -C "$REPO" worktree add -f -f --detach "$TREE" "$1" >/dev/null 2>&1 || return 1
     git -C "$REPO" worktree lock --reason "docs-refresh's own tree" "$TREE" >/dev/null 2>&1
   fi
-  git -C "$TREE" checkout --quiet --force --detach "$1" || return 1
   git -C "$TREE" clean -ffdxq -e /.venv
 }
 
 # Dated by the last save HEAD holds, so a save that failed or never landed is still due next run.
-save_due() {
+# A history with no save is as old as the epoch.
+save_age_s() {
   local last
   last="$(git log -1 --format=%ct --grep="^$SAVE_SUBJECT")"
-  [ $(($(date +%s) - ${last:-0})) -ge "$SAVE_EVERY_S" ]
+  echo $(($(date +%s) - ${last:-0}))
 }
+
+save_due() { [ "$(save_age_s)" -ge "$SAVE_EVERY_S" ]; }
 
 # Everything but a fully staged line: an untracked file, or a tracked one left unstaged.
 stray_writes() { git status --porcelain | grep -v '^[AMDR]  ' | head -c 300 | tr '\n' ' '; }
@@ -223,34 +224,6 @@ cd "$REPO" || { alert "docs-refresh: $REPO missing"; exit 1; }
 BASE="$(git rev-parse HEAD)" || { alert "docs-refresh: $REPO has no HEAD"; exit 1; }
 prepare_tree "$BASE" || { alert "docs-refresh: could not prepare $TREE at $BASE"; exit 1; }
 cd "$TREE" || { alert "docs-refresh: $TREE missing"; exit 1; }
-
-# Gated on origin: a failed `gh pr create` leaves docs-refresh/<stamp> pushed with no PR, which an
-# open-PR check misses. Merged branches are deleted, so a surviving head is unlanded work.
-# It closes a previous PR that conflicts with master and deletes its branch: every byte this run
-# commits is generated, so this run regenerates that PR's content.
-UNLANDED="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py unlanded \
-  --prefix "$PR_BRANCH_PREFIX" 2>&1)"
-UNLANDED_RC=$?
-UNLANDED="$(printf '%s' "$UNLANDED" | one_line)"
-[ "$UNLANDED_RC" -eq 0 ] && [ -n "$UNLANDED" ] && log "docs-refresh: $UNLANDED"
-if [ "$UNLANDED_RC" -ne 0 ]; then
-  # 2 (waiting on CI) is benign; 1 (origin unreadable), 3 (no PR) and 4 (failed check, or a
-  # conflict whose close failed)
-  # are down.
-  # 1 is also a WAN outage's code, so it goes through reachout_down; 3 is local state, a flat down.
-  if [ "$UNLANDED_RC" -eq 2 ]; then
-    alert "docs-refresh: $UNLANDED; rebuilt site only, no regeneration"
-    PUSH_STATUS=up
-  elif [ "$UNLANDED_RC" -eq 1 ]; then
-    reachout_down "docs-refresh: $UNLANDED; rebuilt site only, no regeneration"
-  else
-    alert "docs-refresh: $UNLANDED; rebuilt site only, no regeneration"
-    PUSH_STATUS=down
-  fi
-  "$UV" run --frozen python scripts/docs/build_docs.py --skip-generators --site-dir "$SITE_DIR" \
-    || { alert "docs-refresh: site build failed while a previous run was unlanded"; PUSH_STATUS=down; }
-  exit 0
-fi
 
 # --frozen: a lock rewrite on the host would show as an unrelated dirty file on the next run.
 "$UV" run --frozen python scripts/docs/build_docs.py --site-dir "$SITE_DIR"
@@ -298,6 +271,9 @@ if ! save_due; then
   exit 0
 fi
 
+# Read before the commit, which would date the last save to this run.
+SAVE_AGE_S="$(save_age_s)"
+
 # Commit-stage hooks run. This commit has no live-but-uncommitted state to strand: if a hook
 # rejects it, nothing has been deployed and the right outcome is a clean abort.
 #
@@ -326,7 +302,7 @@ PUB_MSG="$("$UV" run --frozen python scripts/deploy_tools/publish_pr.py publish 
 PUB_RC=$?
 PUB_MSG="$(printf '%s' "$PUB_MSG" | one_line)"
 # Exit 1 and exit 2 are reported the same way, deliberately: the next prepare_tree discards the
-# tree, and the unlanded arm above catches an orphaned branch on the next run.
+# tree, and the next publish deletes an orphaned branch.
 if [ "$PUB_RC" -ne 0 ]; then
   # The publisher pushes and opens a PR over the network, so a WAN outage reaches this arm too;
   # reachout_down lowers PUSH_STATUS from its default `down` to a skip only when neither provider
@@ -335,14 +311,23 @@ if [ "$PUB_RC" -ne 0 ]; then
   exit 1
 fi
 
+# The run's verdict is final from here. A second reading finds this run's PR waiting for CI, which
+# it reports as up, and so would hide a failed generator until the next run.
+# shellcheck disable=SC2034  # read by the sourced recheck_if_down
+HOMELAB_RECHECK=published
+
 log "regenerated, committed, $PUB_MSG"
-# The publish succeeded either way; GENERATORS_OK decides whether it published a COMPLETE set.
-# Reporting up regardless would let a failing generator ride out on a successful PR.
-if [ "$GENERATORS_OK" -eq 1 ]; then
+# The publish succeeded either way; GENERATORS_OK decides whether it published a COMPLETE set,
+# and the last save's age whether earlier PRs have been landing.
+# Reporting up regardless would let either fault ride out on a successful PR.
+# $PUB_MSG, not a re-derived branch name: the publisher already names the branch it opened.
+if [ "$GENERATORS_OK" -eq 0 ]; then
+  PUSH_STATUS=down
+  PUSH_MSG="$PUB_MSG, but $DEGRADED_MSG"
+elif [ "$SAVE_AGE_S" -gt "$SAVE_STALE_S" ]; then
+  PUSH_STATUS=down
+  PUSH_MSG="$PUB_MSG, but the last save on master is more than nine days old"
+else
   PUSH_STATUS=up
   PUSH_MSG="regenerated, committed, $PUB_MSG"
-else
-  PUSH_STATUS=down
-  # $PUB_MSG, not a re-derived branch name: the publisher already names the branch it opened.
-  PUSH_MSG="$PUB_MSG, but $DEGRADED_MSG"
 fi

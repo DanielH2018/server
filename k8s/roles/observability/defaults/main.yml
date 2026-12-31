@@ -15,10 +15,6 @@ observability_k8s_alertmanager_image: prom/alertmanager:v0.35.1@sha256:4e3d029e6
 # dashboards and datasources are provisioned from git.
 observability_k8s_grafana_image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
 
-# The budget of the observability-prepull Kustomization, whose Job pulls Grafana's image onto
-# its node before the observability Kustomization applies. Grafana is `Recreate`, so without it the
-# dashboards are down for the whole pull. The Job has no deadline: a slower pull costs that
-# revision its verdict, and Flux applies observability on a later retry.
 flux_prepull_timeout: 600s
 # Grafana alone: the other images pin no node, and loki, tempo and kube-state-metrics carry no `sh`
 # for the Job's script.
@@ -78,7 +74,6 @@ observability_ksm_flux_resource_state:
               suspended: [spec, suspend]
               revision: [status, artifact, revision]
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "observability — the cluster metrics plane and Claude Code's own telemetry stack, one sub-image per workload across several Deployments. ALSO each stateful component (loki/grafana/prometheus/tempo/alertmanager) is Recreate + its own PVC — compounding, not single-component. COUPLING NOTE for a future promotion: UI-edited Grafana dashboards live only in the PVC until an export script round-trips them to git; a revert discards unsaved edits"
 
@@ -93,8 +88,7 @@ observability_grafana_storage: 1Gi
 # A rebuild drops every active silence, so silenced alerts page again.
 observability_alertmanager_storage: 1Gi
 
-# Claims live beside their workloads in k8s_observability_namespace; applied by the directory apply
-# after 00-namespace.yaml.
+# Claims live beside their workloads in k8s_observability_namespace.
 k8s_claims:
   - name: loki-data
     storage_class: "{{ observability_storage_class }}"
@@ -130,12 +124,10 @@ k8s_claims:
 # backends hold prompts verbatim, so the node listener must never bind 0.0.0.0.
 observability_query_host_ip: 127.0.0.1
 
-# Pinned because they are quoted as constants outside this repo: with hostPort on unpinned replicas
-# only one node answers on loopback, and otelq/otel-sweep fall back to these addresses.
-# spec.clusterIP is immutable; moving one means deleting the Service and updating the constants in
-# both repos.
-observability_loki_cluster_ip: 10.43.99.158
-observability_prometheus_cluster_ip: 10.43.39.218
+# Pinned because it is quoted as a constant outside this repo: with hostPort on unpinned replicas
+# only one node answers on loopback, and otelq/otel-sweep fall back to this address.
+# spec.clusterIP is immutable; moving it means deleting the Service and updating the constants in
+# both repos. Loki's and Prometheus's are in k8s/vars.yml, which the host packages read too.
 observability_tempo_cluster_ip: 10.43.4.147
 
 # Every prompt and response is kept verbatim for this window.

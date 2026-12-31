@@ -8,11 +8,9 @@
 # Usage: renovate-agent-setup [-h|--help]
 # Takes no arguments. Running it by hand as root applies every step below.
 #
-# Gives the controller, {{ pins.ctl_user }}, its home, the exchange, the session's toolchain and
-# the clone the session works in, and clears the mountpoint of the session's home. The
-# controller runs every command that writes into what it owns. Root only reads the operator's
-# copies, which the controller cannot read, into a staging directory the controller then copies
-# from. Every step is idempotent.
+# Gives the controller, {{ pins.ctl_user }}, its home and the exchange, and clears the mountpoint
+# of the session's home. session-toolchain then gives it the session's toolchain and the clone the
+# session works in. Every step is idempotent.
 set -euo pipefail
 
 case "${1-}" in
@@ -25,11 +23,6 @@ ctl={{ pins.ctl_user }}
 ctl_home={{ pins.ctl_home }}
 tools={{ pins.tools_dir }}
 clone={{ pins.clone_dir }}
-operator=/home/{{ sys_user }}
-
-as_ctl() {
-  runuser -u "$ctl" -- env HOME="$ctl_home" TMPDIR=/tmp PATH=/usr/bin:/bin "$@"
-}
 
 # The session unit mounts a tmpfs here each run, so the directory itself stays root's and empty.
 install -d -o root -g root -m 0755 "$home"
@@ -43,72 +36,7 @@ install -d -o "$ctl" -g "$agent" -m 2750 {{ pins.exchange_dir }}
 # What the session reads through its group and cannot write.
 install -d -o "$ctl" -g "$agent" -m 2750 "$tools" "$clone"
 
-# Change the toolchain and clone only while no run holds the lock: a refresh under a live session
-# resets its tree. The controller makes the file, and root only opens it to read.
-as_ctl touch "$ctl_home/run.lock"
-exec 9<"$ctl_home/run.lock"
-if ! flock -n 9; then
-  echo "renovate-agent-setup: a run holds the lock; leaving the toolchain and the clone as they are"
-  exit 0
-fi
-
-stage=$(mktemp -d)
-trap 'rm -rf "$stage"' EXIT
-chmod 0755 "$stage"
-
-# Replaces one file or tree under the controller's tools with the operator's, when that exists. A
-# file the operator deleted goes too: one of them is the setting that picks which guard decides.
-copy_from_operator() {
-  local source="$1" destination="$2" name
-  [[ -e "$source" ]] || return 0
-  name=$(basename "$source")
-  cp -RL --no-preserve=ownership "$source" "$stage/$name"
-  chmod -R a+rX "$stage/$name"
-  as_ctl rm -rf "${destination:?}"
-  as_ctl cp -RT "$stage/$name" "$destination"
-  rm -rf "${stage:?}/$name"
-}
-
-as_ctl mkdir -p "$tools/.local/bin" "$tools/.local/share/claude-guard" \
-  "$tools/.local/share/claude-worktree" "$tools/.claude"
-copy_from_operator "$operator/.local/bin/uv" "$tools/.local/bin/uv"
-copy_from_operator "$operator/.local/bin/uvx" "$tools/.local/bin/uvx"
-copy_from_operator "$operator/.local/share/uv/tools/prek/bin/prek" "$tools/.local/bin/prek"
-copy_from_operator "$operator/.local/share/claude-guard/claude_guard" "$tools/.local/share/claude-guard/claude_guard"
-copy_from_operator "$operator/.local/share/claude-worktree/claude_worktree.py" "$tools/.local/share/claude-worktree/claude_worktree.py"
-copy_from_operator "$operator/.claude/hooks" "$tools/.claude/hooks"
-
-# claude-guard parses each command with this program, and refuses to judge without it.
-if ! as_ctl "$tools/.local/share/claude-guard/claude_guard/core/shfmt" --version >/dev/null; then
-  echo "renovate-agent-setup: no working shfmt in the copy of claude-guard;" \
-    "run chezmoi apply as {{ sys_user }}, then run this again" >&2
-  exit 1
-fi
-
-as_ctl env UV_PYTHON_INSTALL_DIR="$tools/python" "$tools/.local/bin/uv" python install {{ host_python_version }}
-
-# DECIDED: the install script is fetched unpinned, as the operator's install is. The controller
-# owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1.
-if [[ ! -x "$tools/.local/bin/claude" ]]; then
-  curl -fsSL --retry 3 -o "$stage/claude-install.sh" https://claude.ai/install.sh
-  chmod 0644 "$stage/claude-install.sh"
-  (cd "$tools" && as_ctl env HOME="$tools" CLAUDE_INSTALL_ALLOW_SUDO=1 bash "$stage/claude-install.sh")
-elif ! as_ctl env HOME="$tools" "$tools/.local/bin/claude" update >/dev/null 2>&1; then
-  echo "renovate-agent-setup: claude update failed; the session keeps the installed version"
-fi
-
-# The clone the session works in. Only the controller writes it, so a hard reset loses nothing.
-if [[ ! -d "$clone/.git" ]]; then
-  as_ctl git clone --quiet "https://github.com/{{ renovate_agent_repo }}.git" "$clone"
-else
-  as_ctl git -C "$clone" fetch --quiet origin master
-  as_ctl git -C "$clone" reset --quiet --hard origin/master
-fi
-# The venv the project hooks run in; the session sets UV_NO_SYNC and never writes it.
-(cd "$clone" && as_ctl env UV_PYTHON_INSTALL_DIR="$tools/python" \
-  UV_CACHE_DIR="$ctl_home/uv-cache" "$tools/.local/bin/uv" sync --frozen --quiet)
-
-# Root regroups: the controller is not in the session's group, and chgrp refuses a group its caller
-# lacks. -h and -R without -L follow no link, so nothing outside the tree is regrouped.
-chgrp -R -h "$agent" "$tools" "$clone"
-as_ctl chmod -R g+rX,g-w "$tools" "$clone"
+exec env CTL="$ctl" CTL_HOME="$ctl_home" SESSION_GROUP="$agent" TOOLS="$tools" CLONE="$clone" \
+  RUN_LOCK="$ctl_home/run.lock" CLONE_REPO={{ renovate_agent_repo }} \
+  PYTHON_VERSION={{ host_python_version }} OPERATOR_HOME=/home/{{ sys_user }} \
+  /usr/lib/homelab/session-toolchain .local/share/uv/tools/prek/bin/prek

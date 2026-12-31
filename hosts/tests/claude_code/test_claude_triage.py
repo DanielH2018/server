@@ -292,17 +292,6 @@ def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
         assert f'{label}="true"' in matchers
 
 
-def test_the_pollers_fallback_address_is_the_pinned_prometheus_cluster_ip() -> None:
-    """Prometheus publishes loopback only on its own node; the ClusterIP reaches it anywhere."""
-    observability = load_defaults(K8S_ROLES / "observability")
-    ip = observability["observability_prometheus_cluster_ip"]
-    assert defaults()["claude_code_triage_prom_urls"] == [
-        "http://127.0.0.1:9090",
-        f"http://{ip}:9090",
-    ]
-    assert config_env()["PROM_URLS"] == f"http://127.0.0.1:9090 http://{ip}:9090"
-
-
 def test_the_poller_mutes_for_the_whole_weekly_reboot_window() -> None:
     """Five minutes of lead, then the five-minute shutdown delay and 40 of recovery."""
     config = config_env()

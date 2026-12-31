@@ -52,6 +52,15 @@ def test_a_blocker_in_another_repository_is_spelled_with_its_slug():
     ]
 
 
+def test_a_server_blocker_of_a_dotfiles_issue_is_spelled_with_its_slug():
+    dotfiles = "https://github.com/DanielH2018/dotfiles/issues"
+    issue = blocked(1, _blocker(9), _blocker(558, url=f"{dotfiles}/558"))
+    assert typed({**issue, "url": f"{dotfiles}/1"}).open_blockers == [
+        "#558",
+        "DanielH2018/server#9",
+    ]
+
+
 def test_claim_refuses_a_blocked_issue_and_names_the_way_out():
     with pytest.raises(ClaimRefused) as exc:
         plan_claim(
@@ -74,7 +83,7 @@ def test_block_clear_without_on_removes_every_blocker_open_or_closed():
             "edit",
             "1",
             "--remove-blocked-by",
-            "2,https://github.com/DanielH2018/dotfiles/issues/558",
+            f"{REPO_URL}/2,https://github.com/DanielH2018/dotfiles/issues/558",
         ]
     ]
 

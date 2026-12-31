@@ -2,16 +2,13 @@
 
 The route, plus the identity the Games panel scales the game servers with. The backend is `deploy-ui.service` on daniel-box (`hosts/components/deploy-ui/`),
 reached through a selector-less Service whose EndpointSlice names `k8s_node_client_ip`. This is the
-repo's first Traefik→host route. Two facts follow:
+repo's first Traefik→host route. One fact follows:
 
 - `probe.py health deploy-ui` finds no workload and skips. The verification is the page
   loading at `deploy.local.<domain>` and `deploy.<domain>` behind two-factor.
-- The route works only while ufw on daniel-box admits the port from the cluster
-  (the `ufw:` rules in `hosts/components/deploy-ui/component.yml`). A 504 from Traefik with
-  the unit active is that rule, not the daemon.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=deploy-ui` gates the rollout
 - **Route:** `deploy.<domain>` · `deploy.local.<domain>`, Authelia two_factor
 - **Claims:** none (no PVC)

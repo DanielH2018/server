@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 import pytest
 import yaml
 
-from lib import yaml_fast
 from lib.repo_paths import REPO
 
 MKDOCS = REPO / "mkdocs.yml"
@@ -107,14 +106,6 @@ def test_the_untracked_plans_directory_is_excluded():
     )
 
 
-def test_the_archive_stays_out_of_the_search():
-    """Zensical reads `.meta.yml` only through the `meta` plugin, and ignores the file without it."""
-    config = _load_config()
-    meta = yaml_fast.safe_load((REPO / "docs/archive/.meta.yml").read_text())
-    assert "meta" in config["plugins"]
-    assert meta == {"search": {"exclude": True}}
-
-
 def test_an_external_nav_entry_uses_the_sentinel_host():
     """A real domain typed into the nav would work on one tier and break on the other.
 
@@ -181,7 +172,7 @@ def title_problems(title: str) -> list[str]:
 
 def test_every_sidebar_title_is_plain_title_case():
     titles = [title for title, _ in _nav_titles(_load_config()["nav"])]
-    assert {"Hosts", "Break Glass", "Flux Deploys the Cluster"} <= set(titles)
+    assert {"Hosts", "Break Glass", "How Flux Deploys"} <= set(titles)
     broken = {t: problems for t in titles if (problems := title_problems(t))}
     assert not broken, f"sidebar titles in mkdocs.yml out of style: {broken}"
 

@@ -1,12 +1,7 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Stateless RollingUpdate Deployment, no PVC, readinessProbe. The image is built by this repo
-# from templates/Dockerfile.j2 to a content tag, not an upstream tag Renovate can bump
-# blind — every rebuild is this repo's own promotion, not a vendor's release.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, in-cluster-built image under this repo's own control. NOTHING CAN TRIGGER AN AUTOMERGE: the role builds its own image, so there is no upstream ref for Renovate to compare against and no version for it to offer. Only templates/Dockerfile.j2's FROM line moves, and no automerge rule in renovate.json reaches this role's Dockerfile, so that bump never automerges. The stance is correct and harmless, not active"
 
-# Blast-radius caps.
 homelab_mcp_k8s_cpu_limit: 500m
 homelab_mcp_k8s_mem_limit: 256Mi
 homelab_mcp_k8s_cpu_request: 50m
@@ -21,14 +16,6 @@ homelab_mcp_source_dirs:
 image_builder_builds:
   - image_builder_name: homelab-mcp
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
-    # Raw files, not templates: app.py embeds PromQL whose {{...}} braces Jinja would eat.
-    image_builder_context_files:
-      "{{ role_file('files/app.py') }}": app.py
-      "{{ role_file('files/safe_reads.py') }}": safe_reads.py
-      "{{ role_file('files/k8s_reads.py') }}": k8s_reads.py
-      "{{ role_file('files/refusing_server.py') }}": refusing_server.py
-      # Outside this role: an edit moves the content tag, so promote rebuilds the image.
-      "{{ repo_file('scripts/lib/obs_api.py') }}": obs_api.py
 
 render_secrets:
   - name: homelab-mcp-secrets

@@ -1,153 +1,80 @@
-"""The DNS rollup's session handling, rows and check.
+"""The DNS rollup's rows and check, over pihole-exporter's recorded series."""
 
-Pi-hole's API answers only with the admin password, which no agent reads, so these responses
-are built from the response schemas Pi-hole publishes at `/api/docs/specs/stats.yaml` and
-`auth.yaml`, served by the deployed image, with the examples those schemas give.
-"""
-
-import io
 import json
-import re
-import urllib.parse
-from datetime import date, datetime, timezone
+from datetime import date
 from pathlib import Path
 
+import pytest
 from dags.homelab_warehouse import dns_history as dh
+from dags.homelab_warehouse import prom_rollup as pr
+from dags.homelab_warehouse.warehouse import DayNotHeld
 
-PIHOLE_DEFAULTS = Path(__file__).parents[2] / "pihole/defaults/main.yml"
-DAY = date(2026, 11, 19)
-DAY_START = int(datetime(2026, 11, 19, tzinfo=timezone.utc).timestamp())
-ANSWERS = {
-    "stats/database/summary": {
-        "sum_queries": 29160,
-        "sum_blocked": 6379,
-        "percent_blocked": 21.9,
-        "total_clients": 10,
-    },
-    "stats/database/top_clients": {
-        "clients": [
-            {"ip": "192.168.0.44", "name": "raspberrypi.lan", "count": 5896},
-            {"ip": "192.168.0.52", "name": "", "count": 210},
-        ],
-        "total_queries": 29160,
-        "blocked_queries": 6379,
-    },
-    "stats/database/top_clients?blocked=true": {
-        "clients": [
-            {"ip": "192.168.0.44", "name": "raspberrypi.lan", "count": 1200},
-            {"ip": "192.168.0.60", "name": "tv.lan", "count": 33},
-        ],
-        "total_queries": 29160,
-        "blocked_queries": 6379,
-    },
-}
+DAY = date(2026, 12, 29)
+WINDOW = pr.DayWindow.for_day(DAY)
+FIXTURE = Path(__file__).parent / "fixtures/dns-2026-12-29.json"
 
 
-class FakePihole:
-    """Answers the API as Pi-hole does, recording each request's method, path and query."""
-
-    def __init__(self):
-        self.calls = []
-
-    def __call__(self, request, timeout):
-        url = urllib.parse.urlparse(request.full_url)
-        path = url.path.removeprefix("/api/")
-        self.calls.append(
-            (request.get_method(), path, urllib.parse.parse_qs(url.query))
-        )
-        if path == "auth" and request.get_method() == "POST":
-            body = {"session": {"valid": True, "sid": "s1d", "message": "ok"}}
-        elif path == "auth":
-            body = {}
-        else:
-            assert request.get_header("X-ftl-sid") == "s1d"
-            blocked = urllib.parse.parse_qs(url.query).get("blocked", [""])[0]
-            body = ANSWERS.get(f"{path}?blocked={blocked}", ANSWERS[path])
-        return io.BytesIO(json.dumps(body).encode())
+def recorded() -> dict[str, list[dict]]:
+    return json.loads(FIXTURE.read_text())
 
 
-def rows_through(fake: FakePihole) -> list[tuple]:
-    with dh.PiholeSession("http://pihole", "pw", opener=fake) as pihole:
-        return dh.instance_rows(DAY, "pihole", pihole.get)
-
-
-def test_a_day_gives_totals_and_clients():
-    rows = {(r[2], r[3]): (r[4], r[5]) for r in rows_through(FakePihole())}
-
-    assert rows[("total", "queries")] == ("", 29160)
-    assert rows[("total", "blocked")] == ("", 6379)
-    assert rows[("client", "192.168.0.44")] == ("raspberrypi.lan", 7096)
-    assert rows[("client", "192.168.0.52")] == ("", 210)
-    assert rows[("client", "192.168.0.60")] == ("tv.lan", 33)
-
-
-def test_an_address_seen_under_two_names_gives_one_client_row(monkeypatch):
-    monkeypatch.setitem(
-        ANSWERS,
-        "stats/database/top_clients",
-        {
-            "clients": [
-                {"ip": "192.168.0.44", "name": "", "count": 5896},
-                {"ip": "192.168.0.44", "name": "raspberrypi.lan", "count": 210},
-            ]
-        },
-    )
-    monkeypatch.setitem(
-        ANSWERS, "stats/database/top_clients?blocked=true", {"clients": []}
-    )
-
-    clients = [r[3:] for r in rows_through(FakePihole()) if r[2] == "client"]
-
-    assert clients == [("192.168.0.44", "raspberrypi.lan", 6106)]
-
-
-def test_every_read_covers_the_utc_day_and_the_session_is_logged_out():
-    fake = FakePihole()
-
-    rows_through(fake)
-
-    reads = [query for method, path, query in fake.calls if path.startswith("stats/")]
-    assert all(
-        q["from"] == [str(DAY_START)] and q["until"] == [str(DAY_START + 86400)]
-        for q in reads
-    )
-    assert [q["blocked"] for _, p, q in fake.calls if p.endswith("top_clients")] == [
-        ["false"],
-        ["true"],
-    ]
-    assert fake.calls[0][:2] == ("POST", "auth")
-    assert fake.calls[-1][:2] == ("DELETE", "auth")
+def rows_of(answers: dict[str, list[dict]]) -> list[tuple]:
+    by_query = {
+        dh.day_query(series, WINDOW): result for series, result in answers.items()
+    }
+    return dh.day_rows(WINDOW, by_query.__getitem__)
 
 
 def as_dicts(rows):
     return [dict(zip(dh.COUNTS_COLUMNS, row, strict=True)) for row in rows]
 
 
-def test_a_missing_instance_or_overcounted_clients_fail_the_check():
-    rows = as_dicts(rows_through(FakePihole()))
-    both = rows + [{**row, "instance": "pihole-2"} for row in rows]
-    assert dh.quality_problems(DAY, both) == []
+def test_a_day_gives_each_instances_totals_and_clients():
+    rows = rows_of(recorded())
 
-    rows.append(
-        {"instance": "pihole", "kind": "client", "key": "x", "label": "", "n": 30000}
-    )
+    by_key = {(r[1], r[2], r[3]): (r[4], r[5]) for r in rows}
+    assert by_key[("pihole", "total", "queries")] == ("", 41334)
+    assert by_key[("pihole-2", "total", "queries")] == ("", 40479)
+    clients = [r for r in rows if r[2] == "client"]
+    assert {r[1] for r in clients} == {"pihole", "pihole-2"}
+    assert any(r[4] for r in clients)
+    assert dh.quality_problems(DAY, as_dicts(rows)) == []
 
-    assert dh.quality_problems(DAY, rows) == [
-        f"{DAY}: pihole's clients sum to 37339, over its 29160 queries",
-        f"{DAY}: pihole-2 answered 0 queries, under 1000",
+
+def test_a_day_that_counted_more_clients_than_it_listed_is_not_loaded():
+    answers = recorded()
+    for result in answers["pihole_unique_clients"]:
+        result["value"][1] = "12"
+
+    with pytest.raises(DayNotHeld, match=r"listed 8 of pihole.*12 clients"):
+        rows_of(answers)
+
+
+def test_an_address_renamed_within_the_read_gives_one_client_row():
+    answers = recorded()
+    answers["pihole_unique_clients"] = []
+    client = {"hostname": "pihole.homelab.svc.cluster.local", "source": "10.0.0.9"}
+    answers["pihole_top_sources"] = [
+        {"metric": client, "value": [0, "210"]},
+        {"metric": {**client, "source_name": "tv.lan"}, "value": [0, "214"]},
     ]
 
+    rows = [r[3:] for r in rows_of(answers) if r[2] == "client"]
 
-def test_the_backfill_window_stays_a_day_inside_ftls_retention():
-    configured = re.search(
-        r"^pihole_k8s_query_history_days:\s*(\d+)$",
-        PIHOLE_DEFAULTS.read_text(),
-        re.M,
-    )
-    now = datetime(2026, 11, 20, 6, tzinfo=timezone.utc)
+    assert rows == [("10.0.0.9", "tv.lan", 214)]
 
-    assert configured is not None
-    assert int(configured.group(1)) == dh.PIHOLE_KEEP_DAYS
-    assert dh.in_backfill_window(date(2026, 10, 22), now)
-    assert not dh.in_backfill_window(date(2026, 10, 21), now)
-    assert not dh.in_backfill_window(date(2026, 11, 20), now)
+
+def test_a_missing_instance_or_overcounted_clients_fail_the_check():
+    rows = [r for r in as_dicts(rows_of(recorded())) if r["instance"] == "pihole"]
+    clients = sum(r["n"] for r in rows if r["kind"] == "client")
+    over = {"instance": "pihole", "kind": "client", "key": "x", "label": ""}
+
+    a_little = rows + [{**over, "n": 41334 - clients + 400}]
+    far = rows + [{**over, "n": 41334 - clients + 900}]
+
+    absent = f"{DAY}: pihole-2 answered 0 queries, under 1000"
+    assert dh.quality_problems(DAY, a_little) == [absent]
+    assert dh.quality_problems(DAY, far) == [
+        f"{DAY}: pihole's clients sum to 42234, over its 41334 queries",
+        absent,
+    ]

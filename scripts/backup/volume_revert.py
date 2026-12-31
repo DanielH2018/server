@@ -14,8 +14,8 @@ THE ORDER. Every claim's snapshot is found before anything moves, so a missing s
 claim leaves the service up. Then, per claim: wait for `detached`, attach with
 `disableFrontend`, wait for `attached`, check the flag, revert, detach, wait for `detached`.
 Longhorn v1.12.1 answers 500 to a revert on a volume with its frontend enabled and on a plainly
-detached one. docs/recovery/drills/volume-revert-drill-and-sizing.md has those measurements, the timeouts and
-the hand recovery for a run that stops partway. A multi-claim revert is not atomic.
+detached one. docs/recovery/drills/volume-snapshot-drills.md, *If the revert stops partway*, has the
+hand recovery for a run that stops partway. A multi-claim revert is not atomic.
 
 Run from the repo root on daniel-box. A dry run reads through your own kubeconfig, and an apply
 needs the root-only one:
@@ -45,12 +45,15 @@ from renderer.template_filters.longhorn_manager import ready_manager_ip
 
 LONGHORN_NAMESPACE = "longhorn-system"
 APPLY_COMMAND = "scripts/backup/volume_revert.py <the same flags> --apply"
+# The worst wait measured was 40.80 s, on a 1 GiB volume. A larger volume is unmeasured.
 STATE_TIMEOUT_S = 90
 POLL_INTERVAL_S = 2
+# The slowest call measured took 0.41 s, on the same 1 GiB volume.
 API_TIMEOUT_S = 30
 _SHA = re.compile(r"[0-9a-f]{8,}")
 _RECOVERY = (
-    "docs/recovery/drills/volume-revert-drill-and-sizing.md has the hand recovery."
+    "docs/recovery/drills/volume-snapshot-drills.md, 'If the revert stops partway', has the hand "
+    "recovery."
 )
 
 
@@ -291,6 +294,7 @@ class Revert:
                 f"volume {volume} attached with its frontend enabled, so a revert would "
                 f"answer HTTP 500. {_RECOVERY}"
             )
+        # A 200 means the engine did the revert, so no state check follows it.
         self.post(base, volume, "snapshotRevert", {"name": snapshot})
         self.post(base, volume, "detach", {})
         # A 200 detach proves only that the request was accepted.

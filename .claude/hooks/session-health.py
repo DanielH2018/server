@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: SessionStart
-#   timeout: 15
-#   order: 10
 """SessionStart health banner: surfaces what's already broken before work starts.
 
 Usage: Claude Code runs this hook on the SessionStart event with a JSON payload on stdin. It
@@ -52,9 +48,9 @@ another host.
 
 # DECIDED: return [] on any error, so a broken health read never blocks a session start;
 # SESSION_HEALTH_VERBOSE=1 forces output.
-# DECIDED: the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`,
-# where `main` logs `MEMORY.md` and deletes the nested-docs state. A separate `compact`-only
-# entry saves nothing, because the interpreter start is the whole cost.
+# DECIDED: the `SessionStart` entry in `.claude/settings.json` carries no `matcher`, so the hook
+# also fires on `compact`, where `main` logs `MEMORY.md` and deletes the nested-docs state. A
+# separate `compact`-only entry saves nothing, because the interpreter start is the whole cost.
 
 import functools
 import json
@@ -232,9 +228,8 @@ def master_moved_problems(git: GitRunner | None = None) -> list[str]:
     checkout happened to do (a login shell's periodic fetch, a manual `git fetch`, an
     earlier `git pull`). That is the honest answer for a read-only, always-runs
     SessionStart hook: a live check would mean a network call on every session open. The
-    line says "last fetched" rather than claiming to be current, and the stale-probe rule
-    (`.claude/hooks/_stale_probe_rule.py`) is what actually refuses a probe gate from a stale
-    tree -- this is only the earlier, cheaper warning. [] on any failure of the git READ,
+    line says "last fetched" rather than claiming to be current. A `probe.py health` run
+    from a stale tree starts again from the primary checkout by itself. [] on any failure of the git READ,
     including a checkout with no origin/master ref at all -- diagnosing that is not this
     hook's job. A timeout propagates, so `run_sections` names it.
 

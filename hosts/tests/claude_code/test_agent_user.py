@@ -3,7 +3,7 @@
 
 `hosts/components/claude-code` builds the user for the operator's own sessions
 (`claude_code_agent_user`). The user exists so a session cannot read
-the age key, which decrypts the become password, nor the operator's gh token and ssh keys. Each
+the age key, which decrypts the host's secrets, nor the operator's gh token and ssh keys. Each
 test pins one leg of that. A leg that slips fails no deploy: the user still works, only with
 more reach than the design gives it.
 
@@ -18,7 +18,7 @@ from deploy_tools.land_lib.options import HANDOFF_ENV
 from dev.fanout_lib.account import AGENT, PROFILE_ENV
 
 
-def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_groups() -> (
+def test_the_packaged_claude_agent_joins_only_the_holder_journal_and_ssh_groups() -> (
     None
 ):
     """`usermod --groups` sets the whole list, so an added group has to be written into this one."""
@@ -29,7 +29,6 @@ def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_
     assert len(found) == 1
     assert set(found[0].split()) <= {
         b"worktree-holders",
-        b"homelab-rootq",
         b"systemd-journal",
         b"ssh-users",
     }

@@ -24,7 +24,6 @@ A `metrics` item is a mapping with these keys:
   workload that serves its metrics beside its UI.
 - `service`: the Service name in the target. Defaults to the entry's `name`.
 - `path`: the `metrics_path`, when it is not `/metrics`.
-- `interval`: the job's `scrape_interval`, when it is not the global one.
 - `params`: the job's query `params`, a mapping of parameter name to a list of strings.
 - `drop`: an RE2 regex over whole metric names. Prometheus stores no metric that matches.
 
@@ -40,7 +39,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 _REQUIRED = ("job",)
-_OPTIONAL = ("port", "service", "path", "interval", "params", "drop")
+_OPTIONAL = ("port", "service", "path", "params", "drop")
 
 
 def _items(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -95,7 +94,7 @@ def scrape_jobs(
     """One plain scrape job per `metrics` item of `containers_list`, in list order.
 
     Each job is a dict with `job`, `target` (`<service>.<namespace>.svc:<port>`) and, when the
-    item sets them, `path`, `interval`, `params` and `drop`.
+    item sets them, `path`, `params` and `drop`.
 
     Raises ValueError on a malformed item, or when two items name the same job.
     """
@@ -114,7 +113,7 @@ def scrape_jobs(
                 "job": name,
                 "target": f"{service}.{namespace}.svc:{_port(entry, item)}",
             }
-            for key in ("path", "interval", "params", "drop"):
+            for key in ("path", "params", "drop"):
                 if key in item:
                     job[key] = item[key]
             jobs.append(job)

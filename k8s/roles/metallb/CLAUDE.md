@@ -3,12 +3,12 @@
 MetalLB's controller, its speaker DaemonSet and its CRDs
 (`k8s/roles/metallb/files/upstream/metallb-native.yaml`), plus the two address pools and the
 L2Advertisement (`k8s/roles/metallb/builder.py:manifests`) that announce every
-LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto, Jellyfin's LAN address, wg-easy
-and Valheim). A bad apply here takes the edge and DNS offline together while host
+LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto and Jellyfin's LAN address). A bad
+apply here takes the edge and DNS offline together while host
 probes stay green.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=metallb` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
@@ -40,10 +40,10 @@ probes stay green.
   and no memory limit**, `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
   An OOM kill would drop the load balancer, so the operator ruled that neither
   container gets a memory limit. Each patch sets `priorityClassName` and `resources` only.
-  Upstream ships both with no `resources`, so their pods would run BestEffort, the kubelet's first
-  eviction under memory pressure, and an evicted speaker drops the node's announcements.
-  Without a class the pods sit at priority 0, so a full node evicts them before every app that
-  has one, and a replacement pod cannot preempt an app to get its memory.
+  Upstream ships both with no `resources`, so their pods would run BestEffort. The kernel kills
+  those before any other pod when a node runs out of memory, and a killed speaker drops the
+  node's announcements. Without a class the pods sit at priority 0, so a pod of any app that has
+  one can preempt them, and a replacement pod cannot preempt an app to get its memory.
   `tests/k8s/edge/test_metallb_vendored_manifest.py::test_each_metallb_workload_runs_at_homelab_critical`
   holds the class.
   `tests/k8s/workloads/test_namespace_resource_defaults.py` holds every key but `limits.memory` on both
@@ -65,7 +65,8 @@ probes stay green.
 - **`k3s_metallb_pool` lives in `k8s/vars.yml`**, because the wifi-standby host component reads it
   too. `k8s/roles/metallb/builder.py:l2_advertisement` carries the
   `DECIDED:` and `PERMANENT` comments: the L2Advertisement announces from `k8s_primary_node`
-  alone, and every VIP-backed workload's `nodeSelector` is the same variable.
+  alone, and every VIP-backed workload's `nodeSelector` is the same variable,
+  except jellyfin's, which its media volume pins to the node.
   `tests/k8s/edge/test_vip_pins.py::test_vip_backed_workloads_are_pinned_to_the_announcing_node`
   holds the two halves together.
 - **The pools apply through MetalLB's validating webhook** (`failurePolicy: Fail`). On a fresh

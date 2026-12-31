@@ -9,9 +9,9 @@ again, so a fix that did not hold comes back as a regression.
 
 Almost every signal the homelab produces ends at a page, a gauge or a person. Alerts,
 monitor-bridge checks, autofix-bridge actions, landing verdicts, `DEPLOY_HOLD`, flaky CI
-reruns and Claude telemetry all measure a gap. None of them files it. The one automatic
-issue filer, `scripts/dev/scheduled_report.py`, opens a bot-authored issue that the
-register does not read. This tool counts what recurs and files it.
+reruns and Claude telemetry all measure a gap. None of them files it. The other automatic
+filer, `scripts/dev/scheduled_report.py`, files a failed or red workflow run on the same day, and
+the register reads that issue. It does not count a fault that recurs across sources. This tool counts what recurs and files it.
 
 ## Alert recurrence
 
@@ -44,7 +44,7 @@ PRs (`PR_BUDGET`) is a gap. It cites the verdict's member of
 `scripts/deploy_tools/land_lib/outcome.py:Verdict`, because a verdict that several PRs end on
 points at the pipeline, not at one PR. Some rows do not count:
 
-- `settled`, `intended-outage`, `nothing-to-deploy` and `deferred`, which are not failures.
+- `settled`, `nothing-to-deploy` and `deferred`, which are not failures.
 - `merge-conflict` and `pr-ci-red`, which describe the PR itself.
 - A `refused` landing with exit 75, which merged nothing and only asks for a re-run. Every
   other failing verdict with exit 75, such as `ci-timeout` or `merge-timeout`, is a wait that
@@ -65,17 +65,6 @@ counts the verdict's PRs by cause and cites each cause's member of
 `scripts/deploy_tools/land_lib/outcome.py:Cause`, because two causes of one verdict, such as
 `promote-held` and `soak-failed` beside `deploy-failed`, have different owners and remedies.
 A record with no cause is counted as `unrecorded`.
-
-## Nightly sweep failures
-
-`backprop.py sweep` reads the last week of `.github/workflows/pytest-sweep.yml` runs on
-master. The sweep runs pytest with `--github-report`, so each failing test is a check-run
-annotation whose title is its node id and whose path and line are where its assertion raised.
-The signal reads those annotations through the GitHub API, with no log text. Failures group by
-the file their assertion raised in, so tests that all fail in one shared helper are one gap,
-cited at the helper. A file that failures raised in on 2 or more nights (`NIGHT_BUDGET`) is a
-gap. A failed run whose annotations name no test counts against the workflow file, so a sweep
-that breaks before pytest runs is not read as clean.
 
 ## Hook errors
 
@@ -136,8 +125,7 @@ fix deploys after the issue closes.
 One search returns at most 100 hits (`scripts/dev/backprop_lib/register.py:SEARCH_LIMIT`). A
 full page may have cut off the ruling that silences the gap, so the tool turns an `open` or a
 `regression` into a `skip` whose reason says the search was cut off. A `touch` still stands,
-because the open finding it needs is on the page. When the search for the tool's own findings
-is full, the `alerts` signal prints a note instead, because a fix that held may be missing.
+because the open finding it needs is on the page.
 
 ### The write order
 
@@ -146,34 +134,23 @@ written and a rerun repeats nothing. It then spends its `--limit` writes in this
 (`scripts/dev/backprop_lib/register.py:carry_out`):
 
 1. Each `open` and `regression`, worst gap first.
-1. Each comment confirming that a fix held.
 1. Each `touch`, worst gap first.
 
 A touch only counts one more sighting, so in a busy week an open finding gets fewer of them.
 The signal's count line says how many decided writes the limit left out. A failed write counts
 against the limit, because a failed `open` may already have created its issue.
 
-## Confirming that a fix held
+## A fix that did not hold
 
-A finding this tool filed, once closed as fixed, is measured again
-(`scripts/dev/backprop_lib/alert_signal.py:fixes_to_confirm`). The run reads the tool's own findings with
-`findings.py history backprop` and judges each one only after a whole 7-day window has passed
-since the day after it closed. Every episode in the window then postdates the fix, so a quiet
-first day cannot pass for a fix. When the alert is not firing and cleared fewer times than its
-budget, the run posts one comment that opens with `HELD_MARKER`. Before it posts, it reads the
-finding's comments with `findings.py show --json` and skips a finding that already carries
-one. The comment counts against `--limit`.
-
-A fix that did not hold needs no step of its own. The alert comes back as a gap, and
+Such a fix needs no step of its own. The alert comes back as a gap, and
 `findings.py open` with the same title and rule file matches the closed finding's
 fingerprint and reopens it as a regression.
 
 ## What is automatic and what the operator approves
 
-- **Automatic:** reading, comparing, attributing, filing or touching a finding, and
-  commenting that a fix held. A run makes at most `--limit` writes (3 by default) and at
-  most 24 register reads, 10 of them for one signal's gaps, because each lookup is a GitHub
-  search.
+- **Automatic:** reading, comparing, attributing, and filing or touching a finding. A run makes
+  at most `--limit` writes (3 by default) and at most 24 register reads, 10 of them for one
+  signal's gaps, because each lookup is a GitHub search.
 - **Operator-approved:** each budget and each new signal, as a reviewed PR; arming a timer;
   the identity that files; and every finding about `authelia` or `crowdsec`, which is filed
   to the security domain with `--reserve`.
@@ -212,14 +189,9 @@ reports. A run under the agent's
   settings rule or a headless refusal in an SDK-hosted session, and a read is cut
   off at its `--limit`. A weekly prompt count would measure a proxy, so the hooks signal reads
   hook errors instead.
-- **`ci_rerun_jobs`.** Fan-out records almost no reruns, so there is nothing to count. The
-  sweep signal reads the nightly sweep's failures instead.
+- **`ci_rerun_jobs`.** Fan-out records almost no reruns, so there is nothing to count.
 - **`shadow.jsonl`, the episode log the triage poller writes.** Its owner, `claude-triage-ctl`, is the only reader,
   and widening that access is a change to the triage component, not to this tool.
-
-`scripts/dev/scheduled_report.py` stays. It reports each red sweep on the day it happens,
-while the sweep signal reports a failure that keeps coming back, so neither replaces the
-other.
 
 ## Why it works this way
 

@@ -192,7 +192,7 @@ def test_a_check_hands_each_tables_day_to_the_judge_and_fails_on_its_problems(co
     with pytest.raises(ValueError, match="quality check failed:\nmissing host"):
         check_day(
             connect,
-            "prom_daily_rollup",
+            "prom_series_rollup",
             NOV_17,
             ["temps", "fans"],
             problems_of,
@@ -220,7 +220,7 @@ def test_a_failed_check_removes_the_days_earlier_pass(conn):
     def check(problems):
         check_day(
             connect,
-            "prom_daily_rollup",
+            "prom_series_rollup",
             NOV_17,
             ["temps"],
             lambda day, temps: problems,
@@ -263,7 +263,7 @@ def test_a_check_with_no_problems_records_the_dag_and_day_as_passed(conn):
 
     check_day(
         connect,
-        "prom_daily_rollup",
+        "prom_series_rollup",
         NOV_17,
         ["temps"],
         lambda day, temps: [],
@@ -271,7 +271,7 @@ def test_a_check_with_no_problems_records_the_dag_and_day_as_passed(conn):
     )
 
     assert conn.execute("SELECT dag_id, day FROM meta.check_log").fetchall() == [
-        ("prom_daily_rollup", NOV_17)
+        ("prom_series_rollup", NOV_17)
     ]
     assert connect.opened == 2
 

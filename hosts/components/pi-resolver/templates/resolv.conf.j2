@@ -1,9 +1,9 @@
 # Shipped by a host package. Do not edit by hand.
 #
-# Rendered by the pi-resolver component (daniel-pi0) and by daniel-box's k3s-host-dns through
-# `component: pi-resolver`, each passing its own `common_resolver_nameservers`. daniel-pi0 lists the
-# in-cluster Pi-hole first and a public resolver behind it. daniel-box lists only 127.0.0.1, its own
-# CoreDNS forwarder.
+# Rendered by the pi-resolver component (daniel-pi0 and daniel-server) and by daniel-box's
+# k3s-host-dns through `component: pi-resolver`, each passing its own `common_resolver_nameservers`.
+# daniel-pi0 and daniel-server list the in-cluster Pi-hole first and a public resolver behind it.
+# daniel-box lists only 127.0.0.1, its own CoreDNS forwarder.
 #
 # A static file rather than a systemd-resolved drop-in, because resolved stays with whichever server
 # answered last. Pi-hole and the public resolver are not equivalent: one blocks and answers the
@@ -14,7 +14,7 @@
 # or reload.
 #
 # THE COST is {{ common_resolver_options }}: `attempts` counts rounds over the WHOLE list, not
-# retries per server. While Pi-hole is down, every lookup on daniel-pi0 waits
+# retries per server. While Pi-hole is down, every lookup on a host that lists it first waits
 # {{ common_resolver_timeout }}s for it once, and a single dropped UDP packet falls through with no
 # retry.
 {% for server in common_resolver_nameservers %}

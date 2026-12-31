@@ -2,22 +2,14 @@
 
 `verify(ctx)` writes the Jobs of `qbittorrent-verify`, which Flux applies once the
 `qbittorrent` Kustomization reads Ready. Both run `files/qbittorrent_job.py` and exec into no
-pod, so their ServiceAccount has no Role and their pods mount no token.
+pod, so their pods name no ServiceAccount and mount no token.
 """
 
-from renderer.builders import edge, servarr, wireguard, workload
+from renderer.builders import edge, wireguard, workload
 from renderer.builders.payload import opaque_secret, role_file, role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import (
-    named_job,
-    script_configmap,
-    script_container,
-    verify_sa,
-)
-from renderer.template_filters.homepage_tiles import netpol_callers
+from renderer.renderer_lib.digest_job import NOBODY, digest_job, roll_digest8
 
-VERIFY_SA = "qbittorrent-verify"
 JOB_SCRIPT = "qbittorrent_job.py"
 LOGIN_SECRET = "qbittorrent-webui-login"
 PREFS_APP = "qbittorrent-prefs"
@@ -42,17 +34,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "mullvad-account-secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad-account")],
-        # Keep traefik listed: it covers a pod lacking the baseline label, which only this
-        # fence selects. qbittorrent-reach-probe is the verify Job's control, so fencing it
-        # out makes the check meaningless.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(
-                ctx,
-                entry["name"],
-                ctx["qbittorrent_k8s_webui_port"],
-                netpol_callers(entry),
-            )
-        ],
         "secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad")],
         # An alias for the `wireguard:8080` host the *arr databases store; the same pod.
         "service-wireguard.yaml": [
@@ -235,30 +216,7 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "job.yaml": verify_job(ctx),
         "prefs.yaml": prefs_job(ctx),
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
     }
-
-
-def roll_digest8(ctx: Context) -> str:
-    """A digest of every input that rolls qbittorrent's pod.
-
-    DECIDED: the inputs are the ones `checksum/restart` hashes under Flux
-    (`scripts/renderer/renderer_lib/restart.py`), because the Deployment alone would miss a
-    netns-reset edit and a key rotation, both of which roll the pod.
-
-    They are the Deployment, the netns-reset ConfigMap, the shape of each Secret the pod mounts,
-    and the ciphertext digest of each key those Secrets read. Each Job's spec embeds this, so
-    every change that rolls the pod renames both Jobs and Flux runs them again.
-    """
-    keys = [key for fields in POD_SECRETS.values() for key in fields.values()]
-    return digest8(
-        [
-            deployment(ctx),
-            netns_reset(ctx),
-            POD_SECRETS,
-            servarr.key_digest8(ctx, keys),
-        ]
-    )
 
 
 def verify_job(ctx: Context) -> list[Manifest]:
@@ -274,16 +232,29 @@ def verify_job(ctx: Context) -> list[Manifest]:
     Longhorn ReadWriteOnce volume, which pods on one node share, so the pod requires
     qbittorrent's node.
     """
-    return script_job(
+    modcache = {"name": "modcache", "mountPath": "/modcache", "readOnly": True}
+    return digest_job(
         ctx,
         "qbittorrent-verify",
+        role_scripts(ctx, f"files/{JOB_SCRIPT}"),
         # A flaky check fails rather than passing on a retry, and a retry would log in
         # again.
-        head={"backoffLimit": 0, "activeDeadlineSeconds": 300},
+        {"backoffLimit": 0, "activeDeadlineSeconds": 300},
+        [
+            {"name": "QBT_JOB", "value": "verify"},
+            {"name": "QBT_URL", "value": webui_url(ctx)},
+            workload.secret_env("QBT_CREDENTIALS", LOGIN_SECRET, "credentials"),
+            {"name": "EGRESS_URL", "value": ctx["qbittorrent_k8s_verify_egress_url"]},
+            {"name": "MODCACHE_DIR", "value": "/modcache"},
+            {
+                "name": "QBITTORRENT_ROLL_DIGEST8",
+                "value": roll_digest8(ctx, "deployment.yaml"),
+            },
+        ],
         app="qbittorrent-reach-probe",
-        scheduling={
-            # The ReadWriteOnce cache claim attaches to one node, so the Job runs where
-            # qbittorrent runs.
+        # The ReadWriteOnce cache claim attaches to one node, so the Job runs where
+        # qbittorrent runs.
+        pod={
             "affinity": {
                 "podAffinity": {
                     "requiredDuringSchedulingIgnoredDuringExecution": [
@@ -295,27 +266,20 @@ def verify_job(ctx: Context) -> list[Manifest]:
                 }
             },
         },
-        run_as=(ctx["puid"], ctx["pgid"]),
-        container="verify",
-        env=[
-            {"name": "QBT_JOB", "value": "verify"},
-            {"name": "QBT_URL", "value": webui_url(ctx)},
-            workload.secret_env("QBT_CREDENTIALS", LOGIN_SECRET, "credentials"),
-            {"name": "EGRESS_URL", "value": ctx["qbittorrent_k8s_verify_egress_url"]},
-            {"name": "MODCACHE_DIR", "value": "/modcache"},
-            {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
-        ],
-        mounts=[{"name": "modcache", "mountPath": "/modcache", "readOnly": True}],
+        script_dir="/job",
+        pod_security={**NOBODY, "runAsUser": ctx["puid"], "runAsGroup": ctx["pgid"]},
         volumes=[
-            {
-                "name": "modcache",
-                "persistentVolumeClaim": {
-                    "claimName": "qbittorrent-modcache",
-                    "readOnly": True,
+            (
+                {
+                    "name": "modcache",
+                    "persistentVolumeClaim": {
+                        "claimName": "qbittorrent-modcache",
+                        "readOnly": True,
+                    },
                 },
-            }
+                modcache,
+            )
         ],
-        annotations={"homelab/job-kind": "verify"},
     )
 
 
@@ -331,86 +295,27 @@ def prefs_job(ctx: Context) -> list[Manifest]:
     The caller census: the pod carries `app: qbittorrent-prefs`, which qbittorrent's
     `netpol_from` lists, and dials qbittorrent's WebUI port through the role-owned fence.
     """
-    return script_job(
+    return digest_job(
         ctx,
         "qbittorrent-prefs",
+        role_scripts(ctx, f"files/{JOB_SCRIPT}"),
         # No retry: each rejected login counts toward web_ui_max_auth_fail_count (5).
-        head={"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        app=PREFS_APP,
-        scheduling={},
-        run_as=(65534, 65534),
-        container="apply-prefs",
-        env=[
+        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
+        [
             {"name": "QBT_JOB", "value": "apply-prefs"},
             {"name": "QBT_URL", "value": webui_url(ctx)},
             workload.secret_env("QBT_CREDENTIALS", LOGIN_SECRET, "credentials"),
-            {"name": "QBITTORRENT_ROLL_DIGEST8", "value": roll_digest8(ctx)},
+            {
+                "name": "QBITTORRENT_ROLL_DIGEST8",
+                "value": roll_digest8(ctx, "deployment.yaml"),
+            },
         ],
-        mounts=[],
-        volumes=[],
+        app=PREFS_APP,
+        script_dir="/job",
+        container="apply-prefs",
         annotations={
             "homelab/job-kind": "mutation",
             "homelab/rerun-safe": "k8s/roles/qbittorrent/tests/test_qbittorrent_job.py"
             "::test_a_second_apply_writes_nothing",
         },
     )
-
-
-def script_job(
-    ctx: Context,
-    name: str,
-    *,
-    head: Manifest,
-    app: str,
-    scheduling: Manifest,
-    run_as: tuple[int, int],
-    container: str,
-    env: list[Manifest],
-    mounts: list[Manifest],
-    volumes: list[Manifest],
-    annotations: dict[str, str],
-) -> list[Manifest]:
-    """A ConfigMap of `qbittorrent_job.py` and the Job that runs it, each named by a digest.
-
-    Both Jobs run as `qbittorrent-verify` under a label of the fence's callers, which
-    `digest_job` cannot write: it labels a pod with its ServiceAccount.
-    """
-    namespace = ctx["k8s_namespace"]
-    scripts = script_configmap(
-        namespace,
-        name,
-        role_scripts(ctx, f"files/{JOB_SCRIPT}"),
-    )
-    spec = {
-        **head,
-        "template": {
-            "metadata": {"labels": {"app": app}},
-            "spec": {
-                "serviceAccountName": VERIFY_SA,
-                # The Job reads the WebUI, not the Kubernetes API, so its pod holds no token.
-                "automountServiceAccountToken": False,
-                "restartPolicy": "Never",
-                "enableServiceLinks": False,
-                **scheduling,
-                "securityContext": {
-                    "runAsNonRoot": True,
-                    "runAsUser": run_as[0],
-                    "runAsGroup": run_as[1],
-                    "seccompProfile": {"type": "RuntimeDefault"},
-                },
-                "containers": [
-                    script_container(
-                        ctx, container, "/job", JOB_SCRIPT, env, mounts=mounts
-                    )
-                ],
-                "volumes": [
-                    {
-                        "name": "script",
-                        "configMap": {"name": scripts["metadata"]["name"]},
-                    },
-                    *volumes,
-                ],
-            },
-        },
-    }
-    return [scripts, named_job(namespace, name, spec, annotations)]

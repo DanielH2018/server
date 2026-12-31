@@ -1,18 +1,17 @@
-# The storage layer, read from the `longhorn`, `kubernetes-kubelet`, `node` and
-# `kubernetes-apiserver` scrape jobs: the Longhorn volumes' redundancy, the claims' fullness, the
-# snapshot space against a declared cap, each node's Longhorn disk against the replica scheduling
-# floor, the CSI mounts and etcd's database size. Plain YAML, never Jinja:
+# The storage layer, read from the `longhorn`, `kubernetes-kubelet` and `node` scrape jobs: the
+# Longhorn volumes' redundancy, the claims' fullness, each node's Longhorn disk against the replica
+# scheduling floor, the CSI mounts and etcd's database size. Plain YAML, never Jinja:
 # builder.py:prometheus_rules carries this file verbatim.
 #
-# All twelve are critical, so Discord and email.
+# All ten are critical, so Discord and email.
 #
 # NO INHIBIT. PVCFreeFloorUnmonitored and PVCCoverageShortfall fire beside ScrapeTargetDown when
 # a kubelet target dies, and the rest go quiet on a dead scrape. Neither carries `job` or
 # `instance`, so an inhibit would need no `equal`, and one dead kubelet target would then mute
 # the claim census while a selector break empties the other node's vector.
 #
-# THE LITERALS. A literal another role declares (valheim's transient, jellyfin's snapshot cap, the
-# Longhorn disk floor) is held to that role by
+# THE LITERALS. A literal another role declares (valheim's transient, the Longhorn disk floor) is
+# held to that role by
 # tests/services/alert_rules/test_storage_rule_literals.py.
 #
 # LONGHORN'S ONE-HOT `state` LABEL. `longhorn_volume_robustness` carries four series per volume,
@@ -176,56 +175,6 @@ groups:
             of 32. PVC fullness is UNKNOWN, not OK. Read the kubernetes-kubelet targets, one
             per node.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#pvccoverageshortfall
-      # Snapshot bytes against the declared spec.snapshotMaxSize. Longhorn refuses new snapshots at
-      # the cap, which fails every deploy of the service. The rule names jellyfin-config at
-      # 17179869184 bytes, the only capped volume. The snapshot metric carries `volume` and the
-      # claim name lives on the capacity metric, so the join takes `pvc` from there; `group` makes
-      # the capacity side a value of 1. The inner `max by (volume, snapshot)` dedupes a snapshot two
-      # managers report.
-      # DECIDED: page at 0.9 of the cap, the bridge's value kept as is.
-      # DECIDED: `for: 15m`, the bridge's 3-cycle snapshot-cap streak kept as is.
-      - alert: LonghornSnapshotNearCap
-        expr: >-
-          sum by (pvc) (
-            max by (volume, snapshot) (longhorn_snapshot_actual_size_bytes)
-            * on (volume) group_left (pvc)
-            group by (volume, pvc) (longhorn_volume_capacity_bytes{pvc="jellyfin-config"})
-          ) >= 17179869184 * 0.9
-        for: 15m
-        labels:
-          severity: critical
-          service: longhorn
-        annotations:
-          summary: 'longhorn: snapshot space of {{ $labels.pvc }} is at 90% of its cap.'
-          description: >-
-            {{ $labels.pvc }} holds {{ $value | humanize1024 }}B of snapshots against a cap of
-            16 GiB. Longhorn refuses new snapshots at the cap rather than pruning, so the next
-            deploy of the service fails until snapshots are deleted by hand.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornsnapshotnearcap
-      # A capped claim with a capacity series and no snapshot series is a breach, not green. A
-      # capped volume is snapshotted on every deploy, so an empty reading means the exporter or
-      # the join went away. Zero capacity series is LonghornVolumesMissing's case.
-      # DECIDED: `for: 15m`, the bridge's 3-cycle snapshot-cap streak kept as is.
-      - alert: LonghornSnapshotCapUnmonitored
-        expr: >-
-          group by (pvc) (longhorn_volume_capacity_bytes{pvc="jellyfin-config"})
-          unless on (pvc)
-          sum by (pvc) (
-            max by (volume, snapshot) (longhorn_snapshot_actual_size_bytes)
-            * on (volume) group_left (pvc)
-            group by (volume, pvc) (longhorn_volume_capacity_bytes{pvc="jellyfin-config"})
-          )
-        for: 15m
-        labels:
-          severity: critical
-          service: longhorn
-        annotations:
-          summary: >-
-            longhorn: no snapshot series is reported for the capped claim {{ $labels.pvc }}.
-          description: >-
-            {{ $labels.pvc }} declares a snapshot cap and has no longhorn_snapshot_actual_size_bytes
-            series, so its snapshot headroom is UNMONITORED, which is not the same as empty.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornsnapshotcapunmonitored
       # A node's Longhorn disk past the replica scheduling floor. Longhorn's
       # storage-minimal-available-percentage is 25, its default, so above 75% used it refuses
       # replica placement on the node: a rebuild or a new volume then runs degraded, and only that
@@ -267,7 +216,7 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#kubeletcsimountreadonly
       # The etcd database over 80% of its 2147483648-byte backend quota. At the quota etcd goes
       # read-only and the control plane stops accepting writes. An absent series stays quiet here,
-      # because ScrapeTargetDown owns a dead apiserver scrape.
+      # because ScrapeTargetDown owns a dead scrape of daniel-box's kubelet job.
       # DECIDED: 80% of the 2 GiB quota, the bridge's value kept as is.
       # DECIDED: `for: 5m`, one bridge cycle, so a single scrape does not page.
       - alert: EtcdDBNearQuota

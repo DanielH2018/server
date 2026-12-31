@@ -1,7 +1,7 @@
 # Karakeep Image
 
-Karakeep is the bookmark archive. It runs as four Deployments: the app, `karakeep-chrome`,
-`karakeep-meilisearch` for search and `karakeep-time-tagger`. This page says how their images reach
+Karakeep is the bookmark archive. It runs as three Deployments: the app, `karakeep-chrome` and
+`karakeep-meilisearch` for search. Two CronJobs run beside them. This page says how their images reach
 the node, what the fences and read-only roots allow, and what persists.
 `k8s/roles/karakeep/CLAUDE.md` holds the rules for editing the role.
 
@@ -9,7 +9,7 @@ the node, what the fences and read-only roots allow, and what persists.
 
 `karakeep` and `karakeep-meilisearch` are `Recreate` Deployments, so a slow or failed pull of the
 511 MB app image would leave Karakeep down. `flux_prepull_timeout: 4500s` adds the
-`karakeep-prepull` Kustomization. Its one Job runs every image the four Deployments pull.
+`karakeep-prepull` Kustomization. Its one Job runs every image the three Deployments pull.
 
 The Job copies the pods' preferred affinity for daniel-server. A pod the scheduler sends elsewhere
 still pays a cold pull inside the 1200s rollout budget. `k8s/roles/karakeep/defaults/main.yml` has
@@ -18,7 +18,7 @@ the measurements. The `prepull-*` rows of
 
 The role renders four Kustomizations:
 
-1. `karakeep-snapshot` snapshots `karakeep-data` before `karakeep` applies.
+1. The snapshot Job snapshots `karakeep-data` before `karakeep` applies.
 1. `karakeep-prepull` pulls the images beside it, and `karakeep` depends on both.
 1. `karakeep` waits up to its 1200s `ROLLOUT_TIMEOUT`.
 1. `karakeep-verify` then runs the archive pruner's gate (`k8s/roles/karakeep/CLAUDE.md`, *The
@@ -27,9 +27,9 @@ The role renders four Kustomizations:
 ## The tagger and the pruner run on the shared Python image
 
 Both scripts are stdlib only, so the role builds no image and pins no package. The tagger,
-the pruner and both `wait-for-` init containers run `k8s_python_image` (`k8s/vars.yml`) as
-uid 1000 with `readOnlyRootFilesystem: true`. A bump of that pin rolls the app and the
-tagger.
+the pruner and the app's `wait-for-deps` init container run `k8s_python_image` (`k8s/vars.yml`)
+as uid 1000 with `readOnlyRootFilesystem: true`. A bump of that pin rolls the app, and each
+CronJob uses it from its next run.
 
 ## The Authelia bypass covers public API paths only
 
@@ -69,15 +69,15 @@ degrades without meilisearch, so the init wait is the reason.
 Each port and caller list is a `netpol_fences` item with `role_owned: true` on the role's
 `containers_list` entry. `k8s/roles/karakeep/builder.py` renders each one.
 `tests/services/apps/test_karakeep_backend_policies.py` pins the ports.
-`netpol_baseline_enforced` does not turn these two off: it is a netpol-baseline default,
-which does not reach this role.
+`netpol_baseline_enforced: false` opens meilisearch, because the baseline selects it. It does not
+open chrome, which is exempt from the baseline.
 
-## A key rotation rolls meilisearch and the tagger; chrome is exempt
+## A key rotation rolls meilisearch; chrome is exempt
 
-- `MEILI_MASTER_KEY` and `KARAKEEP_PYTHON_API_KEY` are env vars read once at container start. A
-  rotation that rolled only the app would leave `karakeep-meilisearch` and `karakeep-time-tagger` on
-  the old value. The renderer stamps its restart checksum on all three, because each reads a Secret
-  of the role's render.
+- `MEILI_MASTER_KEY` is an env var read once at container start. A rotation that rolled only the
+  app would leave `karakeep-meilisearch` on the old value. The renderer stamps its restart checksum
+  on both, because each reads a Secret of the role's render. Each CronJob run reads
+  `KARAKEEP_PYTHON_API_KEY` when it starts.
 - `karakeep-chrome` reads no ConfigMap or Secret, so no karakeep edit restarts it mid-crawl. A
   `karakeep_k8s_chrome_image` bump still rolls it.
 
@@ -96,8 +96,6 @@ which does not reach this role.
   its database under `WORKDIR /meili_data` and spills index builds to `/tmp`, including during a
   `MEILI_UPGRADE_DB` migration. Each `/tmp` is a disk emptyDir, not Memory, so temp files do not
   count against the memory limit. The same row guards it.
-- **The time-tagger** writes only `/tmp`: the liveness stamp `/tmp/healthy`. The same row holds
-  its `/tmp` emptyDir.
 - **The app's `/run` is a Memory emptyDir.** The image ships `/run` owned by `node`. s6-overlay's
   preinit chowns `/run` to the container uid when the two differ, the container runs as root with
   every capability dropped, so the chown fails and the container exits 111. A root-owned emptyDir
@@ -112,8 +110,9 @@ which does not reach this role.
 - **The snapshot and revert pair** (`k8s/roles/volume-snapshot/` and `scripts/backup/volume_revert.py`)
   covers `karakeep-data` only. Reverting it alone leaves the search index out of step until a manual
   reindex.
-- **Secrets** (SOPS keys, not values): `karakeep_meili_master_key`, `karakeep_anthropic_api_key` (as
-  `OPENAI_API_KEY`) and `karakeep_python_api_key` (the tagger's).
+- **Secrets** (SOPS keys, not values): `karakeep_nextauth_secret`, `karakeep_meili_master_key`,
+  `karakeep_anthropic_api_key` (as `OPENAI_API_KEY`) and `karakeep_python_api_key` (the tagger's and
+  the pruner's).
 
 ## Why it works this way
 

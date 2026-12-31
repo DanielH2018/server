@@ -13,7 +13,7 @@ takes no connection, so it needs no `netpol_from` grant.
 Failed Job pods in the first.
 """
 
-from renderer.builders import workload
+from renderer.builders import cron, rbac
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
@@ -51,9 +51,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             ),
         ],
         "rbac.yaml": [
-            _account(NAME, namespace),
+            rbac.account(NAME, namespace),
             *_grant(NAME, namespace, namespace),
-            _account(ADDONS, ADDONS_NAMESPACE),
+            rbac.account(ADDONS, ADDONS_NAMESPACE),
             *(
                 doc
                 for reaped in [*job_namespaces, *tombstone_namespaces]
@@ -75,44 +75,6 @@ def reaper(
         env: The namespaces the run reaps, as the script's `REAPER_*` variables.
         labels: The pod's labels beside `app`.
     """
-    container = {
-        "name": name,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/jobs/failed_pod_reaper.py"],
-        "env": [
-            *({"name": key, "value": env[key]} for key in sorted(env)),
-            # The API server's CA, which the automounted token volume carries.
-            {
-                "name": "SSL_CERT_FILE",
-                "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-            },
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {"name": f"{name}-code", "mountPath": "/jobs", "readOnly": True}
-        ],
-        "resources": workload.container_resources(
-            cpu_limit="100m", mem_limit="64Mi", cpu_request="10m", mem_request="32Mi"
-        ),
-    }
-    pod = {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
-        "serviceAccountName": name,
-        "automountServiceAccountToken": True,
-        "securityContext": {
-            "runAsNonRoot": True,
-            "runAsUser": 65534,
-            "runAsGroup": 65534,
-            "seccompProfile": {"type": "RuntimeDefault"},
-        },
-        "priorityClassName": "homelab-best-effort",
-        "containers": [container],
-        "volumes": [{"name": f"{name}-code", "configMap": {"name": name}}],
-    }
     return [
         {
             "apiVersion": "v1",
@@ -120,46 +82,24 @@ def reaper(
             "metadata": {"name": name, "namespace": namespace},
             "data": role_scripts(ctx, "files/failed_pod_reaper.py"),
         },
-        {
-            "apiVersion": "batch/v1",
-            "kind": "CronJob",
-            "metadata": {"name": name, "namespace": namespace},
-            "spec": {
-                "schedule": ctx["failed_pod_reaper_schedule"],
-                "timeZone": "Etc/UTC",
-                "concurrencyPolicy": "Forbid",
-                # A missed run is not made up: the next one lists the Failed pods again.
-                "startingDeadlineSeconds": 300,
-                "successfulJobsHistoryLimit": 1,
-                "failedJobsHistoryLimit": 2,
-                "jobTemplate": {
-                    "metadata": {"labels": {"app": name}},
-                    "spec": {
-                        "activeDeadlineSeconds": ctx[
-                            "failed_pod_reaper_deadline_seconds"
-                        ],
-                        # No retry: the next run is one period away.
-                        "backoffLimit": 0,
-                        "ttlSecondsAfterFinished": ctx[
-                            "failed_pod_reaper_job_ttl_seconds"
-                        ],
-                        "template": {
-                            "metadata": {"labels": {"app": name, **labels}},
-                            "spec": pod,
-                        },
-                    },
-                },
-            },
-        },
+        cron.cron_job(
+            name,
+            namespace,
+            ctx["failed_pod_reaper_schedule"],
+            cron.script_pod(
+                ctx,
+                name,
+                "/jobs/failed_pod_reaper.py",
+                [{"name": key, "value": env[key]} for key in sorted(env)],
+                {"name": name},
+            ),
+            deadline=ctx["failed_pod_reaper_deadline_seconds"],
+            ttl=ctx["failed_pod_reaper_job_ttl_seconds"],
+            # A missed run is not made up: the next one lists the Failed pods again.
+            starting_deadline=300,
+            labels=labels,
+        ),
     ]
-
-
-def _account(name: str, namespace: str) -> Manifest:
-    return {
-        "apiVersion": "v1",
-        "kind": "ServiceAccount",
-        "metadata": {"name": name, "namespace": namespace},
-    }
 
 
 def _grant(name: str, namespace: str, account_namespace: str) -> list[Manifest]:
@@ -173,30 +113,9 @@ def _grant(name: str, namespace: str, account_namespace: str) -> list[Manifest]:
     `tests/k8s/rbac/test_rbac_against_rest_script.py` holds the Role to the calls the
     script makes.
     """
-    return [
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "Role",
-            "metadata": {"name": name, "namespace": namespace},
-            "rules": [
-                {"apiGroups": [""], "resources": ["pods"], "verbs": ["list", "delete"]}
-            ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "RoleBinding",
-            "metadata": {"name": name, "namespace": namespace},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "Role",
-                "name": name,
-            },
-            "subjects": [
-                {
-                    "kind": "ServiceAccount",
-                    "name": name,
-                    "namespace": account_namespace,
-                }
-            ],
-        },
-    ]
+    return rbac.grant(
+        name,
+        [{"apiGroups": [""], "resources": ["pods"], "verbs": ["list", "delete"]}],
+        (name, account_namespace),
+        namespace=namespace,
+    )

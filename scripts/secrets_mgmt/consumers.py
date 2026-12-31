@@ -198,7 +198,7 @@ OUTSIDE_THE_TREE: Mapping[str, str] = MappingProxyType(
         "mqtt_password": "Home Assistant's MQTT integration",
         "nut_ha_password": "Home Assistant's NUT integration",
         "prowlarr_api_key": "the Prowlarr indexers in Sonarr, Radarr and Lidarr",
-        "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr",
+        "qbittorrent_password": "the qBittorrent download client in Sonarr, Radarr and Lidarr, and qui's qBittorrent instance",
         "radarr_api_key": "Maintainerr's Radarr connection",
         "sonarr_api_key": "Maintainerr's Sonarr connection",
     }
@@ -213,7 +213,8 @@ def unapplied_keys(
     A secret is rotated when its ciphertext differs between the two revisions, so nothing is
     decrypted. Every reader in the tree takes the secret's one file, so the deploy finishes all
     of them. What is left is a key in `OUTSIDE_THE_TREE`, and a key no file reads, such as a UI
-    login. A key the range added and no file reads has no copy, so it owes nothing.
+    login. A key the range added and no file reads has no copy, so it owes nothing. A login password
+    beside a stored `<name>_argon2` is judged by that digest alone, which is what Authelia reads.
 
     Args:
         old: The base of the pull request's own range.
@@ -250,10 +251,20 @@ def unapplied_keys(
     with tempfile.TemporaryDirectory(prefix="secret-readers-") as tree:
         extract(deployed, Path(tree), ("k8s", "hosts"), repo=repo)
         read_by = {name: tree_consumers(name, tree) for name in changed}
+    stored = {
+        secret_store.name_of(path)
+        for path in read("ls-tree", "-r", "--name-only", new, "--", VALUES_PATH).split()
+    }
     out = {}
     for name, added in sorted(changed.items()):
+        digest = f"{name}_argon2"
         if name in OUTSIDE_THE_TREE:
             out[name] = f"no deploy reaches its copy in {OUTSIDE_THE_TREE[name]}"
+        elif digest in stored:
+            if digest not in changed:
+                out[name] = (
+                    f"{digest} did not change, so Authelia keeps the old password"
+                )
         elif not (read_by[name] or added):
             out[name] = (
                 "no file in the tree reads it, so whatever holds it is outside it"

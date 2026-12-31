@@ -35,6 +35,8 @@ Accepted on 2026-10-31. One of its reasons no longer holds, as *What changed sin
   `high` counter is not the signal, because healthy batches raise it every week.
 - **The limits did not change.** Without `MemoryHigh`, a stall becomes an OOM kill that loses the
   batch's work. A higher one spends daniel-box's headroom.
+- **daniel-pi5 is not the third node that reopens this.** It joined the cluster on 2026-12-25.
+  Its taint keeps other pods off it, so it adds no room for batches, and the decision stands.
 
 ## Context
 
@@ -66,7 +68,7 @@ A move to pods would cost the following:
 - Egress NetworkPolicies were thought not to be enforced on the k3s box ([Pods Refuse Traffic by
   Default](0009-networkpolicy-default-deny-ingress.md)), so pods would not fence agents any better
   than the host does.
-- The lander unit that polkit lets the agent start, `rootq-socket`, the worktree-holders socket,
+- The lander unit that polkit lets the agent start, the worktree-holders socket,
   `dockrun` and the worktree-keyed claims have no pod equivalent that keeps the isolation a pod is
   meant to add.
 - claude-guard and the chezmoi hooks would have to ship as an image, rebuilt on every dotfiles
@@ -98,7 +100,7 @@ normal batch. When a limit fires, `place status` names the unit's systemd `Resul
 
 Reopen this record when one of these holds:
 
-- A third node joins the cluster.
+- A third node that can run batches joins the cluster.
 - `placement.py` and `launch_gates.py` become the most-changed files in `fanout_lib` over 90 days.
 - Batches need a clean, throwaway environment, for example for a repo the operator does not trust.
 - Waiting batches outgrow what `cc-wait fanout-headroom` handles.

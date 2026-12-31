@@ -1,11 +1,10 @@
 # homepage — Application dashboard
 
 The landing dashboard (gethomepage) with service tiles, widgets and bookmarks. It runs two
-copies, one on daniel-server and one on daniel-pi5. See repo-root `CLAUDE.md` for shared
-conventions.
+copies, one on daniel-server and one on daniel-pi5.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homepage` gates the rollout
 - **Images:** `ghcr.io/gethomepage/homepage` (`homepage_k8s_image`), `alpine`
   (`k8s_alpine_image`)
@@ -31,7 +30,7 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `tests/services/homepage/test_homepage_reload_on_return.py`. Flux substitutes `${…}` in this
   Secret, so the script holds no dollar-brace, and the renderer refuses one
   (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
-- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Four
+- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Three
   tiles and the weather have no timer of their own. ENFORCED by
   `tests/services/homepage/test_homepage_refreshes_widgets.py`. Keep the weather's `cache:` in
   `widgets.yaml.j2` below that interval.
@@ -130,13 +129,3 @@ change a `columns:` count, a tile's stats or anything in `custom.css.j2`.
   browser tab reading `Homepage` instead of the configured title means the page rendered with
   no settings: check the `homepage-config` Secret and the `seed-config` initContainer.
   `k8s/roles/homepage/docs/homepage-widgets-and-layout.md` has the measurement.
-
-## Flux prunes the cluster-scoped RBAC, and substitutes each widget credential into the config Secret
-
-- **`k8s_autodeploy` decides only whether Renovate automerges the image bump.**
-- **Dropping the ClusterRole or ClusterRoleBinding from `k8s/roles/homepage/builder.py:rbac`
-  deletes it live** at
-  the next promotion.
-- **The config Secret holds a `${<key>}` placeholder for each widget credential.** Flux
-  substitutes the values from `homelab-cluster-vars`. `docs/deploy/secret-rotation.md`,
-  *Rotating a value the cluster reads*, has the steps for a new value.

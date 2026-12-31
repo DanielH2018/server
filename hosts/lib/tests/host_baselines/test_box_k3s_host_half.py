@@ -17,10 +17,9 @@ from _readonly_kubeconfig import UNIT as KUBECONFIG_UNIT
 from _wifi_fallback import WIFI_FILE
 
 from lib import yaml_fast
-from lib.estate import REPO_INVENTORY, Estate, role_defaults
+from lib.estate import Estate
 from lib.json_types import as_object
-from lib.render_context import render_context
-from lib.repo_paths import K3S_DEFAULTS, REPO
+from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"
@@ -34,7 +33,6 @@ TIMERS = {
     "disk-health": ("homelab-disk-health", "*:00/10"),
     "etcd-token-drift": ("homelab-etcd-token-drift", "*-*-* 2:45:00"),
     "b2-retention": ("homelab-b2-retention", "*-*-* 7:30:00"),
-    "etcd-restore-drill": ("homelab-etcd-restore-drill", "Mon *-*-* 10:20:00"),
 }
 
 
@@ -94,22 +92,6 @@ def test_longhorns_prerequisites_multipath_drop_in_and_the_inotify_limit_ship(pa
     inotify = "/etc/sysctl.d/90-homelab-k3s-node.conf"
     assert package.files[inotify][0] == b"fs.inotify.max_user_instances=1024\n"
     assert package.activations[inotify] == "sysctl"
-
-
-def test_the_join_rules_equal_the_role_ports_and_are_kept(manifest):
-    server, pi5 = render_context(None, HOST, inventory=REPO_INVENTORY)[
-        "k3s_agent_node_ips"
-    ]
-    expected = {
-        f"allow from {server} to any port {p['port']} proto {p['proto']}"
-        for p in role_defaults(K3S_DEFAULTS.parents[1])["k3s_join_server_ports"]
-    } | {
-        f"allow from {pi5} to any port 6443 proto tcp",
-        f"allow from {pi5} to any port 8472 proto udp",
-    }
-    rules = [r for r in manifest["ufw"]["rules"] if r["id"].startswith("k3s-join-")]
-    assert {r["spec"] for r in rules} == expected
-    assert all(r["keep"] for r in rules)
 
 
 def test_the_forwarder_runs_the_pinned_binary(package, manifest):

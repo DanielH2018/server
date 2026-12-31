@@ -7,7 +7,7 @@ A host package installs `/usr/lib/homelab/manifest.json`, in the schema
   host package drops a `50-homelab.conf` into, each mapped to its policy or `{}`;
 - `enable_links` lists each unit the host package links from a `<target>.wants/`
   directory;
-- `legacy` holds the host package's legacy entries, each value rendered;
+- `legacy` holds the path of each legacy entry, rendered;
 - `reconcilers` lists each arm the package declares state for (H7.2b to H7.2d);
 - `activations` maps each file with an `activate:` field to its action (H7.2a), and the
   updater's files join the host package's;
@@ -16,8 +16,8 @@ A host package installs `/usr/lib/homelab/manifest.json`, in the schema
 - `secrets_inputs_sha256` is present only for a package that ships the `secrets-unit` component.
 
 A package or component may also carry `units`, a policy for each unit reconcile must not
-restart on a change, `enable`, the enable links it installs, and `legacy`, the
-entries reconcile retires::
+restart on a change, `enable`, the enable links it installs, and `legacy`, the files and empty
+directories an earlier version left behind, which reconcile removes::
 
     units: {homelab-x.service: {policy: manual}}    # or windowed
     enable:                                         # see host_manifest.add_enable_links
@@ -27,9 +27,9 @@ entries reconcile retires::
       - {path: /usr/local/bin/x.sh}
       - {path: /var/lib/node-exporter-textfile/y.prom, when: "not y_enabled"}
 
-Each legacy value renders with the host's context. A legacy entry's `when:` is evaluated as a
-file entry's is, and the entry ships only while it is true. Reconcile rebuilds its retired set
-from each manifest, so an entry that drops out and comes back retires its path again. An enable entry's `when:` is a Jinja
+Each legacy path renders with the host's context. A legacy entry's `when:` is evaluated as a
+file entry's is, and the entry ships only while it is true. Every run removes what the listed
+paths name, so the render refuses a path the package itself installs. An enable entry's `when:` is a Jinja
 expression evaluated in that context, and the link ships only when it is true. Each enable link
 ships as an nfpm `type: symlink` entry. A host package installs
 `/usr/lib/homelab/manifest.json`, which `host_manifest` builds from these keys and the units and
@@ -58,8 +58,6 @@ UPDATER = "homelab-updater"
 POLICIES = frozenset({"manual", "windowed"})
 ETC_UNIT_DIR = PurePosixPath("/etc/systemd/system")
 UNIT_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.(service|timer|socket|path)")
-# The one shape under ETC_UNIT_DIR that reconcile retires: a unit's drop-in, or its `.d` directory.
-ETC_DROPIN = re.compile(rf"{ETC_UNIT_DIR}/{UNIT_NAME.pattern}\.d(/[^/]+\.conf)?/?")
 _TARGET_NAME = re.compile(r"[A-Za-z0-9@_.:-]+\.target")
 
 
@@ -70,7 +68,7 @@ class Package(Protocol):
     files: dict[str, tuple[bytes, int]]
     links: dict[str, str]
     policies: dict[str, str]
-    legacy: list[dict[str, str]]
+    legacy: list[str]
     secrets_inputs_sha256: str | None
     activations: dict[str, str]
     ufw_rules: list[dict]
@@ -123,7 +121,7 @@ def manifest(package: Package, updater: Package | None) -> dict:
             for unit in sorted(managed)
         },
         "enable_links": links,
-        "legacy": package.legacy,
+        "legacy": legacy_paths(package, updater),
         # Reconcile fails a run that lists a reconciler kind it does not have.
         "reconcilers": list(sections),
         **sections,
@@ -239,28 +237,37 @@ def refuse_wants_file(directory: Path, dst: PurePosixPath) -> None:
         )
 
 
-def legacy_entry(
-    entry: object, directory: Path, render: Callable[[str], str]
-) -> dict[str, str]:
-    """One legacy entry, with each value passed through `render`.
+def legacy_path(entry: object, directory: Path, render: Callable[[str], str]) -> str:
+    """The path one legacy entry names, passed through `render`.
 
     Raises:
-        RenderRefused: The entry is no `{path: ...}`, names a path under
-            /etc/systemd/system other than a drop-in, or is a value reconcile would refuse.
+        RenderRefused: The entry is no `{path: ...}`, its path is not absolute or holds `..`, or
+            it is under /etc/systemd/system, where a removal needs a reload reconcile never does.
     """
     if not isinstance(entry, dict) or set(entry) != {"path"}:
         raise RenderRefused(
             f"{directory}: legacy entry {entry!r} is not a map of one path"
         )
-    rendered = {key: render(str(value)) for key, value in entry.items()}
-    if not _valid_legacy(rendered):
-        raise RenderRefused(f"{directory}: legacy entry {rendered!r} is malformed")
-    return rendered
+    path = render(str(entry["path"]))
+    pure = PurePosixPath(path)
+    if not pure.is_absolute() or ".." in pure.parts or ETC_UNIT_DIR in pure.parents:
+        raise RenderRefused(f"{directory}: legacy path {path!r} is refused")
+    return path
 
 
-def _valid_legacy(entry: dict[str, str]) -> bool:
-    """The value checks `homelab-reconcile:parse_legacy` makes, so a render it refuses fails here."""
-    path = entry["path"]
-    under = ETC_UNIT_DIR in PurePosixPath(path).parents
-    dropin = not under or ETC_DROPIN.fullmatch(path)
-    return path.startswith("/") and ".." not in path.split("/") and bool(dropin)
+def legacy_paths(package: Package, updater: Package | None) -> list[str]:
+    """The package's legacy paths, in the order the specs list them.
+
+    Raises:
+        RenderRefused: The package or `updater` installs a listed path, which every run would
+            delete.
+    """
+    installed = {*package.files, *(updater.files if updater else ())}
+    clash = sorted(
+        path for path in package.legacy if str(PurePosixPath(path)) in installed
+    )
+    if clash:
+        raise RenderRefused(
+            f"{package.name}: legacy lists {clash}, which a package installs"
+        )
+    return package.legacy

@@ -1,36 +1,43 @@
-"""Roll one day of each Pi-hole's query database up into `dns.counts_daily`, and check it.
+"""Roll one day of each Pi-hole's query counts up into `dns.counts_daily`, and check it.
 
-Both Pi-hole instances keep every query in their FTL database for `PIHOLE_KEEP_DAYS` days. Each row is one
-count over the day, per instance: the day's total and blocked queries and client count, and each
-client's queries.
-
-Pi-hole v6 has no read-only credential, so `PiholeSession` logs in with the admin password
-and always logs out, because Pi-hole caps how many sessions may be open at once.
+pihole-exporter reads both Pi-holes and Prometheus keeps what it reads. Its counts cover the
+last 24 hours, so their value at the end of a UTC day is that day's count. Each row is one
+count over the day, per instance: the day's total and blocked queries and client count, and
+each client's queries.
 
 Stdlib only, so the repo's tests import it without Airflow.
 
 Typical usage example:
 
-    with PiholeSession(url, password) as pihole:
-        rows = instance_rows(day, name, pihole.get)
+    window = held_window(day)
+    rows = day_rows(window, lambda query: fetch_instant(PROM_URL, query))
 """
 
-import json
-import urllib.parse
-import urllib.request
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date, datetime, timedelta, timezone
+from datetime import date
 
-from .prom_rollup import read_json
+from .prom_rollup import DayWindow
+from .warehouse import DayNotHeld
 
+# The `instance` column's value for each Pi-hole, by the exporter's `hostname` label.
 INSTANCES = {
-    "pihole": "http://pihole.homelab.svc.cluster.local",
-    "pihole-2": "http://pihole-2-web.homelab.svc.cluster.local",
+    "pihole.homelab.svc.cluster.local": "pihole",
+    "pihole-2-web.homelab.svc.cluster.local": "pihole-2",
 }
-# `pihole_k8s_query_history_days` in the pihole role, which a test holds to this.
-PIHOLE_KEEP_DAYS = 31
-TOP_CLIENTS = 1000
 MIN_DAILY_QUERIES = 1000
+# pihole-exporter's TOP_CLIENTS_COUNT (k8s/roles/pihole-exporter/builder.py).
+LISTED_CLIENTS = 50
+# The exporter reads a live Pi-hole's total and its clients one after the other, so the
+# clients may add up to a little more than the total.
+CLIENT_SUM_TOLERANCE = 0.02
+
+TOTAL_SERIES = {
+    "queries": "pihole_dns_queries_today",
+    "blocked": "pihole_ads_blocked_today",
+    "clients": "pihole_unique_clients",
+}
+CLIENT_SERIES = "pihole_top_sources"
 
 SCHEMA = "dns"
 COUNTS_TABLE = f"{SCHEMA}.counts_daily"
@@ -42,129 +49,62 @@ DDL = (
 )
 
 
-def _start(day: date) -> datetime:
-    return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+def day_query(series: str, window: DayWindow) -> str:
+    """`series`' last value in the ten minutes before the day's end."""
+    return f"last_over_time({series}[10m] @ {window.start + 86400})"
 
 
-def in_backfill_window(day: date, now: datetime) -> bool:
-    """Whether `day` is complete and a day inside FTL's retention, so wholly held."""
-    start = _start(day)
-    return (
-        now - timedelta(days=PIHOLE_KEEP_DAYS - 1) < start
-        and start + timedelta(days=1) <= now
-    )
+def day_rows(window: DayWindow, fetch: Callable[[str], list[dict]]) -> list[tuple]:
+    """Every `counts_daily` row for the day, reading each instant query through `fetch`.
 
+    An address that changed its name within those ten minutes comes back once per name, each
+    with its whole count, so it gives one row with the larger count and the first name.
 
-class PiholeSession:
-    """An authenticated Pi-hole API session, logged out when the `with` block ends.
-
-    Attributes:
-      base_url: The instance's web address, by ClusterIP.
+    Raises:
+      DayNotHeld: An instance's list lacks a client it counted, as on a day the exporter
+        listed fewer than `LISTED_CLIENTS`. Loading it would drop clients from the day.
     """
-
-    def __init__(
-        self,
-        base_url: str,
-        password: str,
-        opener: Callable = urllib.request.urlopen,
-    ) -> None:
-        self.base_url = base_url
-        self._password = password
-        self._opener = opener
-        self._sid = ""
-
-    def __enter__(self) -> "PiholeSession":
-        request = urllib.request.Request(
-            f"{self.base_url}/api/auth",
-            data=json.dumps({"password": self._password}).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
+    rows = []
+    for key, series in TOTAL_SERIES.items():
+        for result in fetch(day_query(series, window)):
+            instance = INSTANCES[result["metric"]["hostname"]]
+            rows.append((window.day, instance, "total", key, "", _count(result)))
+    clients: dict[tuple[str, str], tuple[str, int]] = {}
+    for result in fetch(day_query(CLIENT_SERIES, window)):
+        labels = result["metric"]
+        address = (INSTANCES[labels["hostname"]], labels["source"])
+        label, n = clients.get(address, ("", 0))
+        clients[address] = (
+            label or labels.get("source_name", ""),
+            max(n, _count(result)),
         )
-        session = read_json(request, self._opener)["session"]
-        if not session.get("valid"):
-            raise RuntimeError(
-                f"{self.base_url} refused the login: {session.get('message')}"
+    listed = Counter(instance for instance, _ip in clients)
+    for _day, instance, _kind, key, _label, counted in rows:
+        if key == "clients" and listed[instance] < min(counted, LISTED_CLIENTS):
+            raise DayNotHeld(
+                f"pihole-exporter listed {listed[instance]} of {instance}'s "
+                f"{counted} clients"
             )
-        self._sid = session["sid"]
-        return self
-
-    def get(self, path: str, params: Mapping[str, object]) -> Mapping:
-        """GET an API path with the session's id, returning the parsed body."""
-        request = urllib.request.Request(
-            f"{self.base_url}/api/{path}?{urllib.parse.urlencode(params)}",
-            headers={"X-FTL-SID": self._sid},
-        )
-        return read_json(request, self._opener, timeout=120)
-
-    def __exit__(self, *exc) -> None:
-        request = urllib.request.Request(
-            f"{self.base_url}/api/auth",
-            headers={"X-FTL-SID": self._sid},
-            method="DELETE",
-        )
-        with self._opener(request, timeout=30):
-            pass
-
-
-def instance_rows(
-    day: date, instance: str, get: Callable[[str, Mapping[str, object]], Mapping]
-) -> list[tuple]:
-    """Every `counts_daily` row for one instance and day.
-
-    Args:
-      day: The UTC day.
-      instance: The value of the `instance` column.
-      get: `PiholeSession.get`, or a stub that answers the same paths.
-    """
-    window = {
-        "from": int(_start(day).timestamp()),
-        "until": int((_start(day) + timedelta(days=1)).timestamp()),
-    }
-    summary = get("stats/database/summary", window)
-    rows = [
-        (day, instance, "total", "queries", "", summary["sum_queries"]),
-        (day, instance, "total", "blocked", "", summary["sum_blocked"]),
-        (day, instance, "total", "clients", "", summary["total_clients"]),
-    ]
-    clients = [
-        client
-        for blocked in ("false", "true")
-        for client in get(
-            "stats/database/top_clients",
-            {**window, "blocked": blocked, "count": TOP_CLIENTS},
-        )["clients"]
-    ]
     rows += [
-        (day, instance, "client", ip, label, n)
-        for ip, (label, n) in _clients_by_address(clients).items()
+        (window.day, instance, "client", ip, label, n)
+        for (instance, ip), (label, n) in clients.items()
     ]
     return rows
 
 
-def _clients_by_address(clients: Sequence[Mapping]) -> dict[str, tuple[str, int]]:
-    """Each address's label and query count, one entry per address.
-
-    FTL's database keeps one client record per address and name it has seen, and
-    `top_clients` counts queries per record, so an address seen under two names comes back
-    twice. `top_clients` also counts either permitted or blocked queries, never both, so
-    `clients` holds both lists, permitted first. An address's counts add up, and the label
-    is the first non-empty name, the busiest permitted one, because FTL lists clients by
-    count.
-    """
-    merged: dict[str, tuple[str, int]] = {}
-    for client in clients:
-        label, n = merged.get(client["ip"], ("", 0))
-        merged[client["ip"]] = (label or client.get("name") or "", n + client["count"])
-    return merged
+def _count(result: Mapping) -> int:
+    return round(float(result["value"][1]))
 
 
 def quality_problems(
-    day: date, rows: Sequence[Mapping], instances: Sequence[str] = tuple(INSTANCES)
+    day: date,
+    rows: Sequence[Mapping],
+    instances: Sequence[str] = tuple(INSTANCES.values()),
 ) -> list[str]:
     """Every reason the day's `counts_daily` rows are not trustworthy; empty when they are.
 
-    Each instance answers DNS for the whole LAN all day, so a quiet instance lost its
-    database, and clients that add up to more than the total were counted twice.
+    Each instance answers DNS for the whole LAN all day, so a quiet instance was not read,
+    and clients that add up to well over the total were counted twice.
     """
     totals = {
         (row["instance"], row["key"]): row["n"]
@@ -184,7 +124,7 @@ def quality_problems(
             problems.append(
                 f"{day}: {instance} answered {queries} queries, under {MIN_DAILY_QUERIES}"
             )
-        if client_sums.get(instance, 0) > queries:
+        if client_sums.get(instance, 0) > queries * (1 + CLIENT_SUM_TOLERANCE):
             problems.append(
                 f"{day}: {instance}'s clients sum to {client_sums[instance]}, "
                 f"over its {queries} queries"

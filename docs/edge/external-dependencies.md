@@ -63,8 +63,10 @@ The zone holds these records and settings:
   a WAN change needs no edit to it. Public DNS cannot show whether a service also has a record of
   its own.
 - **The DNS-only `*.local.<domain>` wildcard.** You make it by hand, and it answers the cluster's
-  private ingress VIP. CoreDNS and daniel-box's host resolver fall back to public resolvers during
-  a Pi-hole outage, and this record keeps `.local.` names resolving then. The `DECIDED` block at
+  private ingress VIP. The router's DHCP clients get the provider's DNS, so phones rely on this
+  record for every `.local.` name, every day. CoreDNS and daniel-box's host resolver also fall back
+  to public resolvers during a Pi-hole outage, and this record keeps `.local.` names resolving
+  then. The `DECIDED` block at
   the top of `k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2` holds the ruling not to
   remove it.
 - **The ForwardEmail MX and TXT records.** `docs/services/email-to-rss.md` lists them.

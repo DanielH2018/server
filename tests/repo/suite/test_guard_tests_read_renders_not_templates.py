@@ -37,8 +37,8 @@ SCANNED = {
 # Every entry is permanent: a render erases the thing it reads.
 TEMPLATE_SOURCE_READERS = {
     "services/apps/test_n8n_build_is_pinned.py": (
-        "Renovate's `matchString` runs against `Dockerfile.j2` on disk, braces intact; a "
-        "render is not what Renovate sees"
+        "Renovate's `matchString` runs against `Dockerfile-runners.j2` on disk, braces "
+        "intact; a render is not what Renovate sees"
     ),
     "services/network/test_nut_fsd_login_confined.py": (
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
@@ -79,7 +79,6 @@ KNOWN_MEMBERS = frozenset(
         "hosts/tests/claude_code/test_claude_memory_sync.py",
         "hosts/tests/claude_code/test_claude_rc_unit.py",
         "hosts/tests/k3s/test_coredns_metrics_binds_wildcard.py",
-        "hosts/tests/k3s/test_etcd_metrics_single_switch.py",
         "hosts/tests/k3s/test_k3s_control_plane_hardening.py",
         "hosts/tests/host_config/test_nut_host_secondary.py",
     }

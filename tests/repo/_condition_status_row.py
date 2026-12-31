@@ -9,7 +9,7 @@ from _row_table import Census, Subject, lines_matching, tracked
 def python_sources() -> list[str]:
     """Every tracked Python module under `scripts/`, `hosts/` and `k8s/roles/`, tests aside.
 
-    A host script installed by its bare name, such as `hosts/lib/homelab-k3s-restart`, has no
+    A host script installed by its bare name, such as `hosts/lib/homelab-reconcile`, has no
     suffix, so its shebang marks it.
     """
     suffixed = tracked("scripts/*.py", "hosts/*.py", "k8s/roles/*.py")
@@ -51,7 +51,6 @@ CONDITION_STATUS_IS_PARSED = Census(
     must_find=frozenset(
         {
             "hosts/components/hypervisor/files/suc_rehearsal.py",
-            "hosts/lib/homelab-k3s-restart",
             "hosts/lib/k3s_gates.py",
             "scripts/deploy_tools/fresh_cluster_drill.py",
             "scripts/deploy_tools/kustomizations.py",
@@ -59,7 +58,6 @@ CONDITION_STATUS_IS_PARSED = Census(
             "scripts/diagnostics/probe_lib/health_alerts.py",
             "scripts/diagnostics/probe_lib/health_cronjob.py",
             "scripts/lib/longhorn_lib/longhorn_backup_health_logic.py",
-            "scripts/lib/longhorn_lib/longhorn_cron_evidence_logic.py",
             "scripts/renderer/deletion_drill.py",
             "scripts/renderer/job_files/flux_soak.py",
         }

@@ -12,7 +12,7 @@ landed again with no resume.
 
 DECIDED: a CI fix pushed after the batch ended gets a delta review before it lands, because
 nobody watches it land and a fix that weakens a test is green in CI. The in-pipeline resume
-(`review_ci.ci_gate`) skips that review.
+(`review_ci.land_draft`) skips that review.
 
 THE REVIEW. A fresh reviewer reads the fix as the `review-ci-fix` phase, told that CI judges the
 failed checks. It reads a commit pushed since the last review the same way when no fix was asked

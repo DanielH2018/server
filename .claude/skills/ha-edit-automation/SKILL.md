@@ -26,7 +26,8 @@ All under `k8s/roles/home-assistant/`:
 | **Tunable math** (curve/threshold/ramp) | `files/custom_templates/*.jinja` macro **+ a test** |
 | A `threshold` sensor | `files/thresholds.yaml` |
 | A helper (`input_*`, `timer`) | `files/<domain>.yaml` (`input_boolean.yaml`, `input_number.yaml`, …) |
-| HTTP/integrations/`http:`/recorder etc. | `files/configuration.yaml` |
+| Recorder, logger, `adaptive_lighting:` and other YAML integrations | `files/configuration.yaml` |
+| HTTP settings (trusted proxies, IP ban) and UI-only integrations | not in git: `k8s/roles/home-assistant/docs/platform.md` |
 | Dashboard / entity friendly-names | `files/ui-lovelace.yaml` / `files/customize.yaml` |
 | A NEW root file behind a fresh `!include` | also goes in `home_assistant_root_files` in `defaults/main.yml` |
 
@@ -54,8 +55,9 @@ and time reads (`states()`, `now()`) stay in the YAML caller and are passed in a
    (`k8s/roles/home-assistant/tests/harness/test_ha_round_semantics.py::test_half_rounds_to_even_not_away_from_zero`) and the fan curve hits `.5` midpoints by design, so test the midpoints.
 3. Import the macro from the YAML caller; don't duplicate the formula anywhere.
 
-Keep cross-cutting logic single-sourced: the lux gate lives **only** in
-`binary_sensor.bedroom_auto_light_allowed`; alerts route through `script.bedroom_notify`, except
+Keep cross-cutting logic single-sourced: callers read the lux gate only through
+`binary_sensor.bedroom_auto_light_allowed`; its number is in `auto_light_allowed` and in the
+trigger of `bedroom_presence_on`. Alerts route through `script.bedroom_notify`, except
 the held-notes digest in `files/automations/alerts.yaml`, which pushes directly on purpose.
 
 ## 3. Carry a NEW config file into the ConfigMap
@@ -173,7 +175,7 @@ REST API with the `claude_ha_token` (`scripts/diagnostics/probe_lib/ha.py:ha_tok
   A non-zero exit + "not found" means it did NOT load (`scripts/diagnostics/probe_lib/ha.py:run_ha`).
 - **Why did it run but no-op?** `probe.py ha why <id-or-alias>` pulls the live per-condition
   trace. Traces are in-memory and wiped on every HA restart, and an automation whose trigger
-  NEVER matched leaves no trace — for that case use `ha get logbook/<entity>` + `last_triggered`.
+  NEVER matched leaves no trace — for that case use `probe.py ha get "logbook?entity=<entity_id>"` + `last_triggered`.
   The logbook is empty for the high-churn automations `configuration.yaml`'s `recorder:` excludes
   (`k8s/roles/home-assistant/tests/ha_config/test_recorder_keeps_automation_attribution.py::test_no_automation_or_script_domain_exclude`).
 - **Live error log:** `probe.py ha get error_log` — catches a template that parsed structurally
@@ -184,7 +186,11 @@ it advanced.
 
 `probe.py ha` needs a host age key to decrypt the token (`scripts/diagnostics/probe_lib/ha.py:ha_token`),
 so run it on daniel-server or daniel-box. If HA is down, check first with `probe.py health home-assistant`, then drill down
-with `kubectl -n homelab get pods -l app=home-assistant` and the pod logs.
+with `kubectl -n homelab get pods -l app=home-assistant` and the pod logs. The agent user
+`claude` holds no age key, so every `probe.py ha` command fails for it on both hosts. As that
+user, gate on `probe.py health home-assistant`, report the change as not verified live, and name
+the two commands for the operator: `probe.py ha verify-automations` and
+`probe.py ha verify-entities`.
 
 ### The verification traps
 

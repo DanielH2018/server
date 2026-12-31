@@ -10,7 +10,7 @@ import re
 from datetime import date, timedelta
 
 import pytest
-from _k3s_schedule import calendar_fires
+from _calendar_fires import calendar_fires
 from _secret_rotation_package import LIB, UNITS, render_fixture, text
 
 from _reboot_mute import MINUTES_PER_DAY, mute_minutes

@@ -124,6 +124,34 @@ def test_a_different_readback_is_flagged(tmp_path):
     assert 'republished motion_sensitivity = "medium"' in result.stderr
 
 
+@pytest.mark.parametrize("value", [False, None])
+def test_false_and_null_are_sent_as_json_and_not_as_words(tmp_path, value):
+    result, recorded = _run(
+        tmp_path,
+        ["Aqara FP300", "led_disabled_night", json.dumps(value)],
+        state=json.dumps({"led_disabled_night": value}),
+    )
+    assert result.returncode == 0, result.stderr
+    assert _payload(recorded) == {"led_disabled_night": value}
+
+
+@pytest.mark.parametrize("earlier", [{"pm25": 4}, {"fan_speed": 1}])
+def test_a_message_from_before_the_change_does_not_decide(tmp_path, earlier):
+    result, _recorded = _run(
+        tmp_path,
+        ["Air Purifier", "fan_speed", "3"],
+        state=f"{json.dumps(earlier)}\n{json.dumps({'fan_speed': 3})}",
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_a_message_that_does_not_name_the_key_is_unconfirmed(tmp_path):
+    result, _recorded = _run(
+        tmp_path, ["Air Purifier", "fan_speed", "3"], state=json.dumps({"pm25": 4})
+    )
+    assert result.returncode == 2, result.stderr
+
+
 def test_no_readback_is_unconfirmed_not_rejected(tmp_path):
     # fact: .claude/skills/z2m-device-setting/SKILL.md#2. Apply and confirm
     result, recorded = _run(

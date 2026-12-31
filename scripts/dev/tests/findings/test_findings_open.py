@@ -187,6 +187,19 @@ def test_open_cli_fills_the_type_and_severity_a_matched_issue_lacks(
     assert 'issueTypeId: "IT_Gap"' in write and '"o_Low"' in write
 
 
+@pytest.mark.parametrize("severity", [{}, {"Severity": "Low"}], ids=["half", "whole"])
+def test_open_cli_repairs_the_date_only_of_an_issue_whose_first_write_failed(
+    severity, tmp_path, capsys, make_tools
+):
+    matched = {**make_issue(3, fp=fingerprint("T", None)), "fields": severity}
+    tools, calls = make_tools(Fakes(issues=[matched], view=matched))
+    argv = open_argv(tmp_path, "--not-before", "2027-02-01")
+    assert findings.main(argv, tools) == 0
+    written = any("2027-02-01" in write for write in _mutations(calls))
+    hint = "findings.py defer 3 --until 2027-02-01" in capsys.readouterr().err
+    assert (written, hint) == ((False, True) if severity else (True, False))
+
+
 # --repo: filing into another repo's register
 
 _OTHER = "DanielH2018/dotfiles"

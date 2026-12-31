@@ -140,38 +140,6 @@ server, and stock postfix listens on every address. `hosts/bootstrap-host.sh` an
 **Step 4 of `hosts/bootstrap-host.sh` creates the Pi's swap file,** before its first heavy apt run.
 Heavy apt on a 512 MB Zero 2 W runs out of memory without disk swap.
 
-## The generated-docs refresh cron, in detail
-
-`homelab-docs-refresh.timer` on daniel-box regenerates the reference pages and rebuilds the site at
-06:17 and 18:17. It is a systemd timer, though the repo still calls it the cron. The script is
-`hosts/components/docs-refresh/templates/docs-refresh.sh.j2`.
-
-- **The site follows twice a day, and the repo once a week.** Every run serves the pages it
-  generated. `save_due` opens a pull request only when the last save on master is a week old. A save
-  that fails stays due.
-- **The run starts no tests.** CI tests the pull request. A red pull request stays unlanded, so the
-  next run reports DOWN and names it. Before the commit the run checks the exit code of the
-  generators and the site build, looks for writes outside the two staged paths, and runs the commit
-  hooks. A hook that fails publishes nothing.
-- **It works in its own worktree, never in the primary checkout.** `prepare_tree` checks out
-  `/var/lib/homelab/docs-refresh.d/tree` at the primary checkout's HEAD and runs `git clean -ffdx`,
-  keeping only `.venv`. The primary checkout keeps ignored leftovers that CI never sees. The tree
-  persists between runs, because the detached landing runs `land.py` from it.
-- **A write outside the two staged paths degrades the run.** The commit leaves the write out, the
-  next `prepare_tree` discards it, and the run reports DOWN and names it.
-- **It keeps one unlanded pull request at a time** (`publish_pr.py unlanded`). It reads origin, not
-  the open-PR list. It closes a previous pull request that conflicts with master and deletes its
-  branch.
-- **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named
-  `failure-<UTC start>.log`. The script keeps the newest five.
-- **A command's output goes into the `status=` message as one line.** The journal splits a record
-  at each newline.
-- **Check a third staged path, or a new hook on either path, against generator output.** A hook
-  that can fail on that output stops every run. Vale is the one kept exception: it lints
-  `docs/assets/generated/fragments/`, and a Vale error there reports DOWN until someone fixes the
-  generator.
-- **`PUSH_STATUS` defaults to `down`,** so a code path that forgets to set it reports a failure.
-
 ## The journald cap, the rsyslog filter, and what a forensic read loses
 
 Two files work as one setting, and deploying either alone is a defect:
@@ -190,7 +158,8 @@ key logged in. rsyslog sees only what journald forwards.
 their info would remove lines from `kern.log`. The filter also drops the kernel's martian-source
 lines between two pod addresses.
 
-The `rsyslog-filter` component ships the filter to each host whose `has_rsyslog` is true.
+The `rsyslog-filter` component ships the filter to every host but daniel-pi0, whose rsyslog is
+masked.
 `homelab-reconcile` runs `rsyslogd -N1` before it restarts rsyslog, so a broken file holds the
 host. AppArmor confines `rsyslogd` to `/etc/rsyslog.conf` and `/etc/rsyslog.d/**`, so checking a
 candidate in a temporary directory fails. The profile attaches by path, so a copy of the binary in
@@ -224,16 +193,6 @@ budget.
   (`hosts/daniel-pi5/units/chrony-dropin.conf`). The step after a power loss is then the outage
   plus up to about an hour.
 
-## The iGPU gate
-
-The `host-hardening` component ships `/etc/modprobe.d/i915.conf` (`options i915 enable_guc=2`)
-where `has_igpu` is true. It takes effect only after `update-initramfs -u` and a reboot. The
-rebuild procedure in [Host Packages](../deploy/host-packages.md) runs both by hand.
-
-`has_igpu` means the host passes `/dev/dri` to Jellyfin. That works for AMD too, but `enable_guc`
-is Intel-only. A future AMD or NVIDIA host with `has_igpu: true` needs its own flag before it
-installs this file.
-
 ## Why it works this way
 
 - **2026-08.** `MaxLevelSyslog=notice` ran for four weeks and deleted the SSH authentication trail.
@@ -253,4 +212,4 @@ installs this file.
 ## See also
 
 - [Raspberry Pi Tuning](pi-host-tuning-record.md): the Pi's own tuning, including
-  `has_rsyslog: false`, which keeps the `rsyslog-filter` component off the Pi.
+  the masked rsyslog that keeps the `rsyslog-filter` component off the Pi.

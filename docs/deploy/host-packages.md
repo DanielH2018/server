@@ -16,7 +16,7 @@ This page holds the procedures an operator runs when the pipeline stops or must 
 
 ## How a package reaches a host
 
-1. `homelab-builder.timer` runs `homelab-builder.service` every 2 minutes. The builder fetches
+1. `homelab-builder.timer` runs `homelab-builder.service` every minute. The builder fetches
    master, picks the newest green first-parent commit since the last one it built, renders and
    builds every package whose render changed, and writes them to
    `/var/lib/homelab-builder/staged/` with `staged/chosen`, which names that commit.
@@ -28,8 +28,8 @@ This page holds the procedures an operator runs when the pipeline stops or must 
 3. `homelab-apt-repo.service` serves `/var/lib/homelab-signer/repo/` on port 8791. Each host's
    `homelab-updater-poll.timer` asks it for a changed index every minute, and starts
    `homelab-updater.service` once per new version of a package the host installs
-   (`hosts/components/updater-poll/`). The updater installs the newest versions and runs
-   reconcile.
+   (`hosts/components/updater-poll/`). On daniel-box the signer also starts that check after
+   each run that exits 0. The updater installs the newest versions and runs reconcile.
 4. `homelab-updater.timer` starts the same service on its own schedule, every 5 minutes on
    daniel-box, daniel-server and daniel-pi5 and once a day on daniel-pi0. It is the fallback for a
    poll that did not start the updater, and it retries an updater run that failed.
@@ -42,295 +42,15 @@ set lands in `/var/lib/homelab-signer/refused/<UTC time>/`. Both services log to
 
 ## The host packages
 
-Each host installs `homelab-updater` and its own package, which `hosts/<host>/package.yml`
-lists.
+Each host installs `homelab-updater` and its own package. `hosts/<host>/package.yml` lists each
+package's components, and its header says why. Three facts are easy to miss:
 
-- `homelab-daniel-pi0` ships reconcile, the secrets unit and the Pi's heartbeats. It depends on
-  `homelab-tools`, whose `arm64` build ships only `sops` and `node-exporter`: `tools_on` in
-  `hosts/packages/homelab-tools/package.yml` holds that build to the tools the Pi's packages
-  name.
-- `homelab-daniel-server` ships reconcile, the secrets unit, the
-  UPS shutdown chain and the `k3s-gates` component, whose `/usr/lib/homelab/k3s_gates.py` the
-  k3s-agent Plan's `prepare` runs. It also ships the k3s agent's whole host
-  half (`hosts/components/k3s-agent/`) and the hypervisor with its monthly etcd restore drill
-  (`hosts/components/hypervisor/`). The `k3s-agent` component also writes the read-only
-  `~/.kube/config` there, from `k3s_readonly_token` and the CA the agent fetched at its
-  join, so `kubectl`, `probe.py` and a landing read the cluster from a session on that node.
-- `homelab-daniel-box` ships reconcile, the secrets unit and the
-  `k3s-restart` component, with the `k3s-gates` component that ships the script the restart
-  imports. Its one credential is `k3s_readonly_token`. The package owns files that `k3s.service`'s
-  `ExecStart` names, and removing it deletes them.
-  daniel-server's package leaves `k3s-restart` off, so a k3s-agent restart there stays a
-  hand step.
-- `homelab-daniel-pi5` ships reconcile, the secrets unit, the k3s agent's host half
-  (`hosts/components/k3s-agent/`) and its own node exporter
-  (`hosts/components/pi-node-exporter/`). It ships no `k3s-gates`, because the Plan that
+- `homelab-tools` for `arm64` ships only the tools that the Pis' packages name.
+- daniel-pi5 lists no `k3s-gates`, because the Plan that
   [upgrades its k3s](../recovery/upgrades/k3s-upgrade.md#daniel-pi5-upgrades-last) carries its own
   checks.
 
-## The restart contract
-
-`homelab-reconcile` is the only process that starts or restarts a unit outside the boot path,
-unless the manifest marks the unit `windowed`. `homelab-secrets` calls no `systemctl`, and
-systemd's own `Restart=` policy and an operator's hand command stay outside the rule.
-
-- **Hand path.** `systemctl start homelab-reconcile` runs one reconcile now. A person who
-  restarts `homelab-secrets` by hand restarts no dependent: that run queues the dependents of
-  every changed output in `/run/homelab-secrets/pending.json`, and the next reconcile run
-  restarts them.
-- **`windowed` units.** Reconcile neither starts nor restarts a unit the manifest marks
-  `windowed` (`k3s.service` and `k3s-agent.service`). Its queue entry is
-  dropped. Two other processes restart such a unit, each under its own condition:
-    - **SUC's upgrade container** restarts it after replacing the binary. It runs when `promote`
-      applies a changed Plan, behind the Plan's `prepare` gates, outside any window.
-    - **`homelab-k3s-restart.service`** (the `k3s-restart` component) restarts it inside
-      the host's `k3s_restart_window`, once per changed hash of the files the package ships for
-      the unit. It runs behind `k3s_gates.py host` and makes one attempt per hash. A package
-      that lists the component declares the credential `k3s_readonly_token`.
-    - **The two exclude each other on a node.** `prepare` refuses while
-      `/run/homelab-k3s-restart/` exists, which the unit's `RuntimeDirectory=` creates. The unit
-      refuses while a Plan is applying or a SUC Job in `system-upgrade` has no `Complete` or
-      `Failed` condition. daniel-pi5's Plan and Job do not count.
-    - **To pause the window**, run `sudo systemctl mask --now homelab-k3s-restart.timer`. To
-      resume, `unmask` it and `start` it. **To retry a failed attempt**, remove
-      `/var/lib/homelab-k3s-restart/failed.sha256`. A k3s that a failed restart left down is
-      restarted by hand, because the unit's gates need the API.
-      `docs/recovery/break-glass.md`, *Scenario: `systemctl restart k3s` never returns after an
-      API-server flag change*, has the steps.
-- **The restart set.** Before step 2, reconcile builds one set from the units whose file or
-  drop-in changed and the units in `pending.json`. A unit enters it only when it is enabled or
-  active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
-  Each unit gets at most one call per run, preceded by `systemctl reset-failed`, and no call
-  uses `--no-block`.
-- **A changed socket.** systemd refuses to start a socket while its service runs. Reconcile
-  therefore stops the running service of the same name, restarts the socket, and starts the
-  service again.
-- **A unit the package drops.** Step 1 stops a dropped `homelab-*` unit. A template such as
-  `homelab-rootq@.service` gets no call of its own, because systemd refuses one. Reconcile stops
-  its loaded instances instead, once their file has gone. A dropped unit without the `homelab-`
-  prefix is stopped only when it is active and its `LoadState` is `not-found`, such as `deploy-ui`
-  on a host whose package drops it. In any other load state another package still ships the unit
-  and it lost only the homelab drop-in, so reconcile restarts it under the restart set's rule.
-- **A unit that cannot start yet.** A unit whose rendered outputs do not exist, or whose call
-  fails, is added to `pending.json` and keeps its old hash in `applied.json`. The run exits 1,
-  so the host holds. The next run tries it again.
-- **A package that ships `secrets-unit`.** The package holds each `secrets/values/` file whose
-  name the host's tree names (`secret-rotation.md`, *How a secret is stored*). The manifest then carries `secrets_inputs_sha256`. When it differs from
-  `applied.json`, or `homelab-secrets.service` is not active, reconcile runs a blocking
-  `systemctl restart homelab-secrets.service` before step 2. Legacy entries retire only once
-  that unit is active and every credential and output in `secrets.json` exists. A package
-  without the field makes no call that names `homelab-secrets`, as the Pi's once did.
-- **A legacy directory.** A `path` entry naming a directory retires only once the directory is
-  empty: reconcile runs `rmdir`, never a recursive delete. A non-empty one stays and fails the
-  run. A package therefore lists the directory after the files in it, as the Pi's does for
-  `/etc/homelab/interim`.
-- **A scratch or cache directory.** A directory entry is only for a directory whose every file the
-  package can name. A unit's scratch or cache directory fails that rule, because the unit writes
-  files with unpredictable names into it. Step 1 stops a dropped unit mid-run, so its scratch tree
-  stays behind, and an `rmdir` in step 4 would fail the run and hold the host. The package lists
-  only the files with fixed names, such as a lock file, and leaves the directory out. The operator
-  removes the directory by hand if it matters. `hosts/tests/host_config/test_legacy_cache_directories.py`
-  refuses a `legacy:` path that is `/var/cache` or any `.cache` directory, such as
-  `/var/lib/claude/.cache` in the agent user's home, or a directory directly inside one.
-- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the
-  render accepts only a drop-in: a `<unit>.d/<name>.conf` file or its `<unit>.d` directory,
-  listed after its files. Reconcile retires those in step 1d, before it builds the restart set.
-  It removes them, runs `daemon-reload`, and restarts the unit each one shadowed under the unit's
-  own policy. After a failed reload they stay on the list to retire, and the run fails. The
-  render refuses a unit file there, because reconcile has no hand-off that replaces a whole
-  unit. Renaming a unit that holds a port, or retiring an `/etc` copy of a unit, needs that
-  hand-off added to reconcile first. `dpkg` removes a package's own files.
-- **A legacy path a package owns.** Reconcile never removes a path that `dpkg -S` names an
-  owner for. An owner that lists the path as an `obsolete` conffile does not count, because
-  `dpkg` never writes that file again. A release upgrade leaves such a file when it moves a
-  conffile to another package: 26.04 moved `/etc/logrotate.d/cloud-init` to `cloud-init-base`,
-  and a legacy entry removes such a leftover.
-- **The entry's state follows the owner's kind.** A path a package ships as a plain file
-  retires the entry, because `dpkg` removes that file itself once the package drops it. A path
-  a package ships as a live conffile keeps the entry pending without failing the run, so a
-  host that runs the package before its release upgrade still removes the leftover after it.
-  A failed `dpkg-query` keeps the entry and fails the run, like a failed `dpkg -S`.
-  `ownership()` in `hosts/lib/homelab-reconcile` decides it, and
-  `hosts/lib/tests/reconcile/test_homelab_reconcile.py::test_a_live_conffile_waits_unretired_and_goes_once_an_upgrade_makes_it_obsolete`
-  holds it.
-- **A toggle-gated legacy entry.** A `legacy:` entry may carry `when:`, and ships only while it
-  holds. The claude-code component uses it to remove the textfile metrics a disarmed timer
-  wrote: the toggle that drops the timer adds the entry. Step 1 stops the dropped timer and service before step 4
-  removes the file, so a run in flight cannot write it back. Reconcile rebuilds its retired set
-  from each manifest, so an entry that drops out when the timer is re-armed retires its path
-  again on the next disarm.
-
-## Activation, pending state and drift
-
-`dpkg` installs a packaged file and applies nothing. A file entry in a `component.yml` therefore
-carries `activate:`, and reconcile runs that action in step 3b when the installed file's hash
-changes. The grammar and the validations are the docstring of
-`hosts/lib/reconcile_lib/activate.py`.
-
-- **A validation failure is a fault.** `sshd -t` or `rsyslogd -N1` fails, or reconcile
-  cannot parse a sysctl or journald file. The running service stays as it was, the run exits 1,
-  the host holds, and reconcile writes `/run/homelab/validate-failed`. The next run that passes
-  every validation removes the flag. `homelab-reboot.timer` refuses to reboot
-  while the flag exists.
-- **Reboot-pending and activation-pending.** A `reboot` action creates
-  `/run/homelab/reboot-pending`, which the next boot clears. A `manual:<unit>` action, or any
-  action on a unit the manifest marks `manual` or `windowed`, records the unit's `InvocationID`
-  in `applied.json`. The record clears when the unit restarts. Reconcile writes both states to
-  `homelab_host_reboot_pending{host}` and `homelab_host_activation_pending{host,unit}` in
-  `homelab_host_reconcile.prom`, beside the updater's `homelab_host.prom`. While the flag
-  exists, `homelab_host_reboot_pending_since_seconds{host}` carries its mtime, the time the
-  host first owed the reboot; a later reboot-class change leaves it alone. The updater runs
-  reconcile only when a package changes, so `homelab-reconcile-metrics.service` runs
-  `homelab-reconcile --metrics` once per boot. It rewrites the file from `applied.json`, and
-  the reboot-pending series reads 0 after the reboot that cleared the flag.
-- **Start times.** Each time reconcile starts or restarts a unit in steps 2 or 3, it
-  records the time of the call and writes it as
-  `homelab_host_unit_started_seconds{host,unit}`.
-- **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts items an arm
-  left alone on purpose: UFW rules the floor kept, libvirt objects a running guest still
-  references, and users the floor kept.
-  The run succeeds, so a revert still updates the host. The host jobs board shows the count,
-  and no alert fires on it. To retry the items before the host's next
-  package version, run `sudo systemctl start homelab-reconcile.service` on the host
-  (**operator-only**).
-
-### `HostRebootOverdue`
-
-A package change has waited more than 8 days for a reboot, so the weekly reboot did not run or was
-refused. Nothing is broken. The change takes effect at the next boot.
-
-1. To see why the reboot did not run, read `journalctl -t weekly-restart` on the host.
-1. When the cause is gone, reboot the host with `sudo reboot` (**operator-only**). The alert clears
-   after the boot.
-
-## The UFW arm
-
-A host package declares firewall rules in a `ufw:` key, and the UFW arm of reconcile
-(`hosts/lib/reconcile_lib/ufw.py`) keeps them. The arm labels every rule it writes with
-`comment 'homelab:<id>'`, or `homelab:keep:<id>` for the SSH and join rules it must never
-delete. A manifest that declares no UFW rule, and has never declared one, makes the arm run no
-`ufw` command at all.
-
-UFW 0.36.2-9build1, measured on Ubuntu 26.04 by driving the installed Python front end with
-`--rootdir` on a copy of the stock `/etc/ufw`:
-
-| Command | Result |
-|---|---|
-| `ufw allow 80/tcp comment 'x'`, then `ufw allow 80/tcp comment 'y'` | one rule, comment `y`: appending an existing spec relabels it in place |
-| `ufw insert 1 allow 8/tcp comment 'b2'` for a spec that exists | `Skipping inserting existing rule`; the old comment stays |
-| `ufw delete allow 80/tcp` | deletes the rule whatever its comment |
-| `ufw delete allow 22/tcp comment 'zzz'` | `Could not delete non-existent rule`; a different comment matches nothing |
-| `ufw show added` | `ufw <spec> comment '<text>'` per rule, in order, and `(None)` for an empty list |
-
-The measurement did not cover exit codes, and it did not cover the `Status: inactive` output of
-`ufw status numbered`, which needs root and iptables. The container case that records both is an
-open follow-up. The stub in `hosts/lib/tests/_reconcile_stub.py` replays the table above.
-
-So the arm adopts a rule that predates it, such as a hand-added `limit 22/tcp` with no comment, by
-appending it again, and it uses `insert 1` only for a spec that is missing.
-
-A rule may carry `when:`, and ships only while it holds. The k3s join rules for a node's WiFi
-address use it, because a node may declare none.
-
-**To change a rule, edit its `spec` and keep its `id`.** The arm adds the new rule first, and it
-deletes the old one only after `ufw show added` lists every declared rule in the right order. A
-`keep` rule is the exception, so that no edit can cut off SSH. The arm adds the new rule beside the
-old one, counts the old one as drift and names it in the journal. Delete the old one at the host's
-console with `sudo ufw delete <spec>` (**operator-only**).
-
-Reconcile enables UFW only when `ufw status` reads `Status: inactive`, and only once the keep
-rules `ssh-limit` and `lan-ssh` are declared and present. A rebuilt host is the case it exists
-for. The live hosts are active, so there the step does nothing.
-
-### A default policy is set only when it differs
-
-On an active firewall, `ufw default <policy> <direction>` stops and starts the whole ruleset,
-even when the policy is unchanged. `frontend.py` `set_default_policy` calls `stop_firewall()`
-and then `start_firewall()`, and `ufw enable` on an active firewall calls `start_firewall()`
-too. The start flushes every UFW chain before it reloads them from `/etc/ufw`. On a k3s node,
-kube-router's network-policy sync saves the filter table and restores all of it. A restore of
-a snapshot taken inside that window writes the flushed chains back.
-
-That happened on daniel-box on 2026-10-25. The first install of a package whose `builder`
-component declares `ufw:` ran the arm, which then issued two `ufw default` calls. kube-router
-logged a sync at 14:14:43.722, and the first `[UFW BLOCK] IN=lo` came at 14:14:43.8.
-`ufw-before-input` was left holding only `-j ufw-user-input`, which is the last line
-`ufw_start` appends. Loopback traffic was dropped, so host DNS on 127.0.0.1 and k3s's own API
-failed. k3s lost its lease and exited at 14:14:54. `/etc/ufw/before.rules` was intact
-throughout, and a manual `ufw reload` at about 14:28 restored the chain.
-
-So the arm reads `ufw status verbose` and sets only a policy that differs. A steady-state run
-issues no command that reloads the firewall. An inactive UFW prints no policies, so there the
-arm sets both, which reloads nothing. Last, on an active UFW, the arm reads
-`iptables -S ufw-before-input`. When the chain lacks `-A ufw-before-input -i lo -j ACCEPT`,
-the run fails, and the failure holds the host. The check only reads and restarts nothing. The
-repair is an operator's `ufw reload`, which opens the same window again. The check reads once,
-straight after the arm's commands, so it misses a restore that lands later. The arm owns
-the enable on every host.
-
-A rule add, relabel or delete on an active firewall still reloads the user chains. Those
-chains sit below the before chains, so loopback and established traffic survive that window.
-
-## The users, libvirt and line arms
-
-Three more arms of reconcile keep state that `dpkg` does not hold. Each has the same early exit
-as the UFW arm: a manifest that declares nothing for the arm, and has never declared anything,
-makes the arm run no command at all. The keys a component writes are the docstring of
-`scripts/renderer/renderer_lib/host_arms.py`, and each arm's manifest schema is the docstring of
-its module in `hosts/lib/reconcile_lib/`.
-
-| Arm | A component declares | The arm keeps | A fault holds the host | Drift never holds it |
-|---|---|---|---|---|
-| `users` | `users:` with a fixed uid per user | the users, created by `systemd-sysusers` from `/usr/lib/sysusers.d/homelab.conf` | a declared uid that differs from the live uid, a user still missing after `systemd-sysusers` | a user the floor kept |
-| `libvirt` | `libvirt:` with networks and network filters, each XML pinning its name and UUID | the objects, defined when their XML hash changes or libvirt lost them | a failed define | a removal that libvirt refuses |
-| `lines` | `lines:` with line or block edits and an optional `activate:` | one anchored line or one marker-delimited block per edit | an edit of an owned file that is not a conffile | none |
-
-Reconcile runs the users arm before `homelab-secrets`, so an output can belong to a user or
-group the same package version adds. It runs the line arm next, before it starts any unit, so the
-activation step reads the file the line arm edited. It runs
-the libvirt arm and then the UFW arm last. The line arm therefore edits `/etc/ufw/sysctl.conf`
-before an enable of UFW applies it.
-
-- **To change a file another package owns, use the first of these that fits:** a drop-in directory
-  the program reads; the line arm, for a conffile or a file no package owns; a homelab copy that a
-  unit drop-in names. Never ship the owned path, because `dpkg` then refuses the unpack and every
-  later update stops. Never divert it ([Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)).
-- **The arms delete nothing they did not record.** The users arm expires a user that leaves the
-  list with `usermod --expiredate 1` and never deletes one, and clears the date when a later
-  list declares the user again. The libvirt arm removes only a name
-  its own record holds, so libvirt's `default` network is never touched. The line arm never
-  removes a line. Removing a user's home, or a line, is an operator step.
-- **An empty declaration is a floor.** A revert to a version that declares no users, or no
-  libvirt object, expires and removes nothing, and counts each recorded item as drift. Without
-  that floor a revert would remove the agent users or the staging network, and a host held
-  after a revert could never clear its hold.
-- **The line arm refuses an owned file unless it is a conffile.** It runs `dpkg -S` and then
-  `dpkg-query -W -f='${Conffiles}'` on each owner. An unowned file, and a conffile, take the
-  edit. Any other owned file is a fault: the package shipped something wrong. The arm
-  rewrites a file in place and keeps its owner and mode, because sshd rejects an
-  `authorized_keys` file with the wrong ones. Its regexp and markers equal the Ansible-era
-  task's, so the first run adopts the line or block that task wrote.
-- **The checks at render time run before the arm's.** A `lines:` entry whose line its own regexp
-  misses would be appended again on every run, and a libvirt XML without a `<uuid>` would make
-  `net-define` collide with the live object. Both fail the render.
-
-The line arm's two owning-package upgrade cases run on both sides. The tests in
-`hosts/lib/tests/reconcile/test_reconcile_lines_arm.py` cover the arm's side with stub `dpkg`. The
-`host_packages` container job covers the `dpkg` side (`scripts/validate/validate_lib/conffile_case.py`).
-It installs a fixture package that owns a conffile, then a homelab fixture whose `lines:` edit lands
-in it, and upgrades the owner under `--force-confold`: once with the conffile unchanged and once
-changed. Each upgrade records whether `dpkg` kept the local file or held the package back. The
-case fails when the line was gone before the next reconcile, and checks it again after that
-reconcile.
-
-### Getting a host out of one of these holds
-
-A fault in these arms holds the host like any failed reconcile. The updater then installs only a
-newer host package, once per version, until one reconciles.
-`hosts/lib/tests/reconcile/test_reconcile_hold_way_out.py` drives the real
-updater against the real reconcile through a uid mismatch. It proves that `--clear-hold` alone
-keeps the hold while the fault stands, and that a version which declares the live uid
-clears it, on a timer run and by hand. The commands are the ones in *Clearing a host's hold* (**operator-only**).
+Removing `homelab-daniel-box` deletes the files that `k3s.service`'s `ExecStart` names.
 
 ## Host-plane pages
 
@@ -358,10 +78,22 @@ The first two carry `severity="critical"`. The third carries `severity="warning"
   homelab-updater` on the host. A dead exporter does not fire it: that host's `up` at 0 keeps
   the rule quiet.
 
+- **`HostRebootOverdue`** is a warning. It fires when a host has owed a reboot for more than 8
+  days, so the weekly reboot did not run or was refused (*`HostRebootOverdue`*).
+
 Each limit exceeds the longest gap between two of the host's updater fires plus the updater's
 `TimeoutStartSec`, so one failed fetch never pages.
 `scripts/renderer/tests/host/test_renderer_host_update_limits.py` fails a limit the host's rendered
 schedule outgrows.
+
+### `HostRebootOverdue`
+
+A package change has waited more than 8 days for a reboot, so the weekly reboot did not run or was
+refused. Nothing is broken. The change takes effect at the next boot.
+
+1. To see why the reboot did not run, read `journalctl -t weekly-restart` on the host.
+1. When the cause is gone, reboot the host with `sudo reboot` (**operator-only**). The alert clears
+   after the boot.
 
 ## Clearing a host's hold
 
@@ -371,12 +103,12 @@ upgrades a host's packages, but a hand `apt upgrade` still can. Each lever runs
 as root on the held host, from a LAN session:
 
 1. Read `journalctl -u homelab-updater -u homelab-reconcile` and fix the cause. Reconcile logs
-   `<action> starts` and `<action> took <N>s` around every command it calls. A run its start
-   timeout killed ends on the `starts` line of the action it was in, when the time ran out inside
-   a command or the `dpkg` lock wait. Python work between commands has no line, so a long gap after
-   a `took` line means that work. The wait for the apt transaction, post-invoke hooks included, runs
-   first in `homelab-reconcile-wait.service` under its own 5-minute limit, and logs `wait for apt
-   to release the dpkg lock took <N>s` with the same tag.
+   only its slow commands: `<action> still running` once one has run 5 seconds, and
+   `<action> took <N>s` for one that took 1 second or more. A run its start timeout killed ends
+   on the `still running` line of the action it was in, when the time ran out 5 seconds or more
+   into a command or the `dpkg` lock wait. The wait for the apt transaction, post-invoke hooks
+   included, runs first in `homelab-reconcile-wait.service` under its own 5-minute limit, and
+   logs `wait for apt to release the dpkg lock` in the same two forms.
 1. When the installed package is fine and the failure was transient, rerun reconcile. The
    command clears the hold only if reconcile passes:
 
@@ -418,22 +150,10 @@ installs nothing.
 The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a host package.
 `scripts/validate/validate_lib/hold_case.py` runs the whole path against real apt and systemd.
 
-## The timers the Pi package ships
+## Stopping the CrowdSec probe on daniel-pi0
 
-`homelab-daniel-pi0` links these timers in `timers.target`:
-
-- `homelab-updater.timer` installs the newest packages and runs reconcile;
-- `homelab-updater-poll.timer` (`hosts/components/updater-poll/`) starts that same updater within
-  about a minute of a publish;
-- `homelab-pi-sd-health.timer`, `homelab-pi-gz-integrity.timer`,
-  `homelab-pi-watchdog-health.timer` and `homelab-pi-audit-health.timer` run the heartbeats of
-  `hosts/components/pi-heartbeats/`, which also ships `homelab-pi-watchdog-log.service`;
-- `homelab-crowdsec-probe.timer` (`hosts/components/crowdsec-probe/`) runs CrowdSec's edge
-  probe once a minute, as the same user as the heartbeats;
-- `homelab-pi-power-wake.timer` (`hosts/components/pi-power-wake/`) looks once a minute for mains
-  coming back after an outage, and wakes the k3s nodes that the outage took down;
-- `homelab-pi-wireguard-check.timer` (`hosts/components/pi-wireguard/`) compares the backup VPN
-  with its config every 5 minutes.
+`docs/reference/crons.md` lists every timer, its schedule and its hosts. To list the Pi's, run
+`ssh daniel-pi0 'systemctl list-timers "homelab-*"'`.
 
 To confirm the package owns the probe and its last run succeeded, run this read-only call:
 
@@ -492,12 +212,10 @@ The next builder run builds the newest green commit and stages again any set the
 The signer then publishes it. `HostPackageBuilderStalled` pages once a hold has left a
 commit waiting to be built for 7200 seconds.
 
-To stop the pipeline for longer than an incident, pause the timer instead. Run
-`sudo systemctl mask --now homelab-builder.timer`, and `sudo systemctl unmask homelab-builder.timer
-&& sudo systemctl start homelab-builder.timer` to resume. The repository keeps serving the last
-published tree while the timer is paused, and `HostUpdateStale` fires once a host's limit passes
-with nothing new. To take the repository down too, stop `homelab-apt-repo.service`; each host's
-updater then fails its fetch.
+Use the hold for a stop of any length. **Do not mask `homelab-builder.timer` instead.** Only the
+builder starts the signer, so a masked timer also stops the daily re-sign. The index then expires
+after 7 days, every host refuses it, and `HostUpdateStale` fires for each host. To take the
+repository down too, stop `homelab-apt-repo.service`; each host's updater then fails its fetch.
 
 ## Releasing the other hosts before the canary reports: the rollout gate
 
@@ -546,8 +264,10 @@ The usual rollback is a revert on master. A version counts first-parent commits,
 builder builds the reverted tree at a higher version, and each host installs it at its next
 updater fire, a held host included.
 
-To put one host on an older version at once, use the copy the pool keeps. The signer never
-deletes a published `.deb`. On the host, from a LAN session:
+To put one host on an older version at once, use the copy the pool keeps. The pool holds the
+newest three versions of each package and every version from the last 14 days
+(`hosts/lib/homelab_repo_sign.py:KEEP_VERSIONS`). For an older one, revert on master instead. On the
+host, from a LAN session:
 
 1. Stop updates, or the next fire reinstalls the newest version:
 
@@ -565,6 +285,26 @@ deletes a published `.deb`. On the host, from a LAN session:
 
 1. Once master carries a fix, unmask the timer as *Stopping updates on one host* describes.
 
+### When the builder's own package is broken
+
+The builder builds `homelab-daniel-box`, which carries the builder, so a broken version can stop the
+builds that would repair it. First put daniel-box back on the repository's previous version, by the
+steps above. Without the mask in step 1, the updater installs the broken version again within minutes.
+
+If that fails, build one package by hand (**operator-only**):
+
+1. Set the hold: `sudo touch /etc/homelab-builder/hold`.
+1. Check out the fix from master in a scratch directory.
+1. As `homelab-builder`, render there with `/usr/lib/homelab/bin/uv run --frozen --python
+   <host_python_version> python scripts/validate/host_packages.py render --tree . --out <out>`.
+1. As `homelab-builder`, build inside `<out>/hosts/daniel-box` with `HOMELAB_VERSION=<version>
+   /usr/lib/homelab/bin/nfpm package --config nfpm.yaml --packager deb --target <dir>/`.
+   `<version>` must be higher than the broken published one, or the updater replaces your package. Use
+   `0.<count>+g<first 12 characters of the SHA>`, where `git rev-list --count --first-parent HEAD`
+   prints `<count>` in a checkout that holds the fix.
+1. Install the file: `sudo apt install ./<file>.deb`.
+1. Release the hold: `sudo rm /etc/homelab-builder/hold`.
+
 ## Rotating the archive key, or recovering from a revoked one
 
 `Valid-Until` bounds how long a host accepts an old index signed by a working key. It does not
@@ -580,8 +320,15 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
 
     `HostUpdateStale` fires for each masked host once its limit passes, which is expected.
 
-1. On daniel-box, set the builder hold (`sudo touch /etc/homelab-builder/hold`). Then generate
-   the replacement key in the signer's GnuPG home:
+1. On daniel-box, set the builder hold (`sudo touch /etc/homelab-builder/hold`). Stop the
+   builder's timer too: while the signer's home holds two keys every builder run fails, and each
+   failure rings your phone:
+
+    ```bash
+    sudo systemctl mask --now homelab-builder.timer
+    ```
+
+    Then generate the replacement key in the signer's GnuPG home:
 
     ```bash
     sudo -u homelab-signer gpg --homedir /var/lib/homelab-signer/gnupg --batch \
@@ -613,6 +360,14 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
     sudo -u homelab-signer gpgconf --homedir /var/lib/homelab-signer/gnupg --kill gpg-agent
     ```
 
+    Then start the builder's timer again. `HostPackageBuilderStalled` can post a warning when the
+    timer was stopped for more than 40 minutes:
+
+    ```bash
+    sudo systemctl unmask homelab-builder.timer
+    sudo systemctl start homelab-builder.timer
+    ```
+
     Until the builder's next run rewrites `archive-key.fpr`, the signer has no key to sign with.
     A re-sign that falls due before then fails, and pages once with `sign`.
 
@@ -625,13 +380,21 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
    now accepts the render, so the builder publishes a `homelab-updater` that ships the new
    keyring. The signer's recorded key no longer matches `archive-key.fpr`, so it re-signs the
    whole tree with the new key.
-1. On each host, run `sudo ./bootstrap-host.sh <hostname>` from the commit that carries the
-   new pin, with that commit's `hosts/keys/homelab-archive-keyring.gpg` copied beside it. Its key check verifies the keyring against that pin. It then installs the newest
-   packages, whose `homelab-updater` ships the same keyring. Then unmask and start the timer:
+1. On each host, put the new keyring in place. Copy `hosts/bootstrap-host.sh` and
+   `hosts/keys/homelab-archive-keyring.gpg` from the commit that carries the new pin into one
+   directory, and run there:
+
+    ```bash
+    sudo ./bootstrap-host.sh <hostname> --until 2
+    ```
+
+    It checks the keyring against the pin and installs the keyring and the source, nothing else.
+    Then resume updates and install the newest packages:
 
     ```bash
     sudo systemctl unmask homelab-updater.timer
     sudo systemctl start homelab-updater.timer
+    sudo systemctl start homelab-updater.service
     ```
 
 A host whose `HostUpdateStale` still fires after the last step has not recovered.
@@ -639,7 +402,8 @@ A host whose `HostUpdateStale` still fires after the last step has not recovered
 ## Rebuilding a cluster node
 
 `hosts/bootstrap-host.sh` puts a stock Ubuntu install back on the package path. Every step in
-this section is **operator-only**.
+this section is **operator-only**. daniel-pi5's rebuild steps are not here: they are in
+[Break Glass](../recovery/break-glass.md#scenario-total-loss-from-the-kit-alone).
 
 ### What the packages do not hold yet
 
@@ -654,16 +418,14 @@ No other LVM volume exists on either node.
 ### Preparing the installer on either node
 
 1. To set up the installer's inputs, set the hostname to the node's inventory name, because step
-   1 refuses any other. Wait for cloud-init and stop Ubuntu's first apt jobs, because they hold
-   the `dpkg` lock that the script's install does not wait for. The stop waits for a running job to
-   end. Then install what the next step and step 2 read before any package exists. Step 3
-   installs `age` itself:
+   1 refuses any other. Then install what the next step and step 2 read before any package
+   exists. Ubuntu's own first updates hold the package locks on a new disk, so the commands wait for
+   them, as the script does:
 
     ```bash
     cloud-init status --wait
-    sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service
-    sudo apt-get update
-    sudo apt-get install -y git gnupg curl
+    sudo apt-get -o DPkg::Lock::Timeout=3600 update
+    sudo apt-get -o DPkg::Lock::Timeout=3600 install -y git gnupg curl
     ```
 
 1. To give the root volume the whole disk, extend it. The Ubuntu installer creates the one LVM
@@ -886,8 +648,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
       steps.
     - **Then, on a new cluster only, refresh `k3s_readonly_token`.** A new cluster issues a new token
       for the read-only ServiceAccount, so the SOPS value belongs to the old cluster. Until this step
-      lands, `kubectl` and the backup-health reader get 401, and `homelab-k3s-restart` cannot read the
-      API. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
+      lands, `kubectl` and the backup-health reader get 401. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
       reading the recreated value onward, skipping the deletion (**operator-only**). Reconcile then
       rewrites `~/.kube/config`.
     - **On a cluster restored from etcd**, the snapshot already holds `sops-age` and the Flux
@@ -930,6 +691,18 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ~/.local/bin/prek install
     ```
 
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-box/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
+
+1. Log the `claude` user in and register its new signing key, by the same step of
+   [Rebuilding daniel-server](#rebuilding-daniel-server). On daniel-box that user also has a new key
+   for its logins to daniel-server. Commit the public half of the key that
+   `claude_agent_ssh_key_path` names as `claude_agent_peer_public_key` in
+   `hosts/components/claude-code/component.yml`.
+
 ### Rebuilding daniel-server
 
 daniel-server installs from daniel-box's repository, so daniel-box and the repository must be up.
@@ -961,29 +734,22 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
     `homelab-daniel-server` version built from the merge, before you run the script.
 
-1. Read the token from [the break-glass doc](../recovery/break-glass.md), item 2, without echoing it, and run
-   the script. On a new cluster, use the token you saved from that cluster in *Rebuilding
-   daniel-box*, not an older entry. The installer writes both values to the agent's env file,
-   `/etc/systemd/system/k3s-agent.service.env`, and the script never prints the token. A rerun that
-   finds k3s installed skips the installer, so it never rewrites that file.
+1. Run the script. It asks for the cluster's join token and does not show it. The token is in
+   [the break-glass doc](../recovery/break-glass.md), item 2. On a new cluster, use the token you
+   saved from that cluster in *Rebuilding daniel-box*, not an older entry. The installer writes the
+   token and daniel-box's address to the agent's env file,
+   `/etc/systemd/system/k3s-agent.service.env`. A rerun that finds the pinned k3s installed asks for
+   nothing and never rewrites that file.
 
     ```bash
-    export K3S_URL=https://<daniel-box server_ip>:6443
-    read -rs K3S_TOKEN
-    export K3S_TOKEN
-    sudo --preserve-env=K3S_URL,K3S_TOKEN ./bootstrap-host.sh daniel-server
+    sudo ./bootstrap-host.sh daniel-server
     ```
 
-1. Rebuild the initramfs and reboot, before the agent starts. The reboot does two things:
-    - It loads the i915 option the package ships. i915 loads from the initramfs, so
-      `/etc/modprobe.d/i915.conf` reaches it only then, and QuickSync needs the GuC firmware the
-      option enables.
-    - It brings up the static LAN address. The package's netplan pin activates only at boot, and
-      the agent's `node-ip` is `server_ip`, so an agent started on a DHCP address it does not
-      hold fails to join.
+1. Reboot before the agent starts. The reboot brings up the static LAN address. The package's
+   netplan pin activates only at boot, and the agent's `node-ip` is `server_ip`, so an agent
+   started on a DHCP address it does not hold fails to join.
 
     ```bash
-    sudo update-initramfs -u
     sudo reboot
     ```
 
@@ -1083,6 +849,14 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     ~/.local/bin/uv python list --only-installed
     ```
 
+1. To push from the host, log in to GitHub, then apply the dotfiles once more, for the reason
+   daniel-box's step gives:
+
+    ```bash
+    gh auth login
+    /usr/lib/homelab/bin/chezmoi apply
+    ```
+
 1. To commit from the host, clone the repo and install its git hooks. No package or role runs this:
 
     ```bash
@@ -1090,6 +864,12 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     cd ~/server
     ~/.local/bin/prek install
     ```
+
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-server/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
 
 1. Log the `claude` user in, and register its new signing key. A rebuilt host holds neither, and
    `fanout.py place launch` refuses a host whose key is not registered. Open a shell as `claude`,
@@ -1187,7 +967,10 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
 
 Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. A host on another
 architecture first needs `homelab-tools` built for it, and `bootstrap-host.sh` pins amd64 and
-arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
+arm64 only. Before step 2, set a password on the machine at its console, copy your login key to it
+with `ssh-copy-id ubuntu@<address>`, and sign in with that key. The user must be `ubuntu`, and a
+clone of the repo must sit at `/home/ubuntu/server`, because units and scripts name both.
+The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
 `arm64` host another tool, add the tool to `tools_on` in
 `hosts/packages/homelab-tools/package.yml`.
 
@@ -1291,6 +1074,11 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     sudo ./bootstrap-host.sh <host>
     ```
 
+    On a cluster node the script asks for the join token and leaves `k3s-agent.service` stopped.
+    Finish with the steps of
+    [rebuilding daniel-pi5](../recovery/break-glass.md#scenario-daniel-pi5-must-be-rebuilt-from-a-blank-sd-card)
+    from the reboot on.
+
 1. Once Prometheus reports `homelab_host_applied_info` for the host, decide whether it should
    be a canary. To make it one, open a second PR that moves it from `NEVER_CANARY` into
    `CANARY_ORDER`, after daniel-server. A host that applies more slowly than daniel-server
@@ -1308,98 +1096,49 @@ job builds a fixture host from step 1's file list, so the YAML block above stays
 
 ## AppArmor on a k3s node
 
-The `k3s-apparmor` component edits one line of `/etc/apparmor.d/runc` on daniel-box and
-daniel-server. That file is the `apparmor` package's profile for `/usr/{bin,sbin}/runc`. It
-carries `flags=(unconfined)` and confines nothing. The edit widens its attachment to
-`/var/lib/rancher/k3s/data/*/bin/runc`, so k3s's runc runs under the label `runc`, where it
-ran under the bare `unconfined`. A node on Ubuntu 26.04 needs that.
-
-**What breaks without it.** Two things have to be true, and a 26.04 node has both.
-
-- The `apparmor` package sets `kernel.apparmor_restrict_unprivileged_unconfined = 1` in
-  `/usr/lib/sysctl.d/10-apparmor.conf`. Ubuntu 24.04's package leaves it at 0. Under 1, the
-  kernel turns a profile change into a stack with `unconfined` when the task that makes it
-  carries the bare `unconfined` label and lacks `CAP_MAC_OVERRIDE`.
-- Ubuntu kernel 7.0.0-41 and later test that capability at `execve`, where earlier kernels
-  tested it when runc asked for the change. runc asks while it holds every capability and
-  executes the container's entrypoint after it drops them.
-
-So every container process carries `cri-containerd.apparmor.d//&unconfined` where it carried
-`cri-containerd.apparmor.d` before. Two classes of denial follow from the one label:
-
-- **Signals and `ptrace` inside one container.** containerd's profile allows them for
-  `peer=cri-containerd.apparmor.d`, and the stacked label is a different peer. rsync never
-  ends a local copy, because its processes finish with SIGUSR2. `timeout` never kills its
-  child. s6 and dumb-init cannot stop a service. The Go runtime's SIGURG and .NET's
-  suspend signal are denied. `ps`, `pgrep` and `netstat` cannot read a peer's `/proc`
-  entry. On 2026-11-21 the rsync in the `crowdsec-config-install` init container held
-  Traefik and Authelia in `Init` for 12 minutes on daniel-box's first 26.04 boot.
-- **Host profiles confine container binaries.** The `unconfined` half of the stack attaches a
-  profile by path at each exec, as it does for a host process. 26.04 ships about 160
-  profiles in `/etc/apparmor.d`. Its `mosquitto` profile denied the container's mosquitto its
-  own config file, and its `wg-quick` profile killed `wg-quick up` in wg-easy.
-
-Ubuntu exempts a runtime by naming it, and the `runc` profile is that name. k3s unpacks its
-runc under `/var/lib/rancher/k3s/data/`, which the shipped attachment does not match. Issue
-[9833] holds the audit-log evidence.
+The `k3s-apparmor` component edits one line of `/etc/apparmor.d/runc` on every k3s node. The
+edit widens the profile's attachment to `/var/lib/rancher/k3s/data/*/bin/runc`, so k3s's runc
+runs under the label `runc`. A node on Ubuntu 26.04 needs that. Without it, every container
+carries a stacked label: processes inside one container cannot signal each other, and the
+host's profiles confine container binaries (issue [9833]).
 
 **The label has to be `runc`.** containerd's container profile takes a signal only from
-`unconfined`, `runc`, `crun` and containerd's own label
-(`contrib/apparmor/template.go` in containerd). A separate profile named
-`homelab-k3s-runc` ran on both nodes for an hour on 2026-11-21. Containers started under it
-with the right label, and none could be stopped: every `runc kill` was denied with
-`peer="homelab-k3s-runc"`, and deleted pods stayed in `Terminating`.
-
-**What the edit costs.** A process that executes k3s's runc gets a label the forced stack
-does not apply to. Any local user can execute that binary, as any local user can execute
-`/usr/sbin/runc` on an Ubuntu host with Docker. The shipped profile's `userns` rule covers
-the k3s path too. The sysctl keeps its value for every other process on the host.
-`/etc/apparmor.d/runc` is a conffile, and `53homelab-keep-conffiles` keeps the edited copy,
-so a later `apparmor` package's change to that file does not arrive on its own.
+`unconfined`, `runc`, `crun` and containerd's own label. A profile with another name makes
+containers that cannot be stopped.
 
 **Reading the state.** The AppArmor step of
 [Upgrading Ubuntu](../recovery/upgrades/ubuntu-upgrade.md) is the test.
 `ps -eo label=,pid=,comm= | grep '//&'` prints each process with a stacked label. A denied signal
 with `comm="runc"` in `/var/log/audit/audit.log` is a container that cannot be stopped. A
-container started under the stacked label keeps it until its pod restarts.
-`apparmor.service` loads the profile before k3s starts at boot. auditd takes the denials, so
-`journalctl -k` shows none.
+container started under the stacked label keeps it until its pod restarts. `journalctl -k`
+shows no denial, because auditd takes them.
 
-**The options that lost.**
+**Do not set `kernel.apparmor_restrict_unprivileged_unconfined = 0`.** It removes the
+restriction for every process on the host, where the edit removes it for one binary. Do not run
+pods with `appArmorProfile: Unconfined` either, which removes the confinement from the
+workload.
 
-- `kernel.apparmor_restrict_unprivileged_unconfined = 0` in `/etc/sysctl.d/` restores the
-  24.04 behaviour for every process on the host, where the edit restores it for one
-  binary.
-- A container profile whose peer rules admit the stacked label fixes the signals and leaves
-  the host profiles attaching inside containers. containerd merged that change on 2026-11-16
-  ([containerd 14487]) and backported it to its 2.3 branch, which k3s follows. No containerd
-  or k3s release carried it on 2026-11-21. A k3s that carries it changes nothing here: the
-  edit keeps the label unstacked, so the added rules never match.
-- Disabling each host profile that attaches inside a container needs a new entry for every
-  profile a later `apparmor` package adds.
-- Running pods with `appArmorProfile: Unconfined` removes a confinement layer from every
-  workload.
-
-Ubuntu tracks the kernel side as [Launchpad bug 2172640], which had no fix on 2026-11-21.
+`/etc/apparmor.d/runc` is a conffile and keeps the edit, so a later `apparmor` package's change
+to that file does not arrive on its own.
 
 **The `who` profile.** 26.04's `/etc/apparmor.d/who` confines the host's own `who` and
 includes no name-service abstraction. Each `who` run therefore logged a denial for
 `/etc/passwd` and `/etc/nsswitch.conf`, about once a minute on both nodes (issue [9835]).
-The `apparmor-who` component ships `/etc/apparmor.d/local/who` with
-`include <abstractions/nameservice>` and reloads `apparmor.service` when the file changes.
-Those lines would otherwise inflate the denial count the upgrade procedure reads.
+The `host-hardening` component ships `/etc/apparmor.d/local/who` with
+`include <abstractions/nameservice>` on every host and reloads `apparmor.service` when the file
+changes. Those lines would otherwise inflate the denial count the upgrade procedure reads.
+`needrestart` runs `who` at package installs.
 
 [9833]: https://github.com/DanielH2018/server/issues/9833
 [9835]: https://github.com/DanielH2018/server/issues/9835
-[containerd 14487]: https://github.com/containerd/containerd/pull/14487
-[Launchpad bug 2172640]: https://bugs.launchpad.net/ubuntu/+source/linux/+bug/2172640
+
 
 ## The signer's page
 
 `homelab-repo-sign.service` pages once per new failure through
 `homelab-alert@homelab-repo-sign.service`. A failure other than a refusal runs again after a
 minute, and pages only when that run fails too. A repeat of the same failure exits 0, so the page does not
-repeat every 2 minutes. Read `journalctl -u homelab-repo-sign` for the reason:
+repeat every minute. Read `journalctl -u homelab-repo-sign` for the reason:
 
 - **`refused staged/`.** A staged entry broke the refusal rule. It was a package not named
   `homelab-*`, a version that names a commit other than `staged/chosen`'s, a stray file, a
@@ -1479,9 +1218,9 @@ timer stopped, remove the record:
 sudo rm -rf /var/lib/homelab-builder/published
 ```
 
-Then drop `last_built` with the command in the `ancestry` section, so the next run rebuilds
-every package. A package whose render did not change is published with the same content at the
-new version, which costs each host one install.
+Then drop `last_built` with the command in the `ancestry` section, so the next runs rebuild
+every package, the shared ones and daniel-server's first. A package whose render did not change
+is published with the same content at the new version, which costs each host one install.
 
 ### `reason="no-green"` that persists: master CI has had no green commit
 
@@ -1502,10 +1241,9 @@ The second cause is a renamed CI job: GitHub shows master green while the reason
 `no-green`. The builder grades each commit over `CI_CONTEXTS`, which the host package renders from
 `ci_required_contexts`. No commit carries the old context, so no commit is ever green. Change
 `ci_required_contexts` in `estate/vars.yml` to the new name, spelled exactly as `ci.yml`'s
-`name:`, and merge that. The builder's
-`builder.conf` and the `homelab-checkout-sync` unit both render the key, so neither changes
-until a host package carries it. The updater installs the builder's copy once the builder
-builds `homelab-daniel-box` with the new list.
+`name:`, and merge that. The installed builder still grades with the old name, so it cannot build
+that commit. Build one package by hand, as
+[When the builder's own package is broken](#when-the-builders-own-package-is-broken) says.
 
 ### `reason="keyring"`
 
@@ -1551,3 +1289,83 @@ so a hand edit that moved only one is the usual cause. A fetch error alone (a 40
 clears on the next run once the URL answers. The builder keeps a verified download under
 `/var/lib/homelab-builder/tools-cache/<sha256>` and checks it again on every use, so deleting
 that directory only costs a download.
+
+## The restart contract
+
+`homelab-reconcile` is the only process that starts or restarts a unit outside the boot path,
+unless the manifest marks the unit `windowed`. The docstring of `hosts/lib/homelab-reconcile` has
+the steps, the restart set, and the rules for a socket and for a unit that a package drops. To
+run one reconcile now, run `sudo systemctl start homelab-reconcile`.
+
+- **`windowed` units** are `k3s.service` and `k3s-agent.service`. SUC's upgrade container restarts
+  one after it replaces the binary, behind the Plan's `prepare` gates. A changed setting goes live
+  at the unit's next start, which the Sunday reboot brings at the latest. To apply one sooner, see
+  [Apply a k3s setting before Sunday](../recovery/upgrades/k3s-upgrade.md#apply-a-k3s-setting-before-sunday).
+- **A unit that cannot start yet** joins `pending.json`. The run exits 1, so the host holds, and
+  the next run tries the unit again.
+- **A file a package leaves behind.** `dpkg` removes the files a package shipped. A file that a
+  unit or script wrote stays, so the package that drops the unit lists it under `legacy:`. Every
+  run removes each listed path that exists (`hosts/lib/homelab-reconcile:remove_leftovers`), and a
+  directory only when it is empty, so list a directory after its files. A path that cannot be
+  removed is a warning in the journal, never a failed run.
+- **What `legacy:` cannot name.** The render refuses a path the package itself installs, because
+  every run would delete it, and any path under `/etc/systemd/system`, because reconcile runs no
+  `daemon-reload` for it. Remove such a unit file or drop-in by hand, then run
+  `systemctl daemon-reload`. A release upgrade can also leave a config file that no package owns
+  any more; remove that by hand too.
+
+## Activation, pending state and drift
+
+`dpkg` installs a packaged file and applies nothing. A file entry in a `component.yml` therefore
+carries `activate:`, and reconcile runs that action when the installed file's hash changes. It also
+runs the action once when a package drops the file, so a reverted sshd drop-in stops applying at
+once. A dropped `sysctl` or `modules-load` file waits for the next boot, because loading the files
+again does not undo a value. The grammar and the validations are the docstring of `hosts/lib/reconcile_lib/activate.py`.
+
+- **A validation failure holds the host.** The running service stays as it was, and reconcile
+  writes `/run/homelab/validate-failed`. `homelab-reboot.timer` refuses to reboot while that
+  flag exists.
+- **A change that needs a reboot or a hand restart** shows as
+  `homelab_host_reboot_pending{host}` or `homelab_host_activation_pending{host,unit}`.
+- **Drift is not a failure.** `homelab_host_reconcile_drift{host,arm}` counts the items an arm
+  left alone on purpose, and no alert fires on it. To retry them before the host's next package
+  version, run `sudo systemctl start homelab-reconcile.service` on the host (**operator-only**).
+
+## The UFW arm
+
+A host package declares firewall rules in a `ufw:` key, and reconcile keeps them
+(`hosts/lib/reconcile_lib/ufw.py`). The arm labels every rule it writes `homelab:<id>`, or
+`homelab:keep:<id>` for the SSH and join rules that it never deletes. Its docstring records how
+`ufw` treats a rule that already exists under another comment.
+
+- **To change a rule, edit its `spec` and keep its `id`.** Never change a `keep` rule in place:
+  the arm adds the new rule beside the old one and counts the old one as drift. Delete the old
+  one at the host's console with `sudo ufw delete <spec>` (**operator-only**).
+- **Reconcile enables UFW** only when `ufw status` reads `Status: inactive`, and only once the
+  `ssh-limit` and `lan-ssh` keep rules are present.
+- **The arm sets a default policy only when it differs.** On 2026-10-25 two `ufw default` calls
+  on an active firewall raced kube-router's sync and dropped loopback traffic on daniel-box,
+  which took host DNS and k3s down. A run that finds the loopback rule missing fails, and the
+  repair is `sudo ufw reload`.
+
+## The users, libvirt and line arms
+
+Three more arms keep state that `dpkg` does not hold. A manifest that declares nothing for an
+arm, and never has, makes the arm run no command. `scripts/renderer/renderer_lib/host_arms.py`
+has the keys a component writes, and each module in `hosts/lib/reconcile_lib/` has its own rules.
+
+| Arm | A component declares | A fault holds the host | Drift never holds it |
+|---|---|---|---|
+| `users` | `users:` with a fixed uid per user | a declared uid that differs from the live uid, a user still missing after `systemd-sysusers` | a user the floor kept |
+| `libvirt` | `libvirt:` networks and network filters | a failed define | a removal that libvirt refuses |
+| `lines` | `lines:` line or block edits | an edit of an owned file that is not a conffile | none |
+
+- **To change a file another package owns, use the first of these that fits:** a drop-in
+  directory the program reads; the line arm, for a conffile or a file no package owns; a homelab
+  copy that a unit drop-in names. Never ship the owned path, because `dpkg` then refuses the
+  unpack and every later update stops. Never divert it
+  ([Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md)).
+- **The arms delete nothing they did not record.** Removing a user's home, or a line, is an
+  operator step. A version that declares nothing expires and removes nothing.
+- **A fault in an arm holds the host** like any failed reconcile. *Clearing a host's hold* has
+  the commands.

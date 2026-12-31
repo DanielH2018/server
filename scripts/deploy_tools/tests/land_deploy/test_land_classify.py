@@ -79,9 +79,10 @@ def _real_derivation(ln):
 
 
 def test_a_role_the_merge_commit_does_not_declare_owes_no_hand(landing):
-    """It has no tag and no caller, and no hand can apply it, so the note names nothing.
+    """It has no tag, and no hand can apply it, so the note names nothing.
 
-    The `every-k8s-role-has-an-entry-or-a-caller` census row refuses such a role before merge.
+    The `every-k8s-role-has-an-entry-or-is-a-named-helper` census row refuses such a role
+    before merge.
     """
     ln, _ = landing(
         Fakes(gh_views={"files,changedFiles": _NEW_ROLE_PR}, declared_at=set())

@@ -1,7 +1,7 @@
 """docs-refresh.sh run whole, in scratch repositories, and the verdict it ends on.
 
-A run can publish nothing, or publish an incomplete set, while the site still rebuilds, so the
-verdict is what tells the operator. `uv` is a stub that stands in for build_docs.py and
+A run can publish nothing, publish an incomplete set, or publish a save that never lands, while
+the site still rebuilds, so the verdict is what tells the operator. `uv` is a stub that stands in for build_docs.py and
 publish_pr.py and records each call; git, the commit hooks and the check library are real.
 """
 
@@ -20,22 +20,17 @@ CHECK_LIB = REPO / "hosts/components/check-lib/files/homelab-check-lib.sh"
 SAVE = "docs: refresh generated reference pages (#13500)"
 HOUR_S = 3600
 
-# UNLANDED, BUILD and PUBLISH hold the shell each step runs, in the tree. The unlanded gate reads
-# only branches under the prefix publish pushes to, so a call with another prefix is no step.
+# BUILD and PUBLISH hold the shell each step runs, in the tree.
 UV_STUB = """#!/bin/bash
 step() { echo "$1" >>"$CALLS"; eval "$2"; }
 case "$*" in
-  *"publish_pr.py unlanded --prefix docs-refresh/") step unlanded "$UNLANDED" ;;
   *"publish_pr.py publish --prefix docs-refresh/ "*) step publish "$PUBLISH" ;;
-  *"build_docs.py --skip-generators --site-dir"*) step site : ;;
   *"build_docs.py --site-dir"*) step build "$BUILD" ;;
   *) step "$*" "exit 64" ;;
 esac
 """
 REGENERATE = "echo regenerated > docs/reference/state.md; "
 STRAY = "echo stray | tee README.md > k8s-glance.md; "
-# uv prints its build output ahead of the reason, and the journal splits a record at a newline.
-WAITING = "printf 'Building\\nBuilt\\nPR #7 is waiting on CI\\n' >&2; exit "
 
 
 class Cron:
@@ -71,20 +66,23 @@ class Cron:
         commit(self.repo, "init", **pages, **{"README.md": "prose\n"})
 
     def run(
-        self, unlanded: str = "", build: str = REGENERATE, publish: str = "echo opened"
+        self, build: str = REGENERATE, publish: str = "echo opened", recheck: str = "1"
     ) -> tuple[str, str, list[str]]:
-        """Run the script: the verdict, its message and the steps `uv` was asked for."""
+        """Run the script: the verdict, its message and the steps `uv` was asked for.
+
+        `recheck` is empty for a first reading, which reads a down verdict again at once.
+        """
         calls = self.tmp / "calls"
         calls.write_text("")
         env = scrubbed_env(
             CALLS=str(calls),
-            UNLANDED=unlanded,
             BUILD=build,
             PUBLISH=publish,
             HOME=str(self.tmp / "home"),
             TMPDIR=str(self.tmp),
             TEXTFILE_DIR=str(self.tmp / "textfiles"),
-            HOMELAB_RECHECK="1",
+            HOMELAB_RECHECK=recheck,
+            HOMELAB_RECHECK_S="0",
         )
         done = run([str(self.script)], cwd=self.tmp, env=env)
         assert done.returncode == 0, done.stderr
@@ -104,12 +102,14 @@ class Cron:
 
 @pytest.fixture
 def cron(tmp_path: Path) -> Cron:
-    return Cron(tmp_path)
+    """A checkout whose last save landed a week ago, so one is due and none is late."""
+    cron = Cron(tmp_path)
+    cron.save(SAVE, 7 * 24)
+    return cron
 
 
-BUILT = ["unlanded", "build"]
+BUILT = ["build"]
 PUBLISHED = [*BUILT, "publish"]
-SITE_ONLY = ["unlanded", "site"]
 
 
 @pytest.mark.parametrize(
@@ -125,14 +125,14 @@ SITE_ONLY = ["unlanded", "site"]
         ),
         ({"build": "exit 2"}, "down", "one or more generators failed", BUILT),
         ({"build": REGENERATE + STRAY}, "down", "outside the staged paths", PUBLISHED),
-        ({"publish": "echo refused; exit 1"}, "down", "refused", PUBLISHED),
+        # uv prints its build output ahead of the reason, and the journal splits a record
+        # at a newline.
         (
-            {"unlanded": WAITING + "2"},
-            "up",
-            "PR #7 is waiting on CI; rebuilt site only",
-            SITE_ONLY,
+            {"publish": "printf 'Building\\nBuilt\\nrefused\\n' >&2; exit 1"},
+            "down",
+            "Building Built refused",
+            PUBLISHED,
         ),
-        ({"unlanded": WAITING + "3"}, "down", "rebuilt site only", SITE_ONLY),
     ],
     ids=[
         "clean-publish",
@@ -141,8 +141,6 @@ SITE_ONLY = ["unlanded", "site"]
         "generator-failed-without-a-change",
         "stray-write",
         "publish-refused",
-        "previous-pr-waits-on-ci",
-        "previous-branch-has-no-pr",
     ],
 )
 def test_a_generator_failure_is_not_laundered_by_a_successful_publish(
@@ -152,6 +150,24 @@ def test_a_generator_failure_is_not_laundered_by_a_successful_publish(
     got, message, called = cron.run(**stubs)
     assert (got, called) == (verdict, steps), message
     assert reason in message
+
+
+def test_a_failed_generator_is_still_reported_after_its_pages_are_published(
+    cron: Cron,
+) -> None:
+    """A second reading finds the run's own PR waiting for CI and would report up."""
+    got, message, called = cron.run(build=REGENERATE + "exit 2", recheck="")
+    assert (got, called) == ("down", PUBLISHED), message
+
+
+@pytest.mark.parametrize("damage", ["index.lock", "index"])
+def test_a_tree_a_power_cut_damaged_is_built_again(cron: Cron, damage: str) -> None:
+    cron.run(build="true")
+    git_dir = Path(git_out(cron.tree, "rev-parse", "--absolute-git-dir"))
+    (git_dir / damage).write_bytes(b"")
+    got, message, _ = cron.run(build="true")
+    assert (got, message) == ("up", "no change")
+    assert git_out(cron.repo, "worktree", "list").count("\n") == 1
 
 
 def test_a_stray_write_names_an_unstaged_and_an_untracked_file_is_flagged(
@@ -177,10 +193,9 @@ def test_a_commit_a_hook_refuses_reports_down_and_publishes_nothing(cron: Cron) 
         (SAVE, 12, False),
         (SAVE, 6 * 24 + 12, False),
         (SAVE, 7 * 24 - 1, True),
-        (SAVE, 30 * 24, True),
         ("Correct a sentence", 1, True),
     ],
-    ids=["half-a-day", "six-and-a-half-days", "an-hour-short", "a-month", "no-save"],
+    ids=["half-a-day", "six-and-a-half-days", "an-hour-short", "another-commit"],
 )
 def test_a_save_is_due_one_week_after_the_last_one(
     cron: Cron, subject: str, age_h: int, due: bool
@@ -192,6 +207,23 @@ def test_a_save_is_due_one_week_after_the_last_one(
     if not due:
         assert "not due" in message
         assert cron.run(build=REGENERATE + "exit 2")[0] == "down"
+
+
+@pytest.mark.parametrize(
+    ("age_h", "verdict"),
+    [(9 * 24 - 1, "up"), (9 * 24 + 1, "down"), (None, "down")],
+    ids=["an-hour-short-of-nine-days", "past-nine-days", "no-save"],
+)
+def test_a_save_that_has_not_landed_in_nine_days_reports_down(
+    tmp_path: Path, age_h: int | None, verdict: str
+) -> None:
+    """Every publish succeeds here, so only the age shows that no save PR is landing."""
+    cron = Cron(tmp_path)
+    if age_h is not None:
+        cron.save(SAVE, age_h)
+    got, message, steps = cron.run()
+    assert (got, steps) == (verdict, PUBLISHED), message
+    assert ("more than nine days old" in message) == (verdict == "down")
 
 
 def test_the_tree_drops_a_deleted_roles_ignored_leftovers_is_clean(cron: Cron) -> None:

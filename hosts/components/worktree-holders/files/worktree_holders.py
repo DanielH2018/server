@@ -60,7 +60,7 @@ _GONE = (errno.ENOENT, errno.ESRCH)
 # Root-owned and shipped by the worktree-holders component; lib.worktrees.holder_root reads it too.
 ROOTS = Path("/etc/worktree-holders.json")
 
-# lib.worktrees.read_answer and fanout_lib.clean.live_process_scan's awk read the same three words.
+# lib.worktrees.read_answer reads the same three words.
 OK = "ok"
 END = "end"
 REFUSED = "refused"
