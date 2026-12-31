@@ -196,15 +196,16 @@ class Drill:
             case, seen == wanted, f"{seen} after {time.monotonic() - began:.0f}s"
         )
 
-    def holds(self, case: str, wanted: State, *, refused: bool = True) -> None:
+    def holds(self, case: str, wanted: State, *, factor: int = 1) -> None:
         """Pass when the cluster stays on `wanted` for `HOLD_SECONDS`, by the policy's refusal."""
+        seconds = HOLD_SECONDS * factor
         began = time.monotonic()
         seen = {self.state()}
-        while time.monotonic() - began < HOLD_SECONDS:
+        while time.monotonic() - began < seconds:
             time.sleep(2)
             seen.add(self.state())
-        count = self.refusals(HOLD_SECONDS + 5)
-        passed = seen == {wanted} and (count > 0 or not refused)
+        count = self.refusals(seconds + 5)
+        passed = seen == {wanted} and count > 0
         self.record(
             case,
             passed,
@@ -271,7 +272,8 @@ def drill(d: Drill) -> None:
     d.point("prod", 12)
     d.reaches("a promotion", State(12, 10, 12))
     d.point("prod", 5)
-    d.holds("a stale prod, older than last-good", State(12, 10, 12))
+    # Past the minute for which source-controller keeps an artifact nothing names.
+    d.holds("a stale prod, older than last-good", State(12, 10, 12), factor=3)
     d.kubectl(
         "-n", FLUX_NAMESPACE, "delete", "configmap", MARKER
     )  # Flux must still be able to serve the bundle it kept.
@@ -296,7 +298,7 @@ def drill(d: Drill) -> None:
     d.point("prod", 14)
     d.point(LAST_GOOD, 14)
 
-    d.apply(with_expression(policy, "int('broken') > 0"))
+    d.apply(with_expression(policy, "int(variables.next['io.homelab.absent']) > 0"))
     d.wait_for("the erroring policy admit a probe", d.policy_answers("patched"))
     d.point("prod", 5)
     d.reaches("a policy that errors is off, not a stop", State(5, 14, 5))
