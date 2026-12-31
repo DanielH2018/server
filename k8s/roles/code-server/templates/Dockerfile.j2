@@ -1,8 +1,8 @@
 # DIGEST-PINNED. Renovate cannot bump a tag with no version in it, so the explicit -lsNN tag is
 # what the built-in dockerfile manager tracks (the linuxserver packageRule in renovate.json
 # orders that form). The digest beside it makes the build reproducible from a commit, because
-# linuxserver rebuilds a tag in place. Renovate bumps both together. See Dockerfile.j2 in
-# k8s/roles/n8n for the full reasoning behind pinning a built image's base.
+# linuxserver rebuilds a tag in place. Renovate bumps both together. See
+# k8s/roles/n8n/templates/Dockerfile-runners.j2 for the full reasoning behind pinning a built image's base.
 FROM lscr.io/linuxserver/code-server:4.151.0-ls385@sha256:29477bc4db901c7067c13a028a484475bfda765058bc955c054c68ac5ae85eb1
 
 # 0. The estate's uid and gid for abc, set at build time. The pod runs on a read-only root, where
@@ -112,13 +112,13 @@ RUN python3 -m venv $VIRTUAL_ENV \
         python-dotenv==1.2.4 \
     && chown -R {{ puid }}:{{ pgid }} $VIRTUAL_ENV
 
-# 5. Claude Code CLI, pinned to the same release as the Anthropic.claude-code extension in
-#    defaults/main.yml — the extension drives this binary, so the two move together. Renovate
-#    tracks the pin on npm (regex manager in renovate.json). npm's download cache is ~96 M that
-#    the running container never reads, so it is dropped in the same layer that creates it — a
-#    later `rm` would not shrink this one.
-RUN npm install -g @anthropic-ai/claude-code@2.1.354 \
-    && npm cache clean --force
+# 5. `claude` in a terminal runs the program inside the Anthropic.claude-code extension, which
+#    extensions.sh installs on the config volume. The editor may add a platform suffix to the
+#    extension's folder, hence the glob. The updater is off because the pin decides the version.
+RUN printf '%s\n' '#!/bin/bash' \
+        'DISABLE_AUTOUPDATER=1 exec /config/extensions/anthropic.claude-code-{{ code_server_k8s_claude_code_version }}*/resources/native-binary/claude "$@"' \
+        > /usr/local/bin/claude \
+    && chmod 755 /usr/local/bin/claude
 
 # Downloaded from each entry's exact URL and kept only when the sha256 matches: asking for the
 # CURRENT version takes the first build listed, wrong for platform-specific extensions.

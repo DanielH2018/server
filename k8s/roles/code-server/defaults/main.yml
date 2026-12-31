@@ -33,8 +33,7 @@ code_server_k8s_workspace_size: 1Gi
 #               `sha256sum` it.
 #   Either way, `uv run python scripts/validate/asset_pins.py --refresh '<pin name>'` does the
 #               hash step in one command once the version and URL are edited; the pin name is
-#               `code_server_k8s_extensions[<publisher>.<name>]`. Anthropic.claude-code moves
-#               with every Renovate bump of the `@anthropic-ai/claude-code` CLI.
+#               `code_server_k8s_extensions[<publisher>.<name>]`.
 # Then merge: the content tag moves, CI's `images` job pushes it to GHCR and `promote` rolls the
 # pod, and extensions.sh installs the new VSIX.
 # The Renovate `code-server build pins` PR is the moment to refresh these too, and its body says so.
@@ -44,6 +43,9 @@ code_server_k8s_workspace_size: 1Gi
 # alpine-arm64 build of ruff, and the marketplace returns the win32-x64 build of Claude
 # Code, none of which runs in this image's linux-x64 userland. `linux-x64` in the URL selects
 # the right build.
+# Renovate tracks Anthropic.claude-code on npm, where each release has the extension's number.
+# renovate: datasource=npm depName=@anthropic-ai/claude-code
+code_server_k8s_claude_code_version: "2.1.354"
 code_server_k8s_extensions:
   # Open VSX — universal (one VSIX for every platform).
   - name: ms-python.python
@@ -80,11 +82,10 @@ code_server_k8s_extensions:
     version: 2026.4.1
     url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-python/vsextensions/vscode-pylance/2026.4.1/vspackage
     sha256: 3e6c9d0ba0c6680e6ef28d1af5c6e13844e39a871e5404cbfaaaedb5cd0d8cfb
-  # Platform-specific (`?targetPlatform=linux-x64`); keep the version equal to the
-  # `@anthropic-ai/claude-code` CLI the Dockerfile installs.
+  # Platform-specific (`?targetPlatform=linux-x64`).
   - name: Anthropic.claude-code
-    version: 2.1.354
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.354/vspackage?targetPlatform=linux-x64
+    version: "{{ code_server_k8s_claude_code_version }}"
+    url: "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/{{ code_server_k8s_claude_code_version }}/vspackage?targetPlatform=linux-x64"
     sha256: ae8c9ce3e20c4c7876125aa8f3d750a5f4ccecaa541e220714c5522a3faa0d64
 
 # Node.js, installed from the official linux-x64 tarball. The
