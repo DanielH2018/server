@@ -6,7 +6,8 @@
   repository, and a start of homelab-updater.service. It installs nothing itself and writes only
   /var/lib/homelab-updater-poll/. The install, reconcile and their holds are the updater's.
 - **Mode (explicit and reversible):** the timer's enable link in the host package arms it, and
-  `updater_poll_interval` sets its period: one minute, unless a host's vars.yml sets another.
+  `updater_poll_interval` sets its period: one minute on every host, because the landing's host
+  wait has one fixed limit (`scripts/deploy_tools/land_lib/host_wait.py:HOST_LIMIT_S`).
   Dropping the link from a package version stops the timer on the install that drops it, and
   homelab-updater.timer alone remains. `systemctl stop homelab-updater-poll.timer` stops it until
   the next package install. Masking homelab-updater.timer stops the poll from starting the updater

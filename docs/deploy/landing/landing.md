@@ -992,8 +992,8 @@ A field the landing never reached reads `-`.
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
-    - `updater-not-due` beside `deferred`: a host's updater timer is not armed, or its next
-      fire is more than 45 minutes away, so the detail names the updater's start command.
+    - `updater-not-due` beside `deferred`: a host's updater timer is not armed, so the detail
+      names the updater's start command.
     - `own-red` beside `ci-red`: master CI is red on the merge commit itself and green on
       its first parent, so this PR's change turned master red.
     - `master-moved` beside `refused` and exit 1: master moved past something the landing
@@ -1234,7 +1234,7 @@ middleware before the backend is reached, and 19 dead Grafana panels sat behind 
 `land.sh` completes it: no promotion covered the merge commit in time (cause `promote-timeout`),
 a host's package is not yet applied, or the health gate could not read its store (cause
 `gate-unreadable`) or found its tree older than `origin/master` (cause `gate-stale`; see *The
-health gate*). A host deferral whose updater timer is not armed, or not due inside the wait,
+health gate*). A host deferral whose updater timer is not armed
 carries cause `updater-not-due`. `cc-wait land` ends the wait as `gave-up`, exit 3, for each
 of those four causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
 the wait as `deferred`, exit 4, for any other.
@@ -1295,10 +1295,10 @@ and `next=operator`, and names the host's `homelab-updater --clear-hold` command
 when the installed host package covers the merge, or when the merge reaches the host only through
 a shared package. A host held on an older version of its package tries this merge once
 (`docs/deploy/host-packages.md`, *What a held host still installs*), so the landing waits for that
-try up to the host's deadline. The step queries
+try up to the wait's limit. The step queries
 once before it waits, so a host that already settled never delays the landing.
 
-It ends `deferred` in three cases:
+It ends `deferred` in two cases:
 
 - The host's package at the first parent ships no enable link for `homelab-updater.timer`. A host
   holds at best the first parent's package until the builder publishes this merge, so a link
@@ -1307,21 +1307,17 @@ It ends `deferred` in three cases:
   the agent's Prometheus shows `homelab_repo_published_info` at the merge commit. They then
   re-run the same `land.sh` command. daniel-box, daniel-server and the Pi ship the link, so
   this case reaches only the merge that first adds a link (as it did for daniel-box).
-- The host's deadline is more than 45 minutes away. The deadline is the second updater fire
-  after the wait's first query plus 10 minutes, read from the first parent's rendered
-  drop-in. That query follows master CI going green at the merge, because no host can apply
-  the merge before the builder publishes it. Counted from the merge instead, the deadline
-  had passed before CI went green on 24 of 51 host deferrals in the 14 days to 2026-11-09.
-  Each host also arms `homelab-updater-poll.timer`, which starts the updater within a minute of
-  the publish, so the poll's fires count too. The poll shortens the wait and never the deadline's allowance for the
-  publish: an interval's second fire counts no sooner than 10 minutes after the first query
-  (`land_lib/host_schedule.py:PUBLISH_S`), because the builder's timer, its build and the
-  canary's gate all come before anything the poll can see. The deadline is about 21 minutes on
-  daniel-box, daniel-server and daniel-pi0.
-- The host is still unsettled past its deadline. The line gives the host's last success
-  timestamp.
+- The host is still unsettled 21 minutes after the wait's first query
+  (`land_lib/host_wait.py:HOST_LIMIT_S`). The line gives the host's last success timestamp.
+  The limit is the same for every host, because each host's `homelab-updater-poll.timer` starts
+  the updater within about a minute of a publish
+  (`hosts/lib/tests/components/test_updater_poll_component.py::test_every_hosts_poll_runs_each_minute`).
+  The limit counts from that query and not from the merge, because no host can apply the merge
+  before the builder publishes it, and the builder waits for master CI. Counted from the merge,
+  the limit had passed before CI went green on 24 of 51 host deferrals in the 14 days to
+  2026-11-09.
 
-Before it ends `deferred` in any of the three, it reads the builder's two series from
+Before it ends `deferred` in either case, it reads the builder's two series from
 daniel-box's textfile exporter, `homelab_repo_published_info` and
 `homelab_builder_unbuilt_since_timestamp_seconds`, the series `probe.py builder` prints. When
 the builder's reason is not `ok`, `canary` or `no-green`, and no `homelab-<host>` version it publishes
