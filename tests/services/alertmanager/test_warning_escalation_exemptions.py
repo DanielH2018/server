@@ -103,10 +103,7 @@ def test_an_escalation_pages_discord_and_email():
             "service": "daniel-box",
         }
     )
-    assert [r["receiver"] for r in reached(route_tree(), target)] == [
-        "discord",
-        "email",
-    ]
+    assert [r["receiver"] for r in reached(route_tree(), target)] == ["critical"]
 
 
 def test_an_escalation_groups_by_the_warning_and_the_check_it_escalates():
@@ -117,9 +114,7 @@ def test_an_escalation_groups_by_the_warning_and_the_check_it_escalates():
             "service": "daniel-box",
         }
     )
-    assert (
-        inherited("group_by", target) == [["alertname", "escalated_from", "check"]] * 2
-    )
+    assert inherited("group_by", target) == [["alertname", "check", "escalated_from"]]
 
 
 def sample(matchers: list[str]) -> dict[str, str]:

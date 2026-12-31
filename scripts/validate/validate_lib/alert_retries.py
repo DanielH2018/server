@@ -147,7 +147,7 @@ def posts_on_one_reading(rule: Mapping, waits: Mapping[str, float]) -> bool:
     expr = str(rule["expr"])
     if _LATCHED.search(expr) or (not held and _VERDICT.search(expr)):
         return True
-    wait = waits.get("discord" if critical else "discord-warnings", 0)
+    wait = waits.get("critical" if critical else "warning", 0)
     return held + wait <= reading_s(expr)
 
 

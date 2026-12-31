@@ -83,7 +83,7 @@ and their graces of an hour or more already tolerate a late run.
 
 What it does not cover: Alertmanager accepting an alert while failing to deliver it.
 `AlertmanagerNotificationsFailing` and `DiscordDeliveryFailing` watch the Discord leg from inside the
-cluster, and the `email` receiver is the second channel. An Alertmanager that accepts an alert and
+cluster, and the email that the critical receivers send is the second channel. An Alertmanager that accepts an alert and
 then drops it still reads green here.
 
 ### Alertmanager's watcher

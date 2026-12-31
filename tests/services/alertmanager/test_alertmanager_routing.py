@@ -7,9 +7,10 @@ and reads each route the walk ends on. Each label set carries one expected outco
 
 - `muted` (`PAGING`): every route the set reaches carries the `weekly-reboot` mute, unless the
   set carries `mute="false"`, which `THROUGH_THE_REBOOT` names. `ROUTED`
-  names every rules file whose rules page this way, with its critical alerts, which also mail.
+  names every rules file whose rules page this way, with its critical alerts, whose receivers
+  also mail.
 - `blackhole` (`SHADOW`, `DRILL`): neither set pages anybody. `DRILL` must reach the blackhole
-  ahead of both critical routes.
+  ahead of every critical route.
 
 One predicate, "blackhole or muted", would pass a meta alert routed to the blackhole, which is
 a pager that never pages. Hence one outcome per set.
@@ -52,8 +53,10 @@ RULE_FILES = {
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5")
 # No route matches on `service`, so the stand-in cannot move a set.
 STAND_IN_SERVICE = "homepage"
-CRITICAL_RECEIVERS = ["discord", "email"]
-WARNING_RECEIVERS = ["discord-warnings"]
+CRITICAL_RECEIVERS = ["critical"]
+# A critical on one event, which posts no "cleared".
+EVENT_RECEIVERS = ["critical-event"]
+WARNING_RECEIVERS = ["warning"]
 
 # Each rules file whose rules page, with one `critical_names` entry per critical rule.
 ROUTED = [
@@ -289,7 +292,9 @@ PAGING = {
     **{
         name: (
             labels,
-            CRITICAL_RECEIVERS
+            EVENT_RECEIVERS
+            if labels.get("mute") == "false"
+            else CRITICAL_RECEIVERS
             if labels["severity"] == "critical"
             else WARNING_RECEIVERS,
         )
@@ -341,30 +346,31 @@ def test_the_discord_receivers_post_the_mention_as_their_content():
     # `homelab.mention`'s renders are held by scripts/validate/notification_renders.py. A mention
     # notifies only from `content`, which no render of the define can show.
     configs = discord_configs()
-    assert set(configs) == {"discord", "discord-warnings"}
+    assert set(configs) == {"critical", "critical-event", "warning"}
     for name, config in configs.items():
         assert "homelab.mention" in config.get("content", ""), name
 
 
-def test_only_a_critical_posts_that_it_cleared():
+def test_only_a_lasting_critical_posts_that_it_cleared():
     configs = discord_configs()
     posted = set()
     for name, (labels, _) in PAGING.items():
         for route in reached(route_tree(), labels):
             if config := configs.get(route["receiver"]):
                 cleared = config["send_resolved"]
-                assert cleared == (labels["severity"] == "critical"), name
+                lasting = labels.get("mute") != "false"
+                assert cleared == (labels["severity"] == "critical" and lasting), name
                 posted.add(cleared)
     assert posted == {True, False}
 
 
-def test_email_reports_no_resolved_alert():
-    [email] = [
-        config
+def test_the_critical_receivers_mail_and_report_no_resolved_alert():
+    emails = {
+        r["name"]: [config["send_resolved"] for config in r["email_configs"]]
         for r in rendered_alertmanager()["receivers"]
-        for config in r.get("email_configs", [])
-    ]
-    assert email["send_resolved"] is False
+        if "email_configs" in r
+    }
+    assert emails == {"critical": [False], "critical-event": [False]}
 
 
 def _matches(matcher: str, labels: dict[str, str]) -> bool:
@@ -415,7 +421,7 @@ def unmuted(labels: dict[str, str], tree: dict | None = None) -> list[str]:
 
 @pytest.mark.parametrize("severity", sorted(PAGING))
 def test_every_route_a_paging_alert_reaches_is_muted_unless_it_opts_out(severity):
-    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
+    # fact: k8s/roles/observability/CLAUDE.md#The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`
     labels, receivers = PAGING[severity]
     assert [r["receiver"] for r in reached(route_tree(), labels)] == receivers
     assert unmuted(labels) == (receivers if labels.get("mute") == "false" else [])

@@ -35,7 +35,6 @@ RENDER_FLOOR = frozenset(
         "shared-description",
         "resolved",
         "host-plane",
-        "pi-group",
         "escalation",
     }
 )

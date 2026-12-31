@@ -98,6 +98,6 @@ def _fired(source: str) -> dict[str, str]:
 @pytest.mark.parametrize("source", sorted(COPIED))
 def test_a_copy_rings_and_holds_its_own_warning_only(source):
     copy = {"alertname": ESCALATION, **COPIES[source]["labels"]}
-    assert [r["receiver"] for r in reached(route_tree(), copy)] == ["discord", "email"]
+    assert [r["receiver"] for r in reached(route_tree(), copy)] == ["critical"]
     assert inhibited(_fired(source), [copy])
     assert [o for o in sorted(NAMED) if inhibited(_fired(o), [copy])] == []

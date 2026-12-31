@@ -408,12 +408,12 @@ render needs a test case that asserts it.
 
 `files/alertmanager/homelab.tmpl` writes
 the Discord and email bodies, and `k8s/roles/observability/tests/alertmanager/` holds
-seven alert groups with the text each body must render for them.
+eight alert groups with the text each body must render for them.
 `scripts/validate/notification_renders.py:render_problems` fails any difference. To change the
 text, edit the template, run `uv run python scripts/validate/alert_rules.py --write-renders`,
 and review the rewritten `.txt` files.
 
-## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`, and the Pi has an earlier mute
+## The weekly reboot mutes every page but the Watchdog and a rule that carries `mute: "false"`
 
 The `weekly-reboot` time
 interval derives from the reboot cron's `weekly_reboot_*` values and the mute's lead and
@@ -430,42 +430,23 @@ still firing when the mute ends posts then. The rules that carry it are in `home
 `tests/services/alertmanager/test_alertmanager_routing.py::test_only_the_named_rules_post_through_the_reboot`
 names them.
 
-daniel-pi0's alerts are also muted from its kernel install to the reboot. The Pi installs
-kernel packages `pi_kernel_upgrade_lead_minutes` before the reboot's cron, and the install
-saturates its SD card. The `pi-kernel-upgrade` interval runs from that start to the opening
-of `weekly-reboot`, and only the `service="daniel-pi0"` route carries it. The Pi's timer and the
-interval read the one variable in `estate/vars.yml`.
-`tests/services/alertmanager/test_alertmanager_reboot_mute.py::test_the_pi_kernel_install_starts_when_its_mute_opens`
-holds the two together.
+## One alert on several services is one message, because no route groups by `service`
 
-## One fault on every host is one message, so each grouping route nests the paging routes
-
-Alertmanager groups by `alertname` and `service`,
-and a host-plane rule's `service` is its host. The route for a `service` that names an
-inventory host groups by `alertname` and `check`, and the title lists the hosts the group carries.
+The root route groups by `alertname`, `check` and `escalated_from`. One alert that fires on several
+services or hosts is one message, and its title lists them. An edge or DNS fault that fails many
+probes at once is therefore one message.
 `check` keeps two failed checks in two messages, because both fire as `CheckFailed`.
-The route for `WarningUnresolved` groups by `escalated_from` and `check`, so one message names the
-warning it escalates and lists the services. The route for `IngressProbeFailed` groups by `alertname`
-alone too, because an edge or DNS fault fails many probes at once. Each grouping route nests the
-paging routes, because an alert stops at the first route it matches.
+`escalated_from` names the warning a `WarningUnresolved` escalates, so each escalated warning has
+its own message.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts`
 walks the tree with inheritance.
-
-daniel-pi0's warnings share one message, grouped by `service`. After the first notice, that group
-sends at most one message per `pi_pace`. When the Pi is
-short of memory its alerts clear and fire again within minutes, and each change was a message.
-The Pi's critical alerts keep the root pace. No message announces an alert that fires and clears between two of those messages.
-`probe.py alerts` still lists it.
-`tests/services/alertmanager/test_alertmanager_grouping.py::test_the_pis_warnings_share_one_message_at_a_slower_pace`
-holds the pace.
 
 The four warnings for a pod, a Deployment or a DaemonSet that is not running share one message,
 whatever the workload: `K8sContainerCrashLooping`, `K8sDaemonSetUnavailable`,
 `K8sDeploymentReplicasUnavailable` and `K8sDeploymentZeroAvailable`. One node or storage fault fires
 several of them on many workloads.
 `tests/services/alertmanager/test_alertmanager_grouping.py::test_the_workload_warnings_share_one_message`
-holds the group. `FluxNotReady` sends at most one message per 30 minutes after its first, because
-the Kustomizations behind one stalled one turn not ready one at a time.
+holds the group.
 
 ## A warning waits 15 minutes and posts no resolved notice; only a firing critical mentions
 
@@ -484,15 +465,21 @@ critical, or it reads a window well over 15 minutes, as `ContainerOOMKilled`,
 `ClaudeCgroupMemoryEvent` and `PiUndervoltage` read one hour, or it sets `keep_firing_for`, as
 `K3sUnplannedRestart` and `OtelCollectorExportFailing` do for 20 minutes.
 
-Discord gets no resolved notice for a warning. A critical posts through the `discord`
-receiver, which sends both the firing and the resolved message. Every other alert posts through
-`discord-warnings`, the same webhook with `send_resolved: false`. No group holds both severities,
-because each critical route stops a critical before the warning route. Email carries only
-critical alerts, and its receiver sends no resolved message either
-(`tests/services/alertmanager/test_alertmanager_routing.py::test_email_reports_no_resolved_alert`).
+Discord gets no resolved notice for a warning, or for a critical that carries `mute: "false"`.
+Three receivers post to the one webhook, because `send_resolved` belongs to the receiver:
+
+| Receiver | Takes | Posts that it cleared | Mails |
+|---|---|---|---|
+| `critical` | every other critical | yes | yes |
+| `critical-event` | a rule that carries `mute: "false"` | no | yes |
+| `warning` | every other alert | no | no |
+
+A `mute: "false"` alert reports one event, and it clears when its window ends, which says nothing
+new. An email receiver sends no resolved message either
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_the_critical_receivers_mail_and_report_no_resolved_alert`).
 So Discord alone says that a critical cleared. An escalated warning is a critical
 `WarningUnresolved`, so its resolved notice posts.
-`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_critical_posts_that_it_cleared`
+`tests/services/alertmanager/test_alertmanager_routing.py::test_only_a_lasting_critical_posts_that_it_cleared`
 holds the split.
 
 A Discord message that carries at least one firing critical has `@everyone` as its `content`,
