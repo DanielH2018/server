@@ -180,6 +180,6 @@ def test_a_quick_command_leaves_no_timing_line(node):
     result = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=60)
 
     assert result.returncode == 0, result.stderr
-    assert f"systemctl restart {SLOW_UNIT}" in node.calls()
+    assert ["restart", SLOW_UNIT] in node.actions()
     assert not timed_lines(result.stderr, "systemctl")
     assert "still running" not in result.stderr

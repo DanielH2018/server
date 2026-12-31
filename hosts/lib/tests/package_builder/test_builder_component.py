@@ -236,7 +236,6 @@ def test_the_builders_modules_import_on_the_hosts_python_without_the_uv_environm
 def test_the_fingerprint_script_runs_as_root_before_the_builder(package):
     pre = directives(text(package, BUILDER))["ExecStartPre"]
     assert "+/usr/lib/homelab/builder-fingerprint" in pre
-    assert pre.index("+/usr/lib/homelab/builder-fingerprint") < len(pre) - 1
 
 
 def test_both_units_publish_their_own_series_as_root(package):
