@@ -39,7 +39,6 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache, partial
-from pathlib import Path
 from types import MappingProxyType
 
 from _helpers import REPO
@@ -300,14 +299,9 @@ class Sharing:
     def _hits_of(self, rels: list[str]) -> dict[tuple[str, bytes], dict]:
         """Every shared row's hits on each module in `rels`, keyed as `hits` is."""
         found = {}
-        try:
-            for rel in rels:
-                subject = Subject(rel)
-                found[_digest(rel, subject.text)] = self._find_hits(subject)
-        finally:
-            # A census module read ahead for an import may belong to another worker's slice,
-            # whose hits arrive pickled, so nothing here would ever release its tree.
-            self.held.clear()
+        for rel in rels:
+            subject = Subject(rel)
+            found[_digest(rel, subject.text)] = self._find_hits(subject)
         return found
 
     def _census(self) -> frozenset[str]:
@@ -328,22 +322,9 @@ class Sharing:
                 self.held[source] = tree
         return tree
 
-    def parse_ahead(self, path: Path, source: str) -> ast.Module:
-        """`parse` for a module read because another imports it.
 
-        A shared census module whose own hits are not found yet keeps the tree until they are,
-        so reading it early does not cost it a second parse.
-        """
-        tree = self.parse(source)
-        if path.is_relative_to(REPO):
-            rel = path.relative_to(REPO).as_posix()
-            if _digest(rel, source) not in self.hits and rel in self._census():
-                self.held[source] = tree
-        return tree
-
-
-# Two trees: the module being judged, and one it imports that `parse_ahead` read.
-@lru_cache(maxsize=2)
+# One tree: the module being judged.
+@lru_cache(maxsize=1)
 def nodes(tree: ast.Module) -> tuple[ast.AST, ...]:
     """Every node of `tree` in `ast.walk`'s order, walked once for all the rows that ask."""
     found: list[ast.AST] = [tree]
@@ -360,7 +341,6 @@ def nodes(tree: ast.Module) -> tuple[ast.AST, ...]:
 _SHARING = Sharing()
 share = _SHARING.share
 parse = _SHARING.parse
-parse_ahead = _SHARING.parse_ahead
 
 
 # The two below leave a failure's hits unfound, so the first test to need them finds them again and

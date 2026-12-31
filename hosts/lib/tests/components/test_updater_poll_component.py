@@ -12,6 +12,8 @@ import os
 import re
 from pathlib import Path
 
+import _host_packages
+from _host_packages import text
 import pytest
 
 from lib.proc_testing import fake_bin, run, write_exec
@@ -30,11 +32,7 @@ HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")
 
 @pytest.fixture(scope="module")
 def packages() -> dict[str, host_mode.Package]:
-    return {name: host_mode.render_host(name) for name in HOSTS}
-
-
-def _text(package: host_mode.Package, dst: str) -> str:
-    return package.files[dst][0].decode()
+    return {name: _host_packages.package(name) for name in HOSTS}
 
 
 @pytest.mark.parametrize("name", HOSTS)
@@ -65,10 +63,10 @@ def test_the_updater_units_outrank_the_aide_scans_io_class(packages, unit):
         else host_mode.render_package("homelab-updater")
     )
     (unit_class,) = re.findall(
-        r"^IOSchedulingClass=(\S+)$", _text(source, f"{UNITS}/{unit}"), re.M
+        r"^IOSchedulingClass=(\S+)$", text(source, f"{UNITS}/{unit}"), re.M
     )
     (aide_class,) = re.findall(
-        r"ionice -c(\d) \S*/aide ", _text(box, "/usr/lib/homelab/aide-check")
+        r"ionice -c(\d) \S*/aide ", text(box, "/usr/lib/homelab/aide-check")
     )
     assert IO_CLASSES[unit_class] < int(aide_class)
 

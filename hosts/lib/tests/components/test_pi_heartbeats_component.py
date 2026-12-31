@@ -9,6 +9,7 @@ Run: uv run pytest hosts/lib/tests/components/test_pi_heartbeats_component.py
 import fnmatch
 import re
 
+import _host_packages
 import pytest
 
 from lib.estate import REPO_INVENTORY
@@ -21,7 +22,7 @@ LIB = "/usr/lib/homelab"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:

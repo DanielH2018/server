@@ -4,7 +4,7 @@ ADR-0029 records the packaged `sops`. homelab-tools installs `sops` off
 PATH, and callers such as `deploy.sh`'s community.sops lookups run a bare `sops`. Each host package therefore ships `/usr/bin/sops`, an exec of the packaged binary.
 """
 
-from renderer.renderer_lib import host as host_mode
+import _host_packages
 from renderer.renderer_lib.host_package import Package
 
 HOSTS = ("daniel-box", "daniel-pi0", "daniel-server")
@@ -30,11 +30,11 @@ def sops_problems(package: Package) -> list[str]:
 
 def test_every_real_host_package_puts_the_packaged_sops_on_path():
     for host in HOSTS:
-        assert sops_problems(host_mode.render_host(host)) == [], host
+        assert sops_problems(_host_packages.package(host)) == [], host
 
 
 def test_a_package_that_ships_a_wrong_wrapper_is_flagged():
-    package = host_mode.render_host("daniel-box")
+    package = _host_packages.package("daniel-box")
     package.files[ON_PATH] = (b'#!/bin/sh\nexec /usr/local/bin/sops "$@"\n', 0o644)
     package.depends = [d for d in package.depends if d != "age"]
     assert sops_problems(package) == [

@@ -13,6 +13,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_tuning_component.py
 import difflib
 import re
 
+import _host_packages
 import pytest
 
 from lib import yaml_fast
@@ -38,7 +39,7 @@ QUIET_WINDOW = range(3, 6)  # 03:00-05:59 UTC, between the midnight cluster and 
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _text(package: host_mode.Package, dst: str) -> str:

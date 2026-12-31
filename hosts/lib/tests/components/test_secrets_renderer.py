@@ -9,6 +9,7 @@ Run: uv run pytest hosts/lib/tests/components/test_secrets_renderer.py
 import json
 import types
 
+from _host_packages import text
 import pytest
 import yaml
 
@@ -51,9 +52,9 @@ class Tree:
     def component(self, name="beat", sources=None, **spec):
         directory = self.root / "components" / name
         directory.mkdir(parents=True, exist_ok=True)
-        for src, text in (sources or {}).items():
+        for src, body in (sources or {}).items():
             (directory / src).parent.mkdir(parents=True, exist_ok=True)
-            (directory / src).write_text(text)
+            (directory / src).write_text(body)
         (directory / "component.yml").write_text(yaml.safe_dump(spec))
         return self
 
@@ -86,10 +87,6 @@ def output(**fields):
         **fields,
     }
     return {"outputs": [fields]}
-
-
-def text(package, dst):
-    return package.files[dst][0].decode()
 
 
 def secrets_json(package):

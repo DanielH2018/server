@@ -11,8 +11,8 @@ Run: uv run pytest hosts/tests/host_checks/test_aide_check_package_activity.py
 
 import json
 
+import _host_packages
 import pytest
-from renderer.renderer_lib import host as host_mode
 from _aide_fake_host import (
     RENAMED_SECRET_LINK,
     SECRET_LINK,
@@ -174,7 +174,7 @@ def test_a_change_no_package_run_explains_is_flagged(tmp_path, entry, setup, rea
 
 def test_every_secret_link_the_package_installs_is_one_its_manifest_names():
     """The check accepts a link into the secrets tmpfs only for the pair its manifest row names."""
-    package = host_mode.render_host("daniel-server")
+    package = _host_packages.package("daniel-server")
     rows = json.loads(package.files[SECRETS_MANIFEST][0])["outputs"]
     named = {
         r["link"]: f"/run/homelab-secrets/{r['destination']}"
