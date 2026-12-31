@@ -64,11 +64,11 @@ regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-
 regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf-simple	docker	digest	-
 regex	k8s/roles/blackbox-exporter/defaults/main.yml	prom/blackbox-exporter	docker	digest	-
 regex	k8s/roles/cloudflare-ddns/defaults/main.yml	favonia/cloudflare-ddns	docker	digest	-
+regex	k8s/roles/code-server/defaults/main.yml	@anthropic-ai/claude-code	npm	-	-
 regex	k8s/roles/code-server/defaults/main.yml	node	node-version	-	-
 regex	k8s/roles/code-server/defaults/main.yml	rust-lang/rust	github-releases	-	-
 regex	k8s/roles/code-server/defaults/main.yml	vadimcn/codelldb	github-releases	-	-
 regex	k8s/roles/code-server/defaults/main.yml	vadimcn/codelldb	github-releases	-	-
-regex	k8s/roles/code-server/templates/Dockerfile.j2	@anthropic-ai/claude-code	npm	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	pandas	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	python-dotenv	pypi	-	-
 regex	k8s/roles/code-server/templates/Dockerfile.j2	requests	pypi	-	-

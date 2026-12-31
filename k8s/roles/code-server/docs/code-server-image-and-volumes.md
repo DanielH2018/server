@@ -8,7 +8,7 @@ the rules for editing the role.
 ## Why the image is pre-pulled
 
 The pod pulls from GHCR, which can be slow: 0.2-0.5 MB/s on 2026-10-17 and 44-95 MB/s on 2026-10-24.
-A claude-code CLI bump invalidates about 377 MB of layers, and a base-image bump about 851 MB. In a
+A Claude Code bump invalidates about 180 MB of layers, and a base-image bump about 851 MB. In a
 slow week a pull takes roughly 20 to 50 minutes.
 
 The Deployment is `Recreate`. The role sets `flux_prepull_timeout: 4500s`, so the render adds the
@@ -52,14 +52,13 @@ target, and a rename onto a bind-mounted file fails with EBUSY.
 
 The base image is pinned by digest, each extension by version and sha256 in
 `code_server_k8s_extensions` (`defaults/main.yml`, with the bump recipe), Node and Rust by official
-tarballs with a checksum, and the pip and npm packages by exact version.
+tarballs with a checksum, and the pip packages by exact version.
 The apt packages are the exception: the build resolves them, so that security updates still arrive
 (the `DECIDED:` marker in the Dockerfile).
 
 Renovate has no datasource for a VS Code extension, so you bump those by hand. The base-image PR is
-the natural moment. Two extensions are exceptions. `Anthropic.claude-code` moves in the same PR as
-every Renovate bump of the CLI. Renovate also bumps CodeLLDB, from its GitHub release; the PR text
-gives the command that finishes its sha256.
+the natural moment. Two extensions are exceptions: Renovate bumps `Anthropic.claude-code` by its npm
+release and CodeLLDB by its GitHub release. The PR text gives the command that finishes each sha256.
 
 ## Why Rust has no `rustup`
 
