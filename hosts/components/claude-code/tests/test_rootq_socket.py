@@ -21,7 +21,7 @@ import homelab_rootq_socket as helper
 import pytest
 import rootq_socket as client
 from lib.git_testing import init_repo
-from lib.socket_testing import listening, short_socket_path
+from _socket_testing import listening, short_socket_path
 
 FILES = Path(rootq.__file__).parent
 NOWHERE = ("/nonexistent/homelab-rootq",)

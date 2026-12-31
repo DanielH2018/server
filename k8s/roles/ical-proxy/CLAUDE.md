@@ -13,8 +13,11 @@ calendars, one feed each, for the Homepage calendar widget.
 
 - **Flux's render pulls `ghcr.io/danielh2018/ical-proxy:<content tag>`**, with
   `imagePullPolicy: IfNotPresent`, and the *Image* line above names that repository.
-  The image is built from `templates/Dockerfile.j2`, with the Flask app in `files/ical_proxy.py`, shipped into the
-  image as `app.py`.
+  The image is built from `templates/Dockerfile.j2` and holds the base and the Python packages
+  alone. The Flask app, `files/ical_proxy.py`, reaches the pod as the `ical-proxy-script`
+  ConfigMap mounted at `/app`
+  (`k8s/roles/ical-proxy/builder.py:script_configmap`). A new pip package goes in the Dockerfile
+  and in the builder's `image_packages`.
 - **Host:** daniel-server, by the preferred node affinity in `k8s/roles/ical-proxy/builder.py:deployment`
 - **No Traefik route** (`k8s/roles/ical-proxy/builder.py:DECIDED: no Traefik route`).
   The feeds are private and unauthenticated, and Homepage and the blackbox probe read the
@@ -24,10 +27,10 @@ calendars, one feed each, for the Homepage calendar widget.
 - **`promote` builds the image, not `k8s/image-builder`.** The renderer writes the build
   context to `DIR/images/ical-proxy/` and its content tag to `DIR/images/tags.json`, and the
   Deployment's ref reads the same tag. promote's `images` job builds each image no
-  signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged edit to
-  `files/ical_proxy.py` or `templates/Dockerfile.j2` moves the content tag, and the next
-  promotion builds the image and rolls the pod. A Renovate bump of the `FROM` digest moves it
-  the same way.
+  signed bundle records and pushes it to GHCR (`scripts/deploy_tools/ci_images.py`). So a merged
+  edit to `templates/Dockerfile.j2`, a Renovate bump of the `FROM` digest among them, moves the
+  content tag, and the next promotion builds the image and rolls the pod. An edit to
+  `files/ical_proxy.py` builds nothing: it moves the restart checksum, which rolls the pod.
 
 ## Notable
 
@@ -56,8 +59,8 @@ calendars, one feed each, for the Homepage calendar widget.
 - **The Obsidian tasks come from a gist** that a plugin in the Obsidian app writes from each device.
   `calendar_4` is the gist's address. When Homepage shows old tasks and `/health` answers 200, the
   plugin on the device has stopped: open Obsidian there.
-- To change the image, edit `templates/Dockerfile.j2` or the app and merge. The next
-  promotion builds the new content tag and rolls the pod.
+- To change the app or the image, edit `files/ical_proxy.py` or `templates/Dockerfile.j2` and
+  merge. The next promotion rolls the pod, and builds an image only for the Dockerfile.
 
 ## Editing
 

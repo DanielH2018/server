@@ -25,13 +25,6 @@ from lib.repo_paths import REPO
     "group",
     [
         ("PUBLISH_PUBLISHED", "PUBLISH_STILL_LOCAL", "PUBLISH_PUSHED_NO_PR"),
-        (
-            "UNLANDED_NOTHING",
-            "UNLANDED_ORIGIN_UNREADABLE",
-            "UNLANDED_PR_OPEN",
-            "UNLANDED_NO_PR",
-            "UNLANDED_PR_RED",
-        ),
         ("CI_GREEN", "CI_RED", "CI_DISARMED", "CI_PENDING"),
         (
             "LAND_SETTLED",
@@ -98,8 +91,7 @@ def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
         ("scripts/dev/renovate_rebase.py", "RENOVATE_REBASE_"),
         ("scripts/renderer/homelab_render.py", "RENDER_"),
         ("scripts/renderer/shadow_diff.py", "SHADOW_"),
-        # `publish` and `unlanded` reuse 0-3 deliberately, so their rows are merged.
-        ("scripts/deploy_tools/publish_pr.py", ("PUBLISH_", "UNLANDED_")),
+        ("scripts/deploy_tools/publish_pr.py", "PUBLISH_"),
     ],
 )
 def test_every_declared_code_has_a_contract_row(entry_point, prefix):

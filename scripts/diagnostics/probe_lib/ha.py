@@ -418,7 +418,7 @@ def ha_state_rows(states: Iterable[JsonObject], model: JsonObject) -> str:
 def ha_token() -> str:
     """Decrypt claude_ha_token from the SOPS secrets file.
 
-    Requires the host's age key (present on daniel-server, where HA runs).
+    Requires the host's age key.
     """
     return core.sops_extract("claude_ha_token")
 

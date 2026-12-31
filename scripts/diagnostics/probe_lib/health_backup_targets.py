@@ -12,7 +12,7 @@ reconcile-disabled annotation fails and is named, because a break-glass is in fo
 not enforcing the target (ADR-0007, *Consequences*).
 
 Pure functions take the parsed `.items`; `run_backup_target_health` reads them. Every message
-here names a RESOLVED object, so none carries a `detach_notify` skip marker (health.py, *what
+here names a RESOLVED object, so none carries a `health_gate` skip marker (health.py, *what
 "not found" is allowed to mean*).
 """
 

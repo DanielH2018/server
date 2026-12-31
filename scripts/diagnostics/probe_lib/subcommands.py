@@ -36,7 +36,6 @@ from diagnostics.probe_lib import (
     push_rules,
     qbit,
     queue_wait,
-    readonly_rbac,
     stray_claims,
     usage,
     vip_placement,
@@ -52,7 +51,6 @@ SUBCOMMANDS = (
     metrics.LOKI_QUERY,
     alerts.ALERTS,
     longhorn.B2_LONGHORN,
-    readonly_rbac.READONLY_RBAC,
     vip_placement.VIP_PLACEMENT,
     flux.FLUX,
     stray_claims.STRAY_CLAIMS,
@@ -84,10 +82,26 @@ for _subcommand in SUBCOMMANDS:
     )
 
 
-def build_parser() -> ArgumentParser:
-    """probe.py's parser: the top-level options, then one subparser per `SUBCOMMANDS` entry."""
+def _parsers() -> tuple[ArgumentParser, dict[str, ArgumentParser]]:
+    """probe.py's parser, and the subparser of each `SUBCOMMANDS` entry by name."""
     parser = root_parser()
     sub = parser.add_subparsers(dest="cmd")
     for subcommand in SUBCOMMANDS:
         subcommand.add_to(sub)
-    return parser
+    return parser, sub.choices
+
+
+def build_parser() -> ArgumentParser:
+    """probe.py's parser: the top-level options, then one subparser per `SUBCOMMANDS` entry."""
+    return _parsers()[0]
+
+
+def list_lines() -> list[str]:
+    """`--list`: how to type each subcommand, then what it answers, sorted by name."""
+    _, parsers = _parsers()
+    lines = []
+    for subcommand in sorted(SUBCOMMANDS, key=lambda s: s.name):
+        usage = " ".join(parsers[subcommand.name].format_usage().split())
+        form = usage.removeprefix("usage: probe.py ").replace(" [-h]", "")
+        lines.append(f"{form}  # {subcommand.summary}")
+    return lines

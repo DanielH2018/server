@@ -30,3 +30,13 @@ def test_it_prints_the_first_note_and_message_across_a_move(repo, capsys):
     assert "| # Seven turns spent 1,700 calls an hour." in first
     assert "Measured over one day of landings." in first
     assert "Cut notes to the ruling" in later
+
+
+def test_a_later_note_that_opens_like_an_older_one_names_its_own_commit(repo, capsys):
+    later = "# DECIDED: six turns at most for the game servers, which one box runs."
+    (repo / "games.py").write_text(f"{later}\nGAMES = 6\n")
+    commit(repo, "Cap the game servers")
+    assert main([f"{repo}/games.py:2"]) == 0
+    own, older = capsys.readouterr().out.split("it may be another ruling")
+    assert "Cap the game servers" in own and f"| {later}" in own
+    assert "Cap the queue at six turns" in older
