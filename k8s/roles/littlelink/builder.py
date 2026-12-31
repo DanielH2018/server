@@ -69,31 +69,19 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["littlelink_k8s_cpu_limit"],
-            mem_limit=ctx["littlelink_k8s_mem_limit"],
-            cpu_request=ctx["littlelink_k8s_cpu_request"],
-            mem_request=ctx["littlelink_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "littlelink", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "littlelink"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "littlelink", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # No runAsUser on purpose: the image's own default user serves this page.
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [{"name": "littlelink-tmp", "emptyDir": {}}],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "littlelink",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # No runAsUser on purpose: the image's own default user serves this page.
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [{"name": "littlelink-tmp", "emptyDir": {}}],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

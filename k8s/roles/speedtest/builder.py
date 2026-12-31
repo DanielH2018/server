@@ -92,56 +92,41 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["speedtest_k8s_cpu_limit"],
-            mem_limit=ctx["speedtest_k8s_mem_limit"],
-            cpu_request=ctx["speedtest_k8s_cpu_request"],
-            mem_request=ctx["speedtest_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="64Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: the RWO PVC deadlocks a rolling update.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # No fsGroup: this LSIO image chowns /config itself, and fsGroup would
-                    # fight it.
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "initContainers": [
-                        workload.seed_from_image_init(
-                            ctx,
-                            "seed-laravel-dirs",
-                            ctx["speedtest_k8s_image"],
-                            _SEEDED,
-                        )
-                    ],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "speedtest-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["speedtest_k8s_claim"]
-                            },
-                        },
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        # nginx's temp paths in /config/nginx/nginx.conf point here.
-                        {"name": TMP, "emptyDir": {}},
-                        *({"name": volume, "emptyDir": {}} for volume in _SEEDED),
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        # Recreate: the RWO PVC deadlocks a rolling update.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # No fsGroup: this LSIO image chowns /config itself, and fsGroup would
+            # fight it.
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "initContainers": [
+                workload.seed_from_image_init(
+                    ctx,
+                    "seed-laravel-dirs",
+                    ctx["speedtest_k8s_image"],
+                    _SEEDED,
+                )
+            ],
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("speedtest-config"),
+                # Memory because s6 expects a tmpfs at /run; it counts against the
+                # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                # out of its non-root mode.
+                {
+                    "name": RUN,
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-            },
+                # nginx's temp paths in /config/nginx/nginx.conf point here.
+                {"name": TMP, "emptyDir": {}},
+                *({"name": volume, "emptyDir": {}} for volume in _SEEDED),
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

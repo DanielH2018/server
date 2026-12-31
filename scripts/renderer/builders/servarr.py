@@ -92,19 +92,14 @@ def deployment(
     media_volumes: list[Manifest] = []
     if media_claim is not None:
         media_mounts = [{"name": "media", "mountPath": "/data"}]
-        media_volumes = [
-            {"name": "media", "persistentVolumeClaim": {"claimName": media_claim}}
-        ]
+        media_volumes = [workload.claim_volume("media", media_claim)]
     mounts = [
         {"name": f"{app}-config", "mountPath": "/config"},
         *media_mounts,
         {"name": f"{app}-tmp", "mountPath": "/tmp"},
     ]
     volumes = [
-        {
-            "name": f"{app}-config",
-            "persistentVolumeClaim": {"claimName": config_claim},
-        },
+        workload.claim_volume(f"{app}-config", config_claim),
         *media_volumes,
         {"name": f"{app}-tmp", "emptyDir": {}},
         exportarr_volume(ctx),
@@ -119,12 +114,7 @@ def deployment(
         )
     if backups_claim is not None:
         mounts.append({"name": f"{app}-backups", "mountPath": "/config/Backups"})
-        volumes.append(
-            {
-                "name": f"{app}-backups",
-                "persistentVolumeClaim": {"claimName": backups_claim},
-            }
-        )
+        volumes.append(workload.claim_volume(f"{app}-backups", backups_claim))
     container = {
         "name": app,
         "image": ctx[f"{app}_k8s_image"],
@@ -163,39 +153,35 @@ def deployment(
             mem_request=mem_request,
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": app, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
-            # waits for a volume the old pod has not released. Two instances would also
-            # double-run the import jobs.
+    return workload.deployment(
+        ctx,
+        app,
+        # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
+        # waits for a volume the old pod has not released. Two instances would also
+        # double-run the import jobs.
+        {
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(rollout_timeout.removesuffix("s")),
-            "selector": {"matchLabels": {"app": app}},
-            "template": {
-                "metadata": {"labels": {"app": app, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # fsGroup makes an empty config claim writable, which nothing else does.
-                    # `pod_shell` writes OnRootMismatch with it, so the kubelet never walks
-                    # the media volume, whose root already carries the estate gid.
-                    **workload.pod_shell("homelab-standard", fs_group=gid),
-                    **(
-                        workload.node_affinity_preference(prefer_node)
-                        if prefer_node is not None
-                        else {}
-                    ),
-                    "containers": [
-                        container,
-                        exportarr(ctx, app, additional_metrics),
-                    ],
-                    "volumes": volumes,
-                },
-            },
         },
-    }
+        {
+            # fsGroup makes an empty config claim writable, which nothing else does.
+            # `pod_shell` writes OnRootMismatch with it, so the kubelet never walks
+            # the media volume, whose root already carries the estate gid.
+            **workload.pod_shell("homelab-standard", fs_group=gid),
+            **(
+                workload.node_affinity_preference(prefer_node)
+                if prefer_node is not None
+                else {}
+            ),
+            "containers": [
+                container,
+                exportarr(ctx, app, additional_metrics),
+            ],
+            "volumes": volumes,
+        },
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def process(app: str, uid: int, gid: int) -> Manifest:

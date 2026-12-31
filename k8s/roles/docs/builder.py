@@ -58,52 +58,43 @@ def deployment(ctx: Context) -> Manifest:
             {"name": CACHE, "mountPath": "/var/cache/nginx"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
+        # The site is static files served from page cache; nginx is idle between loads.
         "resources": workload.container_resources(
-            cpu_limit=ctx["docs_k8s_cpu_limit"],
-            mem_limit=ctx["docs_k8s_mem_limit"],
-            cpu_request=ctx["docs_k8s_cpu_request"],
-            mem_request=ctx["docs_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "docs", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "docs"}},
-            "template": {
-                "metadata": {"labels": {"app": "docs", "netpol-baseline": "enforced"}},
-                "spec": {
-                    # best-effort: the scheduler preempts a read-only viewer before any
-                    # workload that serves state.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    # A hostPath is node-local: unpinned, the pod serves an empty tree that
-                    # reads as a broken build.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["docs_k8s_node"]},
-                    "containers": [container],
-                    "volumes": [
-                        {"name": CONF, "configMap": {"name": "docs-nginx"}},
-                        # `Directory`, not `DirectoryOrCreate`: the kubelet would create
-                        # it as root, and the build script could not write.
-                        {
-                            "name": SITE,
-                            "hostPath": {
-                                "path": ctx["docs_host_site_dir"],
-                                "type": "Directory",
-                            },
-                        },
-                        {"name": CACHE, "emptyDir": {}},
-                        {"name": TMP, "emptyDir": {}},
-                    ],
+    return workload.deployment(
+        ctx,
+        "docs",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # best-effort: the scheduler preempts a read-only viewer before any
+            # workload that serves state.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+                non_root=True,
+            ),
+            # A hostPath is node-local: unpinned, the pod serves an empty tree that
+            # reads as a broken build.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["docs_k8s_node"]},
+            "containers": [container],
+            "volumes": [
+                {"name": CONF, "configMap": {"name": "docs-nginx"}},
+                # `Directory`, not `DirectoryOrCreate`: the kubelet would create
+                # it as root, and the build script could not write.
+                {
+                    "name": SITE,
+                    "hostPath": {
+                        "path": ctx["docs_host_site_dir"],
+                        "type": "Directory",
+                    },
                 },
-            },
+                {"name": CACHE, "emptyDir": {}},
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

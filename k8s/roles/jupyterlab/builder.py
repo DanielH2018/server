@@ -66,43 +66,30 @@ def deployment(ctx: Context) -> Manifest:
         "startupProbe": {"httpGet": api, "periodSeconds": 5, "failureThreshold": 24},
         "readinessProbe": {"httpGet": api, "periodSeconds": 10},
         "livenessProbe": {"httpGet": api, "periodSeconds": 30},
+        # A kernel holds a whole query result in memory; one season of team-weeks is small, but a
+        # season of plays read back is about 250 MiB.
         "resources": workload.container_resources(
-            cpu_limit=ctx["jupyterlab_k8s_cpu_limit"],
-            mem_limit=ctx["jupyterlab_k8s_mem_limit"],
-            cpu_request=ctx["jupyterlab_k8s_cpu_request"],
-            mem_request=ctx["jupyterlab_k8s_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # RWO claim: a rolling update deadlocks on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    **workload.node_affinity_preference(ctx["jupyterlab_k8s_node"]),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": WORK,
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["jupyterlab_k8s_claim"]
-                            },
-                        },
-                        {"name": TMP, "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        # RWO claim: a rolling update deadlocks on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            **workload.node_affinity_preference(ctx["jupyterlab_k8s_node"]),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume(WORK, ctx["jupyterlab_k8s_claim"]),
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

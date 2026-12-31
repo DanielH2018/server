@@ -22,24 +22,6 @@ airflow_k8s_node: daniel-server
 airflow_k8s_uid: 50000
 airflow_k8s_postgres_uid: 70
 
-airflow_k8s_api_cpu_limit: "1"
-airflow_k8s_api_mem_limit: 1Gi
-airflow_k8s_api_cpu_request: "50m"
-airflow_k8s_api_mem_request: 384Mi
-airflow_k8s_scheduler_cpu_limit: "1"
-airflow_k8s_scheduler_mem_limit: 1Gi
-airflow_k8s_scheduler_cpu_request: "50m"
-airflow_k8s_scheduler_mem_request: 512Mi
-airflow_k8s_postgres_cpu_limit: "1"
-airflow_k8s_postgres_mem_limit: 512Mi
-airflow_k8s_postgres_cpu_request: "25m"
-airflow_k8s_postgres_mem_request: 64Mi
-# One KubernetesExecutor task pod. A rollup task holds a day of one query's samples.
-airflow_k8s_task_cpu_limit: "1"
-airflow_k8s_task_mem_limit: 512Mi
-airflow_k8s_task_cpu_request: "50m"
-airflow_k8s_task_mem_request: 192Mi
-
 # A 30-day backfill queues 30 runs; this caps how many task pods run on the node together.
 airflow_k8s_parallelism: 4
 

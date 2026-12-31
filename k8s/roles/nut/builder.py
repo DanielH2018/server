@@ -86,37 +86,27 @@ def deployment(ctx: Context) -> Manifest:
             "failureThreshold": 3,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["nut_k8s_cpu_limit"],
-            mem_limit=ctx["nut_k8s_mem_limit"],
-            cpu_request=ctx["nut_k8s_cpu_request"],
-            mem_request=ctx["nut_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "nut", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: the USB device and the loopback hostPort are node-exclusive.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "nut"}},
-            "template": {
-                "metadata": {"labels": {"app": "nut", "netpol-baseline": "enforced"}},
-                "spec": {
-                    # A physical pin to the USB UPS, not a preference: it does not unwind
-                    # with the drain's L2/VIP pins.
-                    "nodeSelector": {"kubernetes.io/hostname": "daniel-server"},
-                    **workload.pod_shell(tier_priority_class(ctx["services"], "nut")),
-                    "containers": [container],
-                    "volumes": [
-                        {"name": "nut-config", "secret": {"secretName": "nut-config"}},
-                        {"name": "nut-usb", "hostPath": {"path": "/dev/bus/usb"}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "nut",
+        # Recreate: the USB device and the loopback hostPort are node-exclusive.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # A physical pin to the USB UPS, not a preference: it does not unwind
+            # with the drain's L2/VIP pins.
+            "nodeSelector": {"kubernetes.io/hostname": "daniel-server"},
+            **workload.pod_shell(tier_priority_class(ctx["services"], "nut")),
+            "containers": [container],
+            "volumes": [
+                {"name": "nut-config", "secret": {"secretName": "nut-config"}},
+                {"name": "nut-usb", "hostPath": {"path": "/dev/bus/usb"}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def service(ctx: Context) -> Manifest:

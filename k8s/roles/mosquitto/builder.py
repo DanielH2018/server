@@ -1,5 +1,6 @@
 """mosquitto's manifests: the broker, its config Secret, and its Service."""
 
+from renderer.builders.payload import opaque_secret
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
@@ -49,13 +50,11 @@ def config_secret(ctx: Context) -> Manifest:
     # DECIDED: two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home
     # Assistant with every topic, because a wrong ACL silently drops every Zigbee entity.
     # `mqtt_agent_username` serves scripts/z2m/set_device_option.sh with only the topics it needs.
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "mosquitto-config", "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
+    return opaque_secret(
+        ctx,
+        "mosquitto-config",
         # A Secret, not a ConfigMap, because the password file rides along.
-        "stringData": {
+        {
             "mosquitto.conf": BROKER_CONFIG,
             # Each stored hash carries no `user:` prefix, so each line is the two keys joined.
             "passwordfile": (
@@ -64,7 +63,7 @@ def config_secret(ctx: Context) -> Manifest:
             ),
             "aclfile": acl(ctx),
         },
-    }
+    )
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -127,58 +126,41 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["mosquitto_k8s_cpu_limit"],
-            mem_limit=ctx["mosquitto_k8s_mem_limit"],
-            cpu_request=ctx["mosquitto_k8s_cpu_request"],
-            mem_request=ctx["mosquitto_k8s_mem_request"],
+            cpu_limit="250m", mem_limit="64Mi", cpu_request="25m", mem_request="16Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "mosquitto", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # ReadWriteOnce PVC: a rolling update would deadlock
-            # on the volume.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "mosquitto"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "mosquitto", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "mosquitto",
+        # ReadWriteOnce PVC: a rolling update would deadlock
+        # on the volume.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # DECIDED: permanent posture (operator 2026-08-14). The broker is part of the
+            # home-critical set, whose reason home-assistant's Deployment holds.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "mosquitto"),
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+            ),
+            "initContainers": [config_copy],
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "mosquitto-config-secret",
+                    "secret": {
+                        "secretName": "mosquitto-config",
+                        # 288 is 0440 in decimal: the YAML-1.1 parser behind kubectl
+                        # reads 0o440 as a string.
+                        "defaultMode": 288,
+                    },
                 },
-                "spec": {
-                    # DECIDED: permanent posture (operator 2026-08-14). The broker is part of the
-                    # home-critical set, whose reason home-assistant's Deployment holds.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "mosquitto"),
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                    ),
-                    "initContainers": [config_copy],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "mosquitto-config-secret",
-                            "secret": {
-                                "secretName": "mosquitto-config",
-                                # 288 is 0440 in decimal: the YAML-1.1 parser behind kubectl
-                                # reads 0o440 as a string.
-                                "defaultMode": 288,
-                            },
-                        },
-                        {"name": "mosquitto-config", "emptyDir": {}},
-                        {
-                            "name": "mosquitto-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["mosquitto_k8s_claim"]
-                            },
-                        },
-                        {"name": "mosquitto-log", "emptyDir": {}},
-                    ],
-                },
-            },
+                {"name": "mosquitto-config", "emptyDir": {}},
+                workload.claim_volume("mosquitto-data"),
+                {"name": "mosquitto-log", "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

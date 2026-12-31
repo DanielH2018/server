@@ -24,8 +24,8 @@ def deployment(ctx: Context) -> Manifest:
         rollout_timeout=ROLLOUT_TIMEOUT,
         config_claim=ctx["radarr_k8s_claim"],
         media_claim=ctx["radarr_k8s_media_claim"],
-        cpu_limit=ctx["radarr_k8s_cpu_limit"],
-        mem_limit=ctx["radarr_k8s_mem_limit"],
-        cpu_request=ctx["radarr_k8s_cpu_request"],
-        mem_request=ctx["radarr_k8s_mem_request"],
+        cpu_limit="1",
+        mem_limit="1024Mi",
+        cpu_request="100m",
+        mem_request="128Mi",
     )

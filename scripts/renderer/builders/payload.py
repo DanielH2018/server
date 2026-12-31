@@ -155,12 +155,14 @@ def repo_file(ctx: Context, path: str) -> str:
     return repo_file_path(Path(ctx["role_path"]), path).read_text().rstrip()
 
 
-def opaque_secret(ctx: Context, name: str, string_data: Manifest) -> Manifest:
-    """The Opaque Secret `name` in the role's namespace, holding `string_data`."""
+def opaque_secret(
+    ctx: Context, name: str, string_data: Manifest, *, namespace: str | None = None
+) -> Manifest:
+    """The Opaque Secret `name` in `namespace`, the role's own for None, holding `string_data`."""
     return {
         "apiVersion": "v1",
         "kind": "Secret",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "metadata": {"name": name, "namespace": namespace or ctx["k8s_namespace"]},
         "type": "Opaque",
         "stringData": string_data,
     }

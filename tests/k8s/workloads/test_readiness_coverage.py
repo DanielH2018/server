@@ -59,7 +59,7 @@ _NO_READINESS = {
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "
     "LAPI out of its Service, so each job pages through its own pod-producers rule instead. Each "
     "job is a child process, so one that fails ends no container, but an OOM kill takes the "
-    "scheduler too: crowdsec_k8s_jobs_mem_limit is twice the peak for that reason. A start fails "
+    "scheduler too: its memory limit is twice the peak for that reason. A start fails "
     "only on an import or a port bind, which no key, secret or outage changes",
     ("sonarr", "exportarr"): _EXPORTARR,
     ("radarr", "exportarr"): _EXPORTARR,

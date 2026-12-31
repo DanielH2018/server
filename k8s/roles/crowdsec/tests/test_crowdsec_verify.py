@@ -347,8 +347,8 @@ def _edit_traefik_defaults(old: str, new: str):
         ),
         ("updateMaxFailure: 59", "updateMaxFailure: 58", True),
         (
-            "traefik_k8s_agent_mem_limit: ",
-            "# unrelated\ntraefik_k8s_agent_mem_limit: 1",
+            "traefik_k8s_access_log_keep: ",
+            "# unrelated\ntraefik_k8s_access_log_keep: 1",
             False,
         ),
     ],

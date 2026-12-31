@@ -45,36 +45,27 @@ def deployment(ctx: Context) -> Manifest:
     It rolls under Recreate: the DB volume is ReadWriteOnce, and the old engine must
     release it before a new one opens the SQLite file.
     """
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "crowdsec", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "crowdsec"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "crowdsec", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # Pinned to the node announcing the VIPs; the DECIDED marker in
-                    # home-assistant's builder.py has why.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    # Named, because Kubernetes copies an account left out back in from the
-                    # deprecated `serviceAccount` field.
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "crowdsec"),
-                        service_account="default",
-                        automount=False,
-                    ),
-                    "initContainers": init_containers(ctx),
-                    "containers": [engine(ctx), jobs_sidecar(ctx)],
-                    "volumes": volumes(ctx),
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "crowdsec",
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Pinned to the node announcing the VIPs; the DECIDED marker in
+            # home-assistant's builder.py has why.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            # Named, because Kubernetes copies an account left out back in from the
+            # deprecated `serviceAccount` field.
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "crowdsec"),
+                service_account="default",
+                automount=False,
+            ),
+            "initContainers": init_containers(ctx),
+            "containers": [engine(ctx), jobs_sidecar(ctx)],
+            "volumes": volumes(ctx),
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )
 
 
 def init_containers(ctx: Context) -> list[Manifest]:
@@ -195,10 +186,7 @@ def engine(ctx: Context) -> Manifest:
             "timeoutSeconds": 10,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["crowdsec_k8s_cpu_limit"],
-            mem_limit=ctx["crowdsec_k8s_mem_limit"],
-            cpu_request=ctx["crowdsec_k8s_cpu_request"],
-            mem_request=ctx["crowdsec_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="128Mi"
         ),
     }
 
@@ -247,11 +235,14 @@ def jobs_sidecar(ctx: Context) -> Manifest:
                 "mountPath": "/staging/var/lib/crowdsec/data/trace",
             },
         ],
+        # The limit is more than twice the peak of the scheduled runs, because an OOM kill takes
+        # the whole pod out of Ready. Read the peak with
+        # `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
         "resources": workload.container_resources(
-            cpu_limit=ctx["crowdsec_k8s_jobs_cpu_limit"],
-            mem_limit=ctx["crowdsec_k8s_jobs_mem_limit"],
-            cpu_request=ctx["crowdsec_k8s_jobs_cpu_request"],
-            mem_request=ctx["crowdsec_k8s_jobs_mem_request"],
+            cpu_limit="500m",
+            mem_limit="512Mi",
+            cpu_request="10m",
+            mem_request="144Mi",
         ),
     }
 
@@ -260,10 +251,7 @@ def volumes(ctx: Context) -> list[Manifest]:
     return [
         {"name": "crowdsec-seed", "secret": {"secretName": "crowdsec-config"}},
         {"name": "crowdsec-etc", "emptyDir": {}},
-        {
-            "name": "crowdsec-db",
-            "persistentVolumeClaim": {"claimName": ctx["crowdsec_k8s_claim"]},
-        },
+        workload.claim_volume("crowdsec-db"),
         {"name": "crowdsec-tmp", "emptyDir": {}},
         sidecar_volume(ctx),
         {"name": "crowdsec-jobs-tools", "emptyDir": {}},

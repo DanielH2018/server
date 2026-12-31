@@ -2,7 +2,7 @@
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.builders.route_copies import origin_pull_ca_secret
 from renderer.renderer_lib.digest_job import (
@@ -77,13 +77,7 @@ def precheck(ctx: Context) -> dict[str, list[Manifest]]:
     if not ansible_bool(ctx["traefik_k8s_bouncer_key_precheck"]):
         return {"bouncer-key.yaml": []}
     namespace = ctx["k8s_namespace"]
-    secret = {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": name, "namespace": namespace},
-        "type": "Opaque",
-        "stringData": {"lapi_key": ctx["crowdsec_k8s_bouncer_api_key"]},
-    }
+    secret = opaque_secret(ctx, name, {"lapi_key": ctx["crowdsec_k8s_bouncer_api_key"]})
     lapi = (
         f"http://crowdsec.{namespace}.svc.cluster.local:{ctx['crowdsec_k8s_lapi_port']}"
     )

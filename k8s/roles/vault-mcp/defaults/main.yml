@@ -4,17 +4,6 @@ vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.59-cli@sha256:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — livesync-cli syncs the vault both ways, so a bad image bump writes its damage into CouchDB and every Obsidian device, where no volume revert reaches"
 
-vault_mcp_k8s_cpu_limit: "500m"
-vault_mcp_k8s_mem_limit: 512Mi
-vault_mcp_k8s_cpu_request: "50m"
-vault_mcp_k8s_mem_request: 128Mi
-
-# The MCP server's caps.
-vault_mcp_k8s_server_cpu_limit: "500m"
-vault_mcp_k8s_server_mem_limit: 256Mi
-vault_mcp_k8s_server_cpu_request: "20m"
-vault_mcp_k8s_server_mem_request: 64Mi
-
 # The image's `node` user. The image sets no USER, so without this pin it runs as root.
 vault_mcp_k8s_uid: 1000
 

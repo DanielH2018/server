@@ -58,10 +58,10 @@ def deployment(ctx: Context) -> Manifest:
         # 911 and 1001 own `prowlarr-config`, which nothing else mounts.
         ids=(911, 1001),
         prefer_node="daniel-server",
-        cpu_limit=ctx["prowlarr_k8s_cpu_limit"],
-        mem_limit=ctx["prowlarr_k8s_mem_limit"],
-        cpu_request=ctx["prowlarr_k8s_cpu_request"],
-        mem_request=ctx["prowlarr_k8s_mem_request"],
+        cpu_limit="1",
+        mem_limit="1024Mi",
+        cpu_request="100m",
+        mem_request="320Mi",
     )
 
 
@@ -108,65 +108,54 @@ def flaresolverr(ctx: Context) -> Manifest:
             "initialDelaySeconds": 60,
             "periodSeconds": 30,
         },
+        # A burst of overlapping solves OOM-kills the pod at 1024Mi.
         "resources": workload.container_resources(
-            cpu_limit=ctx["prowlarr_k8s_fs_cpu_limit"],
-            mem_limit=ctx["prowlarr_k8s_fs_mem_limit"],
-            cpu_request=ctx["prowlarr_k8s_fs_cpu_request"],
-            mem_request=ctx["prowlarr_k8s_fs_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="512Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": FLARESOLVERR, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # A surge runs two pods behind one Service mid-rollout. Prowlarr's sessionless
-            # request.get and request.post calls leave no per-pod state, so that is
-            # inferred safe; upstream's docs do not say.
+    return workload.deployment(
+        ctx,
+        FLARESOLVERR,
+        # A surge runs two pods behind one Service mid-rollout. Prowlarr's sessionless
+        # request.get and request.post calls leave no per-pod state, so that is
+        # inferred safe; upstream's docs do not say.
+        {
             **workload.spec_shell("RollingUpdate", max_surge=1, max_unavailable=0),
             "replicas": 1,
             # A cold pull of this image takes 8m54s, inside prowlarr's rollout budget.
             "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
-            "selector": {"matchLabels": {"app": FLARESOLVERR}},
-            "template": {
-                "metadata": {
-                    "labels": {
-                        "app": FLARESOLVERR,
-                        # The baseline is additive and would admit traefik, prometheus and
-                        # the node CIDRs beside the fence that admits only prowlarr.
-                        "netpol-baseline-exempt": "true",
-                    }
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    # undetected_chromedriver patches /app/chromedriver in place, and HOME is
-                    # /app, so the app tree is a seeded emptyDir.
-                    "initContainers": [
-                        workload.seed_from_image_init(
-                            ctx,
-                            "seed-app",
-                            ctx["prowlarr_k8s_flaresolverr_image"],
-                            {FS_APP: "/app"},
-                        )
-                    ],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "flaresolverr-config",
-                            "emptyDir": {"sizeLimit": "1Gi"},
-                        },
-                        # Chrome's cache and config under HOME.
-                        {"name": FS_APP, "emptyDir": {"sizeLimit": "1Gi"}},
-                        # The cap on the Chrome profile, which undetected_chromedriver makes
-                        # with mkdtemp, and Xvfb's socket: runaway growth would put the node
-                        # under ephemeral-storage pressure and evict other pods.
-                        {"name": FS_TMP, "emptyDir": {"sizeLimit": "1Gi"}},
-                    ],
-                },
-            },
         },
-    }
+        {
+            **workload.pod_shell("homelab-standard"),
+            **workload.node_affinity_preference("daniel-server"),
+            # undetected_chromedriver patches /app/chromedriver in place, and HOME is
+            # /app, so the app tree is a seeded emptyDir.
+            "initContainers": [
+                workload.seed_from_image_init(
+                    ctx,
+                    "seed-app",
+                    ctx["prowlarr_k8s_flaresolverr_image"],
+                    {FS_APP: "/app"},
+                )
+            ],
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "flaresolverr-config",
+                    "emptyDir": {"sizeLimit": "1Gi"},
+                },
+                # Chrome's cache and config under HOME.
+                {"name": FS_APP, "emptyDir": {"sizeLimit": "1Gi"}},
+                # The cap on the Chrome profile, which undetected_chromedriver makes
+                # with mkdtemp, and Xvfb's socket: runaway growth would put the node
+                # under ephemeral-storage pressure and evict other pods.
+                {"name": FS_TMP, "emptyDir": {"sizeLimit": "1Gi"}},
+            ],
+        },
+        # The baseline is additive and would admit traefik, prometheus and
+        # the node CIDRs beside the fence that admits only prowlarr.
+        labels={"netpol-baseline-exempt": "true"},
+    )
 
 
 def flaresolverr_fence(ctx: Context) -> Manifest:

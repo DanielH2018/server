@@ -68,9 +68,3 @@ artifacts_retired_services:
   - uptime-kuma
   - wallabag
   - watchtower
-
-# The index is built per request from ~50 files; the pod is idle between page loads.
-artifacts_k8s_cpu_limit: "500m"
-artifacts_k8s_mem_limit: 128Mi
-artifacts_k8s_cpu_request: "10m"
-artifacts_k8s_mem_request: 32Mi
