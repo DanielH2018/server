@@ -3,8 +3,8 @@
 #
 # Usage: host-maintenance.sh JOB
 # JOB is one of:
-#   apt-autoremove   apt-get autoremove (Sunday 02:00, every host)
-#   dpkg-purge       purge the config remnants of removed packages (Sunday 02:15, every host)
+#   apt-autoremove   apt-get autoremove, then purge the config remnants of removed packages
+#                    (Sunday 02:00, every host)
 #   firmware-update  fwupdmgr refresh and update (Sunday 07:00, hosts with fwupd)
 # homelab-JOB.timer starts each one. It prints the job's output on stdout, which the unit sends to
 # the journal, and writes the verdict to the node_exporter textfile as check JOB, where
@@ -15,8 +15,8 @@ set -uo pipefail
 JOB="${1:-}"
 case "$JOB" in
   -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
-  apt-autoremove | dpkg-purge | firmware-update) ;;
-  *) echo "usage: host-maintenance.sh apt-autoremove|dpkg-purge|firmware-update" >&2; exit 64 ;;
+  apt-autoremove | firmware-update) ;;
+  *) echo "usage: host-maintenance.sh apt-autoremove|firmware-update" >&2; exit 64 ;;
 esac
 
 # The packaged units set HOMELAB_LIB_DIR to /usr/lib/homelab, where the check-lib component ships it.
@@ -29,16 +29,16 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
 case "$JOB" in
   apt-autoremove)
     DEADLINE_S={{ checks["apt-autoremove"].deadline_s }}
-    apt-get autoremove -y -q 2>&1
+    # SuggestsImportant=false: a package that another one only suggests goes too.
+    apt-get autoremove -y -q -o APT::AutoRemove::SuggestsImportant=false 2>&1
     RC=$?
-    SUCCESS=$((RC == 0))
-    ;;
-  dpkg-purge)
-    DEADLINE_S={{ checks["dpkg-purge"].deadline_s }}
+    ((RC == 0)) || echo "${JOB}: the autoremove half failed: exit ${RC}"
     # `rc` rows: removed packages with config left; pipefail surfaces xargs exit 123 (a dpkg
-    # failed).
+    # failed). It runs after a failed autoremove too.
     dpkg -l | awk '/^rc/{print $2}' | xargs -r dpkg --purge 2>&1
-    RC=$?
+    PURGE_RC=$?
+    ((PURGE_RC == 0)) || echo "${JOB}: the purge half failed: exit ${PURGE_RC}"
+    RC=$((RC != 0 ? RC : PURGE_RC))
     SUCCESS=$((RC == 0))
     ;;
   firmware-update)

@@ -69,7 +69,6 @@ LISTED = {
     "claude-worktree-sweep": Listed(NODES, 1213500),
     "disk-health": Listed(BOX, 1500, "critical"),
     "docs-refresh": Listed(BOX, 46800),
-    "dpkg-purge": Listed(EVERY, 612000),
     "etcd-restore-drill-egress-fence": Listed(SERVER, 3024000),
     "etcd-restore-drill-list-only": Listed(BOX, 691200),
     "etcd-restore-drill-vm": Listed(SERVER, 3024000, "critical"),

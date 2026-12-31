@@ -31,7 +31,6 @@ UNITS = "/usr/lib/systemd/system"
 # and reset the board, so it has none.
 TIMER_HOSTS = {
     "homelab-apt-autoremove.timer": set(HOSTS),
-    "homelab-dpkg-purge.timer": set(HOSTS),
     "homelab-reboot.timer": set(HOSTS),
     "homelab-rkhunter-check.timer": set(HOSTS),
     "homelab-aide-check.timer": CLUSTER_HOSTS,

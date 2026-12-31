@@ -1,11 +1,11 @@
 """The weekly host-maintenance crons write a textfile verdict their rules read.
 
-The apt autoremove, dpkg purge and firmware update crons run through
+The apt autoremove, with its config purge, and the firmware update run through
 `templates/host-maintenance.sh.j2`, and two properties hold:
 
 THE VERDICT IS THE JOB'S OWN EXIT CODE. fwupdmgr exits 2 when there is nothing to update, the
-normal weekly case, so 2 is a success there and nowhere else. A failed purge inside the dpkg
-pipeline reaches the verdict through pipefail.
+normal weekly case, so 2 is a success there and nowhere else. Either half of the autoremove job
+fails it, and a failed purge inside the dpkg pipeline reaches the verdict through pipefail.
 
 EACH CRON NAMES THE CHECK ITS COMPONENT LISTS, on exactly the hosts that run it.
 
@@ -25,7 +25,6 @@ EVERY_HOST = {"daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5"}
 # daniel-box is the one host with fwupd, so it alone ships the firmware-update unit.
 JOBS = {
     "apt-autoremove": ("Weekly apt autoremove", "AptAutoremove", EVERY_HOST),
-    "dpkg-purge": ("Weekly dpkg purge orphaned configs", "DpkgPurge", EVERY_HOST),
     "firmware-update": ("Weekly firmware update", "FirmwareUpdate", {"daniel-box"}),
 }
 
@@ -40,36 +39,51 @@ exit "${PURGE_RC:-0}"
 """
 
 
-def _run(tmp_path, job: str, rc: int) -> tuple[int, str, dict[str, str]]:
+def _run(
+    tmp_path, job: str, rc: int, purge_rc: int = 0
+) -> tuple[int, str, dict[str, str]]:
     """Run host-maintenance.sh JOB with its command stubbed to exit `rc`."""
     stubs = {
-        "apt-get": f"exit {rc}\n",
+        "apt-get": f'echo "apt-get $*"\nexit {rc}\n',
         "fwupdmgr": f'[ "$1" = refresh ] && exit 0\nexit {rc}\n',
         "dpkg": DPKG_STUB,
     }
-    return run_host_check(tmp_path, SCRIPT, job, stubs, job, PURGE_RC=str(rc))
+    return run_host_check(tmp_path, SCRIPT, job, stubs, job, PURGE_RC=str(purge_rc))
 
 
 @pytest.mark.parametrize(
-    ("job", "rc", "success"),
+    ("job", "rc", "purge_rc", "success"),
     [
-        ("firmware-update", 2, "1"),
-        ("firmware-update", 0, "1"),
-        ("firmware-update", 1, "0"),
-        ("apt-autoremove", 0, "1"),
-        ("apt-autoremove", 2, "0"),
-        ("dpkg-purge", 0, "1"),
-        ("dpkg-purge", 1, "0"),
+        ("firmware-update", 2, 0, "1"),
+        ("firmware-update", 0, 0, "1"),
+        ("firmware-update", 1, 0, "0"),
+        ("apt-autoremove", 0, 0, "1"),
+        ("apt-autoremove", 2, 0, "0"),
+        ("apt-autoremove", 0, 1, "0"),
     ],
 )
-def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, success):
+def test_the_verdict_follows_the_jobs_exit_code(tmp_path, job, rc, purge_rc, success):
     """A failed job exits 0, so the unit's failed state is left to say no verdict was written."""
-    code, out, series = _run(tmp_path, job, rc)
+    code, out, series = _run(tmp_path, job, rc, purge_rc)
     assert series["homelab_check_success"] == success
     deadline = component_check("host-maintenance", job)["deadline_s"]
     assert series["homelab_check_deadline_seconds"] == str(deadline)
     assert code == 0
     assert (f"{job} failed: exit" in out) == (success == "0")
+
+
+@pytest.mark.parametrize(
+    ("rc", "purge_rc", "named"),
+    [(100, 0, "autoremove"), (0, 1, "purge")],
+)
+def test_the_autoremove_job_runs_both_halves_and_names_the_failed_one(
+    tmp_path, rc, purge_rc, named
+):
+    _, out, _ = _run(tmp_path, "apt-autoremove", rc, purge_rc)
+    assert "apt-get autoremove -y -q -o APT::AutoRemove::SuggestsImportant=false" in out
+    assert "purging --purge oldpkg" in out
+    assert f"the {named} half failed" in out
+    assert out.count("half failed") == 1
 
 
 def test_each_unit_runs_the_wrapper_with_the_check_its_rules_read():

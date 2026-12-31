@@ -77,10 +77,11 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
             dbus libpam-systemd; \
         apt-get install -y --no-install-recommends --download-only acl apparmor \
             libvirt-clients libvirt-daemon-system multipath-tools netcat-openbsd nfs-common \
-            open-iscsi qemu-system-x86 qemu-utils virtinst xorriso zsh; \
+            open-iscsi qemu-system-x86 qemu-utils systemd-container virtinst xorriso zsh; \
         apt-get install -y --no-install-recommends --download-only acl apparmor apt-utils bat \
             btop chafa fd-find gron lua5.4 mosquitto-clients multipath-tools \
-            netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace zsh \
+            netcat-openbsd nfs-common nodejs open-iscsi shellcheck squid-openssl strace \
+            systemd-container zsh \
             zsh-autosuggestions zsh-syntax-highlighting; \
     fi
 
