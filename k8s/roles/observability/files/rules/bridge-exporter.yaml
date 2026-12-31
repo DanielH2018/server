@@ -150,18 +150,6 @@ groups:
             or change the doc and monitor-bridge's list together.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN uptime_robot_monitors '`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
-      - alert: LongMuteLineRefused
-        expr: homelab_check_success{job="monitor-bridge", check="long_mute"} == 0
-        labels:
-          severity: warning
-          service: alertmanager
-        annotations:
-          summary: 'alertmanager: a mute has lasted a day, and Discord refused the line about it.'
-          description: >-
-            An alert has been muted for a day, and the bridge could not post its line about it. Open
-            Karma to see the mute. Its DOWN line:
-            `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN long_mute '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longmutelinerefused
       - alert: DomainRegistrationUnreadable
         expr: homelab_check_success{job="monitor-bridge", check="domain_registration"} == 0
         for: 10m

@@ -149,7 +149,7 @@ class State:
         (`checks.domain_registration`).
       uptime_robot_probe: The Uptime Robot console cache (`checks.uptime_robot`).
       long_mute_posted: Whether the line about the present mute has gone out
-        (`checks.notify.check_long_mute`). A restart during a mute posts it a second time.
+        (`checks.notify.post_long_mute`). A restart during a mute posts it a second time.
       etags: `Sources.get_json_cached`'s last `(ETag, body)` per URL.
     """
 

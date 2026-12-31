@@ -16,7 +16,7 @@ import urllib.error
 from bridge.config import Config
 from bridge.sources import Sources
 from bridge.streaks import StampedCache
-from bridge.common import HTTP_TIMEOUT
+from bridge.common import HTTP_TIMEOUT, log
 from bridge.types import CheckResult, as_object
 from verdicts.notify import discord_webhook_ok
 
@@ -167,34 +167,31 @@ def check_discord(
     return CheckResult(False, msg, [failed])
 
 
-def check_long_mute(cfg: Config, src: Sources) -> tuple[bool, str]:
-    """Posts one line to Discord when a mute has been active for a day. (ok, msg).
+def post_long_mute(cfg: Config, src: Sources) -> None:
+    """Posts one line to Discord when a mute has been active for a day.
 
-    The line goes to the webhook itself and pings nobody. Down only when Discord refuses it, and
-    the next cycle posts again.
+    The line goes to the webhook itself and pings nobody. A refused post or a failed read is
+    logged, and the next cycle tries again.
     """
     if not cfg.DISCORD_WEBHOOK_URL:
-        return True, "long-mute line disabled (no Discord webhook)"
-    hours = src.prom_scalar(MUTED_HOURS)
-    if hours is None:
-        return True, "Alertmanager exports no silence count"
-    msg = "alerts were muted for %.0f of the last 24 hours" % hours
-    if hours < MUTE_OVER_HOURS:
-        src.state.long_mute_posted = False
-    if hours < LONG_MUTE_HOURS or src.state.long_mute_posted:
-        return True, msg
+        return
     try:
+        hours = src.prom_scalar(MUTED_HOURS)
+        if hours is None:
+            return
+        if hours < MUTE_OVER_HOURS:
+            src.state.long_mute_posted = False
+        if hours < LONG_MUTE_HOURS or src.state.long_mute_posted:
+            return
         src.post_json(
             cfg.DISCORD_WEBHOOK_URL + "?wait=true",
             {
-                "content": "alertmanager: %s. Karma lists each mute and who made it."
-                % msg,
+                "content": "alertmanager: alerts were muted for %.0f of the last 24 hours. "
+                "Karma lists each mute and who made it." % hours,
                 "allowed_mentions": {"parse": []},
             },
         )
     except Exception as e:
-        return False, _redact(
-            "Discord refused the long-mute line: %s" % e, [cfg.DISCORD_WEBHOOK_URL]
-        )
+        log(_redact("long-mute line failed: %s" % e, [cfg.DISCORD_WEBHOOK_URL]))
+        return
     src.state.long_mute_posted = True
-    return True, msg

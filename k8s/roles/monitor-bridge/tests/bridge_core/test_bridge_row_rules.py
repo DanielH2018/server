@@ -29,7 +29,7 @@ RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 DOCS = "https://docs.daniel-hunter.com"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
 HOLD_FOR = "10m"
-UNHELD = frozenset({"arr_queue", "maintainerr", "long_mute"})
+UNHELD = frozenset({"arr_queue", "maintainerr"})
 
 GATES = {"wan_reachable": "WANUnreachable", "b2_reachable": "B2Unreachable"}
 

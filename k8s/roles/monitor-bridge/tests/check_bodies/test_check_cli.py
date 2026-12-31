@@ -81,6 +81,24 @@ def test_no_arguments_means_loop_forever_and_export(cfg):
     assert _gauge(wired, "n8n") == 1.0
 
 
+def test_only_the_looping_pod_posts_the_long_mute_line(monkeypatch):
+    posted = []
+    monkeypatch.setattr(cli, "post_long_mute", lambda cfg, src: posted.append(src))
+    wired = _silence([])
+
+    class _Slept(Exception):
+        pass
+
+    def _sleep(seconds):
+        raise _Slept
+
+    assert cli.main(["--once"], **wired) == 0
+    assert posted == []
+    with pytest.raises(_Slept):
+        cli.main([], sleep=_sleep, **wired)
+    assert posted == [wired["sources"]]
+
+
 def test_the_loop_publishes_the_deploy_pipeline_gauges_after_the_checks_run():
     """The family runs in the looping pod, after the cycle's checks, on the one `Sources`."""
     ran = []

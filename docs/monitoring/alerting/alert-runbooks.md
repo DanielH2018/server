@@ -40,15 +40,6 @@ the resends are failing too.
 - Look in Karma for an alert group that changes on every evaluation and so sends on every
   `group_interval`.
 
-### `LongMuteLineRefused`
-
-The bridge posts one line to Discord when a mute has been active for 23 of the last 24 hours. It
-posts to the webhook itself, because a mute can cover any alert. This fires when Discord refuses
-that line.
-
-- Open Karma and read the mute: who made it, what it matches and when it ends.
-- Read the reason in the bridge's DOWN line. `DiscordWebhookDown` covers a dead webhook.
-
 ### `WarningUnresolved`
 
 A warning has fired for 48 hours, so it pages as a critical. The `escalated_from` label names

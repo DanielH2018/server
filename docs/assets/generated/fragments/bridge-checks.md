@@ -7,7 +7,6 @@
 | `ha_trusted_proxies` | none |  |  |
 | `ha_repairs` | none |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
-| `long_mute` | none |  | `monitoring/alerting/alert-runbooks` |
 | `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering` |
 | `r2_etcd_lock` | `wan_reachable` |  | `adr/background/longhorn-backup-tiering` |
 | `cloudflare_ips_drift` | `wan_reachable` |  |  |
