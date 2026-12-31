@@ -123,6 +123,7 @@ WEBHOOK = "DEPLOY_DISCORD_WEBHOOK"
 SUSPENDED_POST = "Post the suspended-changed hold"
 # (job, the reading step's id or name, its env key, the output it reads).
 HANDOFFS = (
+    ("publish", "push", "POSITION", "needs.contexts.outputs.position"),
     ("promote", SUSPENDED_POST, "HOLD", "steps.decide.outputs.suspended_hold"),
     ("promote", SUSPENDED_POST, WEBHOOK, f"secrets.{WEBHOOK}"),
     ("tag", "move", "TARGET", "needs.promote.outputs.target"),
@@ -152,7 +153,12 @@ HANDOFFS = (
     ),
 )
 # The step each job's outputs come from.
-WRITERS = {"promote": "decide", "tag": "move", "settle": "apply"}
+WRITERS = {
+    "contexts": "ancestry",
+    "promote": "decide",
+    "tag": "move",
+    "settle": "apply",
+}
 AFTER_DECIDE = ("tag", "verify", "verdict-status", "settle", "post", "reconcile")
 
 
