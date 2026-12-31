@@ -12,6 +12,7 @@ import pytest
 from _autodeploy import (
     _K8S_ROLES,
     _auto_deployable,
+    _role_defaults,
     _roles,
 )
 from _k8s_render import rendered_role_texts
