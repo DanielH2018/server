@@ -1,9 +1,9 @@
 """A systemd timer's triggers read from its unit text, and a daily `OnCalendar=` expanded.
 
 Its readers include `test_renderer_host_update_limits.py`, which bounds the longest gap
-between two updater fires, the landing's host wait (`land_lib/host_wait.py`), which needs the
-fires after a merge, and `test_updater_package.py`, which reads `TimeoutStartSec=`. Each reads
-the unit as the host renderer emits it, so none asks systemd on the machine it runs on.
+between two updater fires, the docs catalog's `catalog_lib/package_timers.py`, and
+`test_updater_package.py`, which reads `TimeoutStartSec=`. Each reads the unit as the host
+renderer emits it, so none asks systemd on the machine it runs on.
 
 Only the forms the host packages use are read. Anything else raises `ValueError`, so a
 schedule no reader can expand fails rather than reads as some other schedule.

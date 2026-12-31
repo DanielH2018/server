@@ -17,6 +17,8 @@ from _host_packages import text
 import pytest
 
 from lib.proc_testing import fake_bin, run, write_exec
+from lib.repo_paths import REPO
+from lib.systemd_timer import timer_settings
 from renderer.renderer_lib import host as host_mode
 
 SCRIPT = "/usr/lib/homelab/homelab-updater-poll"
@@ -45,6 +47,23 @@ def test_each_host_ships_the_script_and_links_the_timer(packages, name):
     assert "homelab-updater-poll.timer" in package.enable_links()
     # The updater's own timer stays armed as the fallback.
     assert "homelab-updater.timer" in package.enable_links()
+
+
+def test_every_hosts_poll_runs_each_minute():
+    # The landing waits one fixed limit for every host: `host_wait.py:HOST_LIMIT_S`.
+    names = sorted(p.parent.name for p in (REPO / "hosts").glob("*/package.yml"))
+    assert set(HOSTS) <= set(names)
+    for name in names:
+        package = _host_packages.package(name)
+        timer = f"{UNITS}/homelab-updater-poll.timer"
+        dropins = [
+            text(package, dst)
+            for dst in sorted(package.files)
+            if dst.startswith(f"{timer}.d/")
+        ]
+        triggers, _ = timer_settings(text(package, timer), dropins)
+        assert triggers["OnUnitActiveSec"] == ["1min"], name
+        assert "homelab-updater-poll.timer" in package.enable_links(), name
 
 
 # ioprio class numbers, as `ionice -c` takes them: a lower number is served first.
