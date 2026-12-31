@@ -158,15 +158,16 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 # selectors that Loki accepts and `alloy validate` does not build the components.
 # otelcol-contrib validates the observability role's rendered collector config, so a collector
 # bump that refuses a key fails its PR rather than crash-looping the DaemonSet.
-# scripts/validate/alert_tools.sh provisions promtool, amtool and otelcol-contrib at the
-# observability role's image tags, lokitool and alloy at loki-homelab's, and pint at its own
-# pin, into alert-tools/ under the git common dir, shared by every worktree of the clone. CI's `alert_rules.py --prove-red` step
-# is the tools' red proof.
+# loki and traefik load the rendered Loki and Traefik configs, because each refuses to start on a
+# key it does not know, and Traefik's Deployment stops the old pod first.
+# scripts/validate/alert_tools.sh provisions each tool at its server's image tag, and pint at its
+# own pin, into alert-tools/ under the git common dir, shared by every worktree of the clone.
+# CI's `alert_rules.py --prove-red` step is the tools' red proof.
 #
 # The `files` regex names every input the hook reads, because a PR run skips a hook no
 # changed file matches: the role's rule, rule-test and Alertmanager sources and the templates
 # that render them, and the collector's template; loki-homelab's rule files, its builder and payload templates and its defaults, which
-# list the groups and pin lokitool's version; the pint configs; its defaults, whose image tags
+# list the groups and pin lokitool's version; the traefik role's builder, static config and defaults; the pint configs; its defaults, whose image tags
 # set the tool versions; the inventory and
 # the scrape_jobs filter, which feed prometheus.yml's loops; and the render's import closure,
 # as validate-render-templates names it. pass_filenames = false, so prek runs one instance and
@@ -177,11 +178,11 @@ files = "^(k8s/roles/observability/files/dashboards/.*\\.json|k8s/roles/observab
 [[repos.hooks]]
 id = "validate-alert-rules"
 priority = 100
-name = "Validate the alert plane and the Alloy and collector configs with promtool, amtool, pint, lokitool, alloy and otelcol-contrib"
+name = "Validate the alert plane and the Alloy, collector, Loki and Traefik configs with the programs that load them"
 entry = "uv run --frozen python scripts/validate/alert_rules.py --skip-passed"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
+files = "^(hosts/lib/host_lib\\.py|hosts/[^/]+/package\\.yml|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/observability/(files/rules|tests/rules|files/alertmanager|tests/alertmanager)/.*|k8s/roles/loki-homelab/(files/rules/.*|builder\\.py|templates/config/.*|defaults/main\\.yml)|k8s/roles/observability/(builder\\.py|builder_lib/.*|templates/config/.*)|k8s/roles/observability/defaults/main\\.yml|k8s/roles/traefik/(builder\\.py|builder_lib/.*|templates/config/traefik\\.yml\\.j2|defaults/main\\.yml)|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml|scripts/validate/alert_.*|scripts/validate/pint/.*)$"
 
 # A hidden file is never staged, so no `files` pattern can trigger this: it runs on every commit.
 [[repos.hooks]]
