@@ -182,7 +182,7 @@
                       format:
                           type: number
                     - label: Down
-                      query: round(sum(rate(qbittorrent_session_download_bytes[1m])))
+                      query: round(sum(rate(qbittorrent_session_download_bytes[3m])))
                       format:
                           type: bibyterate
                           options:

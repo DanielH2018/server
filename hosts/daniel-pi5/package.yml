@@ -9,6 +9,7 @@ description: daniel-pi5's homelab host package
 # DECIDED: the host's own node exporter, not the cluster's DaemonSet (2026-12-25). A DaemonSet pod
 # on a Pi that is down never becomes ready, and that fails the deploy that rolled it. The
 # DaemonSet's rules also expect the /boot and /boot/efi mounts, which a Pi lacks.
+# DECIDED: no `pi-log-forwarder` (2026-12-31). This Pi's logs stay on the device.
 # DECIDED: no `k3s-gates`, and no entry in `NODES` in hosts/lib/k3s_gates.py (2026-12-29). A Pi
 # that is down would hold back every k3s upgrade. The Plan `k3s-pi` upgrades its k3s last, behind
 # its own checks, and nothing waits for it (docs/adr/0025).

@@ -260,7 +260,7 @@ groups:
       # `escalate: "false"` keeps it a warning.
       - alert: K8sJobCreationRateHigh
         expr: |
-          sum(rate(apiserver_request_total{job="kubernetes-apiserver", resource="jobs", verb="POST", code=~"2.."}[1h])) * 3600 > 100
+          sum(rate(apiserver_request_total{job="kubernetes-kubelet", instance="daniel-box", resource="jobs", verb="POST", code=~"2.."}[1h])) * 3600 > 100
         for: 2h
         labels:
           severity: warning
