@@ -19,12 +19,11 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route �
 - **Must deploy before `zigbee2mqtt`** — z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
-- **LAN address, on its way out:** a MetalLB LoadBalancer Service pinned to `mqtt_k8s_vip`. No client
-  uses it. It goes in a deploy of its own, after the deploy that moves its probe to the Service name.
-- **The one client outside the cluster** is `scripts/z2m/set_device_option.sh`, the
-  `z2m-device-setting` skill's publisher, which reads the ClusterIP with `kubectl` and runs on
-  daniel-box alone. The NetworkPolicy admits the cni0 gateway addresses and three pod labels, so it
-  refuses the script on daniel-server and any device on the LAN.
+- **No LAN address.** The broker answers on its ClusterIP alone. The one client outside the
+  cluster is `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher,
+  which reads that address with `kubectl` and runs on daniel-box alone. The NetworkPolicy admits
+  the cni0 gateway addresses and three pod labels, so it refuses the script on daniel-server. A
+  LAN device that needs the broker needs a LoadBalancer Service and a rule in the NetworkPolicy.
 - **Persists:** `mosquitto-data` (`longhorn-nobackup`, 1Gi) — retained messages and QoS session
   state only, which the three known clients republish on reconnect; nothing worth a B2
   transaction.
