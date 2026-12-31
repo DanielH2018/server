@@ -142,11 +142,6 @@ MUST_KEEP = [
         "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
     ),
     (
-        "kube-state-metrics",
-        "kube_service_status_load_balancer_ingress",
-        "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
-    ),
-    (
         "flux",
         "gotk_reconcile_duration_seconds_count",
         "_sum and _count survive the bucket drop, so reconcile rates stay available",
