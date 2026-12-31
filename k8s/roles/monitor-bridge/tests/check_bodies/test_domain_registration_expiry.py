@@ -1,4 +1,4 @@
-"""A days-to-expiry metric for the domain's registration, and the rules that alert on it (#8519).
+"""A days-to-expiry metric for the domain's registration, and the rule that alerts on it (#8519).
 
 The rules are found by what they watch, not by a name the fix has yet to choose: a shipped alert
 whose name or expression mentions the domain registration, RDAP or whois. The pytest shards
@@ -10,34 +10,24 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/check_bodies/test_domain_regis
 
 import re
 from _helpers import K8S_ROLES, REPO, load_yaml
-from lib.json_types import as_list, as_object, as_object_list
+from lib.json_types import as_object, as_object_list
 from lib.proc_testing import run
 
 OBSERVABILITY = K8S_ROLES / "observability"
 MONITOR_BRIDGE = K8S_ROLES / "monitor-bridge"
 SUBJECT = re.compile(r"domain|registration|rdap|whois", re.IGNORECASE)
-WARN_DAYS = 25
-PAGE_DAYS = 14
+EXPIRY_DAYS = 25
 
 
 def _shipped_rules() -> list[tuple[str, dict]]:
-    defaults: dict = as_object(
-        load_yaml(OBSERVABILITY / "defaults" / "main.yml"), "defaults/main.yml"
-    )
-    names: list = as_list(
-        defaults["observability_rule_groups"], "observability_rule_groups"
-    )
     shipped = []
-    for name in names:
+    for path in sorted((OBSERVABILITY / "files" / "rules").glob("*.yaml")):
         file_groups: list[dict] = as_object_list(
-            as_object(
-                load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml"),
-                f"{name}.yaml",
-            )["groups"],
-            f"{name}.yaml groups",
+            as_object(load_yaml(path), path.name)["groups"],
+            f"{path.name} groups",
         )
         shipped += [
-            (name, rule)
+            (path.stem, rule)
             for group in file_groups
             for rule in group["rules"]
             if "alert" in rule
@@ -67,16 +57,13 @@ def _metrics(expr: str) -> set[str]:
     return set(re.findall(r"\b([a-z][a-z0-9]*_[a-z0-9_]+)\b(?!\s*\()", expr))
 
 
-def test_monitor_bridge_exports_the_metric_both_rules_read():
-    warn_metrics = _metrics(_rule_at(WARN_DAYS)[1]["expr"])
-    page_metrics = _metrics(_rule_at(PAGE_DAYS)[1]["expr"])
-    shared = warn_metrics & page_metrics
-    assert shared, "the warning and the page read no metric in common"
+def test_monitor_bridge_exports_the_metric_the_rule_reads():
+    metrics = _metrics(_rule_at(EXPIRY_DAYS)[1]["expr"])
     tracked = run(
         ["git", "ls-files", str(MONITOR_BRIDGE / "files")],
         cwd=REPO,
         check=True,
     ).stdout.split()
     code = "\n".join((REPO / p).read_text() for p in tracked if p.endswith(".py"))
-    emitted = {m for m in shared if m in code}
-    assert emitted, f"no monitor-bridge module emits {sorted(shared)}"
+    emitted = {m for m in metrics if m in code}
+    assert emitted, f"no monitor-bridge module emits {sorted(metrics)}"

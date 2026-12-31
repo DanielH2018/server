@@ -42,7 +42,7 @@ tests:
                 left one node behind, or has been absent, so the skew cannot be judged. Read
                 `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
                 docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#pause-and-resume
       - eval_time: 2h
         alertname: K3sUpgradeJobFailed
         exp_alerts: []
@@ -73,7 +73,7 @@ tests:
                 left one node behind, or has been absent, so the skew cannot be judged. Read
                 `kubectl get nodes`, then `kubectl -n system-upgrade get plans`.
                 docs/recovery/upgrades/k3s-upgrade.md says how to finish or retry it.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#pause-and-resume
 
   # daniel-pi5 alone is behind: only its own rule fires, after a day, across a 20-minute gap in
   # the scrape.
@@ -183,7 +183,7 @@ tests:
                 Plan's conditions with `kubectl -n system-upgrade get plans`, then the Job's pods. A
                 refusing prepare gate that outlasts the Job deadline ends here too.
                 docs/recovery/upgrades/k3s-upgrade.md says how to clear the hold and retry.
-              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/
+              runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#after-merging-the-pin
       - eval_time: 2h
         alertname: K3sUpgradeJobFailed
         exp_alerts: *failed

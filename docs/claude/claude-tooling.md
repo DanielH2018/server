@@ -676,8 +676,8 @@ check-config` on the Alertmanager config. It runs `pint --offline lint` on the r
 with `scripts/validate/pint/offline.hcl`, which requires every alert to carry a `severity` of
 `critical`, `warning` or `info`. It also fails a render that lost a Go template
 expression from `k8s/roles/observability/templates/config/alertmanager.yml.j2`, which `amtool` cannot see. Before the tools
-run, it holds the rule files to the conventions `promtool` does not check: each group listed
-in `observability_rule_groups`, a literal `severity`, a `service` that is literal, taken
+run, it holds the rule files to the conventions `promtool` does not check: each file
+in the rendered `prometheus-rules` ConfigMap, a literal `severity`, a `service` that is literal, taken
 from the workload-to-service recording rule with its `unmapped` fallback, or taken from one scrape job
 whose every target sets it, one `Watchdog` at most,
 no `${`, a test case that asserts each rule's own `service` and `severity` or those of a
@@ -707,9 +707,8 @@ because the script ignores the flag where `CI` is set.
 
 The hook also checks the `loki-homelab` ruler's LogQL rules in
 `k8s/roles/loki-homelab/files/rules/`. It runs `lokitool rules lint --dry-run` on each
-file, which parses every expression. It fails when the files, `loki_homelab_rule_groups` and
-the rendered `loki-homelab-rules` ConfigMap's keys disagree, because a file the list does not
-name never reaches the ruler. LogQL has no `promtool test rules` counterpart, so the
+file, which parses every expression. It fails when the files and the rendered
+`loki-homelab-rules` ConfigMap's keys disagree. LogQL has no `promtool test rules` counterpart, so the
 conventions above do not apply to these files.
 
 The hook also loads five rendered server configs with the program that reads each one: Alloy's,

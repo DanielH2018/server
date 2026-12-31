@@ -8,6 +8,7 @@ stubs.
 import hashlib
 
 import pytest
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, run, write_exec
 from lib.repo_paths import REPO
@@ -67,6 +68,7 @@ def _run(
         ["bash", str(script)],
         env={
             "TEXTFILE_DIR": str(textfile_dir),
+            "CHECK_LIST": installed_check_list(tmp_path),
             "PATH": "/usr/bin:/bin",
             **(env or {}),
         },
@@ -144,8 +146,18 @@ def test_a_token_fault_is_flagged(tmp_path, token, stamp, named):
     assert named in logged
 
 
+def _reader(status: str, causes: str = "", metrics: str = "") -> str:
+    """A `uv` stub's body: the reader's one verdict line and the two files it fills."""
+    return (
+        "#!/bin/bash\n"
+        f"printf '%s' '{causes}' >\"${{@: -2:1}}\"\n"
+        f"printf '%s' '{metrics}' >\"${{@: -1}}\"\n"
+        f"printf '{status}\\ta message\\n'\n"
+    )
+
+
 def test_a_reader_verdict_is_written_and_a_boot_grace_run_writes_nothing(tmp_path):
-    reader = "printf 'down\\tbackups in Error state\\n'\n"
+    reader = _reader("down")
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     assert series['homelab_check_success{check="longhorn-backup-health"}'] == "0"
@@ -162,10 +174,7 @@ def test_a_reader_verdict_is_written_and_a_boot_grace_run_writes_nothing(tmp_pat
 
 
 def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
-    reader = (
-        "printf 'detail\\ttier-coverage\\ndetail\\tetcd-s3\\n"
-        "down\\tvolume uncovered; etcd snapshot stale\\n'\n"
-    )
+    reader = _reader("down", causes="tier-coverage etcd-s3")
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     details = {k: v for k, v in series.items() if k.startswith("homelab_check_detail")}
@@ -175,12 +184,12 @@ def test_each_problem_class_the_reader_names_is_a_detail_series(tmp_path):
     }
 
 
-def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_path):
-    reader = (
-        "printf 'detail\\tfailed-restore\\nfailed-restore\\tnotes-data\\t7\\n"
-        "failed-restore\\tairflow-postgres-data-19\\t-1\\n"
-        "down\\tvolumes failed\\n'\n"
-    )
+def test_the_readers_metric_lines_reach_the_textfile(tmp_path):
+    lines = [
+        f'homelab_restore_failed_days_left{{check="longhorn-backup-health",volume="{pvc}"}} {days}'
+        for pvc, days in (("notes-data", 7), ("airflow-postgres-data-19", -1))
+    ]
+    reader = _reader("down", causes="failed-restore", metrics="\n".join(lines))
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     name = 'homelab_restore_failed_days_left{check="longhorn-backup-health",volume='
@@ -191,7 +200,7 @@ def test_each_volume_that_failed_its_restore_test_is_a_series_of_its_days(tmp_pa
 
 
 def test_a_crashed_reader_writes_red_with_no_detail_series(tmp_path):
-    reader = "printf 'detail\\ttier-coverage\\n'\nexit 1\n"
+    reader = _reader("down", causes="tier-coverage") + "exit 1\n"
     textfile_dir = _run(tmp_path, "longhorn-backup-health", uv_body=reader)
     series = _series(textfile_dir, "longhorn-backup-health")
     assert series['homelab_check_success{check="longhorn-backup-health"}'] == "0"

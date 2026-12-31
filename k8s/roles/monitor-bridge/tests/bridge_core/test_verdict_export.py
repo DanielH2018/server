@@ -39,7 +39,7 @@ def _cycle(cfg):
 
     check.run_once(
         cfg,
-        FakeSources(prom_vector=lambda q: []),
+        FakeSources(),
         [Check("boom", boom), Check("after", mk(ran, "after"))],
         export=export,
     )
@@ -78,7 +78,7 @@ def _served_rows():
             else c
             for c in registry.build_checks()
         ],
-        "sources": FakeSources(prom_vector=lambda q: []),
+        "sources": FakeSources(),
         "exposition": deploy_pipeline.Exposition(),
         "check_exposition": export,
     }
@@ -114,7 +114,7 @@ def test_a_down_row_serves_its_members_and_an_up_row_serves_none(cfg):
     export = verdict_export.CheckExposition(cfg.INTERVAL)
     check.run_once(
         cfg,
-        FakeSources(prom_vector=lambda q: []),
+        FakeSources(),
         [
             Check(
                 "down", lambda _c, _s: CheckResult(False, "2 bad", ["zeta", "alpha"])

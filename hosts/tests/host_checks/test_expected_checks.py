@@ -29,7 +29,9 @@ SERIES = re.compile(
     r'homelab_check_expected_deadline_seconds\{check="([^"]+)",severity="(\w+)"'
     r'(?:,own_rule="(\w+)")?\} (\d+)'
 )
-WRITES = re.compile(r"write_check_textfile|homelab_check_deadline_seconds")
+WRITES = re.compile(
+    r"write_listed_check|finish_check|write_check_textfile|homelab_check_deadline_seconds"
+)
 # Its rule holds 7 minutes so that the unit's own hook pages first.
 LEFT_OUT = {"homelab-claude-triage-poll.timer"}
 RULES = K8S_ROLES / "observability" / "files" / "rules"
@@ -67,7 +69,7 @@ LISTED = {
     "claude-pipeline-timeline": Listed(BOX, 174900),
     "claude-update": Listed(NODES, 612000),
     "claude-worktree-sweep": Listed(NODES, 1213500),
-    "disk-health": Listed(BOX, 1500, "critical"),
+    "disk-health": Listed(BOX, 1500),
     "docs-refresh": Listed(BOX, 46800),
     "etcd-restore-drill-egress-fence": Listed(SERVER, 691200),
     "etcd-restore-drill-list-only": Listed(BOX, 176400),
@@ -78,10 +80,10 @@ LISTED = {
     "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
     "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
     "host-pod-egress": Listed(NODES, 7200),
-    "kubelet-shutdown-lock": Listed(NODES + PI5, 900, own_rule="KubeletShutdownLockMissing"),
+    "kubelet-shutdown-lock": Listed(NODES + PI5, 900),
     "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
-    "pi-power-wake": Listed(PI, 900, own_rule="PiPowerWakeFailed"),
-    "pi-wireguard": Listed(PI, 900, own_rule="PiWireguardFailed"),
+    "pi-power-wake": Listed(PI, 900),
+    "pi-wireguard": Listed(PI, 900),
     "recovery-kit": Listed(BOX, 90000),
     "renovate-agent": Listed(BOX, 100800),
     "renovate-lookups": Listed(BOX, 14400, own_rule="RenovateLookupsFailing"),

@@ -134,8 +134,7 @@ class State:
     """Every counter and cache a check body carries from one cycle to the next.
 
     Attributes:
-      down_streaks: Consecutive-down count per check name, advanced through `down_streak()` and
-        reset to 0 by each check on an `ok` result, or through `confirmed()`.
+      down_streaks: Consecutive-down count per check name, kept by `confirmed()`.
       n8n_streaks: Per-workflow consecutive-failure streaks (`checks.service.check_n8n`).
       b2_probe: The B2 gate's cache (`checks.b2.check_b2_reachable`).
       b2_storage: When the last completed B2 listing ran and its verdict, or None before the
@@ -149,7 +148,7 @@ class State:
         (`checks.domain_registration`).
       uptime_robot_probe: The Uptime Robot console cache (`checks.uptime_robot`).
       long_mute_posted: Whether the line about the present mute has gone out
-        (`checks.notify.check_long_mute`). A restart during a mute posts it a second time.
+        (`checks.notify.post_long_mute`). A restart during a mute posts it a second time.
       etags: `Sources.get_json_cached`'s last `(ETag, body)` per URL.
     """
 
@@ -177,23 +176,3 @@ class State:
     )
     long_mute_posted: bool = False
     etags: dict[str, tuple[str, JsonValue]] = field(default_factory=dict)
-
-
-def down_streak(
-    count: int, threshold: float, msg: str, grace_note: str
-) -> tuple[int, bool, str]:
-    """Pure consecutive-down hysteresis step shared by every per-check grace mechanism.
-
-    Call on a DOWN result — the caller resets its own counter to 0 on
-    `ok`. Increments `count` and returns (new_count, hold_ok, out_msg): while under
-    `threshold` it holds `up` with a "down streak n/N (<grace_note>): msg" note; the
-    `threshold`'th straight down pages with "msg (n cycles)".
-    """
-    count += 1
-    if count < threshold:
-        return (
-            count,
-            True,
-            "down streak %d/%d (%s): %s" % (count, threshold, grace_note, msg),
-        )
-    return count, False, "%s (%d cycles)" % (msg, count)

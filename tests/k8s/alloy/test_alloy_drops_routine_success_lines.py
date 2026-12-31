@@ -311,6 +311,10 @@ SHIPPED = {
         _ACCESS_LOG,
         _access("POST", "/api/secondfactor/totp"),
     ),
+    "access-log-consent-answered": (
+        _ACCESS_LOG,
+        _access("POST", "/api/oidc/consent"),
+    ),
     "flux-apply-that-created-an-object": (
         _FLUX,
         _apply(

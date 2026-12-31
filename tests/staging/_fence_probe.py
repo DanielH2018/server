@@ -16,6 +16,7 @@ import subprocess
 
 from lib.estate import host_vars, shared_vars
 from _helpers import REPO
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib import yaml_fast
 from lib.json_types import as_object
@@ -234,6 +235,7 @@ def run_fence(
             "EVIDENCE": str(evidence),
             "VERDICT": str(verdict),
             "STUB_POD_IP": pod_ip,
+            "CHECK_LIST": installed_check_list(tmp_path),
             "LOGGER_CALLS": str(tmp_path / "logger-calls"),
         },
         capture_output=True,

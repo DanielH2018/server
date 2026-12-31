@@ -25,19 +25,12 @@ RESET_JOBS = ("reset-check", "reset-move")
 # The job that fails a run started by an account off the starter list.
 REFUSE_JOB = "refuse-starter"
 
-# Every job runs only for a successful push run of CI on master in this repository.
-TRIGGER_GUARDS = (
-    "github.event.workflow_run.conclusion == 'success'",
-    "github.event.workflow_run.event == 'push'",
-    "github.event.workflow_run.head_branch == 'master'",
-    "github.event.workflow_run.head_repository.full_name == github.repository",
-)
 # DanielClaudeBot holds write access, so without this it could dispatch reset_to_last_good.
 STARTER_GUARD = (
     "(github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || "
     'contains(fromJSON(\'["DanielH2018", "github-actions[bot]"]\'), github.triggering_actor))'
 )
-# A dispatch reaches every job, so every job also requires master's copy of the file.
+# A dispatch of a branch runs that branch's copy of the file, so every job requires master's.
 REF_GUARD = "github.ref == 'refs/heads/master'"
 # The reset jobs run only for a dispatch of master's copy that sets the input.
 RESET_GUARDS = (
@@ -101,7 +94,7 @@ CONCURRENCY = {
     "reset-move": "promote-reset",
 }
 
-RENDER_REF = "${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}"
+RENDER_REF = "${{ inputs.sha || github.sha }}"
 CHECKED_REF = "${{ needs.contexts.outputs.sha }}"
 PROMOTE_REF = "${{ github.sha }}"
 # Each job that checks out, the ref it checks out, and whether it needs the full history.
@@ -118,11 +111,11 @@ CHECKOUTS = {
 NO_CHECKOUT = ("publish", "tag", "verdict-status", "settle", "reconcile", "reset-move")
 # The ancestry step must read the dispatched commit, never the workflow's own `github.sha`.
 DISPATCHED_SHA = "inputs.sha"
-HEAD_SHA = "workflow_run.head_sha"
 WEBHOOK = "DEPLOY_DISCORD_WEBHOOK"
 SUSPENDED_POST = "Post the suspended-changed hold"
 # (job, the reading step's id or name, its env key, the output it reads).
 HANDOFFS = (
+    ("publish", "push", "POSITION", "needs.contexts.outputs.position"),
     ("promote", SUSPENDED_POST, "HOLD", "steps.decide.outputs.suspended_hold"),
     ("promote", SUSPENDED_POST, WEBHOOK, f"secrets.{WEBHOOK}"),
     ("tag", "move", "TARGET", "needs.promote.outputs.target"),
@@ -152,8 +145,12 @@ HANDOFFS = (
     ),
 )
 # The step each job's outputs come from.
-WRITERS = {"promote": "decide", "tag": "move", "settle": "apply"}
-AFTER_DECIDE = ("tag", "verify", "verdict-status", "settle", "post", "reconcile")
+WRITERS = {
+    "contexts": "ancestry",
+    "promote": "decide",
+    "tag": "move",
+    "settle": "apply",
+}
 
 
 def promote_row(**rows) -> dict:
@@ -185,15 +182,13 @@ def permission_problems(wf: Workflow, wanted: dict[str, dict]) -> list[str]:
 
 def trigger_problems(wf: Workflow) -> list[str]:
     found = []
-    run = triggers(wf).get("workflow_run") or {}
-    if run.get("workflows") != ["CI"] or run.get("types") != ["completed"]:
-        found.append("the workflow_run trigger is not CI's completed runs")
-    if run.get("branches") != ["master"]:
-        found.append("the workflow_run trigger is not filtered to master")
-    for banned in ("pull_request", "pull_request_target"):
-        if banned in triggers(wf):
-            found.append(f"the workflow triggers on {banned}")
-    return found
+    if (triggers(wf).get("push") or {}) != {"branches": ["master"]}:
+        found.append("the push trigger is not every push to master and no other")
+    return found + [
+        f"the workflow triggers on {event}"
+        for event in triggers(wf)
+        if event not in ("push", "workflow_dispatch")
+    ]
 
 
 def guard_problems(wf: Workflow) -> list[str]:
@@ -207,7 +202,7 @@ def guard_problems(wf: Workflow) -> list[str]:
         if STARTER_GUARD not in cond:
             found.append(f"{name}: its `if` lacks the starter guard")
             continue
-        guards = RESET_GUARDS if name in RESET_JOBS else (*TRIGGER_GUARDS, REF_GUARD)
+        guards = RESET_GUARDS if name in RESET_JOBS else (REF_GUARD,)
         guards += CLAUSES.get(name, ())
         found += [
             f"{name}: its `if` lacks the guard {guard}"
@@ -242,7 +237,7 @@ def checkout_problems(wf: Workflow) -> list[str]:
 def ancestry_problems(wf: Workflow) -> list[str]:
     contexts = job(wf, "contexts")
     ancestry, build = step_index(contexts, "ancestry"), step_index(contexts, "build")
-    recheck = step_index(contexts, "ci-recheck")
+    ci_wait = step_index(contexts, "ci-wait")
     if build is None:
         return ["contexts: has no step with id `build`"]
     if ancestry is None or "git merge-base --is-ancestor" not in str(
@@ -256,16 +251,17 @@ def ancestry_problems(wf: Workflow) -> list[str]:
         found.append("contexts: checks ancestry after the build step")
     if DISPATCHED_SHA not in str(steps(contexts)[ancestry].get("env")):
         found.append(f"contexts: the ancestry step does not read {DISPATCHED_SHA}")
-    if recheck is None or "promote.py ci-verdict" not in str(
-        steps(contexts)[recheck].get("run", "")
+    if ci_wait is None or "promote.py ci-verdict" not in str(
+        steps(contexts)[ci_wait].get("run", "")
     ):
-        found.append(
-            "contexts: runs no `promote.py ci-verdict` step with id `ci-recheck`"
-        )
-    elif recheck > build:
-        found.append(
-            "contexts: re-checks a dispatched commit's CI after the build step"
-        )
+        return [
+            *found,
+            "contexts: runs no `promote.py ci-verdict` step with id `ci-wait`",
+        ]
+    if {"if", "continue-on-error"} & steps(contexts)[ci_wait].keys():
+        found.append("contexts: the wait for CI can be skipped or ignored")
+    if ci_wait != len(steps(contexts)) - 1:
+        found.append("contexts: a step runs after the wait for CI")
     return found
 
 
@@ -296,12 +292,6 @@ def handoff_problems(wf: Workflow) -> list[str]:
             f"${{{{ steps.{WRITERS[writer]}.outputs.{key} }}}}"
         ):
             found.append(f"{writer}: output {key} is not its {WRITERS[writer]} step's")
-    later = [job(wf, name) for name in AFTER_DECIDE]
-    after_decide = steps(promote)[decide + 1 :] + [s for j in later for s in steps(j)]
-    if any(HEAD_SHA in str(step) for step in after_decide) or any(
-        HEAD_SHA in str(job.get("if", "")) for job in later
-    ):
-        found.append(f"a step after decide reads github.event.{HEAD_SHA}")
     return found
 
 

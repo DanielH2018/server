@@ -9,7 +9,6 @@ import hashlib
 import io
 import json
 import urllib.error
-from collections.abc import Callable
 from datetime import datetime, timezone
 from email.message import Message
 
@@ -59,7 +58,6 @@ def github(
     manifest: bytes | None = manifest_bytes(),
     last_good: bytes | None = manifest_bytes(),
     fail: str = "",
-    prom_vector: Callable[[str], list] | None = None,
 ) -> FakeSources:
     """A `FakeSources` answering the family's six GETs.
 
@@ -72,7 +70,6 @@ def github(
       manifest: `prod`'s manifest bytes, or None for a registry with no `prod` tag.
       last_good: `last-good`'s manifest bytes, or None for a registry with no such tag.
       fail: A URL fragment whose GET raises, as an unreachable source does.
-      prom_vector: The Prometheus answer, for a test that runs whole cycles.
     """
     variables = []
     if hold is not None:
@@ -119,13 +116,6 @@ def github(
             raise missing
         return body
 
-    if prom_vector is None:
-        return FakeSources(
-            get_json=get_json, get_json_cached=get_json_cached, get_bytes=get_bytes
-        )
     return FakeSources(
-        get_json=get_json,
-        get_json_cached=get_json_cached,
-        get_bytes=get_bytes,
-        prom_vector=prom_vector,
+        get_json=get_json, get_json_cached=get_json_cached, get_bytes=get_bytes
     )

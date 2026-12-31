@@ -13,6 +13,7 @@ import re
 import shlex
 import subprocess
 
+from _host_packages import installed_check_list
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, write_exec
 from lib.repo_paths import REPO as REPO_ROOT
@@ -294,6 +295,7 @@ def run(
         **os.environ,
         "PATH": path_with(binstub),
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
     }
     proc = subprocess.run(
         ["bash", str(script)], env=env, capture_output=True, text=True, timeout=60

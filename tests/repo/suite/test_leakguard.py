@@ -335,6 +335,7 @@ from pathlib import Path
 def test_the_check_library_writes_into_a_temp_textfile_dir():
     textfile_dir = Path(os.environ.get("TEXTFILE_DIR", "{_REAL_TEXTFILE_DIR}"))
     assert textfile_dir != Path("{_REAL_TEXTFILE_DIR}")
+    assert Path(os.environ["CHECK_LIST"]).parent == textfile_dir
     subprocess.run(
         ["bash", "-c", 'source {_CHECK_LIB} && write_check_textfile leakguard-probe 1 0 60'],
         check=True,
@@ -345,7 +346,12 @@ def test_the_check_library_writes_into_a_temp_textfile_dir():
 
 def test_the_plugin_points_the_textfile_dir_at_a_temp_directory(tmp_path: Path) -> None:
     proc = _run_child(
-        tmp_path, _WRITES_A_TEXTFILE, extra_env={"TEXTFILE_DIR": _REAL_TEXTFILE_DIR}
+        tmp_path,
+        _WRITES_A_TEXTFILE,
+        extra_env={
+            "TEXTFILE_DIR": _REAL_TEXTFILE_DIR,
+            "CHECK_LIST": f"{_REAL_TEXTFILE_DIR}/homelab-expected-checks.prom",
+        },
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 

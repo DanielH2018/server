@@ -147,6 +147,10 @@ def deployment(ctx: Context) -> Manifest:
     entry, domain = ctx["container_item"], ctx["domain"]
     port = entry["port"]
     hosts = f"homepage.{domain},homepage.local.{domain}"
+    # One uid for both containers, so the app owns the files the seed copies.
+    non_root = workload.hardened_security_context(
+        non_root=True, run_as_user=int(ctx["puid"]), run_as_group=int(ctx["pgid"])
+    )
     # Copy, not mount: homepage seeds its skeleton config into /app/config at startup and
     # that set grows with the image, so a read-only Secret mount crash-loops (EROFS). A
     # writable emptyDir seeded from the Secret keeps the repo's files winning.
@@ -155,7 +159,7 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["k8s_alpine_image"],
         "imagePullPolicy": "IfNotPresent",
         "command": ["sh", "-c", "cp -L /config-secret/* /config/"],
-        "securityContext": workload.hardened_security_context(),
+        "securityContext": non_root,
         "volumeMounts": [
             {
                 "name": "homepage-config",
@@ -182,14 +186,12 @@ def deployment(ctx: Context) -> Manifest:
         "image": ctx["homepage_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # Read-only root. docker-entrypoint.sh chowns the /app/config emptyDir to PUID/PGID
-        # and su-execs to them. The app writes its config skeleton there, and nothing else
-        # but /tmp.
-        "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID"]
-        ),
+        # Read-only root. The app writes its config skeleton to /app/config, and nothing
+        # else but /tmp.
+        "securityContext": non_root,
         "env": [
-            *workload.lsio_env(ctx),
+            # No PUID: docker-entrypoint.sh chowns files when it is set.
+            {"name": "TZ", "value": ctx["tz"]},
             # Homepage rejects any Host header not listed: the public host and the .local
             # host over WireGuard.
             {"name": "HOMEPAGE_ALLOWED_HOSTS", "value": hosts},

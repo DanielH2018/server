@@ -46,7 +46,7 @@ def test_the_service_runs_the_script_as_sys_user_and_logs_under_its_old_tag(pack
 def test_the_service_reports_a_clean_run(package):
     unit = _text(package, f"{UNITS}/homelab-worktree-sweep.service")
     assert re.search(
-        r"^ExecStartPost=\+.*write_check_textfile worktree-sweep 1 .* 612000 ",
+        r"^ExecStartPost=\+.*write_listed_check worktree-sweep 1 ",
         unit,
         re.M,
     )

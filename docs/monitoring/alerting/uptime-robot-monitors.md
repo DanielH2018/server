@@ -1,9 +1,12 @@
 # Uptime Robot Monitors
 
-Uptime Robot watches two public hostnames from outside the house. It is the one alerting system here
-that can tell whether the outside world reaches the homelab: DNS, Cloudflare, the public route and
-the WAN link. Alertmanager pages from inside the cluster, and
-[Healthchecks.io](healthchecks-io-deadman.md) catches silence.
+Uptime Robot watches two public hostnames from outside the house. Its checks are the outside view
+of the homelab: DNS, Cloudflare, the public route and the WAN link. Alertmanager pages from inside
+the cluster, and [Healthchecks.io](healthchecks-io-deadman.md) catches silence.
+
+One in-house alert reads whether those checks arrive. `PublicAddressUnreachable` fires when no
+public login request got a 200 for 30 minutes, and it counts on `Auth Health` asking every 5
+minutes. Expect it if you pause that monitor or lengthen its interval.
 
 **Nothing here is managed as code.** Every monitor was created by hand in the console at
 <https://dashboard.uptimerobot.com>, and this page is the only record of its settings. A change made

@@ -7,8 +7,11 @@ Typical usage example:
 
 import copy
 import functools
+import re
+from pathlib import Path
 
 from renderer.renderer_lib import host as host_mode
+from renderer.renderer_lib.host_checks import CHECK_LIST, SERIES
 
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi0", "daniel-pi5")
 
@@ -31,3 +34,26 @@ def text(shipped: host_mode.Package, path: str) -> str:
 def shipped_text(host: str, path: str) -> str:
     """The text of `path` as `host`'s package installs it."""
     return text(package(host), path)
+
+
+@functools.cache
+def _check_lists() -> str:
+    packages = [_rendered(host) for host in HOSTS]
+    return "".join(
+        p.files[CHECK_LIST][0].decode() for p in packages if CHECK_LIST in p.files
+    )
+
+
+def installed_check_list(directory: Path) -> str:
+    """Every host's check list as one file in `directory`, for a test's `CHECK_LIST`."""
+    # No `.prom` name, so a test that reads each textfile of `directory` does not read this one.
+    path = directory / "expected-checks.list"
+    path.write_text(_check_lists())
+    return str(path)
+
+
+def listed_deadline(check: str) -> str:
+    """The deadline the check lists hold for `check`."""
+    pattern = rf'^{SERIES}\{{check="{check}",.*\}} (\d+)$'
+    [found] = set(re.findall(pattern, _check_lists(), re.M))
+    return found

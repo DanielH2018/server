@@ -1,13 +1,12 @@
 """How Alertmanager groups and repeats each alert set: the settings a route inherits.
 
 `test_alertmanager_routing.py` proves which receivers a set reaches. This module reads the
-`group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A
-host-plane alert groups by `alertname` and `check`, so one fault on every host is one message. A
-warning that holds by design, labelled `escalate: "false"`, repeats daily instead of every 6h.
-daniel-pi0's warnings share one message at a slower pace, and its criticals do not. The workload
-warnings share one message, and `FluxNotReady` keeps a slower pace. A warning waits 15 minutes
-before its first message, and a failed critical ingress probe two minutes more than any critical.
-The rate-limit alert's window derives from the root route's `group_interval`.
+`group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A group
+is one `alertname`, `check` and `escalated_from`, so one alert on several services or hosts is one
+message. The workload warnings share one message. A warning that holds by design, labelled
+`escalate: "false"`, repeats daily instead of every 6h. A warning waits 15 minutes before its
+first message, and a failed critical ingress probe two minutes more than any critical. The
+rate-limit alert's window derives from the root route's `group_interval`.
 
 Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
 """
@@ -15,7 +14,7 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_grouping.py
 import re
 
 import pytest
-from lib.inventory_lists import PI_HOST, host_names
+from lib.inventory_lists import host_names
 from lib.prom_duration import seconds
 from test_alertmanager_routing import (
     DEPLOY_HOLD,
@@ -54,14 +53,6 @@ def test_holds_by_design_names_the_deploy_hold_and_every_failed_scan():
     } <= set(holds_by_design())
 
 
-def on_the_pis_shared_message(labels: dict[str, str]) -> bool:
-    return (
-        labels["service"] == PI_HOST
-        and labels["severity"] == "warning"
-        and labels.get("escalate") != "false"
-    )
-
-
 HOST_PLANE = {
     name: labels
     for name, labels in {
@@ -70,36 +61,20 @@ HOST_PLANE = {
     }.items()
     if labels["service"] in host_names()
 }
+GROUP_BY = ["alertname", "check", "escalated_from"]
 
 
 @pytest.mark.parametrize("name", sorted(HOST_PLANE))
 def test_a_host_plane_alert_groups_by_alertname_and_check_across_hosts(name):
-    # fact: k8s/roles/observability/CLAUDE.md#One fault on every host is one message, so each grouping route nests the paging routes
+    # fact: k8s/roles/observability/CLAUDE.md#One alert on several services is one message, because no route groups by `service`
     labels, receivers = PAGING[name]
-    if on_the_pis_shared_message(labels):
-        want = ["service"]
-    elif labels["service"] == PI_HOST:
-        want = ["alertname"]
-    else:
-        want = ["alertname", "check"]
-    assert inherited("group_by", labels) == [want] * len(receivers)
-
-
-PI_MEMORY = {"alertname": "PiMemoryLow", "service": "daniel-pi0", "severity": "warning"}
-
-
-def test_the_pis_warnings_share_one_message_at_a_slower_pace():
-    assert inherited("group_by", PI_MEMORY) == [["service"]]
-    assert inherited("group_interval", PI_MEMORY) == ["30m"]
-    critical = {**PI_MEMORY, "severity": "critical"}
-    root = route_tree()["group_interval"]
-    assert inherited("group_by", critical) == [["alertname"]] * 2
-    assert inherited("group_interval", critical) == [root] * 2
+    assert inherited("group_by", labels) == [GROUP_BY] * len(receivers)
 
 
 def test_a_warning_waits_fifteen_minutes_before_its_first_message():
     ordinary, _ = PAGING["warning"]
-    for labels in (ordinary, DEPLOY_HOLD, PI_MEMORY):
+    workload = {**ordinary, "alertname": "K8sContainerCrashLooping"}
+    for labels in (ordinary, DEPLOY_HOLD, workload):
         assert inherited("group_wait", labels) == ["15m"], labels
 
 
@@ -109,8 +84,8 @@ def test_a_failed_critical_probe_waits_two_minutes_longer_than_another_critical(
         "service": STAND_IN_SERVICE,
         "severity": "critical",
     }
-    assert inherited("group_wait", PAGING["critical"][0]) == ["30s"] * 2
-    assert inherited("group_wait", probe) == ["2m30s"] * 2
+    assert inherited("group_wait", PAGING["critical"][0]) == ["30s"]
+    assert inherited("group_wait", probe) == ["2m30s"]
 
 
 WORKLOAD_WARNINGS = [
@@ -131,21 +106,20 @@ def test_the_workload_warnings_share_one_message(name):
 
 def test_ingress_probes_that_fail_together_are_one_message():
     probe = {"alertname": "IngressProbeFailed", "service": STAND_IN_SERVICE}
-    assert inherited("group_by", {**probe, "severity": "warning"}) == [["alertname"]]
+    assert inherited("group_by", {**probe, "severity": "warning"}) == [GROUP_BY]
     probe["alertname"] = "IngressProbeFailedCritical"
-    assert (
-        inherited("group_by", {**probe, "severity": "critical"})
-        == [["alertname", "service"]] * 2
-    )
+    assert inherited("group_by", {**probe, "severity": "critical"}) == [GROUP_BY]
 
 
-def test_a_host_plane_alert_without_its_grouping_route_is_flagged():
+def test_a_workload_warning_without_its_grouping_route_is_flagged():
     tree = route_tree()
-    tree["routes"] = [
-        r for r in tree["routes"] if r.get("group_by") != ["alertname", "check"]
-    ]
-    labels, _ = PAGING["RkhunterScanFailed/daniel-box"]
-    assert inherited("group_by", labels, tree) == [["alertname", "service"]]
+    tree["routes"] = [r for r in tree["routes"] if r.get("group_by") != ["severity"]]
+    warning = {
+        "alertname": WORKLOAD_WARNINGS[0],
+        "service": STAND_IN_SERVICE,
+        "severity": "warning",
+    }
+    assert inherited("group_by", warning, tree) == [GROUP_BY]
 
 
 RATE_LIMIT_WINDOW = re.compile(r'reason="rateLimited"\}\[(\w+)\]')

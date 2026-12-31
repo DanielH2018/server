@@ -10,7 +10,8 @@ read the directory fails the check's own unit.
 Run: uv run pytest hosts/tests/host_checks/test_ucf_dist_check.py
 """
 
-from _host_check_run import deadline, run_host_check
+from _host_packages import listed_deadline
+from _host_check_run import run_host_check
 from _shell_render import rendered_shell_text
 
 SCRIPT = rendered_shell_text("components", "host-maintenance", "ucf-dist-check.sh.j2")
@@ -44,7 +45,7 @@ def test_an_etc_with_no_dist_copy_writes_success_1(tmp_path):
     code, _, series = _run(tmp_path, clock_offset_s=2 * DAY)
     assert (code, series["homelab_check_success"]) == (0, "1")
     assert series["homelab_ucf_dist_pending_files"] == "0"
-    assert series["homelab_check_deadline_seconds"] == deadline(SCRIPT)
+    assert series["homelab_check_deadline_seconds"] == listed_deadline("ucf-dist")
 
 
 def test_a_dist_copy_older_than_a_day_writes_success_0_naming_it(tmp_path):

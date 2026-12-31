@@ -3,7 +3,7 @@
 MetalLB's controller, its speaker DaemonSet and its CRDs
 (`k8s/roles/metallb/files/upstream/metallb-native.yaml`), plus the two address pools and the
 L2Advertisement (`k8s/roles/metallb/builder.py:manifests`) that announce every
-LoadBalancer VIP (Traefik's edge, Pi-hole's DNS, Mosquitto and Jellyfin's LAN address). A bad
+LoadBalancer VIP (Traefik's edge, Pi-hole's DNS and Jellyfin's LAN address). A bad
 apply here takes the edge and DNS offline together while host
 probes stay green.
 

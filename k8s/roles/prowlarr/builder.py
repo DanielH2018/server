@@ -153,8 +153,7 @@ def flaresolverr(ctx: Context) -> Manifest:
         ),
         "env": [
             # At info the log is mostly readiness probes; a solve failure logs at ERROR.
-            # monitor-bridge's prowlarr_indexers check, not this log, reports a failing
-            # challenge.
+            # ProwlarrIndexersFailing, not this log, reports a failing challenge.
             {"name": "LOG_LEVEL", "value": "warning"},
             {
                 "name": "DISABLE_MEDIA",

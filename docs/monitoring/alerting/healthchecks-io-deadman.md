@@ -67,7 +67,8 @@ itself. A cluster outage is caught off-site, because the pinging scripts go sile
 
 ### A failed check runs again before it pings
 
-A check that pings `/fail` calls `recheck_if_down` first (`homelab-check-lib.sh`), so one bad reading
+A check that pings `/fail` calls `recheck_if_down` first, itself or through `finish_check`
+(`homelab-check-lib.sh`), so one bad reading
 pings nothing and a lasting fault pings about a minute later. The
 [alert plane rules](alert-plane-rules.md) list every kind of second reading.
 
@@ -83,7 +84,7 @@ and their graces of an hour or more already tolerate a late run.
 
 What it does not cover: Alertmanager accepting an alert while failing to deliver it.
 `AlertmanagerNotificationsFailing` and `DiscordDeliveryFailing` watch the Discord leg from inside the
-cluster, and the `email` receiver is the second channel. An Alertmanager that accepts an alert and
+cluster, and the email that the critical receivers send is the second channel. An Alertmanager that accepts an alert and
 then drops it still reads green here.
 
 ### Alertmanager's watcher

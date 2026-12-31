@@ -20,31 +20,16 @@ groups:
             no tag. Read the `ghcr-mirror-pull` log of the node-exporter pod on
             {{ $labels.origin }}, then zot's log and the node's registries.yaml.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#ghcrmirrorpullfailed
-      # Per node, because the absent arm cannot name a node it never saw. The 3000s literals equal
-      # DEADLINE_S in ghcr-mirror-pull.sh (test_ghcr_mirror_pull.py); `unless` leaves a dead
-      # exporter to ScrapeTargetDown.
+      # One absent arm per node, because an absent arm cannot name a node it never saw. The 3000s
+      # literals equal DEADLINE_S in ghcr-mirror-pull.sh (test_ghcr_mirror_pull.py); `unless`
+      # leaves a dead exporter to ScrapeTargetDown.
+      # hosts: {job: node}
       - alert: GhcrMirrorPullNotReporting
         expr: |
           (
-              time() - homelab_check_last_run_timestamp_seconds{check="ghcr-mirror-pull",origin="daniel-box"} > 3000
+              time() - homelab_check_last_run_timestamp_seconds{check="ghcr-mirror-pull",job="node"} > 3000
             or
               absent_over_time(homelab_check_last_run_timestamp_seconds{check="ghcr-mirror-pull",origin="daniel-box"}[3000s])
-          )
-          unless on (origin) (up{job="node"} == 0)
-        labels:
-          severity: warning
-          service: registry
-        annotations:
-          summary: 'daniel-box: the ghcr.io mirror pull check has stopped reporting.'
-          description: >-
-            No ghcr-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-box's
-            textfile collector, so nothing is watching whether the node's ghcr.io mirror
-            endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull`
-            container on daniel-box.
-      - alert: GhcrMirrorPullNotReporting
-        expr: |
-          (
-              time() - homelab_check_last_run_timestamp_seconds{check="ghcr-mirror-pull",origin="daniel-server"} > 3000
             or
               absent_over_time(homelab_check_last_run_timestamp_seconds{check="ghcr-mirror-pull",origin="daniel-server"}[3000s])
           )
@@ -53,12 +38,12 @@ groups:
           severity: warning
           service: registry
         annotations:
-          summary: 'daniel-server: the ghcr.io mirror pull check has stopped reporting.'
+          summary: '{{ $labels.origin }}: the ghcr.io mirror pull check has stopped reporting.'
           description: >-
-            No ghcr-mirror-pull verdict newer than 50 minutes reached Prometheus from daniel-server's
-            textfile collector, so nothing is watching whether the node's ghcr.io mirror
-            endpoint serves pulls. Read the log of the node-exporter pod's `ghcr-mirror-pull`
-            container on daniel-server.
+            No ghcr-mirror-pull verdict newer than 50 minutes reached Prometheus from {{
+            $labels.origin }}'s textfile collector, so nothing is watching whether the node's
+            ghcr.io mirror endpoint serves pulls. Read the log of the node-exporter pod's
+            `ghcr-mirror-pull` container on {{ $labels.origin }}.
       # zot's keep-set tagger (k8s/roles/zot/files/zot_tagger.py). Its CronJob's Jobs are
       # `zot-tagger-<minutes>`; kube-state-metrics exports no Job labels, so the rule selects by
       # name. A failed run is CronJobFailed's, in pods.yaml. This rule keeps its own short limit:

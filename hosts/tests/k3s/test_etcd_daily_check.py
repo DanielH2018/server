@@ -119,6 +119,7 @@ def _run(case: Path, token_stamp: str | None = None, s3_env: bool = True, **env:
             "PATH": "/usr/bin:/bin",
             "CASE": str(case),
             "TEXTFILE_DIR": str(case / "textfile"),
+            "CHECK_LIST": _host_packages.installed_check_list(case),
             "CREDENTIALS_DIRECTORY": str(case / "credentials"),
             "LISTED": f"offbox-daniel-box-1789.zip {NEWEST} on-demand-9999",
             "PUT_ANSWER": LOCKED,

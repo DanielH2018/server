@@ -347,9 +347,6 @@ SECURITY_PROPERTIES = (
             "pihole/unbound": (
                 "unbound is PID 1 and drops its own uid, so it gets the signal itself"
             ),
-            "homepage/homepage": (
-                "the entrypoint execs su-exec, so the app is PID 1 and gets the signal itself"
-            ),
             "qbittorrent/wireguard": _WIREGUARD_RUNS_AS_ROOT,
             "slskd/wireguard": _WIREGUARD_RUNS_AS_ROOT,
         },

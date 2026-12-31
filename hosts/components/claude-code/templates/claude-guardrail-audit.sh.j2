@@ -31,16 +31,12 @@ source /usr/lib/homelab/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["claude-guardrail-audit"].deadline_s }}
-
 # Ends the run. A DOWN is the verdict, not this unit's failure: exiting 1 for it would also page
 # SystemdUnitsFailed.
 finish() { # up|down msg
   echo "status=$1 $2" >&2
-  write_check_textfile claude-guardrail-audit "$([[ "$1" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" || {
-    echo "textfile write failed (status=$1)" >&2
-    exit 1
-  }
+  CHECK_ONCE=1 CHECK_FAIL_MSG="textfile write failed (status=$1)" \
+    finish_check claude-guardrail-audit "$1" || exit 1
   exit 0
 }
 
