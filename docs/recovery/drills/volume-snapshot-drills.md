@@ -1,12 +1,12 @@
-# Volume Snapshots and Rollback
+# Rolling a Volume Back
 
 A flux-owned snapshot role takes a Longhorn snapshot in its `<tag>-snapshot` Job before a change
 applies. When `promote` holds a failed revision of such a role without resetting `prod`, the
-operator follows *The revert runbook* below. The rest of the page records the measurements behind
-the Job. `k8s/roles/volume-snapshot/CLAUDE.md` holds the rules for editing the role.
+operator follows *The revert runbook* below. When the revert tool stops halfway, follow
+[If the revert stops partway](#if-the-revert-stops-partway). `k8s/roles/volume-snapshot/CLAUDE.md` holds the rules for editing the role.
 
 Text rules read the runbook: the `RunbookRule` rows of
-`tests/repo/census_rows/test_runbook_rules.py`. Nothing tests the measurements.
+`tests/repo/census_rows/test_runbook_rules.py`.
 `scripts/renderer/job_files/flux_snapshot.py` is the authority on what the Job does; where a
 paragraph here disagrees with it, the script is right.
 
@@ -75,8 +75,7 @@ resumed `<s>` re-applies whatever `prod` names.
     ```
 
    The field manager keeps each suspend in place through every reconcile of the
-   Kustomization that applies the suspended object: the root, and from the flux PR on,
-   `flux-deferred`. The root therefore needs no suspend of its own.
+   Kustomization that applies the suspended object: the root, and `flux-deferred`. The root therefore needs no suspend of its own.
 
 2. **Revert the volumes, one run per role.** Run the revert line of each role's block in the
    post, exactly as printed. Each line carries that role's own `digest8` and claims, and the
@@ -91,8 +90,7 @@ resumed `<s>` re-applies whatever `prod` names.
    `kubectl -n flux-system get ocirepository homelab -o jsonpath='{.status.artifact.metadata.org\.opencontainers\.image\.revision}'`.
    The `revision` field of the artifact holds a digest, not a commit, so it cannot answer
    this wait. The held revision's soak Job then fails by itself within one poll (15s),
-   because `homelab` no longer holds its commit. Before that fix a reset left the Job
-   running to its deadline, and deleting its pod was the only way to end it.
+   because `homelab` no longer holds its commit.
 4. **Resume each reverted role, in the post's order.** Resume `<s>-snapshot`, then `<s>`:
 
     ```bash
@@ -103,9 +101,9 @@ resumed `<s>` re-applies whatever `prod` names.
    The snapshot Job for `last-good`'s digest runs again with a fresh token. Then `<s>`
    applies `last-good`'s spec, which restores the replica count.
 
-5. **Clear the hold.** Land the revert of the failed commit. Then clear the hold with
-   `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
-   for the revert, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says.
+5. **Clear the hold.** `land.sh` refuses the revert of the failed commit while the hold stands. So
+   merge the revert by hand, then clear the hold and dispatch `promote`, in the order that
+   [Undo a change](../../deploy/flux-deploy-plane.md#undo-a-change) gives under *While a hold stands*.
 
 A co-changed role that attempted R and applied it successfully may skip steps 1, 2 and 4
 only when the operator records in the hold's thread that its R-written data suits
@@ -116,10 +114,10 @@ revert it.
 
 The failures are in roles that are not snapshot roles, or in a `<s>-snapshot` Job that
 failed for a reason other than a full cap before `<s>` attempted R. No volume needs a
-revert, so skip Branch 1's steps 1 to 4. The default is a forward revert: land the revert of
-the commit that broke the failing tag, then clear the hold with
-`gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`. The
-changed snapshot roles stay at R, which they applied successfully. Reset `prod` instead only
+revert, so skip Branch 1's steps 1 to 4. The default is a forward revert: merge the revert of
+the commit that broke the failing tag by hand, then clear the hold and dispatch `promote`, in the
+order that [Undo a change](../../deploy/flux-deploy-plane.md#undo-a-change) gives under *While a hold
+stands*. The changed snapshot roles stay at R, which they applied successfully. Reset `prod` instead only
 after confirming that each changed snapshot role's data still suits `last-good`'s image.
 
 ### Branch 3: a snapshot Job failed on a full cap
@@ -130,6 +128,13 @@ the check. Delete that volume's older snapshots by hand. Then delete
 the failed Job so that Flux creates it again. Both are `kubectl` writes. Then clear the hold
 with `gh variable set DEPLOY_HOLD --body none -R DanielH2018/server` and dispatch `promote`
 for R.
+
+To list the snapshots and see which are ready:
+
+```bash
+kubectl -n longhorn-system get snapshots.longhorn.io \
+  -o custom-columns=NAME:.metadata.name,READY:.status.readyToUse --no-headers | grep '^autodeploy-'
+```
 
 ### A verify Job that failed for an environmental reason
 
@@ -177,69 +182,59 @@ sudo .venv/bin/python -B scripts/backup/volume_revert.py --service <s> --namespa
   `uv run python`. It resolves each claim and prints the snapshot a real run would revert to.
 - **It finds every claim's snapshot before it scales anything**, so a missing snapshot on a
   second claim leaves the service up. A failure after the scale-down leaves the service at zero
-  replicas, and `docs/recovery/drills/volume-revert-drill-and-sizing.md` has the hand recovery.
+  replicas, and *If the revert stops partway* below has the hand recovery.
 - **Nothing runs it unattended.** No cron, unit or workflow calls it.
-- **HISTORY — the 2026-11-08 drill passed through the script**, so the
-  `volume-revert.yml` playbook that had been its fallback was deleted.
+- **Passed through `volume_revert.py` on 2026-11-08**, on `speedtest-config`.
 
-### The drill
+### If the revert stops partway
 
-For the drill, a one-line PR points speedtest's `readinessProbe` at
-a missing path. `verify` fails, and `promote` holds without resetting and posts a message
-that names speedtest's snapshot. The operator runs this runbook end to end, and then the
-revert lands. This is the live proof of the hold rule, the post, the entry point and the
-resume order. After the flux PR the drill runs again, and waits through one reconcile of the
-root and of `speedtest` before step 2.
+A multi-claim revert is not atomic. `tft-assistant` holds two claims, `tft-assistant-data` and
+`tft-assistant-keep`, each claim reverts separately, and a failure on the second stops the script with
+the first already reverted. The script stops with the workload at zero replicas and possibly one volume
+still attached in maintenance mode. The error line starts with the claim it stopped on, and each claim
+that finished has a `<claim>: reverted to <snapshot>` line above it. Every write below is
+**operator-only**.
 
-### Drill record
+1. `kubectl -n longhorn-system get volumes.longhorn.io <vol> -o jsonpath='{.status.state}{"|"}{.spec.disableFrontend}'`
+   for each of the service's volumes.
+2. Any volume still attached with `disableFrontend: true` needs
+   `POST {api}/v1/volumes/<vol>?action=detach {}` against **this node's own** longhorn-manager
+   pod IP — the ClusterIP is a coin flip, see `scripts/renderer/template_filters/longhorn_manager.py`.
+3. Decide per claim whether to finish the revert or to accept the volumes as they are. Reverting
+   the remaining claims by hand is the same sequence the script runs.
+4. Resume the service's Kustomizations to bring it back up. No local script applies a k8s
+   workload. The apply that restores `replicas: 1` is Flux
+   reconciling `<s>` after the operator resumes it, `<s>-snapshot` first. *Branch 1* above owns the whole
+   order (suspend, revert, reset `prod`, resume) and the resume command.
 
-- **Before speedtest became flux-owned.** [#5605](https://github.com/DanielH2018/server/pull/5605)
-  broke speedtest's readinessProbe, and the revert
-  [#5664](https://github.com/DanielH2018/server/pull/5664) promoted.
-- **2026-10-23, after speedtest became flux-owned.**
-  [#5998](https://github.com/DanielH2018/server/pull/5998) broke the probe, and Branch 1
-  reverted it. Both hand suspends survived a reconcile of `homelab` and `flux-deferred` and
-  kept the field manager `homelab-operator`. The held soak Job failed on its own after the
-  reset, with no pod delete. speedtest read 1/1 at 15:09:58Z, and the revert
-  [#6008](https://github.com/DanielH2018/server/pull/6008) cleared the hold at about 15:14Z.
-- **2026-11-08, through `volume_revert.py`.**
-  [#7637](https://github.com/DanielH2018/server/pull/7637) broke the probe, and `promote`
-  wrote `2a2090cc… stateful=speedtest`. Both classify reads printed `prod@sha256:939b8243…`.
-  The dry run named `autodeploy-speedtest-7f4407a7-config-20261108142446`, and
-  `--apply` reverted `speedtest-config` to it and left the Deployment at 0/0. The reset moved
-  `homelab` to last-good `1af64196`. After the resumes the snapshot Job ran again, and
-  speedtest read 1/1 at about 14:45Z with `probe.py health speedtest` ok. The revert
-  [#7641](https://github.com/DanielH2018/server/pull/7641) merged, and the operator cleared
-  the hold at about 15:15Z.
+**A timeout is not proof the revert did not happen.** The script's `API_TIMEOUT_S` bounds the
+client, not the server: a `snapshotRevert` that timed out may still have been performed. Read the
+volume's snapshot chain before retrying rather than assuming nothing changed — a revert applied
+twice to the same snapshot is harmless, but a revert applied to a volume that already moved on is
+not what the operator thinks they are doing.
+
+A successful revert leaves nothing to clean up. A **failed** revert can leave `spec.disableFrontend` set,
+because the detach is the last step.
+
+#### The rules of a revert by hand
+
+- **A revert needs the volume attached with `disableFrontend`.** Longhorn answers 500 to a revert
+  on a volume with its frontend enabled, and on a detached one.
+- **The attach and the detach both omit `attachmentID`.** An `attachmentID` on the attach alone makes the
+  detach delete nothing and still return HTTP 200, which leaves the volume attached with its frontend
+  disabled.
+- **The wait for `detached` is the only check that the detach worked.** Never skip it.
+- **A 200 from `snapshotRevert` means the engine performed the revert**, so no state check follows it.
+- **The Longhorn API answers only from the node-local manager pod.** Its NetworkPolicy admits only pod
+  selectors, so host traffic reaches no other.
+- **A restart of the pod does not detach the volume.** Scale the workload to zero.
 
 ## A detached volume needs no attach of its own
 
-Longhorn attaches a detached volume itself to take a snapshot (read from `longhorn-manager`
-v1.12.1, and measured on a never-attached PVC on 2026-09-27). So a detached claim takes the Job's
+Longhorn attaches a detached volume itself to take a snapshot. So a detached claim takes the Job's
 ordinary path, and a snapshot that never reads ready fails the Job. The snapshot of a
-never-attached volume deletes only once the volume attaches, or with its PVC.
-
-## Things measured rather than assumed
-
-- The prune treats anything other than a truthy `status.markRemoved` as not-removed. An absent
-  or unpopulated field (a snapshot read moments after creation) counts as live. Every live
-  Snapshot CR measured on 2026-08-21 carried the field explicitly (28 `false` / 17 `true`).
-
-## What is unverified
-
-The create path and the prune have both run on real deploys: most claims sit at exactly
-`volume_snapshot_retain` (3) Snapshot CRs. To count them and see which are ready, list the
-`autodeploy-*` CRs:
-
-```bash
-kubectl -n longhorn-system get snapshots.longhorn.io \
-  -o custom-columns=NAME:.metadata.name,READY:.status.readyToUse --no-headers | grep '^autodeploy-'
-```
-
-The only CRs that ever stayed unready were 13 over-long ones from 2026-08-22, which the operator
-removed on 2026-09-27. Still unverified:
-
-- **`readyToUse` timing** against the 120s ceiling has not been measured.
+never-attached volume deletes only once the volume attaches, or with its PVC. Nobody has measured how
+long `readyToUse` takes against the Job's 120 s limit.
 
 ## The Job's opt-in and retention
 

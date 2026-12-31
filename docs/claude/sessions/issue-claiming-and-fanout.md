@@ -12,30 +12,6 @@ As the operator, you act on an issue in these ways:
 - Hold it until a date with `defer`, or until another issue closes with `block <n> --on <m>`.
 - See who works it in the Status column of the "Server Issue Tracking" Project.
 
-## The modules behind it
-
-`scripts/dev/findings.py` files, re-observes, escalates and closes findings as GitHub Issues.
-It is split four ways: the CLI, `findings_lib/issue_model.py` (vocabulary and pure reads),
-`findings_lib/plans.py` (the `gh` argv every command plans) and `findings_lib/gh_calls.py` (the calls). Every
-command plans a list of argv first, then runs it, so `--dry-run` writes nothing.
-
-`scripts/lib/worktrees.py` decides whether a session worktree is done with: `is_merged`,
-`classify` and `worktree_facts`. It binds this repo's two facts, the base `origin/master` and
-the fan-out lock pattern, onto the `claude_worktree` library the dotfiles repo deploys to
-`~/.local/share/claude-worktree`. That library holds the landed ladder, the holds, `classify`
-and `remove`, and the same repo's `~/.claude/hooks/prune-worktrees.py` is the one worktree
-pruner. The pruner reads this repo's policy from `.claude/prune-worktrees.json`.
-`.claude/hooks/session-health.py` imports `parse_worktree_list`
-and `lock_is_live` from `lib.worktrees` to print the other-live-sessions banner, so a
-`fanout-<batch>` lock counts only while its batch unit is active.
-`scripts/lib/_claude_worktree.py` is the bootstrap, and it raises rather than falls back, so
-a host without the deploy, or with one older than
-`scripts/lib/_claude_worktree.py:REQUIRED_INTERFACE`, prunes and reaps nothing.
-
-Every open issue carries the `claude` label except
-[#3](https://github.com/DanielH2018/server/issues/3), Renovate's Dependency Dashboard. Claims
-apply only to `claude`-labelled issues.
-
 ## Why the claim is not an assignee
 
 `gh` authenticates as a single account. Assigning an issue would name the operator, not the
@@ -44,12 +20,9 @@ session-level identity itself.
 
 ## Vocabulary
 
-`LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. The table
-below is generated from it. A claim carries no
-label: the Claim comment is the record, and the Project board's Status shows it (see *The
-Project board follows the issue*).
-
---8<-- "assets/generated/fragments/findings-labels.md"
+`LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. A claim
+carries no label: the Claim comment is the record, and the Project board's Status shows it (see
+*The Project board follows the issue*).
 
 Two labels hold an issue for the operator, and `next` withholds and `claim` refuses both.
 
@@ -173,11 +146,11 @@ so it is skipped.
 The issue stays the record: `next`, `claim` and the fan-out never read the board. A board
 write that fails therefore prints one warning naming the issues and leaves the exit code
 alone. `findings.py sync-board [<n> ...]` repairs the board, and with no numbers it checks
-every open issue. Two paths change an issue without findings.py: a label someone changed in
-the GitHub UI, and a session whose gh token cannot reach the board, such as one run as the
-`claude` user. To catch both, `homelab-board-sync.timer` on daniel-box runs `sync-board` over
-every open issue hourly, as `ubuntu` (`hosts/components/board-sync/`). Writing the board needs
-the `project` scope on the gh token, which the `ubuntu` user's token carries.
+every open issue. One path changes an issue without the board: a session whose gh token cannot
+reach it, such as one run as the `claude` user. To catch it, `homelab-board-sync.timer` on
+daniel-box runs `sync-board` over every open issue hourly, as `ubuntu`
+(`hosts/components/board-sync/`). Writing the board needs the `project` scope on the gh token,
+which the `ubuntu` user's token carries.
 
 A fan-out batch's gh token on daniel-server lacks that scope, and the batch does not get it.
 The batch's board write waits for the timer instead. `findings_lib/board.py:board_warning`
@@ -233,10 +206,7 @@ name a branch nothing here has checked out, so each would read as stale.
 
 `findings.py --help` lists the subcommands, and `findings.py <cmd> --help` owns each one's
 flags. This page does not restate the flags, because a third copy drifts whenever a flag changes.
-The table of subcommands is generated from `findings_lib/command_table.py:SUBCOMMANDS`, which lists
-each subcommand's declaration beside its handler.
-
---8<-- "assets/generated/fragments/findings-subcommands.md"
+`findings_lib/command_table.py:SUBCOMMANDS` lists each subcommand's declaration beside its handler.
 
 Each module behind the CLI says what it holds in its docstring. The argv goes in
 `findings_lib/plans.py`, the parsing in `findings_lib/issue_model.py`, and the `gh` calls in
@@ -267,7 +237,7 @@ Four design rules hold across the subcommands, and no docstring states them:
   worktree it is given before it writes. A name that matches no branch fails that check, and
   so does a branch git never locks, such as `master`.
 - **No view hides a row.** `list` marks held, deferred and claimed issues instead of dropping
-  them, and `next` names each deferred issue after the free rows. A hidden issue would be lost
+  them, and `next` counts the waiting ones, which `--waiting` lists. A hidden issue would be lost
   to everyone, including the operator who reserved it. An issue
   that an open project reserves is counted by `next` and marked by `list` for the same reason.
 - **Every path that closes or reopens an issue releases its claim.** `claims`, `reap` and
@@ -541,8 +511,9 @@ several parallel `Agent` calls a given `agent-<id>` belongs to.
 worktree itself rather than going through the Agent tool, which only ever produces the
 `agent-<hash>` name above. Claims stay under the orchestrator's own worktree, because daniel-box can judge
 whether that claim is stale. For a worktree that only daniel-server has, `findings.py` can see
-the registration and hold the claim, but it cannot judge it. A daniel-server agent stops at
-`gh pr create` and does not land its PR, because only daniel-box runs deploys. The manifest under
+the registration and hold the claim, but it cannot judge it. The agent stops at
+`gh pr create` on either host, and its review pipeline decides whether the PR lands (*Who lands a
+daniel-server batch's PR*, below). The manifest under
 `~/.claude/fanout/<run-id>.json` is what `status`, `clean`, and the SessionStart banner's
 `remote_fanout_lines` (`.claude/hooks/hooklib/worktree_lines.py`) all read to find a fan-out's
 live worktrees on the other host.
@@ -635,8 +606,8 @@ The rule has four known limits:
   checked against nothing.
 - **A change that lands on master is not a live batch.** The gate compares batches, so a
   file master changes under a running batch is held by nothing. That batch finds out at
-  its landing, as a red CI run or a `merge-conflict` verdict, and the conflict resume
-  below covers the second.
+  its landing, as a red CI run or a `merge-conflict` verdict, and `fanout.py place resume`
+  covers the second.
 - **A filename that several tracked files share holds nothing.** `` `main.yml` `` and
   `` `CLAUDE.md` `` name dozens of files, so `cited_paths` drops them, and so it drops a
   filename written outside a code span. An issue that means one of those files must spell
@@ -687,314 +658,42 @@ each host's primary checkout only to a green commit, and a parked sync leaves it
 behind. The snapshot costs about 0.1 seconds and 30 MB of temporary space per leg, and adds
 no ssh call. The sweep that the ruling timer runs (`clean.sweep_runs`) uses the same leg.
 
-### A deep landing queue holds a launch
-
-`launch` refuses a server batch while more landings are in flight than
-`scripts/dev/fanout_lib/launch_gates.py:MAX_LANDINGS_IN_FLIGHT` allows
-(`scripts/dev/fanout_lib/launch_gates.py:over_landing_queue`). It exits 3, places nothing,
-and names `cc-wait fanout-headroom` as the wait. A batch launched into a deep queue waits
-longer for the landing turn and meets a master that moved further. The marker
-`scripts/dev/fanout_lib/launch_gates.py:DECIDED: refuse a launch while more than 6 landings`
-holds the measurement behind the limit.
-
-The gate reads the depth from deploy-ui's `/api/inflight` on daniel-box, one HTTP GET that
-every node can reach, and counts its `land` rows
-(`scripts/dev/fanout_lib/transport.py:landings_in_flight`). The read costs no GitHub call.
-A read that fails holds nothing: `launch` warns and goes ahead, as the landing's own reads
-fail open
-(`scripts/dev/tests/fanout/test_fanout_landing_queue.py::test_a_depth_read_that_fails_holds_nothing`).
-The `fanout-headroom` wait source checks the same gate before its host reads, so it reads
-`full` until the queue drains
-(`scripts/dev/tests/fanout/test_fanout_headroom_probe.py::test_a_deep_landing_queue_reads_full_until_it_drains`).
-It does not fail open: a count it cannot read also reads `full`, with the read error as the
-detail, because an unreadable count does not show that the queue drained
-(`scripts/dev/tests/fanout/test_fanout_headroom_probe.py::test_a_landing_count_that_cannot_be_read_reads_full_naming_the_read`).
-A `--repo` launch for another register is not held, because its PR never enters `land.sh`.
-
-### A batch whose landing conflicts with master
-
-A review batch's landing ends `VERDICT: merge-conflict` when master moved under its PR. That
-landing merged and deployed nothing. The pipeline then resumes the implementer once, as the
-`conflict` phase (`scripts/dev/fanout_lib/review/conflict_resume.py:land_resolving`). It
-decides on the verdict token, never on the sentence after it.
-
-- **The resume.** The prompt names the conflicting files, which the pipeline reads with
-  `git merge-tree` after a fetch of the base. The implementer rebases the branch onto
-  `origin/master`, resolves each conflict with both changes' intent kept, runs its tests and
-  pushes with `--force-with-lease`. It does not land.
-- **The review of the resolution.** The rebase moves the head past the commit the reviewer
-  read, and a resolution is code nobody reviewed. A fresh reviewer therefore reads what the
-  rebase changed in the PR's own commits (`git range-diff`) before anything lands. The
-  record's reviewed head moves to the rebased head only once that review has read it. A
-  finding of medium severity or worse at confidence 0.8 or more holds the PR, as one left
-  after the fix round does, and so does a review that fails. So does a PR head that cannot
-  be read after the resume, because the pipeline cannot tell what the resume pushed.
-- **The re-land.** The pipeline runs the same landing again from a fresh checkout of the
-  base. On daniel-server the rebased head first passes
-  `scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands` again.
-
-The resume is bounded. A batch gets one, and only with
-`scripts/dev/fanout_lib/review/review_land.py:LAND_MARGIN_S` of the unit's run time left,
-checked before the resume and again before the re-land. A second conflict, too little run
-time, or a resume that pushed no new head ends the batch `needs input: the landing of <PR>
-stopped short on a merge conflict`, and the line names the conflicting files.
-
-A daniel-box batch and a daniel-server batch that lands its own draft behave the same. A
-rebased head that `pipeline_lands` holds is not landed: the batch ends `needs input: the
-conflict resolution of <PR> passed its review at head <sha>`, with the hold and the
-`land.sh` command that lands it.
-
-### A conflict found after the batch has ended
-
-A PR the pipeline did not land is landed after the batch's unit has stopped: by the server
-lander, or by a sub-coordinator's own `land.sh` for a PR that lander holds. A
-`merge-conflict` there has no unit left to resume. Neither has a conflict that no landing
-met: GitHub starts no CI run on a PR that conflicts with master, so a batch whose PR
-conflicts when it is marked ready ends `needs input: PR #N conflicts with master`
-(`scripts/dev/fanout_lib/review/review_ci.py:ready_for_ci`). `fanout.py place resume <run-id>
-<batch>` starts a unit for either:
-
-```bash
-uv run python scripts/dev/fanout.py place resume <run-id> <batch>
-```
-
-The unit runs the resume, the review of the resolution and the re-land described above, and
-no other phase. `scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume` and the
-pipeline's own resume both call `scripts/dev/fanout_lib/review/conflict_resume.py:resolve`,
-so the two share one prompt and one review.
-
-The same command resumes a batch whose landing ended `pr-ci-red` after the unit stopped.
-The unit runs the `ci-fix` phase with each failed check's name and log tail, a fresh
-reviewer reads the fix as the `review-ci-fix` phase, and the pipeline lands the PR again
-(`scripts/dev/fanout_lib/review/ci_resume.py:repair`). That review starts at the
-head the last review read, so it covers every commit pushed since, and it leaves out master's
-own. It also runs when CI has passed by the time of the resume and no `ci-fix` phase runs. A
-head that only gained a merge of master holds nothing to read, so it lands with no review. A
-PR whose head cannot be read or fetched, or no longer holds the reviewed head, is left to a
-person. A second red landing ends `needs input:` with the failed checks named.
-
-- **What it resumes.** A batch of this repo whose unit has stopped, whose worktree still
-  stands, whose PR is open, and whose newest landing ended `merge-conflict` or
-  `pr-ci-red`. A PR with no
-  landing log is resumed when its branch conflicts with master, which the command reads
-  with `git merge-tree` in the batch's worktree
-  (`scripts/dev/fanout_lib/resume.py:unlanded_conflict`). It refuses anything else with the
-  reason and the command that fits: a running batch, a cleaned batch, a missing worktree, a
-  merged or closed PR, a PR whose landing lock is held
-  (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is neither a conflict nor a red CI run,
-  and a PR with no landing log whose branch merges cleanly.
-- **A PR its review held.** When the batch's last record holds the PR for a review that did
-  not complete or for a confident finding, the unit runs nothing until a landing newer than
-  that record has run. A unit killed before its review ended leaves such a record too. The
-  pipeline saves it once the PR is open, and again before each `conflict` resume and each
-  `ci-fix` resume of an ended batch
-  (`scripts/dev/fanout_lib/review/batch_run.py:BatchRun.save_unreviewed`). The resumed batch
-  ends `needs input:` with
-  the same hold, pages nobody, and the resume does not count towards the bound below. Review
-  the diff and run `land.sh`; if that landing ends `merge-conflict` or `pr-ci-red`, the resume runs
-  (`scripts/dev/fanout_lib/review/review_record.py:Reviewed.landed_since`).
-- **A PR with no reviewed head.** When no record of the batch names a head, or git cannot read
-  the one it names, the unit runs nothing and leaves the PR to a person, whichever verdict it
-  answers (`scripts/dev/fanout_lib/review/review.py:Pipeline.run_resume`).
-- **Where it reads the verdict.** `land.sh --detach` writes `land<pr>-<stamp>.log`, and
-  the newest stamp is the PR's last landing. The command reads the batch's own log in its
-  landing log directory (*A batch's landing log*), the logs in the directory this session's
-  `land.sh --detach` writes to (the one `cc-wait land` reads), and the logs of the server
-  lander. So run it from the session whose `land.sh` found the conflict. `--log
-  <path>` names a log anywhere else. When that log has another name, its time is that of the
-  first timed line the landing printed. The verdict is the `LAND-RESULT:` line's `verdict` field
-  (`scripts/dev/fanout_lib/resume.py:LandingLog`).
-- **How the unit starts.** On the batch's own host, under the launch lock from the first
-  manifest read to the manifest save, and through the placement gates a launch passes: the
-  signing check, the memory headroom and the live-batch cap. The unit runs master's copy
-  of the pipeline from a fresh snapshot in the worktree's `.fanout/server`
-  (`scripts/dev/fanout_lib/resume.py:resume_command`), because the worktree's own copy is
-  as old as the batch's branch and holds what the implementer left.
-- **Who lands it.** The pipeline lands the PR when it would have at first: the operator's
-  daniel-box batch, or any other batch's PR that passes `pipeline_lands`. It does not land a PR that check
-  holds, which includes every PR the own-surface rule holds. That batch ends
-  `needs input:` with the reviewed head and the `land.sh` command, and its sub-coordinator
-  lands it. While the PR waits on the operator, the report names the operator step in place of
-  the command (`scripts/dev/fanout_lib/review/review_land.py:left_reviewed`).
-- **The bound.** `scripts/dev/fanout_lib/resume.py:MAX_RESUMES` resumes per batch, counted
-  in the run manifest as `conflict_resumes` whichever verdict each one answered. Past it
-  the command refuses and names the conflicting files, and the branch is a person's to
-  repair or the batch is abandoned.
-
-`status`, `place runs` and `cc-wait fanout` read the unit's state, so a resumed batch reads
-`running` and then the state of its new report.
-
-A batch whose worktree is gone cannot be resumed: `place abandon` removed it, or the batch
-belongs to another coordinator's closed run. Its open PR is finished by a relaunch instead.
-`place launch` asks GitHub for an open PR on the batch's branch before it adds the tree
-(`scripts/dev/fanout_lib/launch.py:pr_to_continue`). When one is there, the tree checks out
-`origin/<branch>` with `--track`
-(`scripts/dev/fanout_lib/launch.py:worktree_add_command`). The brief names the PR and the
-checks that failed on its head, and tells the implementer to push to that PR rather than open
-one (`scripts/dev/fanout_lib/brief.py:CONTINUING_HEADING`). The brief asks for no merge of
-master, which claude-guard refuses in a batch. `land.sh` updates a stale base itself
-(`scripts/deploy_tools/land_lib/stale_base.py:update_branch`). The batch keeps
-its review phase and its landing. The branch name comes from the batch id, so relaunch the
-abandoned batch's exact issues. A GitHub read that fails refuses the batch and releases its
-claims. A refused claim drops its issue and renames the batch, and the PR is still on the
-branch of the batch that was asked for. `launch` therefore asks about that branch too, and
-refuses the renamed batch while a PR is open there
-(`scripts/dev/fanout_lib/launch.py:refuse_to_orphan`). With no open PR, the drop and the rename
-stand. When the dropped issue is closed for good, someone must land or close the PR. `resume` names this relaunch when it refuses a cleaned batch or a gone worktree.
-
-The PR's `Closes #N` would make `findings.py claim` refuse the relaunch's issues, so `launch`
-claims with `--continues <batch branch>` (`scripts/dev/fanout_lib/claims.py:claim_batch`).
-`plan_claim` then lets through an open PR on that branch alone, and any other open PR that
-closes the issue still refuses the claim (`scripts/dev/findings_lib/plans.py:plan_claim`).
-That makes a relaunch the path for a scope change after the PR is open: post the change on
-the issue, `abandon` the batch, and relaunch it. The brief carries the issue's operator
-comments, and the batch's review phase reads what the relaunch pushes.
-
-### A batch proves its hooks loaded before it starts
-
-Claude Code drops a whole settings file when one hook entry in it is malformed. It prints nothing
-and exits 0, and the session then runs without that file's guards. So every batch runs its own
-command line with `--init-only` first, which runs the start-up hooks and makes no model request
-(`scripts/dev/fanout_lib/hook_proof.py:hook_problem`). It takes one to two seconds. A review batch
-does it before every phase.
-
-The check asks for a sign from each settings source the session loads: the `--settings` JSON, the
-user's `settings.json` and this repo's `.claude/settings.json`. When one is missing, `claude` is not
-started. `place status` shows the batch as failed, and its final text names the file that did not
-load. To see a malformed entry, run `claude doctor` in the batch's worktree. Then fix the file and
-relaunch the batch.
-
-The check does not cover the triage and Renovate agents, which run from host packages.
-
 ### A batch's landing log
 
 A batch's landing logs sit in `/tmp/homelab-landings-<user>/<checkout>-fanout-<batch>/`, outside
-its worktree (`scripts/deploy_tools/land_lib/detach.py:batch_log_path`). `<checkout>` is the
-repo checkout's directory name, so a dotfiles batch `763` and a server batch `763` do not share
-a directory. `place clean` removes the worktree and leaves the directory, so the `merged after
-Ns, Ns of it waiting for the landing turn` line stays readable on the batch's host after the
-clean. A fan-out landing's `--log-dir` in the brief, in `review_land.land` and in the
-`apply_prompt` that resumes the implementer is that directory, and `status`, `resume` and
-`notify` read it. Each refuses a directory that is a symlink, not a
-directory, or owned by another user, and checks the per-user directory above it the same way
-(`detach.batch_log_dir`).
-
-- **Retention.** The logs stay until the next reboot or 10 days, whichever comes first.
-  `docs/deploy/landing/landing.md` has the rule, the reason a week is enough, the size and the
-  `LAND_LOG_ROOT` test seam. The deploy UI's landing log list reads
-  `/tmp/homelab-landings-<user>` without its subdirectories, so it does not list a batch's logs.
-- **A relaunch starts clean.** `launch.create_worktree_command` renames an existing directory to
-  `<dir>.<UTC stamp>` once its `exists` check passes, and makes a new one with mode 0700. The
-  logs outlive the worktree, so a batch of the same name relaunched after `abandon` would
-  otherwise read the earlier batch's `VERDICT:` as its own. The rename keeps the earlier batch's
-  `merged after` line for the same retention.
+its worktree, so `place clean` leaves them (`scripts/deploy_tools/land_lib/detach.py:batch_log_path`).
+`<checkout>` is the repo checkout's directory name. They stay until the next reboot or 10 days,
+whichever comes first (`docs/deploy/landing/landing.md`). The deploy UI's landing log list does
+not read these subdirectories.
 
 ### A parked batch
 
-A review batch lands its own PR with `land.sh`. Another PR's failed promotion sets
-`DEPLOY_HOLD`, and that hold stops this batch's landing in one of two ways. The batch then
-ends `parked`: it is neither resumed nor reported as `needs-input`, because the hold is not
-its to fix and no person has a question to answer.
-`scripts/dev/fanout_lib/land_result.py:park_line` decides from the landing's `LAND-RESULT:` line
-(`docs/deploy/landing/landing.md`, *The `LAND-RESULT:` line*), never from a sentence in the log.
+A batch ends `parked` when another PR's `DEPLOY_HOLD`, or a merge rule, stopped its landing. It
+is not resumed and not reported as `needs-input`, because the hold is not its to fix and no
+person has a question to answer. The batch does not wait in its unit for the hold to clear,
+because a wait holds its 2 GiB reservation and counts as a live batch.
 
-- **Refused before merge.** `land.sh` exits 75 with `verdict=refused` and merges nothing. The
-  batch's final line is `parked: refused before merge (<why>); re-land with land.sh --pr N
-  --arm-merge --await-merge --detach && cc-wait land N`. Any rule in *Rules that refuse a
-  merge* parks the same way, not only the hold.
-- **Merged, then held.** The landing ends `deploy-failed`, cause `promote-held`, with
-  `hold_owner=other`. The final line is `parked: merged, unverified behind DEPLOY_HOLD <sha>;
-  re-land after cc-wait landing-clear`.
-- **Merged, then held, with no owner.** `hold_owner=unattributed` parks with the same line
-  and `unattributed, so the root coordinator triages the hold` after it. The hold names no
-  failed service, or the PR has none, so nobody can say from the hold whose it is.
+The session that owns the batch re-lands it, with the command the batch's final line names:
 
-`hold_owner=own` does not park. The hold names one of the PR's own services, so the pipeline
-resumes the implementer with the landing's log, as it does for `unhealthy`.
+```bash
+cc-wait landing-clear
+./scripts/deploy_tools/land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>
+```
 
-**A parked batch never waits in its unit for the hold to clear.** A wait there spends the
-unit's run time, keeps its 2 GiB reservation and counts as a live batch against the width.
-The unit ends, and the sub-coordinator that owns the batch re-lands it: it runs `cc-wait
-landing-clear`, then the `land.sh` command for the PR. For a PR that merged, the re-run
-skips the merge and waits on the next promotion (`docs/deploy/landing/landing.md`, *A PR that merged behind
-a hold*). Clearing the hold stays the operator's decision.
-
-`place status`, `place runs` and `cc-wait fanout` count a `parked` batch and list it with its
-reason, as a batch that needs attention (exit tier 1). The unit's stop does not page for it
-(`fanout_lib/notify.py:PAGED_STATES`).
-
-**A `needs-input` batch with an open PR pages after 3 hours, not when it stops.** The session
-that owns the batch usually finishes it within that time.
-`scripts/dev/fanout_lib/notify.py:notify` therefore starts no page
-for one, and the `FanoutBatchNeedsInput` alert reads its age from
-`homelab_awaiting_operator_oldest_seconds{reason="needs-input"}`, which each pass of the ruling timer
-writes. The delay costs 3 hours when the owning session has died.
-
-These still page when the unit stops:
-
-- `failed`, `no-pr`, `no-verdict` and `no-report`;
-- a `needs-input` batch with no open PR, or of another repo;
-- a batch that ends `operator ruling asked`, because the operator must act on it;
-- a `needs-input` batch the ruling timer does not count, because no alert would follow: a
-  batch that saved no review record, and an agent user's batch on a host outside
-  `AGENT_HOSTS`, whose records the timer does not read
-  (`scripts/dev/fanout_lib/notify.py:gauge_counts`);
-- a batch whose PR GitHub could not be asked about.
-
-**A daniel-server batch, or one run as the agent user, that stops at its PR reads
-`needs-input: #N is not landed`.** Nothing
-lands such a PR by itself, so the line names the next step for the batch's coordinator
-(`scripts/dev/fanout_lib/status.py:with_ruling`). A PR that merged reads `landed`. `status`
-takes the merged state from the answer GitHub already gave for the branch's PRs
-(`scripts/dev/fanout_lib/status.py:with_own_pr`), so it costs no call. When GitHub could not
-be asked, the batch still reads `needs-input`, and its `status --json` row carries
-`pr_unconfirmed`.
-
-The next step comes from the ruling a timer on daniel-box made on the PR,
-`homelab-claude-fanout-server-lander`. This page calls it the ruling timer. It lands nothing. Each
-pass prints one line per open PR of a reviewed server batch, and
-`scripts/dev/fanout_lib/lander_read.py:rulings` takes the newest pass's line from the unit's
-journal in one call to daniel-box.
-
-- An eligible PR passed every check, so the step is `land.sh` alone.
-- An ineligible PR gets the step for its reason
-  (`scripts/dev/fanout_lib/operator_waits.py:reason_of`). Only an operator step goes to the
-  operator. The others are the coordinator's: the landing code's own surface, findings left
-  after the fix round, a batch that ended `needs-input`, a head that moved since the review, a
-  CI gate that did not pass, a review that did not complete, and a batch that ran as an agent
-  user.
-- A PR the newest pass did not name has no ruling. No pass has run since the PR opened, or the
-  PR has no review record. The step is to read the PR for an operator
-  step before `land.sh`.
-
-`cc-wait fanout` names such a batch as one that needs a hand. `place runs` never asks GitHub
-whether a PR merged, so it lists the batch the same way only while the newest pass names its PR
-(`scripts/dev/fanout_lib/status.py:held_batches`).
-
-DECIDED: `status` reads the ruling the timer recorded and does not evaluate
-`autoland.problems` itself. That function needs the review record and the PR's file list
-from GitHub, which is one more GitHub call on every `status` and every `cc-wait fanout`
-poll. The journal read adds no ssh connection and no GitHub call. Its cost is age: a ruling
-is as old as the newest pass, ten minutes at most.
-
-**`clean` keeps a parked batch whose PR has not merged.** A claim expires with its worktree,
-and the open PR still holds the edits, so removing the tree would free the issues for a
-second batch to work. `clean_one` prints `kept: … parked with its PR unmerged` and names the
-re-land. A batch parked after its merge is cleaned like any merged batch. To give up on a
+Clearing the hold stays the operator's decision. `place clean` keeps a parked batch whose PR has
+not merged, because removing its tree would free the issues for a second batch. To give up on a
 parked batch, run `abandon`.
 
-`launch` refuses daniel-server as a host until the operator registers its SSH key as a GitHub
-signing key once (`gh ssh-key add ~/.ssh/id_ed25519.pub --type signing`): the repo's ruleset
-requires a verified commit signature, and a PR signed with an unregistered key sits `BLOCKED`
-with every check green, so the dispatcher checks the key
-before it spends an agent.
+### A host joins once its signing key is registered
 
-That check compares each candidate host's `user.signingkey` against the account's live list,
-read with `gh api /users/<login>/ssh_signing_keys`. `launch` exits 6 when no candidate host
-passes, and also when the list could not be read at all — a `gh` outage refuses the launch
-rather than placing a batch whose PR might not merge. `read` prints the same verdict per host
-as `signing=ok|unverified|unknown`, where `unknown` is that unreadable list, so it answers
-what exit 6 would refuse without spending an agent.
+The repo's ruleset requires a verified commit signature, so `launch` places no batch on a host
+whose signing key GitHub does not hold. The operator registers it once, on that host:
+
+```bash
+gh ssh-key add ~/.ssh/id_ed25519.pub --type signing
+```
+
+`fanout.py place read` prints each host's verdict as `signing=ok|unverified|unknown`.
 
 ## The coordinator tree
 
@@ -1069,49 +768,41 @@ lander refuses. Every other daniel-server PR is the
 sub-coordinator's to land with `land.sh`. No timer lands a PR, so a batch that dies between its
 review and its landing waits for the session that started it.
 
-A PR that waits on an operator ruling is landed by no path, on either host.
-`scripts/dev/fanout_lib/operator_hold.py:hold` is the one check: `land_draft` asks it before
-every landing, and `own_surface.pr_problems` asks it for `pipeline_lands` and the ruling timer.
-It holds a PR in four cases:
+A review resumes its batch once for a finding of severity medium or worse at confidence
+`scripts/dev/fanout_lib/review/review_record.py:CONFIDENCE_FLOOR` or more. A finding that
+survives that round at `scripts/dev/fanout_lib/review/review_record.py:HOLD_CONFIDENCE` or more
+holds the PR.
 
-- The reviewer set `operator_ruling` in its structured output. The record keeps it as
-  `operator_ask`, and a `place resume` landing reads it back from the newest record.
+A PR that waits on an operator ruling is landed by no path, on either host.
+`scripts/dev/fanout_lib/operator_hold.py:hold` is the one check, and it holds a PR in four cases:
+
+- The reviewer set `operator_ruling` in its structured output.
 - The PR body has an unchecked box under a heading that names an operator or before-merge step.
 - The PR body has a line from `operator_hold.py:HOLD_WORDING`, such as "Do not land this PR
   until the operator rules again."
 - The PR body could not be read.
 
-On daniel-box the batch ends `needs input: operator ruling asked, so the pipeline did not
-land the PR: <reason>`, and `land_hold` in its record names the reason. On daniel-server the
-PR stays a draft, and `place status` reads `needs-input: #N is not landed`
-with that reason. When something else holds the PR too, such as the own-surface rule or a head
-that moved since the review, the operator reason comes first and the other follows it as
-`(also held: <reason>)` (`scripts/dev/fanout_lib/operator_hold.py:first`). A long question is
-shortened in `place status`, so read the whole of it in the PR's review comment. The sub-coordinator puts either one under
-`asks:`, not under failures.
+The sub-coordinator puts such a PR under `asks:`, not under failures. A long question is
+shortened in `place status`, so read the whole of it in the PR's review comment.
 
-The pipeline lands only the head its last review read. When the push of a fix was refused, the PR
-stays at an older head, and the batch ends `needs input:` naming both heads and the worktree to
-push (`scripts/dev/fanout_lib/review/review.py:Pipeline._unpushed`). A batch of another repo ends
-the same way. On daniel-server `pipeline_lands` makes that comparison.
+`homelab-claude-fanout-server-lander.timer` on daniel-box, which this page calls the ruling
+timer, rules on each open PR of a reviewed server batch. It lands nothing, and `place status`
+prints the step for its ruling (`scripts/dev/fanout_lib/status.py:with_ruling`).
 
-The pipeline lands no PR whose first review or delta review did not complete, on either host
-(`scripts/dev/fanout_lib/review/review.py:Pipeline._unreviewed`). The batch ends `needs input:
-the review did not complete`, naming the head to review and the `land.sh` command that comes
-after it, and the PR stays a draft with no CI. When the PR is not at that head, the line says
-to push the worktree first. While the PR waits on an operator ruling, this
-line and the unpushed one open `pass its operator step to the operator` and name no `land.sh`
-command.
+The table gives each way a review batch ends and who acts. A PR the pipeline did not land stays
+open, and no timer lands it.
 
-| Server batch outcome | Who acts |
-|---|---|
-| A review batch whose PR passes the rule | The batch, through its own `land.sh`. A park reaches the sub-coordinator as it does for a daniel-box batch. |
-| A review batch whose PR the rule holds | The batch leaves the PR a draft with no CI and stops, and its review comment says `Not landed by the pipeline:` with the reason. `place status` reads `needs-input: #N is not landed` with the next step: the sub-coordinator lands the PR, and `land.sh` marks it ready at its turn, or passes an operator step to the operator. |
-| A PR that passes the rule and that its batch did not land | The sub-coordinator, with `land.sh`. |
-| A PR whose head moved since the review | The sub-coordinator. It reads the commits pushed since the review, then lands the PR with `land.sh`. |
-| A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
-| A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
-| A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
+| How the batch ended | What `place status` reads | Who acts |
+|---|---|---|
+| The pipeline landed the PR | `landed`, or `done` | Nobody. Run `place clean <run-id>`. |
+| `own_surface.pr_problems` holds the PR | `needs-input: #N is not landed`, with the next step. The PR is a draft with no CI, and its review comment says `Not landed by the pipeline:`. | The sub-coordinator, with `land.sh`, which marks the draft ready. An operator step goes to the operator. |
+| The PR passes the rule and the batch did not land it | `needs-input: #N is not landed` | The sub-coordinator, with `land.sh`. |
+| The head moved since the review | `needs-input`, naming both heads when a push was refused | The sub-coordinator reads the commits pushed since the review, pushes the worktree if the line says to, then runs `land.sh`. |
+| The CI gate did not pass | `needs-input`, naming the failed checks | The sub-coordinator reads the checks, then runs `land.sh` once they pass. |
+| The review did not complete | `needs input: the review did not complete`. The PR is a draft with no CI. | The sub-coordinator reviews the diff, then runs `land.sh`. |
+| A ruling is asked of the operator | `needs input: operator ruling asked` on daniel-box, the reason on daniel-server | The operator rules, then the sub-coordinator runs `land.sh`. |
+| Another PR's hold or a merge rule stopped the landing | `parked` | The sub-coordinator (*A parked batch*). |
+| The landing ended `merge-conflict` or `pr-ci-red`, or the PR conflicts with master | `needs-input`, naming the files or the checks | The sub-coordinator, with `fanout.py place resume <run-id> <batch>`. |
 
 `land.sh` refuses a second landing of a PR while one is live
 (`docs/deploy/landing/landing.md`, *One landing of a PR at a time*).
@@ -1185,10 +876,9 @@ of the user who runs the lander, which is where every coordinator runs.
   file gate, and no landing has parked on a real `DEPLOY_HOLD`.
 - **The restart drill covered one case: a cooperative stop while a batch was running.** A crash,
   a parked batch and a landing in flight were not covered.
-- **The `no-coordinator` page has been sent for a drill project only, not for a session that
-  died.** A process left in the drill's worktree delayed the page for as long as it ran. The
-  drill did not cover a sub-coordinator that crashed, a batch on daniel-server, or a batch the
-  lander holds as `needs-input`.
+- **The `no-coordinator` page has not been seen for a sub-coordinator that crashed.** It was sent
+  for two real projects, on 2026-12-13 and 2026-12-27. A process left in a project's worktree
+  delays the page for as long as it runs.
 - **A project lives as long as its sub-coordinator's branch.** `reap` closes only a
   milestone with nothing open, so a dead sub-coordinator's backlog stays filed, and
   reserved, until the sub-coordinator restarts or the root ends the project with
@@ -1213,51 +903,6 @@ of the user who runs the lander, which is where every coordinator runs.
   passes the gate.
 - **The root's view can go stale.** The app holds recaps after many wake-ups in a row with
   no operator message. Whether that happens in a coordinator tree is unverified.
-
-## The review pipeline's thresholds and labels
-
-The `/issue-fanout` skill tells the orchestrator what a review does to its batch. This section
-holds the pipeline's internals, which the orchestrator takes no action on.
-
-**Thresholds.** The reviewer returns each finding with a severity and a confidence. A `design`
-finding names code the change added that the repo would not miss, and its fix only takes code
-out ([Design Checks While Writing Code](../../adr/0038-design-is-checked-where-code-is-written.md)). A `correctness`
-finding keeps its severity when the change admits the gap
-(`docs/internal/reviewer-eval.md`, *What the saved reviews showed*). A
-finding of severity medium or worse, or a test the reviewer marks vacuous at any severity, resumes
-the agent for one fix round when its confidence is 0.5 or more. A second reviewer reads only the
-fix. A finding of severity medium or worse at confidence 0.8 or more that survives the fix
-round holds the PR.
-
-**The base check.** Before the review, every batch of this repo runs the PR's new tests with its
-code changes taken out (`scripts/dev/fanout_lib/review/base_check.py`). The reviewer is told
-which tests still pass, and the PR comment counts them.
-
-**Telemetry labels.** Each phase's Claude Code telemetry carries `session_kind`, `fanout_batch`
-and `fanout_phase` labels in Prometheus (`scripts/dev/fanout_lib/telemetry.py:otel_attributes`),
-so spend per batch and phase is one query across both hosts. Each phase carries
-`session_kind="fanout-review"`. It keeps the unit user's own attributes, such as the agent
-user's `process.owner=claude`, ahead of the batch's
-(`scripts/dev/fanout_lib/telemetry.py:merged_attributes`). The placing host cannot read that
-user's settings, so the pipeline merges them on the batch's host.
-
-**The local leg's environment.** The batch placed on the host the orchestrator runs from runs
-its `systemd-run --user` and `systemctl --user` under a pinned `XDG_RUNTIME_DIR` and
-`DBUS_SESSION_BUS_ADDRESS` (`scripts/dev/fanout_lib/transport.py:local_env`). An interactive
-session's shell exports neither, and the user bus is unreachable without one, so no command
-needs a prefix.
-
-## The `/issue-fanout` skill
-
-`.claude/skills/issue-fanout/SKILL.md` owns the five steps (triage, claim, spawn, land, report),
-the brief every agent receives, and the width bound. This page owns the claim protocol the
-steps rely on.
-
-A landing takes no tree lock. No local script applies a k8s workload: `promote` and Flux do,
-and `land.sh` only waits on them
-([Separate Locks for the Tree and Each Service](../../adr/0017-the-tree-lock-guards-the-tree-not-the-cluster.md)).
-So two agents landing disjoint services proceed together. A `land.sh` exit 75 is a resume point
-to retry, not a failure to report.
 
 ## Why it works this way
 

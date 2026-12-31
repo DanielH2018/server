@@ -6,7 +6,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 (`k8s/roles/nut/builder.py:deployment`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=peanut` gates the rollout
 - **Images:** `brandawg93/peanut` (`peanut_k8s_image`), `alpine` (`k8s_alpine_image`)
 - **Route:** `peanut.local.<domain>` (LAN only), Authelia one_factor
@@ -18,12 +18,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 - **No PVC** — `/config` and `/app/config` are `emptyDir`, seeded at boot.
 - **Secrets:** `peanut_username`, `peanut_password` (web UI login), `peanut_auth_secret` (signs
   the login session, so a login outlives a restart), `nut_ha_password` (upsd's read-only login,
-  shared with Home Assistant, which PeaNUT uses to poll `upsd`) — see `k8s/roles/peanut/builder.py:secret`. The published render holds a `${<key>}` placeholder for
-  each, and Flux substitutes the values from the `homelab-cluster-vars` Secret. The
-  Kustomization depends on `cluster-vars`, so a rotated value is live before peanut reconciles.
-- **A changed value rolls the pod.** The builder writes no annotation for it:
-  the renderer stamps a restart checksum on the Deployment of every flux-owned role, a hash
-  of the ciphertext, never of a value (`docs/deploy/flux-deploy-plane.md`).
+  shared with Home Assistant, which PeaNUT uses to poll `upsd`) — see `k8s/roles/peanut/builder.py:secret`.
 - **Rotating `peanut_password` or `peanut_username`** is operator-only.
   `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
   homepage's PeaNUT widget renders the same login from the same `homelab-cluster-vars` Secret,

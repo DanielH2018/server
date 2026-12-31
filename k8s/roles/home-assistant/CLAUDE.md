@@ -1,12 +1,11 @@
 # home-assistant — Home automation platform
 
 LinuxServer.io Home Assistant, built on the base `k8s/roles/home-assistant/templates/Dockerfile.j2` pins.
-See repo-root `CLAUDE.md` for shared conventions, and
-[`k8s/roles/home-assistant/SETUP.md`](SETUP.md) for a human-readable setup / operation / tuning guide to the bedroom suite
-(this file is the editing-gotchas reference).
+[`k8s/roles/home-assistant/SETUP.md`](SETUP.md) is a human-readable setup, operation and tuning guide
+to the bedroom suite. This file is the editing-gotchas reference.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=home-assistant` gates the rollout
 - **Images:** `ghcr.io/danielh2018/home-assistant` (built here), `alpine` (`k8s_alpine_image`)
 - **Route:** `home-assistant.<domain>` · `home-assistant.local.<domain>`, no Authelia
@@ -28,8 +27,8 @@ See repo-root `CLAUDE.md` for shared conventions, and
 - **A NEW file ships nothing until its list in `defaults/main.yml` names it.** Four lists,
   one per shape: `home_assistant_automation_files` (merged by `!include_dir_merge_list`),
   `home_assistant_script_files` (`!include_dir_merge_named`), `home_assistant_template_files`
-  and `home_assistant_root_files`, which also carries the `.py` scripts a `shell_command`
-  runs (`scripts/home_assistant/validate_ha_config.py:_SHIPPED_DIR_LISTS`). The validator
+  and `home_assistant_root_files`
+  (`scripts/home_assistant/validate_ha_config.py:_SHIPPED_DIR_LISTS`). The validator
   checks the directory and the list agree
   (`scripts/home_assistant/tests/test_validate_ha_config.py::test_automation_file_list_flags_unlisted_file`).
 - **Git is the source of truth; HA UI edits are overwritten on deploy.** A config edit changes
@@ -49,9 +48,9 @@ See repo-root `CLAUDE.md` for shared conventions, and
 - **The derived state model** (`state/STATE.md`) is generated and
   freshness-gated by the `validate-ha-config` hook
   (`scripts/home_assistant/tests/test_ha_state_checks.py::test_freshness_errors_flag_stale_committed_file`)
-  — never hand-edit it. The one hand-maintained file is
-  `k8s/roles/home-assistant/state/expected_override_writers.yml`, the write tripwire for
-  `bedroom_manual_off`, `bedroom_fan_manual` and `bedroom_sleep_mode`
+  — never hand-edit it. Two files are hand-maintained: `state/sanctioned_writers.yml`, which
+  script or automation may write each actuator, and `state/expected_override_writers.yml`, the write
+  tripwire for the three override booleans
   (`scripts/home_assistant/tests/test_ha_state_checks.py::test_override_writer_errors_flags_undeclared_writer`).
 
 ## Traps: a disappeared entity passes validation, and nobody proposes a reset on `homeassistant` start again
@@ -74,12 +73,6 @@ See repo-root `CLAUDE.md` for shared conventions, and
   because the Tap Dial's exit-sleep action and the morning reset clear them. Do not propose it
   again without new evidence. `bedroom_fan_startup_reconcile` rebuilds `bedroom_fan_manual`.
 
-## Edit config in `files/`; merge the PR and `promote` applies it, so nothing applies it by hand
-
-- Only `templates/config/secrets.yaml.j2` is rendered.
-- After the apply, run the gates of `/ha-edit-automation` (`probe.py ha verify-automations`).
-  `k8s/roles/home-assistant/docs/platform.md` has the deploy path and the Secret wiring.
-
 ## New math goes in a tested macro, never inline in an automation
 
 - **New math goes in a macro with a test, never inline in an automation.** A macro ships only
@@ -89,10 +82,6 @@ See repo-root `CLAUDE.md` for shared conventions, and
   on `.5` midpoints by design, so stock Jinja rounding would silently disagree.
 
 ## Where things are documented
-
-This file holds the at-a-glance facts, the copy-not-template convention (the trap that
-breaks most edits), and the rules for testing and tooling. Everything else is split by topic,
-because a role doc is loaded on every task in this directory whether it is needed or not.
 
 | Looking for | Read |
 |---|---|

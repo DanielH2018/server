@@ -1,9 +1,7 @@
 # vault-mcp — the Obsidian vault as plain markdown, for Claude's vault connector
 
-See repo-root `CLAUDE.md` for shared conventions.
-
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=vault-mcp` gates the rollout
 - **Images:** `ghcr.io/danielh2018/vault-mcp` (built here), `ghcr.io/vrtmrz/livesync-cli`
   (`vault_mcp_k8s_livesync_cli_image`)
@@ -101,13 +99,7 @@ See repo-root `CLAUDE.md` for shared conventions.
   `exp`, `nbf` and `iat`, allowing 60 seconds of clock skew. Last, it checks that the token's
   `sub` equals `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_operator_sub`, the operator's
   Authelia `sub`. That pin backs up Authelia's `vault_mcp` authorization policy: a policy edit
-  that admitted another user still leaves that user's token refused. A refused `sub` logs one
-  "sub mismatch" warning that names the presented `sub` by length and hash only. The `sub` is
-  Authelia's opaque per-user ID (`user_opaque_identifier`), not the username, and a wrong pin
-  answers every request with 401. Any error during the check refuses the token. A request without a valid token gets 401 with the `WWW-Authenticate` challenge
-  that names the protected-resource metadata, which the app serves at
-  `/.well-known/oauth-protected-resource/mcp` and `/.well-known/oauth-protected-resource`.
-  The challenge carries `error="invalid_token"` only when the request sent a bearer token.
+  that admitted another user still leaves that user's token refused.
 - **The public route admits only Anthropic's egress, by ADR-0050.** The
   `vault-mcp-anthropic-only` ipAllowList (`k8s/roles/vault-mcp/builder.py:anthropic_allowlist`) admits
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_connector_sources`, Anthropic's published
@@ -121,14 +113,6 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **Only a GET of `/health`, `/health/jwks` or either metadata path passes without a token.**
   The match is exact, so `/health/`, `/HEALTH` and `/health/../mcp` get the 401 too.
   `k8s/roles/vault-mcp/tests/test_vault_server.py` drives the real ASGI app over these paths.
-- **To cut claude.ai off for good, rotate `authelia_oidc_hmac_secret`
-  (`docs/deploy/secret-rotation.md`).** Every refresh token then stops verifying. Setting
-  `authelia_k8s_vault_mcp_client: false` in `k8s/roles/authelia/defaults/main.yml` only
-  suspends the grants: they work again when the switch is turned back on within their 7d idle
-  lifespan. Either way, an access token already issued stays valid for up to its 1h lifespan,
-  because this server checks tokens offline against the JWKS and does not introspect. Without
-  either, a connector that keeps refreshing never signs in again
-  (`k8s/roles/authelia/CLAUDE.md`).
 - **`k8s/vars.yml:vault_mcp_connector_url` is the one copy of the connector URL.** It is the
   metadata's `resource`, the `aud` every token must hold, and the Authelia client's only
   `audience`. claude.ai sends it as the RFC 8707 `resource`, and Authelia grants only an
@@ -173,15 +157,6 @@ See repo-root `CLAUDE.md` for shared conventions.
 - **The connector signs in as a public client, with no secret.** The operator
   ruled so (`k8s/roles/authelia/CLAUDE.md`, *OIDC clients*).
   To add the connector on claude.ai, give the Client ID `vault-mcp` and leave the secret blank.
-  The consent click is then the guard against an attacker-started sign-in, because PKCE
-  protects only a flow the real client started. The pinned operator `sub` refuses another
-  user's token at the vault. Approvals are not limited to known networks, because
-  Authelia sees every approval through Cloudflare as the home's public address.
-- **The route takes no static bearer token.** A client that sends one gets 401 and signs
-  in through OAuth.
-- **A secret inside a structured file is inserted by code that escapes it.** Flux pastes a
-  value's raw text, so the `write-settings` init container builds `settings.json` with
-  `JSON.stringify`.
 - **The daemon restarts until netpol-baseline applies.** netpol-baseline applies after every
   other tag, so on first start the pod runs before its fence exists. It failed initial
   replication three times, then synced.

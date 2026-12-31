@@ -150,32 +150,12 @@ No test holds the two lists equal: a directory that `extraPaths` lacks fails the
 ### Areas import downward, and share through `lib/`
 
 Each top-level directory of `scripts/` is an area, and an area imports only the areas below
-it. The `a scripts/ area imports only the areas below it` contract in `[tool.importlinter]`
-holds the order, highest first:
-
-```text
-docs
-dev
-backup | home_assistant | grafana | freshrss
-diagnostics
-validate
-deploy_tools
-secrets_mgmt
-renderer
-lib
-```
-
-Areas that share a line import none of each other. Code that two areas both need moves down
-into `lib/`, not sideways into one of them. `z2m` holds only tests, so the order does not name
-it. Import-linter reads `scripts/` alone, so `hosts/` and `.claude/hooks/` stay outside the
-contract.
-
-A test module is exempt, because it drives the module it covers in whatever area that is.
-Each production import that breaks the order is an `ignore_imports` entry with its reason.
-An entry that matches no import fails the contract, so the list only shrinks: a PR that
-removes such an import deletes its entry. `scripts/tests/test_scripts_import_direction.py`
-plants an upward import to prove the contract can fail, and removes an ignored one to prove a
-stale entry fails too.
+it, so two areas share code through `lib/` and never sideways. `.claude/rules/python-layout.md`,
+*Import only the areas below you*, holds the order. The `a scripts/ area imports only the areas
+below it` contract in `[tool.importlinter]` enforces it. `z2m` holds only tests, so the order does
+not name it. Import-linter reads `scripts/` alone, so `hosts/` and `.claude/hooks/` stay outside
+the contract. `scripts/tests/test_scripts_import_direction.py` plants an upward import to prove the
+contract can fail, and removes an ignored one to prove a stale entry fails too.
 
 ### Tests in a sibling `tests/`, never beside the code
 
@@ -340,25 +320,6 @@ erases it.
   `tests/repo/copied_tests_allowlist.txt` and `tests/repo/long_rulings_allowlist.txt` run on one
   harness, `tests/_ratchet.py`, and none records a textual read.
 
-## Strengths to copy from
-
-- `scripts/deploy_tools/land_lib/tools.py`: one dataclass holding every process
-  boundary with real implementations as defaults.
-- `scripts/deploy_tools/tests/land/test_land_imports.py`: only the import rules a program would
-  break on, plus a reject-half test proving the parser sees both import forms.
-- `scripts/deploy_tools/tests/conftest.py`: an autouse fixture that turns a
-  `sys.path` leak into a test failure.
-- `scripts/deploy_tools/land_lib/outcome.py`: exit code and verdict constructed
-  together and validated in `__init__`, so "printed without its verdict" is unrepresentable.
-- `scripts/lib/import_closure.py`: what a pod script ships with is read from its imports, so no
-  list can disagree with them.
-- `tests/services/monitor_bridge/test_monitor_bridge_mount_layout.py`: a synthesized missing
-  module must produce `No module named 'bridge.config'`.
-- `pyproject.toml` `addopts`: `-p leakguard` makes "does a test reach the network" a runner
-  verdict rather than a review question.
-
-## Sources
-
 [uv-config]: https://docs.astral.sh/uv/concepts/projects/config/
 [uv-install]: https://docs.astral.sh/uv/getting-started/installation/
 [uv-ws]: https://docs.astral.sh/uv/concepts/projects/workspaces/
@@ -371,13 +332,6 @@ erases it.
 [main-doc]: https://docs.python.org/3/library/__main__.html
 [google]: https://google.github.io/styleguide/pyguide.html
 [py314]: https://docs.python.org/3.14/whatsnew/3.14.html
-
-- uv: [project configuration][uv-config] and [workspaces][uv-ws]
-- Python Packaging User Guide: [src layout vs flat layout][src-flat]
-- [PEP 420, implicit namespace packages][pep420] and [PEP 723, inline script metadata][pep723]
-- pytest: [good integration practices][pytest-good] and [pythonpath and import modes][pytest-path]
-- Python docs: [`sys.path` initialization][syspath], [`__main__`][main-doc], [What's new in 3.14][py314]
-- [Google Python style guide][google], sections 2.2, 3.8 and 3.17
 
 ## Why it works this way
 

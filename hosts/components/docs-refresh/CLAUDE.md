@@ -33,8 +33,16 @@ landing merges (`hosts/components/docs-refresh/templates/docs-refresh.sh.j2:save
 - **Required evidence:** `status=<up|down> <msg>` in the log, and `docs-refresh.prom` in the
   node_exporter textfile directory, which `CheckFailed` and `CheckNotReporting` read.
 - **Next-run review:** before adding a third staged path, check no prek hook matching it can fail
-  on generator output. `docs/hosts/host-baseline-record.md`'s *The generated-docs refresh cron, in
-  detail* has why, the `PUSH_STATUS` default and the `vale` exception.
+  on generator output. Such a hook stops every run. Vale is the one kept exception: it lints
+  `docs/assets/generated/fragments/`, and a Vale error there reports DOWN until someone fixes the
+  generator.
+- **`PUSH_STATUS` defaults to `down`,** so a code path that forgets to set it reports a failure.
+- **The tree persists between runs,** because the detached landing runs `land.py` from it.
+  `prepare_tree` runs `git clean -ffdx` in it and keeps only `.venv`.
+- **Each failing run keeps its own log** in `/var/lib/homelab/docs-refresh.d`, named
+  `failure-<UTC start>.log`. The script keeps the newest five.
+- **A command's output goes into the `status=` message as one line.** The journal splits a record at
+  each newline.
 
 ENFORCED: hosts/lib/tests/components/test_docs_refresh_component.py, and
 hosts/tests/repo_crons/test_docs_refresh_heartbeat.py, which runs the rendered script whole.

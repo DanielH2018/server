@@ -32,6 +32,10 @@ _OWN_CHECKOUT = os.path.dirname(
 # (`timeout`, `env`, `xargs`, `uv run`, …) is read past, an `ssh` remote command and a `$( )`
 # body are judged on their own, and a nested shell or `eval` is denied.
 #
+# The arm is defense in depth with known bypasses. So a reviewer agent's description says it is
+# report-only by instruction and does not claim to be read-only. The structural fix is an agent
+# without Bash, or one running under a user that cannot write the repo.
+#
 # DECIDED: deny, not arm 1's ask. Here a false positive costs the agent one rephrased read,
 # while a missed write is the injected action the arm exists to stop.
 

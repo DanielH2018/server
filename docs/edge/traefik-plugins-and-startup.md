@@ -155,7 +155,7 @@ while its host has no route gets the default options, and Traefik then answers 4
 on that connection. Only a new connection clears it.
 
 The request never reaches a service, so the per-service error alerts stay quiet.
-`TraefikRouter421` pages when one route keeps answering 421 for 10 minutes.
+`TraefikRouter421` posts a warning when one route keeps answering 421 for 10 minutes.
 
 `allowEmptyServices` in `k8s/roles/traefik/templates/config/traefik.yml.j2` prevents the usual cause.
 It keeps the route of a service whose pods are all down, so a client gets a 503 it can retry. A

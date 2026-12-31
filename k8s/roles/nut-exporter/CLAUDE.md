@@ -7,16 +7,12 @@ no volume, no route, no secret (`k8s/roles/nut-exporter/builder.py:deployment`,
 `k8s/roles/nut-exporter/builder.py:manifests`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=nut-exporter` gates the rollout
 - **Image:** `ghcr.io/druggeri/nut_exporter` (`nut_exporter_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->
-
-- **Its rollout.** The Kustomization's `wait` holds the `nut-exporter` rollout.
-  `k8s_autodeploy` gates no apply: Flux applies every merged change. It still
-  decides whether Renovate automerges the image bump.
 
 ## Why it exists separately from `nut`
 

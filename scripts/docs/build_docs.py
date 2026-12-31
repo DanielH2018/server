@@ -44,6 +44,7 @@ import traceback
 from collections.abc import Callable
 from pathlib import Path
 
+from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 
 from lib.exit_codes import (
@@ -52,6 +53,7 @@ from lib.exit_codes import (
     BUILD_DOCS_SITE_FAILED,
 )
 
+from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
 from lib.time_limit import time_limit
 
@@ -108,14 +110,6 @@ GENERATORS: list[tuple[list[str], str]] = [
             "docs/assets/generated/fragments",
         ],
         "docs/assets/generated/fragments",
-    ),
-    (
-        [
-            "scripts/docs/reference/freshness.py",
-            "--out",
-            "docs/reference/freshness.md",
-        ],
-        "docs/reference/freshness.md",
     ),
     (
         [
@@ -273,6 +267,38 @@ def stderr_tail(text: str, limit: int) -> str:
     return tail[tail.find("\n") + 1 :] if "\n" in tail else tail
 
 
+def sidebar_urls() -> set[str]:
+    """The site-relative URL of every page in the `nav:` tree of mkdocs.yml."""
+    config = yaml_fast.safe_load((REPO / "mkdocs.yml").read_text())
+    urls = set()
+    entries = [as_object(config, "mkdocs.yml")["nav"]]
+    while entries:
+        entry = entries.pop()
+        if isinstance(entry, str):
+            page = entry.removesuffix(".md")
+            urls.add("" if page == "index" else f"{page.removesuffix('/index')}/")
+        elif isinstance(entry, dict):
+            entries += entry.values()
+        else:
+            entries += as_list(entry, "nav entry")
+    return urls
+
+
+def search_the_sidebar(built: Path) -> None:
+    """Drop from the site's search each page the sidebar does not list.
+
+    Zensical can leave a page out of the search only through that page's own frontmatter or a
+    file in its folder, which would be a second list to keep beside the nav.
+    """
+    listed = sidebar_urls()
+    index = built / "search.json"
+    search = json.loads(index.read_text())
+    search["items"] = [
+        item for item in search["items"] if item["location"].partition("#")[0] in listed
+    ]
+    index.write_text(json.dumps(search, separators=(",", ":")))
+
+
 def _write_build_stamp(site: Path, generators: str = "ok") -> None:
     """When the cron last ran, written into the SERVED site and never committed.
 
@@ -337,6 +363,7 @@ def build_site(site_dir: str, generators: str = "ok", built: Path = BUILT_SITE) 
         report_failed_build(result.stderr, result.returncode)
         return False
 
+    search_the_sidebar(built)
     _write_build_stamp(built, generators)
     final.mkdir(parents=True, exist_ok=True)
 

@@ -27,7 +27,6 @@ from lib import yaml_fast
 from _helpers import REPO
 from _row_table import tracked
 
-MKDOCS = REPO / "mkdocs.yml"
 ADR_DIR = REPO / "docs" / "adr"
 
 ADR_REF = re.compile(r"\bADR-(\d{4})\b")
@@ -262,7 +261,7 @@ def _listed(anchors: set[str], rel: str, anchor: str, block: str) -> bool:
     )
 
 
-# The index and the nav are two more places an ADR has to appear, and both drift silently.
+# The index is one more place an ADR has to appear, and it drifts silently.
 
 
 @pytest.mark.parametrize("adr", _adr_files(), ids=lambda p: p.name)
@@ -273,14 +272,14 @@ def test_the_index_links_every_adr(adr):
     )
 
 
-def replaced_in_nav(nav_text: str) -> set[str]:
-    """The ids of the records under the sidebar's *Replaced Decisions* group."""
-    _, _, after = nav_text.partition("- Replaced Decisions:\n")
-    group = re.match(r"(?: +- .+: adr/\d{4}.*\n)*", after)
-    return set(re.findall(r"adr/(\d{4})", group.group(0) if group else ""))
+def replaced_in_index(index: str) -> set[str]:
+    """The ids that open a row of the index's *Replaced* table."""
+    _, _, after = index.partition("\n## Replaced\n")
+    section = after.partition("\n## ")[0]
+    return set(re.findall(r"^\| \[[^\]]+\]\((\d{4})-", section, re.MULTILINE))
 
 
-def test_the_sidebar_lists_a_superseded_record_under_replaced_decisions():
+def test_the_index_lists_a_superseded_record_under_replaced():
     """A superseded record among the live ones tells a reader that it still holds."""
     superseded = {
         str(fm["id"])
@@ -288,7 +287,7 @@ def test_the_sidebar_lists_a_superseded_record_under_replaced_decisions():
         if superseded_target(str(fm["status"]))
     }
     assert "0013" in superseded
-    assert replaced_in_nav(MKDOCS.read_text()) == superseded
+    assert replaced_in_index((ADR_DIR / "index.md").read_text()) == superseded
 
 
 def test_the_marker_scan_finds_the_known_corpus():

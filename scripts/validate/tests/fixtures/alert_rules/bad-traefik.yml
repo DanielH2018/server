@@ -1,0 +1,9 @@
+# The same config with one key misspelled, which Traefik refuses at startup.
+ping:
+  entryPoint: ping
+entryPoints:
+  ping:
+    address: ":1"
+    transport:
+      lifeCycle:
+        graceTimeoutSeconds: 2s
