@@ -25,6 +25,7 @@ OS/hardware steps around the script that those don't.
    ```
 
    then `sudo netplan apply`, and find the host's IP with `ip a`.
+
 3. Copy your public key to the host: `ssh-copy-id <user>@<host>`. It ships with OpenSSH on
    Linux/macOS and in Git Bash / WSL on Windows, and gets the `~/.ssh` permissions right on
    its own. Only if you're stuck in PowerShell with no `ssh-copy-id`:
@@ -32,6 +33,7 @@ OS/hardware steps around the script that those don't.
    ```powershell
    type C:\Users\<username>\.ssh\id_rsa.pub | ssh <user>@<host> "mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod -R go= ~/.ssh && cat >> ~/.ssh/authorized_keys"
    ```
+
 4. SSH in with the key.
 
 ## 2. Clone the repo
@@ -70,10 +72,10 @@ touching SOPS:
 1. Create `hosts/<host>/vars.yml` — copy
    `hosts/_example/vars.yml`, which lists every variable a
    new host can set with its default and why it matters. At minimum:
-   - `server_ip` — the host's LAN IP (no default exists; every role that publishes a
-     LAN-bound port or firewalls by IP needs it).
-   - Any hardware capability flags the host's package reads — for example `has_igpu: true`
-     only if the host has an Intel iGPU (§7; defaults to `false` in `hosts/vars.yml`).
+    - `server_ip` — the host's LAN IP (no default exists; every role that publishes a
+      LAN-bound port or firewalls by IP needs it).
+    - Any hardware capability flags the host's package reads — for example `has_igpu: true`
+      only if the host has an Intel iGPU (§7; defaults to `false` in `hosts/vars.yml`).
 
 ## 5. Onboard the host to SOPS
 
@@ -177,6 +179,7 @@ reports SKIP. Run it once Flux has applied the host's workloads, and again after
 
    The rest of HA's one-time setup — HACS, Zigbee pairing, the `light.bedroom_lights` group,
    companion-app sensors — is in `k8s/roles/home-assistant/SETUP.md`.
+
 3. **Authelia** needs no step by hand. Its OIDC HMAC secret, client secret hashes and RSA key are
    stored secrets under `secrets/values/`, which the deploy reads.
    [Secret rotation](../deploy/secret-rotation.md) says how to replace one.

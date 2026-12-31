@@ -357,6 +357,7 @@ fan-out batch claims through `claim`.
     With `--json` the line goes to stderr, so the array stays the free set.
   `next --milestone "<title>"` lists the project's own backlog as before. `new-issues`
   reads the same free set, so a plain `cc-wait findings` does not end on a project's issue.
+
 - `list` marks a reserved issue `[project:<title>]`.
 - `claim --worktree <branch>` refuses a reserved issue with exit 3, and names the project
   and its branch. The project's own branch claims it. So does each of that branch's fan-out
