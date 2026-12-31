@@ -63,9 +63,8 @@ def groups(
     promotion that must carry the serial commit carries the fewest others.
     """
     # DECIDED: a serial commit costs a promotion of its own, because the operator ruled that
-    # nothing else shares its verdict. The one exception is a range that holds a failed commit
-    # or starts from one (approved 2026-12-31), where the newest commit is the one that can carry
-    # the fix.
+    # nothing else shares its verdict. The one exception is a failed commit in the range or on
+    # `prod` (approved 2026-12-31): only the newest commit is sure to carry its fix.
     oldest_first = tuple(reversed(newest_first))
     for at, sha in enumerate(oldest_first):
         if is_serial(changed_paths(sha)):
