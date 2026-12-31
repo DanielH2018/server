@@ -68,8 +68,7 @@ The pod's crowdsec-agent sidecar restarts its agent inside the container, so ver
   Job snapshots `authelia-config` before each change to this role, so the running pod is untouched
   when it fails. To clear it, the operator fixes what the Job's log names, runs `sudo k3s kubectl -n
   flux-system delete job <the failed Job>` and `gh variable set DEPLOY_HOLD --body none -R
-  DanielH2018/server`, and dispatches `promote`. A volume at its snapshot limit takes Branch 3 of
-  `docs/recovery/drills/volume-snapshot-drills.md` instead.
+  DanielH2018/server`, and dispatches `promote`.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
   `authelia-forwardauth` directly; the same unit is copied into the observability namespace. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.

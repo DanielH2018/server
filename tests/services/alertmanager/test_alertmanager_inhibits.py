@@ -2,8 +2,8 @@
 
 - `AutofixBridgeDown`, `BlackboxExporterDown` and `FluxControllerDown` read the same failed scrape
   as `ScrapeTargetDown`, so each holds that warning for its own jobs (ADR-0026).
-- `B2Unreachable` holds the two classes of `LonghornBackupHealthFailed` that a B2 refusal turns
-  red, `errored-backups` and `failed-jobs`. Its other classes still page.
+- `B2Unreachable` holds the class of `LonghornBackupHealthFailed` that a B2 refusal turns red,
+  `errored-backups`. Its other classes still page.
 - A failed `homelab-claude-triage-poll.service` is a `SystemdUnitsFailed`, which holds
   `ClaudeTriagePollNotReporting` on the same origin. A stopped timer fails no unit, so the
   staleness alert still pages it.
@@ -76,7 +76,6 @@ ESCALATED = {"alertname": "WarningUnresolved", "escalated_from": "ScrapeTargetDo
 
 HELD = {
     "b2-errored-backups": (B2, backup_red("errored-backups")),
-    "b2-failed-jobs": (B2, backup_red("failed-jobs")),
     "autofix-own-target": (AUTOFIX, target_down("autofix-bridge")),
     "blackbox-ingress": (BLACKBOX, target_down("blackbox-ingress")),
     "blackbox-extra": (BLACKBOX, target_down("blackbox-extra")),
@@ -94,7 +93,7 @@ HELD = {
 STILL_PAGES = {
     **{
         f"b2-not-{detail}": (B2, backup_red(detail))
-        for detail in ("targets", "freshness", "restore-drill")
+        for detail in ("targets", "tier-coverage", "restore-drill")
     },
     "autofix-not-node": (AUTOFIX, target_down("node")),
     "autofix-not-kube-state-metrics": (AUTOFIX, target_down("kube-state-metrics")),

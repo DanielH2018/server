@@ -88,9 +88,10 @@ def test_a_timer_two_components_ship_is_traced_to_the_one_each_host_lists():
     sources = {
         t.host: t.source.split("/")[2]
         for t in p.package_timers()
-        if t.unit == "homelab-etcd-restore-drill.timer"
+        if t.unit == "homelab-wired-gateway.timer"
     }
     assert sources == {
-        "daniel-box": "k3s-host-checks",
-        "daniel-server": "hypervisor",
+        "daniel-box": "k3s-server",
+        "daniel-server": "package.yml",
+        "daniel-pi5": "package.yml",
     }

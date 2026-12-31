@@ -33,10 +33,10 @@ LIB = "deploy_tools.runbook_gates_lib"
 def _runs(module: str) -> Callable[[list[str]], int]:
     """A callable that imports `module` only when its runbook is chosen, then runs its `main`.
 
-    Imported lazily on purpose. The weekly etcd restore drill runs `etcd-restore --gate 3` as
-    root under `uv run --no-project` when the checkout has no `.venv`, so only the stdlib is
-    there. `longhorn-upgrade` and `pinned-rotation` import `lib.yaml_fast`, which needs PyYAML,
-    so importing every runbook up front would fail that drill.
+    Imported lazily on purpose. The daily etcd check runs `etcd-restore --gate 3` under
+    `uv run --no-project` when the checkout has no `.venv`, so only the stdlib is there.
+    `longhorn-upgrade` and `pinned-rotation` import `lib.yaml_fast`, which needs PyYAML, so
+    importing every runbook up front would fail that check.
     """
 
     def run(argv: list[str]) -> int:
