@@ -89,14 +89,6 @@ ALLOWLIST: list[tuple[str, str]] = [
         "runs on a host before anything is installed, so it types daniel-box's address; "
         "test_the_bootstrap_url_is_daniel_boxs_repository holds it equal to server_ip",
     ),
-    (
-        r"^k8s/roles/observability/files/rules/k8s-services\.yaml$",
-        "a rule file is never Jinja, so MosquittoLanAddressNotPinned, "
-        "JellyfinLanAddressNotPinned, PiholeLanAddressNotPinned and "
-        "TraefikIngressAddressNotPinned each type their VIP once in a selector; "
-        "test_lan_address_rules_agree.py holds each equal to the rendered "
-        "LoadBalancer Service's address",
-    ),
 ]
 _ALLOWLIST_RE = [(re.compile(pattern), reason) for pattern, reason in ALLOWLIST]
 

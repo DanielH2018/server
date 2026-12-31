@@ -48,9 +48,6 @@ MUST_DROP = [
     ("longhorn", "longhorn_workqueue_queue_duration_seconds_bucket"),
     ("longhorn", "longhorn_workqueue_work_duration_seconds_bucket"),
     ("kube-state-metrics", "kube_replicaset_created"),
-    ("kube-state-metrics", "kube_service_info"),
-    ("kube-state-metrics", "kube_service_labels"),
-    ("kube-state-metrics", "kube_service_deletion_timestamp"),
     ("kube-state-metrics", "kube_job_info"),
     ("kube-state-metrics", "kube_job_status_ready"),
     ("kube-state-metrics", "kube_cronjob_status_active"),
@@ -143,11 +140,6 @@ MUST_KEEP = [
         "kube-state-metrics",
         "kube_cronjob_spec_suspend",
         "CronJobNeverScheduled in observability's files/rules/pods.yaml stays quiet on it",
-    ),
-    (
-        "kube-state-metrics",
-        "kube_service_status_load_balancer_ingress",
-        "MosquittoLanAddressNotPinned in observability's files/rules/k8s-services.yaml reads it",
     ),
     (
         "flux",

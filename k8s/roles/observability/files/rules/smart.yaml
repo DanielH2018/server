@@ -6,18 +6,6 @@
 groups:
   - name: smart
     rules:
-      - alert: DriveSmartFailed
-        expr: smartctl_device_smart_status{job="smartctl"} == 0
-        for: 10m
-        labels:
-          severity: critical
-          service: smartctl-exporter
-        annotations:
-          summary: '{{ $labels.instance }}: {{ $labels.device }} failed its SMART self-assessment.'
-          description: >-
-            The drive reports that it is failing. Check the backups of every volume on the node,
-            then replace the drive.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivesmartfailed
       - alert: DriveCriticalWarning
         expr: smartctl_device_critical_warning{job="smartctl"} > 0
         for: 10m
@@ -27,8 +15,9 @@ groups:
         annotations:
           summary: '{{ $labels.instance }}: {{ $labels.device }} raised NVMe critical warning {{ $value }}.'
           description: >-
-            The controller set a bit of its critical warning field: spare, temperature,
-            reliability, read-only mode or the volatile memory backup.
+            The drive reports a fault. Code 2 alone means it is too hot and clears when it cools.
+            For any other code, check the backups of every volume on the node, then replace the
+            drive.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#drivecriticalwarning
       - alert: DriveMediaErrors
         expr: smartctl_device_media_errors{job="smartctl"} > 0

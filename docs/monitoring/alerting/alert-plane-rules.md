@@ -364,7 +364,7 @@ one service join.
   read something other than a listed check.
 - `files/rules/pod-producers.yaml` holds the pod-producer rules.
 - `files/rules/extra-probes.yaml` holds the rules for the hand-written probes. Its per-target
-  alerts take `service` from the `blackbox-extra` scrape job, so their rule labels carry none.
+  alerts set `service` to `{{ $labels.service }}`, which the `blackbox-extra` scrape target sets.
 - `files/rules/pods.yaml` holds the rules for autofix-bridge, the cloudflare-ddns
   Deployment, and every CronJob that no other rule judges.
 

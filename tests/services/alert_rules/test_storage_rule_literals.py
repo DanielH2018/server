@@ -2,7 +2,7 @@
 
 `files/rules/storage.yaml` is plain YAML, so each threshold is a literal. A threshold of the
 rule's own carries its reason as a `DECIDED:` marker in the rules file. The tests here hold the
-literals another file owns: the Longhorn state allow-list, valheim's transient, jellyfin's
+literals another file owns: the Longhorn state allow-list, jellyfin's
 snapshot cap and k3s-host-checks' disk floor, plus the claims the fullness page must not drop.
 
 Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
@@ -59,33 +59,6 @@ def role_default(role: str, name: str) -> str:
     match = re.search(rf"^{name}:\s*(\S+)\s*$", text, re.M)
     assert match, f"{role} no longer declares {name} as a plain value"
     return match.group(1)
-
-
-def valheim_floor_problems(text: str) -> list[str]:
-    """The tree-derived half, by NAME: the valheim role declares the transient its updater
-    stages, and `PVCBelowFreeFloor` must carry that claim and number. The rule's `DECIDED:`
-    marker says why the floor is the transient rather than a gap under the percentage.
-    """
-    claim = role_default("valheim", "valheim_k8s_server_claim")
-    transient = int(
-        role_default("valheim", "valheim_k8s_server_update_transient_bytes")
-    )
-    expr = rule_expr("PVCBelowFreeFloor", text)
-    problems = [
-        f"PVCBelowFreeFloor: expr lacks `{fragment}`"
-        for fragment in (f'persistentvolumeclaim="{claim}"', f"< {transient}")
-        if fragment not in expr
-    ]
-    # The floor must be reachable: a transient larger than the claim would page forever.
-    size = re.fullmatch(r"(\d+)Gi", role_default("valheim", "valheim_k8s_server_size"))
-    assert size, "valheim_k8s_server_size is no longer a plain Gi value"
-    if transient >= int(size.group(1)) * GIB:
-        problems.append("the transient does not fit in the claim")
-    return problems
-
-
-def test_the_valheim_floor_is_the_roles_own_transient():
-    assert valheim_floor_problems(RULES.read_text()) == []
 
 
 def snapshot_limit_writers(roles_dir: Path = K8S_ROLES) -> set[str]:
@@ -187,13 +160,6 @@ def test_the_longhorn_disk_floor_is_the_host_checks_floor():
             '"healthy"',
             [f'LonghornVolumeDegraded: expr lacks `state!~"{safe_robustness()}"`'],
             id="a-state-dropped-from-the-allow-list",
-        ),
-        pytest.param(
-            valheim_floor_problems,
-            "< 3221225472",
-            "< 2147483648",
-            ["PVCBelowFreeFloor: expr lacks `< 3221225472`"],
-            id="a-floor-below-valheims-transient",
         ),
         pytest.param(
             snapshot_cap_problems,

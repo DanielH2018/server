@@ -202,9 +202,6 @@ def test_every_tool_command_has_a_red_proof():
     checks = alert_rules.tool_checks({key: Path(key) for key in alert_rules.FLOOR})
     commands = {tuple(argv[:-1]) for argv in checks} | {("alloy", "run")}
     assert commands == {(p.tool, *p.args) for p in alert_rules.PROOFS}
-    # `promtool test rules` has a second proof: condition 3 of the third `service` source rests on
-    # promtool.
-    assert "bad-job-service-rules.test.yaml" in {p.bad for p in alert_rules.PROOFS}
 
 
 def test_ci_provisions_the_tools_then_runs_the_red_proof():
@@ -224,10 +221,7 @@ def test_ci_provisions_the_tools_then_runs_the_red_proof():
 
 def test_the_tree_rules_meet_every_convention_is_clean():
     groups, keys = alert_rules.rendered_rule_keys()
-    # The ingress-probes rules take `service` from their scrape job, so the conventions read the
-    # rendered prometheus.yml.
-    prometheus_yml = alert_rules.rendered_files()["prometheus.yml"]
-    assert alert_rules.rule_problems(groups, keys, prometheus_yml=prometheus_yml) == []
+    assert alert_rules.rule_problems(groups, keys) == []
 
 
 def test_a_loki_rule_file_the_list_does_not_name_is_flagged(tmp_path):

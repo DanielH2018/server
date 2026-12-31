@@ -21,7 +21,7 @@ import re
 
 import pytest
 from lib import yaml_fast
-from lib.host_alerts import HOST_SERVICE, rule_hosts
+from lib.host_alerts import HOST_SERVICE, TARGET_SERVICE, rule_hosts
 from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
@@ -91,7 +91,7 @@ ROUTED = [
     (
         "extra-probes.yaml",
         [
-            "ExtraProbeFailedCritical",
+            f"ExtraProbeFailedCritical/{TARGET_SERVICE}",
         ],
     ),
     (
@@ -152,7 +152,7 @@ ROUTED = [
         "ingress-probes.yaml",
         [
             "BlackboxExporterDown/blackbox-exporter",
-            "IngressProbeFailedCritical",
+            f"IngressProbeFailedCritical/{TARGET_SERVICE}",
         ],
     ),
     (
@@ -162,7 +162,6 @@ ROUTED = [
             "K3sUpgradeJobFailed/system-upgrade",
         ],
     ),
-    ("k8s-services.yaml", []),
     # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
     (
         "k8s-workloads.yaml",
@@ -197,7 +196,6 @@ ROUTED = [
         [
             "DriveCriticalWarning/smartctl-exporter",
             "DriveMediaErrors/smartctl-exporter",
-            "DriveSmartFailed/smartctl-exporter",
             "DriveSpareLow/smartctl-exporter",
         ],
     ),
@@ -211,9 +209,7 @@ ROUTED = [
             "LonghornSnapshotNearCap/longhorn",
             "LonghornVolumeDegraded/longhorn",
             "LonghornVolumesMissing/longhorn",
-            "PVCBelowFreeFloor/longhorn",
             "PVCCoverageShortfall/longhorn",
-            "PVCFreeFloorUnmonitored/longhorn",
             "PVCFull/longhorn",
             "PVCInodesFull/longhorn",
         ],

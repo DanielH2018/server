@@ -105,10 +105,9 @@ declares no limit and runs no Job for it. Longhorn's default is `"0"`, uncapped.
   `K8sExtendedResourceMissing` is the other hardware signal.
 - **LAN address:** a MetalLB LoadBalancer Service on a fixed IP, typed into TV and phone clients
   by hand and asserted after apply — a MetalLB misconfiguration otherwise moves the Service to an
-  auto-assigned address with the pod still healthy. observability's
-  `JellyfinLanAddressNotPinned` rule watches the same address from kube-state-metrics, at
-  `warning` with `verify="true"`, so the soak checks it on every revision. Its address is a
-  literal, so moving the VIP is an edit to that rule too.
+  auto-assigned address with the pod still healthy. Observability's
+  `blackbox-extra` job probes the same address, and its target carries `verify: "true"`, so the
+  soak fails a revision that changes Jellyfin while the `warning` probe alert fires.
 - **A person merges each image and plugin bump** (`k8s_autodeploy: false`), because the deploy
   restarts Jellyfin and ends every playback. `k8s/roles/volume-snapshot/` snapshots `jellyfin-config`
   before each deploy, and `scripts/backup/volume_revert.py` restores it. `media-data` is mounted

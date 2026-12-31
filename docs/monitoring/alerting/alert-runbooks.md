@@ -167,15 +167,13 @@ The registry's RDAP record dates the domain's expiry within the alert's threshol
 `smartctl-exporter` reads each node's NVMe drive every 15 minutes, and these are the only alerts
 on a failing drive.
 
-### `DriveSmartFailed`
-
-The drive's own self-assessment reads failed. Treat the drive as dying: check the backups of
-every volume on it (`docs/recovery/longhorn-disaster-recovery.md`), then replace it.
-
 ### `DriveCriticalWarning`
 
 The value is a bit field: 1 spare low, 2 temperature, 4 reliability degraded, 8 read-only,
 16 volatile memory backup failed. A temperature bit alone clears when the drive cools.
+
+For any other bit, treat the drive as dying: check the backups of every volume on it
+(`docs/recovery/longhorn-disaster-recovery.md`), then replace it.
 
 ### `DriveMediaErrors`
 
@@ -244,6 +242,8 @@ One of the hand-written `blackbox_exporter` probes of a critical target has fail
 
 - Read `probe_http_status_code` or `probe_dns_lookup_time_seconds` for the instance, then the
   target's own log.
+- If the Service behind the probe holds another LAN address than the probed one, delete the
+  Service, because MetalLB does not move an allocation.
 
 ### `BlackboxExporterDown`
 
@@ -304,20 +304,6 @@ No `up{job="crowdsec-jobs"}` series has existed for 10 minutes, so the scrape jo
 healthy.
 
 - Read the rendered `prometheus.yml` for the `crowdsec-jobs` job.
-
-### `TraefikIngressAddressNotPinned`
-
-The traefik Service does not hold the reserved ingress VIP, or Prometheus has no
-kube-state-metrics scrape job. The LAN DNS answers with that VIP, so a Service on an
-auto-assigned address fails every `.local.` name, behind a Ready pod. Public names keep working,
-because the router forwards to daniel-box's own address, which the same Service also holds.
-
-- MetalLB does not re-evaluate an existing allocation, so editing the pinned address does not
-  move the Service.
-- Delete the Service. The next apply of traefik re-creates it with a fresh allocation. Until
-  then the public names are down too, because one Service holds both addresses.
-- The same rule exists for the mosquitto-lan, jellyfin-lan and pihole-dns Services, each with
-  its own pinned address.
 
 ## Host checks
 
@@ -1138,21 +1124,6 @@ file can be created, although bytes are free.
 - Expand the volume in its role's PVC template, then let `promote` apply it. The filesystem gains
   file slots in proportion to its size.
 - `kubelet_volume_stats_inodes_used` and `kubelet_volume_stats_inodes` hold the claim's counts.
-
-### `PVCBelowFreeFloor`
-
-The `valheim-server` claim has less free space than the 3 GiB its updater stages before it
-swaps the install in.
-
-- Expand the volume in its role.
-
-### `PVCFreeFloorUnmonitored`
-
-`PVCBelowFreeFloor` finds no `kubelet_volume_stats_available_bytes` series for
-`valheim-server`, so the claim's free-space floor is unmonitored.
-
-- The claim was renamed or excluded, or the kubelet stopped reporting it. Update the rule if
-  the claim was renamed.
 
 ### `PVCCoverageShortfall`
 
