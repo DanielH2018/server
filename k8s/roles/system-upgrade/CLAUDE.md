@@ -60,9 +60,9 @@ nothing else upgrades k3s. The decision is
   `observedGeneration`. They never name the pin. Flux can apply a bumped Plan before the root
   Kustomization delivers the matching spec, and the running check keeps the expressions it
   started with, so a pin in them never matches. A selector-only
-  change keeps the version and the hash, so its evidence is each node's
-  `plan.upgrade.cattle.io/<plan>` label against the Plan's `status.latestHash`, never the
-  Kustomization.
+  change keeps the version and the hash, so its evidence is the hash SUC
+  puts in each node's label for that Plan against the Plan's `status.latestHash`, never the
+  Kustomization. `docs/recovery/upgrades/k3s-upgrade.md`, *Upgrade the server node*, has the commands.
 - **The gates' identity is `k3s-plan`** (`k8s/roles/system-upgrade/builder.py:rbac`): a ClusterRole that reads
   nodes, Longhorn volumes and backups and Plans, and a Role in `kube-system` that reads the
   `coredns` Deployment and the `kube-controller-manager` Lease by `resourceNames`. SUC hashes

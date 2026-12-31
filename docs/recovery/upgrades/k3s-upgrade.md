@@ -162,9 +162,15 @@ systemctl show k3s -p ExecMainStartTimestamp
 ssh daniel-server 'systemctl show k3s-agent -p ExecMainStartTimestamp'
 ```
 
-A **minor** bump first passes the guest rehearsal
-(`hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md`, *The SUC rehearsal mode*), and
-its PR body quotes the result. A patch bump needs no rehearsal.
+A **minor** bump first passes the restore drill on the new version
+(`hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md`, *The trial of a new k3s version*),
+and its PR body quotes the `status=up` line. A patch bump needs no trial. To run it, an operator types:
+
+```bash
+ssh -t daniel-server 'sudo /usr/lib/homelab/etcd-drill-prepare && sudo /usr/lib/homelab/etcd-restore-drill-vm --k3s-version <version>; echo "result: $?"'
+```
+
+`v1.38.0-rc3+k3s1` passed on 2026-12-31. The release itself needs its own run.
 
 Verify before touching the agent:
 
