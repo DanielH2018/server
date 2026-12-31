@@ -73,9 +73,6 @@ HOST_NAMED_MEMBER = "homelab-updater.timer"
 # Directories under `hosts/` that hold no host package.
 _NOT_A_HOST = frozenset({"components", "packages", "lib", "keys"})
 
-# Scripts whose text is upstream's, so shellcheck does not read them. Each keeps its name in Verdicts.
-_UPSTREAM_SCRIPTS = ("homelab-daniel-pi0: /usr/lib/homelab/log2ram",)
-
 # Each checked thing by name, mapped to its error, or to None when it is clean.
 Verdicts = dict[str, str | None]
 
@@ -266,9 +263,7 @@ def check_files(
         for dst, (content, _) in package.files.items()
     }
     scripts = {name: text for name, text in shipped.items() if is_shell(text)}
-    verdicts: Verdicts = dict.fromkeys(scripts) | shell_errors(
-        scripts, upstream=_UPSTREAM_SCRIPTS, which=which
-    )
+    verdicts: Verdicts = dict.fromkeys(scripts) | shell_errors(scripts, which=which)
     node_bin = which("node")
     for name, content in shipped.items():
         if "/polkit-1/rules.d/" in name:

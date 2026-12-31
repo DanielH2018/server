@@ -36,7 +36,7 @@
 #
 # The reconcile timing drop-in copies reconcile's per-action timing lines, and those of its wait
 # unit, to /var/log/pi-health/reconcile.log. pi-log-forwarder ships that file to Loki, because the Pi's
-# journal archives are root-only and last about five days. No file here needs a credential.
+# journal archives are root-only. No file here needs a credential.
 #
 # The host baseline (host-hardening) is the sudo cache, auditd's rules, the module blacklist, the
 # apport drop-in and the base packages. No file here needs a credential.
