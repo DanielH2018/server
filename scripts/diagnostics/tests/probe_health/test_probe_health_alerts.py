@@ -215,7 +215,7 @@ def test_a_failed_alert_plane_names_each_failing_input():
 
 
 def test_a_failure_that_is_no_reading_leaves_the_tag_unnamed():
-    """A probe that stopped reporting is no declared outage, whatever fails beside it."""
+    """A probe that stopped reporting is no reading, whatever fails beside it."""
     fake = FakeProm(alert(APPLIED + 5) + START + probe(0, APPLIED - 1))
     code, lines = run(fake, has_route=True)
     assert code == 1

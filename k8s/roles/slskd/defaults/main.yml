@@ -2,8 +2,6 @@
 slskd_k8s_image: slskd/slskd:0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
 slskd_k8s_soularr_image: ghcr.io/mrusse/soularr:1.2.4@sha256:4757a63ceed7a47b195ce5edd6a1c2fd8aed11212ceb379014a827db65a2df9f
 
-# Renovate stance, qbittorrent's: a first start that fails its tunnel gate sets DEPLOY_HOLD for
-# the whole fleet, so a bump lands by hand through land.sh.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "VPN-gated pod — a bump that breaks the WireGuard sidecar or slskd's start fails the tunnel gate and holds every promotion; it lands by hand through land.sh, as qbittorrent's does"
 

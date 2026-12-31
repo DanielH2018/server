@@ -59,9 +59,7 @@ claim in one run shares it. `autodeploy-<tag>-<digest8>-<claim>` survives as a *
 A claim's version is the role's `<digest8>`, which the snapshot's name records. When the newest
 `autodeploy-<tag>-` snapshot of the volume is ready and carries the `<digest8>` being deployed,
 the Job keeps it and neither creates nor prunes
-(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned`),
-and a full cap does not fail it
-(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_kept_snapshot_passes_a_volume_at_its_cap`).
+(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_ready_snapshot_of_the_same_version_is_kept_and_nothing_is_pruned`).
 So a change to the Job's script or image alone costs no recovery point.
 
 - **Do not compare image tags instead.** `volume_revert.py` finds a snapshot by the `<digest8>` of
@@ -76,8 +74,8 @@ So a change to the Job's script or image alone costs no recovery point.
 ## One copy is from before the app's last update
 
 The operator ruled on 2026-12-24 that one of the three copies is always from before the app's
-last update. It does not expire, so it grows while the app stays on one version, and its bytes
-count toward the volume's `snapshotMaxSize`. The other two are the newest, which the revert needs.
+last update. It does not expire, so it grows while the app stays on one version. The other two
+are the newest, which the revert needs.
 
 - **The record.** Each Snapshot carries the app image of the revision it precedes, in the
   annotation `homelab/app-image`. The prune walks back from the newest copy, stops at the first
@@ -117,14 +115,16 @@ than counted in it, because counting dead CRs as retained deletes live snapshots
 
 The Job runs **before** `<tag>` applies, because `<tag>` depends on `<tag>-snapshot`
 (`scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py::test_a_snapshot_kind_inherits_its_tags_edges_and_the_tag_waits_on_it`),
-so a failure stops the revision without having changed the workload. Every claim is resolved,
-named and checked against its snapshot-space cap before any snapshot is created
-(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_reached_cap_fails_naming_the_cap_before_any_claim_is_snapshotted`).
+so a failure stops the revision without having changed the workload. Every claim is resolved
+and named before any snapshot is created.
 A claim whose PVC is absent live and absent from `<tag>`'s inventory is new in this revision, and
 the Job skips it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_new_claim_absent_live_and_from_the_inventory_is_skipped_and_logged`).
 A PVC the inventory lists and the cluster lacks fails the Job, naming it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_claim_the_inventory_lists_and_the_cluster_lacks_fails_naming_the_pvc`).
+A read the API server answers with 429 or 5xx, or does not answer, is repeated for up to two
+minutes before it fails the Job. A create is sent once
+(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_read_that_fails_once_is_asked_again`).
 
 Longhorn snapshots a detached volume with healthy replicas, so a detached claim takes the
 ordinary path.
@@ -135,9 +135,9 @@ ordinary path.
 
 **The revert is an operator-only runbook.** The `<tag>-snapshot` Job takes
 the snapshot in this role's name shape, with the role's `digest8` in place of `<sha8>`. `promote`
-runs in CI and cannot reach Longhorn, so a failed revision that changes a snapshot role holds as
-`<T> stateful=<names>` and leaves `prod` on T. The hold's Discord post carries each changed
-role's revert commands, and the operator reverts each changed snapshot role through
+runs in CI and cannot reach Longhorn, so a failed revision that gives a snapshot role a new version holds as
+`<T> stateful=<names>` and leaves `prod` on T. The hold's Discord post carries each such
+role's revert commands, and the operator reverts it through
 `scripts/backup/volume_revert.py` before the reset. The runbook is *The revert runbook* in
 `docs/recovery/drills/volume-snapshot-drills.md`, and `docs/deploy/flux-deploy-plane.md`'s *Snapshot roles hold without
 a reset* has the rule.

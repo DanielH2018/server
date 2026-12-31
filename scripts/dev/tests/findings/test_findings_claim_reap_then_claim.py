@@ -72,6 +72,31 @@ def test_claim_still_refuses_a_live_claim(capsys):
     assert not any(f"Claim: `{MINE}`" in a for c in calls.gh for a in c)
 
 
+def test_claim_leaves_a_session_that_started_after_the_first_read(capsys):
+    issue = _held_by_other()
+    reads = iter([STALE(), _facts(_tree(), dirty=True)()])
+    tools, calls = build_tools(
+        Fakes(issues=[issue], view=issue, worktree_facts=lambda: next(reads))
+    )
+    assert main(["claim", "1132", "--worktree", MINE], tools) == 3
+    assert not any("Released: `" in a for c in calls.gh for a in c)
+
+
+def test_reap_reads_the_issues_before_the_worktrees():
+    """A session that claims between the two reads then never shows as a claim with no tree."""
+    issue = _held_by_other()
+    tools, calls = build_tools(Fakes())
+
+    def facts_after_the_issues():
+        assert any(c[:2] == ["issue", "list"] for c in calls.gh_json)
+        return STALE()
+
+    tools, calls = build_tools(
+        Fakes(issues=[issue], worktree_facts=facts_after_the_issues)
+    )
+    assert main(["reap"], tools) == 0
+
+
 def test_claim_does_not_reap_when_the_git_read_fails(capsys):
     """A failed git read must not read as "every worktree is gone"."""
     issue = _held_by_other()

@@ -223,7 +223,7 @@ def test_a_malformed_answer_keeps_the_gate_open_and_names_the_fault(
     capsys.readouterr()
     run(lab, prom)
     assert debs(state) == []
-    assert f"PromAnswerError: {named}" in capsys.readouterr().out
+    assert f"ValueError: {named}" in capsys.readouterr().out
 
 
 def test_a_release_file_naming_the_gate_s_commit_closes_it(opened):

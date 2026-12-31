@@ -5,8 +5,8 @@ A pin of the shape `<image>:latest@sha256:<64 hex>` moves only its digest when
 Renovate bumps it: the tag text never changes, so the diff carries no version to compare and a
 digest resolving to an OLDER release is indistinguishable from one resolving to a newer one.
 
-n8n's group is `automerge: false` and a human reads the PR. On `k8s/roles/*/defaults/main.yml`
-the same shape is automerged (renovate.json's digest rule) AND auto-deployable, so there is no
+n8n's group is `automerge: false` and a human reads the PR. For any other pin on
+`k8s/roles/*/defaults/main.yml`, the same shape is automerged (renovate.json's digest rule) AND auto-deployable, so there is no
 human in it at all. The fence has a second arm: a denied role's bump does not
 automerge either (test_renovate_automerge_follows_the_autodeploy_denylist.py), so for an
 expensive role a human reads the PR as well as deploying it.
@@ -32,7 +32,7 @@ _PIN = re.compile(
 
 # Named, not derived: what a regression costs is a judgement no file states.
 _ACCEPTED = frozenset({"freshrss", "littlelink", "texbrain"})
-_FENCED = frozenset({"dri-device-plugin", "karakeep"})
+_FENCED = frozenset({"dri-device-plugin", "karakeep", "n8n"})
 
 
 @pytest.mark.parametrize(

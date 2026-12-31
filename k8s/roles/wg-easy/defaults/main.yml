@@ -11,11 +11,6 @@
 # client config. So a future rebuild from an empty volume is a manual step, not a redeploy.
 wg_easy_k8s_image: ghcr.io/wg-easy/wg-easy:15@sha256:071f79a639e9361123a5e57733107320207b844ddbbd92dfa6962f541fe8aac8
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: the primary remote-access path in, so a failed deploy could cut the main path
-# available to fix a broken cluster remotely.
-# Migrating state too: the PVC is a SQLite DB the app owns, so a migration is one-way and the
-# Longhorn backup is the only revert.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — the main remote-access path; a failed deploy can cut off remote recovery. ALSO Recreate + RWO Longhorn PVC (migrating-state shape, same class as sonarr/prowlarr) — two independent reasons. COUPLING NOTE for a future promotion: the PVC holds the server keypair and peer list, but each peer's own key lives on a client device outside it — a revert can un-revoke a removed peer or orphan an added one"
 
@@ -26,13 +21,11 @@ wg_easy_k8s_claim: wg-easy-config
 wg_easy_k8s_storage_class: longhorn
 wg_easy_k8s_size: 1Gi
 
-# The claim the renderer emits for this role, which the wg-easy Kustomization applies.
 k8s_claims:
   - name: "{{ wg_easy_k8s_claim }}"
     storage_class: "{{ wg_easy_k8s_storage_class }}"
     size: "{{ wg_easy_k8s_size }}"
 
-# Resource caps.
 wg_easy_k8s_cpu_limit: 500m
 wg_easy_k8s_mem_limit: 256Mi
 wg_easy_k8s_cpu_request: 50m

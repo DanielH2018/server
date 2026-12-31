@@ -28,7 +28,9 @@ It reads the filesystem, reports, and advances its own baseline.
   `passwd_changes` and `group_changes` tests, because this check judges account changes. The
   file is a plain package file, not a conffile, so dropping the component removes it and
   rkhunter's account tests come back on that host. A DOWN on an unexplained change
-  stays DOWN until an operator reviews it and runs `/usr/lib/homelab/aide-check --accept`.
+  stays DOWN until an operator reviews it and runs `/usr/lib/homelab/aide-check --accept`. The
+  accept records that run as up, stamped with its scan time. It leaves a DOWN for any other
+  cause as it is.
 - **Authoritative sources:** AIDE's own exit code and report, dpkg's file lists and digests, and
   the kept package copies, each checked against dpkg's digest on every run while its version is installed. An edit replayed
   on a copy of any kept version explains the file, because under `--force-confold` dpkg keeps an

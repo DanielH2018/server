@@ -18,7 +18,7 @@ as untrusted. It then writes three things whatever the session achieved:
   Discord webhook so this user never does.
 
 `--page` is that unit's own call, made as root: it replaces `<file>`, which already holds a plain
-message, with the run's cause, suggested fix and report link, read from the record.
+message, with the run's summary, suggested fix and report link, read from the record.
 
 The episode text is untrusted: a monitor message can carry log lines an attacker shaped. The
 prompt frames it as data, and every field the session returns is HTML-escaped in the report,
@@ -76,8 +76,8 @@ SESSION_WAIT_MARGIN_S = 300
 # Each page field's longest length in characters. With the fixed lines and the link they keep the
 # page under 1,600, against Discord's 2,000.
 PAGE_NAME_MAX = 100
-PAGE_CAUSE_MAX = 350
-PAGE_FIX_MAX = 500
+PAGE_SUMMARY_MAX = 500
+PAGE_FIX_MAX = 350
 PAGE_WHY_MAX = 200
 # A record holds the episode, the diagnosis and its evidence; a larger one is not read.
 PAGE_RECORD_MAX = 4 * SESSION_OUTPUT_MAX
@@ -293,7 +293,7 @@ class RunPage:
     Attributes:
         state: one of STATES.
         subject: what went down: the alert and its service, a storm's alerts, or the episode id.
-        cause: the diagnosis's root cause as a code span; empty when the run found none.
+        summary: the diagnosis's summary as a code span; empty when the run found none.
         fix: its proposed fix, the same way.
         why: the record's reason for having no diagnosis, the same way.
         finished: the record's finish time; empty unless it has the runner's shape.
@@ -301,7 +301,7 @@ class RunPage:
 
     state: str
     subject: str
-    cause: str
+    summary: str
     fix: str
     why: str
     finished: str
@@ -335,7 +335,7 @@ def parse_page(text: str, episode_id: str) -> RunPage:
     return RunPage(
         state=record["state"],
         subject=subject,
-        cause=_quoted(found.get("root_cause"), PAGE_CAUSE_MAX),
+        summary=_quoted(found.get("summary"), PAGE_SUMMARY_MAX),
         fix=_quoted(found.get("proposed_fix"), PAGE_FIX_MAX),
         why=_quoted(record.get("error"), PAGE_WHY_MAX),
         finished=finished,
@@ -343,20 +343,18 @@ def parse_page(text: str, episode_id: str) -> RunPage:
 
 
 def page_message(page: RunPage, url: str) -> str:
-    """The Discord page for one run: the alert, the cause, the suggested fix and `url`.
+    """The Discord page for one run: the alert, the summary, the suggested fix and `url`.
 
     `url` is the caller's, never the record's, so it is the only link in the message.
     """
     if page.state == "diagnosed":
         lines = [f"Triage diagnosed {page.subject}."]
-        cause_label = "Cause"
     else:
         lines = [f"Triage of {page.subject} ended without a diagnosis ({page.state})."]
-        cause_label = "Possible cause"
         if page.why:
             lines.append(f"Why: {page.why}")
-    if page.cause:
-        lines.append(f"{cause_label}: {page.cause}")
+    if page.summary:
+        lines.append(page.summary)
     if page.fix:
         lines.append(f"Suggested fix: {page.fix}")
     lines.append(f"Report: {url}")

@@ -49,8 +49,8 @@ is undone by a pull request that reverts it. The `DEPLOY_HOLD` setting stops eve
 daniel-box builds one signed Debian package for each machine, `homelab-<hostname>`, from a commit
 whose checks passed. Each machine installs its own package. The package carries the machine's
 settings, scheduled jobs and system services, and a file that leaves the package leaves the machine.
-[Host Packages](deploy/host-packages.md) has the steps, and
-[Setting Up a New Host](recovery/host-bring-up.md) covers a new machine.
+[Host Packages](deploy/host-packages.md) has the steps, and its
+[Adding a host](deploy/host-packages.md#adding-a-host) covers a new machine.
 
 ## Where the data lives
 

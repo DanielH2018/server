@@ -13,6 +13,9 @@ Run: uv run pytest hosts/tests/host_checks/test_host_check_textfiles.py
 
 import re
 
+import pytest
+
+from _host_packages import installed_check_list, listed_deadline
 from _helpers import REPO
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -47,6 +50,7 @@ def _env(tmp_path, **extra):
     bin_dir = fake_bin(tmp_path / "bin", date=f"echo {EPOCH}\n")
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
         "PATH": path_with(bin_dir),
         **extra,
     }
@@ -61,22 +65,21 @@ def _logged(tmp_path) -> str:
 # docs-refresh: the on_exit trap, lifted out of the render
 
 
-def _on_exit(script: str, name: str) -> tuple[str, int]:
-    """(the trap's body and the `log` it calls, if any; the DEADLINE_S) for a rendered script."""
+def _on_exit(script: str, name: str) -> str:
+    """The trap's body and the `log` it calls, if any, of a rendered script."""
     match = re.search(r"^on_exit\(\) \{\n.*?^\}$", script, re.M | re.S)
     assert match, f"on_exit() is gone from {name}; this module lifts it by name"
     log = re.search(r"^log\(\) \{.*\}$", script, re.M)
-    [deadline] = re.findall(r"^DEADLINE_S=(\d+)$", script, re.M)
-    return (log.group(0) + "\n" if log else "") + match.group(0), int(deadline)
+    return (log.group(0) + "\n" if log else "") + match.group(0)
 
 
 def _run_trap(tmp_path, status):
     """Exit 1 through the trap, as a failing docs-refresh path does.
 
-    Returns (the run's exit code, the textfile directory, the deadline).
+    Returns (the run's exit code, the textfile directory).
     """
     template = "docs-refresh.sh.j2"
-    body, deadline = _on_exit(_render(template), template)
+    body = _on_exit(_render(template), template)
     textfile_dir, env = _env(tmp_path)
     driver = tmp_path / "driver.sh"
     write_exec(
@@ -84,18 +87,17 @@ def _run_trap(tmp_path, status):
         "set -uo pipefail\n"
         f"source {CHECK_LIB}\n"
         f"{body}\n"
-        f"DEADLINE_S={deadline}\n"
         'PUSH_MSG="a message"\n'
         f"PUSH_STATUS={status}\n"
         "trap on_exit EXIT\nexit 1\n",
     )
     result = run(["bash", str(driver)], env=env)
     (tmp_path / "logged").write_text(result.stderr)
-    return result.returncode, textfile_dir, deadline
+    return result.returncode, textfile_dir
 
 
 def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path):
-    code, textfile_dir, deadline = _run_trap(tmp_path, "up")
+    code, textfile_dir = _run_trap(tmp_path, "up")
 
     assert code == 0
     series = _series(textfile_dir, "docs-refresh")
@@ -103,14 +105,14 @@ def test_an_up_exit_writes_success_one_with_the_deadline(tmp_path):
     assert series[
         'homelab_check_last_run_timestamp_seconds{check="docs-refresh"}'
     ] == str(EPOCH)
-    assert series['homelab_check_deadline_seconds{check="docs-refresh"}'] == str(
-        deadline
+    assert series['homelab_check_deadline_seconds{check="docs-refresh"}'] == (
+        listed_deadline("docs-refresh")
     )
     assert "status=up a message" in _logged(tmp_path)
 
 
 def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
-    code, textfile_dir, _ = _run_trap(tmp_path, "down")
+    code, textfile_dir = _run_trap(tmp_path, "down")
 
     assert code == 0
     series = _series(textfile_dir, "docs-refresh")
@@ -121,7 +123,7 @@ def test_a_down_exit_writes_success_zero_and_logs_its_status_line(tmp_path):
 # secret-rotation-audit: the audit's exit code is the verdict
 
 
-def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
+def _run_audit(tmp_path, audit_rc=0, kit_rc=0, gh_rc=0, wan_rc=0):
     """Run the rendered wrapper in a scratch checkout with `uv` standing in for the audit.
 
     The stub records its argv, so a case can read which flag the wrapper asked for. Asked for
@@ -157,8 +159,8 @@ def _run_audit(tmp_path, audit_rc=0, kit_rc=0):
         STUB_KIT_RC=str(kit_rc),
         UV_ARGV=str(tmp_path / "uv-argv"),
     )
-    # `gh` answers the token check.
-    stubs = fake_bin(tmp_path / "bin", gh="exit 0\n")
+    # `gh` answers the token check, and `curl` the probe that asks whether the internet is up.
+    stubs = fake_bin(tmp_path / "bin", gh=f"exit {gh_rc}\n", curl=f"exit {wan_rc}\n")
     env["PATH"] = path_with(stubs)
     result = run([str(script)], env=env, check=False)
     (tmp_path / "logged").write_text(result.stderr)
@@ -180,6 +182,15 @@ def test_a_clean_audit_writes_success_one_and_exits_zero(tmp_path):
     argv = (tmp_path / "uv-argv").read_text()
     assert "secret_rotation.py audit --verdict" in argv
     assert "secrets_mgmt/recovery_kit.py check" in argv
+
+
+@pytest.mark.parametrize(("wan_rc", "reported"), [(0, True), (6, False)])
+def test_a_lost_github_login_is_reported_only_while_the_internet_answers(
+    tmp_path, wan_rc, reported
+):
+    _run_audit(tmp_path, gh_rc=1, wan_rc=wan_rc)
+    argv = (tmp_path / "uv-argv").read_text()
+    assert ("--extra-down the gh CLI token" in argv) is reported
 
 
 def test_a_stale_recovery_kit_is_flagged(tmp_path):

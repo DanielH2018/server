@@ -49,7 +49,7 @@ tests:
               page_tier: warning
               severity: warning
             exp_annotations:
-              summary: 'email-to-rss: the probe is failing.'
+              summary: 'email-to-rss: it does not answer its check.'
               description: >-
                 blackbox_exporter's http_2xx probe of https://email-rss.example.com/admin/login has failed for 2
                 minutes. Read probe_http_status_code for this instance when the module is an http
@@ -80,7 +80,7 @@ tests:
               page_tier: critical
               severity: critical
             exp_annotations:
-              summary: 'traefik: the probe is failing.'
+              summary: 'traefik: it does not answer its check.'
               description: >-
                 blackbox_exporter's http_body_OK probe of
                 https://edge-selfcheck.local.example.com/.well-known/traefik-edge-selfcheck has

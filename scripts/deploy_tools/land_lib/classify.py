@@ -20,9 +20,9 @@ from deploy_tools.land_lib.fresh import (
 from deploy_tools.land_lib.own_checkout import OWN_CHECKOUT
 from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, say
 from deploy_tools.land_lib.land_tags import DeriveSource
+from deploy_tools.land_lib.pr_json import PrView
 from lib.path_kinds import moves_the_bundle
 from lib.exit_codes import LAND_BAD_ARGS
-from lib.k8s_role_callers import CannotNarrow
 from renderer.renderer_lib.host_inputs import HOST_INPUTS
 
 
@@ -40,8 +40,6 @@ def _classified[**P, R](
         return fn(*args, **kwargs)
     except Outcome:
         raise
-    except CannotNarrow as exc:
-        ln.die(f"{label} failed: {exc}", 1)
     except Exception:
         ln.die(f"{label} failed", 1)
 
@@ -200,25 +198,36 @@ def _unit_rerun(ln: Landing) -> str:
     )
 
 
-def pr_range(ln: Landing) -> str:
-    """`<merge-base>..<pr-head>` from refs/pull/<n>/head, or '' when it cannot be read.
+def pr_range(ln: Landing, head: str) -> str:
+    """`<merge-base>..<head>` for the PR's own `head`, or '' when it cannot be read.
 
     `--since` covers every other session's merged work, and `MERGE_SHA^` is wrong for a
-    rebase merge of a multi-commit PR. The pull ref's merge base
+    rebase merge of a multi-commit PR. The head's merge base
     with the merge commit is the branch point under every merge method. Any step failing
     leaves the range empty, which keeps every comment-only edit loud -- the direction a
-    wrong answer must fall.
+    wrong answer must fall. The fetch only brings the commits: `FETCH_HEAD` is one file that
+    every landing on the host writes.
     """
-    if ln.git("fetch", "-q", "origin", f"refs/pull/{ln.opts.pr}/head").returncode == 0:
-        head = ln.git("rev-parse", "FETCH_HEAD")
-        if head.returncode == 0 and head.stdout.strip():
-            base = ln.git("merge-base", head.stdout.strip(), ln.merge_sha)
-            if base.returncode == 0 and base.stdout.strip():
-                return f"{base.stdout.strip()}..{head.stdout.strip()}"
+    ref = f"refs/pull/{ln.opts.pr}/head"
+    fetched = ln.git("fetch", "-q", "--no-write-fetch-head", "origin", ref)
+    if head and fetched.returncode == 0:
+        base = ln.git("merge-base", head, ln.merge_sha)
+        if base.returncode == 0 and base.stdout.strip():
+            return f"{base.stdout.strip()}..{head}"
     say(
         f"could not read PR #{ln.opts.pr}'s own range — no comment-only edit is read as quiet"
     )
     return ""
+
+
+def _touched(ln: Landing, view: PrView, recorded: str) -> list[str]:
+    """Every path the PR touches: git's list where GitHub cut its own, or GitHub's."""
+    listed = [f["path"] for f in view.get("files", [])]
+    if recorded and view.get("changedFiles", len(listed)) != len(listed):
+        diff = ln.git("diff", "--no-renames", "--name-only", recorded)
+        if diff.returncode == 0:
+            return diff.stdout.splitlines()
+    return listed
 
 
 def _declared_at_merge(ln: Landing) -> set[str] | None:
@@ -227,25 +236,40 @@ def _declared_at_merge(ln: Landing) -> set[str] | None:
     Asked of the MERGE COMMIT, not of a checkout: a PR that adds a role and its
     `containers_list` entry together is absent from every tree until checkout-sync fast-forwards.
     Every reader falls back to its own tree on None.
+
+    The PR may itself hold the code that reads its new list, which this checkout then lacks. A
+    fresh checkout has that code, so the landing hands the grading over once. The landing that
+    checkout runs merges nothing and hands nothing over.
+
+    Raises:
+      GradeFresh: the read failed and a fresh checkout has not been tried.
     """
     declared = _classified(
         ln, "declared-tag read", ln.tools.declared_at, ln.merge_sha, ln.opts.primary
     )
     if declared is None:
-        say(
+        why = (
             f"could not read the k8s service list at {ln.merge_sha[:8]} (is this checkout "
-            "older than that commit?) — classifying against this checkout instead"
+            "older than that commit?)"
         )
+        untried = bool(ln.direct_merge_subject) or CHILD_ENV not in os.environ
+        if untried and not ln.opts.policy_active:
+            since = ln.opts.since or f"{ln.merge_sha}^1"
+            raise GradeFresh(
+                grading_argv(ln.opts, since),
+                f"{why}, so a checkout of origin/{BRANCH} grades it",
+            )
+        say(f"{why} — classifying against this checkout instead")
     return declared
 
 
 def classify(ln: Landing) -> None:
     """Tags and the note a hand must act on."""
     c = ln.classifier
-    view = ln.view("files,changedFiles")
+    view = ln.view("files,changedFiles,headRefOid")
     files = view.get("files", [])
     paths = [f["path"] for f in files]
-    recorded = pr_range(ln)
+    recorded = pr_range(ln, view.get("headRefOid", ""))
     quiet = c.quiet_paths(paths, recorded)
     # `--tags` named the services, so the operator's list wins over a derivation and the note is
     # left unread.
@@ -254,7 +278,12 @@ def classify(ln: Landing) -> None:
         ""
         if ln.resolved_tags
         else _classified(
-            ln, "plane classification", c.plane_note, paths, recorded, ln.merge_sha
+            ln,
+            "plane classification",
+            c.plane_note,
+            _touched(ln, view, recorded),
+            recorded,
+            ln.merge_sha,
         )
     )
     ln.classification = Classification(

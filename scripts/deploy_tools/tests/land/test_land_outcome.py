@@ -19,6 +19,20 @@ def test_every_verdict_has_a_next_action():
     assert missing == []
 
 
+def test_every_cause_with_its_own_next_action_has_its_own_sentence():
+    assert set(outcome.STEPS) <= set(outcome.NEXT)
+    general = [key for key in outcome.NEXT if key[1] and key not in outcome.STEPS]
+    assert general == []
+
+
+def test_the_sentence_follows_the_cause_then_the_exit_code_then_the_verdict():
+    refused = outcome.Verdict.REFUSED
+    assert "operator's review" in outcome.step(refused, "needs-approval", 77)
+    assert "landing rule" in outcome.step(refused, "", 75)
+    assert outcome.step(refused, "pr-closed", 1) == outcome.HINTS[refused][1]
+    assert outcome.step("not-a-verdict", "", 1) == ""
+
+
 def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     refused = outcome.Verdict.REFUSED
     assert outcome.next_action(refused, "", 75) == outcome.Next.RERUN
@@ -29,7 +43,7 @@ def test_a_refusal_before_the_merge_reruns_and_any_other_refusal_needs_a_fix():
     assert outcome.next_action(refused, "pr-closed", 1) == outcome.Next.FIX_AND_RERUN
     deferred = outcome.Verdict.DEFERRED
     assert outcome.next_action(deferred, "", 75) == outcome.Next.DONE
-    assert outcome.next_action(deferred, "gate-stale", 75) == outcome.Next.RERUN
+    assert outcome.next_action(deferred, "gate-unreadable", 75) == outcome.Next.RERUN
 
 
 def test_an_unknown_verdict_is_refused():

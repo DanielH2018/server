@@ -4,24 +4,18 @@ promtool accepts a rule that pages nobody useful, and a rule file that never rea
 Prometheus. `rule_problems` holds the role's rule files to these conventions:
 
 - every rule file parses, and holds one group named like the file;
-- the stems in `files/rules/`, `observability_rule_groups` and the rendered `prometheus-rules`
-  ConfigMap's keys are one set, because a file the list does not name never reaches the
-  ConfigMap. `GROUP_FLOOR` names the groups the run must find;
+- the rendered `prometheus-rules` ConfigMap has one key per file in `files/rules/`.
+  `GROUP_FLOOR` names the groups the run must find;
 - every alert carries a literal `severity` from `SEVERITIES`, and `shadow` is absent or
   `"true"`;
-- every alert carries a `service` from one of three sources:
+- every alert carries a `service` from one of two sources:
     - a literal label;
     - the join shape (`service_from_mapping`): a `group_left(service)` join to a recording rule
       that maps a workload or a scrape job to its service, with a `label_replace` that maps
-      what the join misses to `service="unmapped"`;
-    - its scrape job's targets (`service_from_job`). Every vector selector in the expression
-      names one job by equality, every target of that job in the rendered `prometheus.yml`
-      sets `service` in its `labels` (`service_jobs`), and every `exp_alerts` entry for the
-      alert lists `service` in `exp_labels`. promtool compares whole label sets, so the last
-      condition fails an expression that aggregates `service` away.
+      what the join misses to `service="unmapped"`.
   A literal label may be `lib.host_alerts.HOST_SERVICE`, which renders the alerting series'
-  `origin`, so a case that asserts any host asserts it. `validate_lib.host_rules` holds such a
-  rule to the inventory;
+  `origin`, so a case that asserts any host asserts it, or `TARGET_SERVICE`, which renders the
+  `service` a probe target sets. `validate_lib.host_rules` holds both templates;
 - exactly one rule is named `Watchdog`, in `alerting-meta`, with the expression `vector(1)`.
   The C7 health gate excludes that name, so a second one would be hidden from every gate, and
   with none nothing pings the `alertmanager-watchdog` check on Healthchecks.io. Every other
@@ -32,9 +26,8 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
 - a test case fires every alert, and one asserts each rule's own `service` and `severity`. A
   rule also passes on the case of a rule that shares its name and its `rule_shape`, such as the
   copy for another host. The cases of `<stem>.test.yaml` and of any `<stem>.<part>.test.yaml`
-  count together (`rule_test_stem`). One limit: `FluxControllerDown`
-  and `GhcrMirrorPullNotReporting` each have two rules that
-  share name, service and severity, so an edit to one of such a pair can still pass;
+  count together (`rule_test_stem`). One limit: `FluxControllerDown` has two rules that
+  share name, service and severity, so an edit to one of the pair can still pass;
 - no test group costs more than `MAX_GROUP_EVALUATIONS` rule evaluations, its steps times its
   rule file's rules (`evaluation_problems`);
 - each test file whose rule file holds an alert has a case with no input series that fires an
@@ -44,8 +37,7 @@ Prometheus. `rule_problems` holds the role's rule files to these conventions:
   fires on no input in its place.
 
 `scripts/validate/alert_rules.py` runs `rule_problems` before its tool phase, with the rule
-groups, the ConfigMap keys and `prometheus.yml` it reads from the role's render. This module
-renders nothing.
+groups and the ConfigMap keys it reads from the role's render. This module renders nothing.
 """
 
 import re
@@ -55,8 +47,7 @@ from pathlib import Path
 import yaml
 
 from lib import prom_duration, yaml_fast
-from lib.host_alerts import HOST_SERVICE
-from lib.json_types import object_or_empty
+from lib.host_alerts import HOST_SERVICE, TARGET_SERVICE
 from lib.repo_paths import K8S_ROLES
 from validate.validate_lib.rule_test_parts import group_cost
 
@@ -159,14 +150,6 @@ def service_from_mapping(expr: str) -> str | None:
     return None
 
 
-# A string literal is matched whole so its text never reads as a selector; a `{...}` block is kept
-# because it holds the `job` matcher.
-PROMQL_SELECTOR = re.compile(
-    r'(?P<string>"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`[^`]*`)'
-    r"|(?P<range>\[[^\]]*\])"
-    r"|(?<![\w.:])(?P<name>[A-Za-z_:][\w:]*)\s*(?P<call>\()?(?P<matchers>\{[^}]*\})?"
-    r"|(?P<bare>\{[^}]*\})"
-)
 JOB_MATCHER = re.compile(r'(?<![\w.])job\s*(=~|!~|!=|=)\s*"((?:[^"\\]|\\.)*)"')
 
 
@@ -200,145 +183,6 @@ def rule_shape(rule: Mapping) -> tuple[str, str, str, str]:
     )
 
 
-def expression_jobs(expr: str) -> list[list[tuple[str, str]]]:
-    """The `job` matchers of each vector selector in a PromQL expression, read lexically.
-
-    Each item is one selector's `job` matchers as (operator, value) pairs; a selector with
-    none gives an empty list. A function call, a keyword and a string literal are not
-    selectors, and neither is a label inside `by`, `without`, `on` or `ignoring`.
-    """
-    selectors = []
-    for match in PROMQL_SELECTOR.finditer(PROMQL_LABEL_LIST.sub(" ", expr)):
-        if match["bare"]:
-            selectors.append(JOB_MATCHER.findall(match["bare"]))
-        elif match["name"] and not match["call"]:
-            if match["name"].lower() in PROMQL_KEYWORDS:
-                continue
-            selectors.append(JOB_MATCHER.findall(match["matchers"] or ""))
-    return selectors
-
-
-JOB_SERVICE_LABELS = ("service", "job")
-RELABEL_SECTIONS = ("relabel_configs", "metric_relabel_configs")
-
-
-def relabel_problem(rule: object) -> str | None:
-    """Why one relabel rule can drop or rewrite `service` or `job`, or None.
-
-    Prometheus anchors a relabel regex, so `labeldrop` removes a label its regex matches whole
-    and `labelkeep` removes one it does not. `labelmap` writes labels whose names come from
-    the source label names, so it is refused whatever its regex. Any other action writes only
-    `target_label`.
-    """
-    if not isinstance(rule, dict):
-        return None
-    action = str(rule.get("action", "replace")).lower()
-    regex = str(rule.get("regex", "(.*)"))
-    try:
-        matches = {name: bool(re.fullmatch(regex, name)) for name in JOB_SERVICE_LABELS}
-    except re.error:
-        return f"has a {action} rule whose regex {regex!r} does not compile here"
-    if action == "labelmap":
-        return "has a labelmap rule, which can overwrite service or job"
-    if action == "labeldrop" and any(matches.values()):
-        return f"has a labeldrop rule whose regex {regex!r} drops service or job"
-    if action == "labelkeep" and not all(matches.values()):
-        return f"has a labelkeep rule whose regex {regex!r} drops service or job"
-    if rule.get("target_label") in JOB_SERVICE_LABELS:
-        return f"has a {action} rule that writes {rule['target_label']}"
-    return None
-
-
-def service_jobs(prometheus_yml: str | None) -> dict[str, str | None]:
-    """Each scrape job in a rendered `prometheus.yml`, and why its targets fail to carry `service`.
-
-    A job maps to None when it has static targets only and every `static_configs` item sets a
-    non-empty `service` in its `labels`. A discovered target sets no static label, so a job
-    with any other `*_configs` discovery fails, as does one with no targets. A job fails too
-    when a rule in its `relabel_configs` or `metric_relabel_configs` can drop or rewrite
-    `service` or `job` (`relabel_problem`): the static label would not reach the series, and
-    promtool's synthetic input series in condition 3 would not show it.
-    """
-    try:
-        config = yaml_fast.safe_load(prometheus_yml or "")
-    except yaml.YAMLError:
-        return {}
-    scrape_configs = config.get("scrape_configs") if isinstance(config, dict) else None
-    jobs = {}
-    for job in scrape_configs if isinstance(scrape_configs, list) else []:
-        if not isinstance(job, dict) or "job_name" not in job:
-            continue
-        name = str(job["job_name"])
-        discovered = sorted(
-            key
-            for key in job
-            if key.endswith("_sd_configs") and key != "static_configs"
-        )
-        static_configs = job.get("static_configs")
-        static = [
-            item
-            for item in (static_configs if isinstance(static_configs, list) else [])
-            if isinstance(item, dict)
-        ]
-        relabelled = next(
-            (
-                f"{why} in {section}"
-                for section in RELABEL_SECTIONS
-                if isinstance(rules := job.get(section), list)
-                for rule in rules
-                if (why := relabel_problem(rule))
-            ),
-            None,
-        )
-        if discovered:
-            jobs[name] = f"discovers its targets through {discovered[0]}"
-        elif relabelled:
-            jobs[name] = relabelled
-        elif not static:
-            jobs[name] = "has no static targets"
-        elif not all(
-            object_or_empty(item.get("labels")).get("service") for item in static
-        ):
-            jobs[name] = "has a target whose labels set no service"
-        else:
-            jobs[name] = None
-    return jobs
-
-
-def service_from_job(
-    expr: str, jobs: Mapping[str, str | None]
-) -> tuple[str | None, str | None]:
-    """The job an alert with no literal `service` takes it from, or None and why it cannot.
-
-    Conditions 1 and 2 of the third `service` source: every vector selector names the same
-    job by equality, and every target of that job sets `service`. Condition 3 reads the rule
-    tests, so `rule_test_problems` checks it.
-
-    Args:
-        expr: The alert's expression.
-        jobs: `service_jobs` of the rendered `prometheus.yml`.
-    """
-    selectors = expression_jobs(expr)
-    if not selectors:
-        return None, "has no vector selector to take service from"
-    names = set()
-    for matchers in selectors:
-        if len(matchers) != 1 or matchers[0][0] != "=":
-            return None, (
-                "has a selector without exactly one job matcher by equality, so its series "
-                "need not come from a job whose targets set service"
-            )
-        names.add(matchers[0][1])
-    if len(names) > 1:
-        return None, f"selects from {len(names)} jobs {sorted(names)}, not one"
-    (job,) = names
-    if job not in jobs:
-        return None, f"selects job {job!r}, which prometheus.yml does not scrape"
-    if jobs[job]:
-        return None, f"selects job {job!r}, which {jobs[job]}"
-    return job, None
-
-
 def _load_yaml(path: Path) -> tuple[object, str | None]:
     """The parsed file, or None and the parse error."""
     try:
@@ -364,26 +208,22 @@ def _alerts(doc: object) -> list[tuple[str | None, dict]]:
     return [(group, rule) for group, rule in _rules(doc) if "alert" in rule]
 
 
-def group_list_problems(
+def rendered_group_problems(
     stems: set[str],
-    groups: list[str],
     keys: set[str],
     floor: frozenset[str] = GROUP_FLOOR,
-    list_name: str = "observability_rule_groups",
     configmap: str = RULES_CONFIGMAP,
     rules_path: str = "files/rules",
 ) -> list[str]:
-    """A problem for each group the rule directory, the list and the ConfigMap disagree on.
+    """A problem for each group the rule directory and the rendered ConfigMap disagree on.
 
     The defaults describe the observability role's Prometheus rules. `alert_rules.py` passes
     the loki-homelab ruler's names for its LogQL rules.
 
     Args:
         stems: The rule files' names without `.yaml`.
-        groups: The role default that lists the groups, such as `observability_rule_groups`.
         keys: The rendered rules ConfigMap's data keys.
         floor: The groups the run must find.
-        list_name: The role default's name, for the messages.
         configmap: The rules ConfigMap's name, for the messages.
         rules_path: The rule directory, for the messages.
     """
@@ -393,32 +233,20 @@ def group_list_problems(
         for group in sorted(floor - stems)
     ]
     rendered = {key.removesuffix(".yaml") for key in keys}
-    for stem in sorted(stems - set(groups)):
+    for group in sorted(stems ^ rendered):
         problems.append(
-            f"{rules_path}/{stem}.yaml: {list_name} does not name it, so it never "
-            f"reaches the {configmap} ConfigMap. Add the group to the list."
-        )
-    for group in sorted(set(groups) - stems):
-        problems.append(
-            f"{list_name} names {group}, and {rules_path}/{group}.yaml does not exist"
-        )
-    for group in sorted((stems & set(groups)) ^ rendered):
-        problems.append(
-            f"rule group {group}: the rendered {configmap} ConfigMap and "
-            f"{list_name} disagree on it"
+            f"rule group {group}: {rules_path}/ and the rendered {configmap} ConfigMap "
+            "disagree on it"
         )
     return problems
 
 
-def rule_file_problems(
-    stem: str, doc: object, jobs: Mapping[str, str | None] | None = None
-) -> list[str]:
+def rule_file_problems(stem: str, doc: object) -> list[str]:
     """A problem for each convention one parsed rule file breaks on its own.
 
     Args:
         stem: The rule file's name without `.yaml`.
         doc: The parsed rule file.
-        jobs: `service_jobs` of the rendered `prometheus.yml`; None reads as no job.
     """
     groups = doc.get("groups") if isinstance(doc, dict) else None
     names = [g.get("name") for g in groups or [] if isinstance(g, dict)]
@@ -435,18 +263,10 @@ def rule_file_problems(
                 f"{stem}/{name}: severity is {labels.get('severity')!r}, not a literal one of "
                 f"{sorted(SEVERITIES)}"
             )
-        if not labels.get("service"):
-            expr = str(rule.get("expr", ""))
-            if SERVICE_JOIN.search(expr):
-                reason = service_from_mapping(expr)
-            else:
-                _job, why = service_from_job(expr, jobs or {})
-                reason = why and (
-                    "carries no service label, takes none from a mapping join, "
-                    f"and cannot take it from its scrape job: the expression {why}"
-                )
-            if reason:
-                problems.append(f"{stem}/{name}: {reason}")
+        if not labels.get("service") and (
+            reason := service_from_mapping(str(rule.get("expr", "")))
+        ):
+            problems.append(f"{stem}/{name}: {reason}")
         if "shadow" in labels and labels["shadow"] != "true":
             problems.append(
                 f'{stem}/{name}: shadow is {labels["shadow"]!r}; it is absent or "true"'
@@ -518,7 +338,10 @@ def unasserted_rules(
         service = labels.get("service")
         return any(
             (name, severity) == (rule["alert"], labels.get("severity"))
-            and (service in (None, found) or (service == HOST_SERVICE and found))
+            and (
+                service in (None, found)
+                or (service in (HOST_SERVICE, TARGET_SERVICE) and found)
+            )
             for name, found, severity in asserted
         )
 
@@ -564,17 +387,13 @@ def zero_series_cover_problems(
     return problems
 
 
-def rule_test_problems(
-    stem: str, rules: list[dict], tests: object, from_job: frozenset[str] = frozenset()
-) -> list[str]:
+def rule_test_problems(stem: str, rules: list[dict], tests: object) -> list[str]:
     """A problem for each alert no case fires or asserts, and for no zero-series case.
 
     Args:
         stem: The rule file's name without `.yaml`.
         rules: The alerting rules that rule file holds.
         tests: The cases of every test file for `stem`, under `tests`, or None when it has none.
-        from_job: The alerts that take `service` from their scrape job. Every `exp_alerts`
-            entry for one of them must list `service`, not just one firing case.
     """
     if not rules:
         return []
@@ -590,17 +409,12 @@ def rule_test_problems(
     ]
     fired = set()
     asserted = set()
-    unasserted_job_service = set()
     for case in cases:
         for check in case.get("alert_rule_test") or []:
             expected = check.get("exp_alerts") or []
             if not expected:
                 continue
             fired.add(check.get("alertname"))
-            if not all(
-                "service" in (alert.get("exp_labels") or {}) for alert in expected
-            ):
-                unasserted_job_service.add(check.get("alertname"))
             for alert in expected:
                 labels = alert.get("exp_labels") or {}
                 if {"service", "severity"} <= set(labels):
@@ -618,12 +432,6 @@ def rule_test_problems(
         "from it only in service and job"
         for rule in unasserted_rules(rules, asserted)
         if rule["alert"] in fired
-    ]
-    problems += [
-        f"{stem}/{name}: takes service from its scrape job, and a firing case omits service "
-        "from exp_labels. Only that assertion catches an expression that drops the label."
-        for name in alerts
-        if name in from_job and name in unasserted_job_service
     ]
     if not zero_series_alerts(tests) and stem not in ZERO_SERIES_COVER:
         problems.append(
@@ -673,23 +481,18 @@ def rule_test_stem(path: Path) -> str:
 
 
 def rule_problems(
-    groups: list[str],
     keys: set[str],
     rules_dir: Path = RULES_DIR,
     tests_dir: Path = RULE_TESTS_DIR,
     templates_file: Path = TEMPLATES_FILE,
-    prometheus_yml: str | None = None,
 ) -> list[str]:
     """A problem for each rule convention the role's rule files and their tests break.
 
     Args:
-        groups: `observability_rule_groups`.
         keys: The rendered `prometheus-rules` ConfigMap's data keys.
         rules_dir: The rule files.
         tests_dir: Their promtool tests.
         templates_file: The Alertmanager template source, checked for `${` with the rules.
-        prometheus_yml: The rendered `prometheus.yml`, whose scrape jobs the third `service`
-            source reads. None leaves every job unknown, so no alert takes `service` from one.
     """
     rule_paths = sorted(rules_dir.glob("*.yaml"))
     test_paths = sorted(tests_dir.glob(f"*{RULE_TEST_SUFFIX}"))
@@ -707,7 +510,7 @@ def rule_problems(
             problems.append(err)
         else:
             docs[path.stem] = doc
-    problems += group_list_problems({p.stem for p in rule_paths}, groups, keys)
+    problems += rendered_group_problems({p.stem for p in rule_paths}, keys)
     problems += watchdog_problems(docs)
     tests = {}
     for path in test_paths:
@@ -727,16 +530,9 @@ def rule_problems(
             problems += evaluation_problems(
                 path.name, cases, interval or 60, len(_rules(docs.get(stem)))
             )
-    jobs = service_jobs(prometheus_yml)
     for stem, doc in docs.items():
-        problems += rule_file_problems(stem, doc, jobs)
+        problems += rule_file_problems(stem, doc)
         rules = [rule for _group, rule in _alerts(doc)]
-        from_job = frozenset(
-            rule["alert"]
-            for rule in rules
-            if not (rule.get("labels") or {}).get("service")
-            and service_from_job(str(rule.get("expr", "")), jobs)[0]
-        )
-        problems += rule_test_problems(stem, rules, tests.get(stem), from_job)
+        problems += rule_test_problems(stem, rules, tests.get(stem))
     problems += zero_series_cover_problems(tests, ZERO_SERIES_COVER)
     return problems

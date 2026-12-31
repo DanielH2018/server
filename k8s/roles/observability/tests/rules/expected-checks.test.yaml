@@ -1,9 +1,7 @@
 # promtool unit tests for files/rules/expected-checks.yaml. Run with
 # `scripts/validate/alert_tools.sh promtool test rules <this file>`.
 #
-# Each case that is about daniel-box holds the other two hosts down, so their copies stay quiet. A
-# host's list always holds a check of each severity, because each severity's copy of
-# CheckNotReporting fires when the list has none.
+# Each case that is about daniel-box holds the other hosts down, so their copies stay quiet.
 rule_files:
   - ../../files/rules/expected-checks.yaml
 evaluation_interval: 1m
@@ -16,7 +14,10 @@ tests:
       - eval_time: 1m
         alertname: CheckFailed
         exp_alerts: []
-      - eval_time: 1m
+      - eval_time: 14m
+        alertname: CheckNotReporting
+        exp_alerts: []
+      - eval_time: 16m
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
@@ -31,29 +32,9 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-box: the expected-checks check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-          - exp_labels:
-              check: expected-checks
               origin: daniel-server
               service: daniel-server
               severity: critical
-            exp_annotations:
-              summary: 'daniel-server: the expected-checks check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-          - exp_labels:
-              check: expected-checks
-              origin: daniel-server
-              service: daniel-server
-              severity: warning
             exp_annotations:
               summary: 'daniel-server: the expected-checks check is not reporting.'
               description: >-
@@ -71,29 +52,9 @@ tests:
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: expected-checks
-              origin: daniel-pi0
-              service: daniel-pi0
-              severity: warning
-            exp_annotations:
-              summary: 'daniel-pi0: the expected-checks check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-          - exp_labels:
-              check: expected-checks
               origin: daniel-pi5
               service: daniel-pi5
               severity: critical
-            exp_annotations:
-              summary: 'daniel-pi5: the expected-checks check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-          - exp_labels:
-              check: expected-checks
-              origin: daniel-pi5
-              service: daniel-pi5
-              severity: warning
             exp_annotations:
               summary: 'daniel-pi5: the expected-checks check is not reporting.'
               description: >-
@@ -105,13 +66,13 @@ tests:
     input_series:
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+60x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
@@ -141,13 +102,13 @@ tests:
         values: '10800x400'
       - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="pi-sd-health", severity="critical", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="sd-card-health", severity="critical", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="pi-sd-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'homelab_check_success{check="sd-card-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="pi-sd-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="sd-card-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0+60x400'
-      - series: 'homelab_check_deadline_seconds{check="pi-sd-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'homelab_check_deadline_seconds{check="sd-card-health", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1500x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '10800x400'
@@ -199,7 +160,7 @@ tests:
   # the verdict, and for a check the list does not hold.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_info{check="disk-health", unit="homelab-disk-health", about="Watches the root disk. Down means its use is over the threshold or df failed.", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_info{check="longhorn-backup-health", unit="homelab-longhorn-backup-health", about="Watches the Longhorn backups. Down means one is stale or its target is unavailable.", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
@@ -209,18 +170,18 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+60x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
       # Two cause words for 6 minutes, so the description names them at 5m and not at 15m.
-      - series: 'homelab_check_detail{check="disk-health", detail="over-threshold", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_detail{check="longhorn-backup-health", detail="stale-backup", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x6'
-      - series: 'homelab_check_detail{check="disk-health", detail="df-failed", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_detail{check="longhorn-backup-health", detail="target-unavailable", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x6'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
@@ -249,34 +210,34 @@ tests:
         alertname: CheckFailed
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check failed.'
+              summary: 'daniel-box: the longhorn-backup-health check failed.'
               description: >-
-                Cause: df-failed, over-threshold. Watches the root disk. Down means its use is over
-                the threshold or df failed. Read `journalctl -u homelab-disk-health` on
-                daniel-box.
+                Cause: stale-backup, target-unavailable. Watches the Longhorn backups. Down means one
+                is stale or its target is unavailable. Read `journalctl -u
+                homelab-longhorn-backup-health` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 15m
         alertname: CheckFailed
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check failed.'
+              summary: 'daniel-box: the longhorn-backup-health check failed.'
               description: >-
-                Watches the root disk. Down means its use is over the threshold or df failed.
-                Read `journalctl -u homelab-disk-health` on daniel-box.
+                Watches the Longhorn backups. Down means one is stale or its target is unavailable.
+                Read `journalctl -u homelab-longhorn-backup-health` on daniel-box.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
               check: ucf-dist
@@ -294,11 +255,59 @@ tests:
         alertname: CheckNotReporting
         exp_alerts: []
 
+  # Both checks are late from 26m. The first runs at 39m, 13 minutes late, and stays quiet. The
+  # second runs at 42m, 16 minutes late, and fires first.
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
+        values: '0x60'
+      - series: 'up{instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+        values: '0x60'
+      - series: 'up{instance="daniel-pi5", job="node-pi5", origin="daniel-pi5"}'
+        values: '0x60'
+      - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x60'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1500x60'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x60'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x38 2340+60x20'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1500x60'
+      - series: 'homelab_check_expected_deadline_seconds{check="ups-secondary-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1500x60'
+      - series: 'homelab_check_success{check="ups-secondary-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x60'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="ups-secondary-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x41 2520+60x20'
+      - series: 'homelab_check_deadline_seconds{check="ups-secondary-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1500x60'
+    alert_rule_test:
+      - eval_time: 39m
+        alertname: CheckNotReporting
+        exp_alerts: []
+      - eval_time: 41m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: ups-secondary-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-box: the ups-secondary-health check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+
   # A stale file fires once its last run is older than the listed 1500s, also for a check whose
   # verdict another alert judges.
   - interval: 1m
     input_series:
-      - series: 'homelab_check_info{check="disk-health", unit="homelab-disk-health", about="Watches the root disk. Down means its use is over the threshold or df failed.", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_info{check="longhorn-backup-health", unit="homelab-longhorn-backup-health", about="Watches the Longhorn backups. Down means one is stale or its target is unavailable.", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x400'
@@ -308,21 +317,21 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="kubelet-shutdown-lock", severity="warning", own_rule="KubeletShutdownLockMissing", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="systemd-units", severity="warning", own_rule="SystemdUnitsFailed", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '900x400'
-      - series: 'homelab_check_success{check="kubelet-shutdown-lock", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="kubelet-shutdown-lock", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x400'
-      - series: 'homelab_check_deadline_seconds{check="kubelet-shutdown-lock", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '900x400'
     alert_rule_test:
       - eval_time: 15m
@@ -332,54 +341,86 @@ tests:
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
-              check: kubelet-shutdown-lock
+              check: systemd-units
               instance: daniel-box
               job: node
               origin: daniel-box
-              own_rule: KubeletShutdownLockMissing
+              own_rule: SystemdUnitsFailed
               service: daniel-box
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
+              summary: 'daniel-box: the systemd-units check is not reporting.'
               description: >-
-                No current verdict. `expected-checks` means the check list is gone.
+                No current verdict.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: systemd-units
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              own_rule: SystemdUnitsFailed
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: the systemd-units check is not reporting.'
+              description: >-
+                No current verdict.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+      - eval_time: 40m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: systemd-units
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              own_rule: SystemdUnitsFailed
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: the systemd-units check is not reporting.'
+              description: >-
+                No current verdict.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+      - eval_time: 41m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check is not reporting.'
+              summary: 'daniel-box: the longhorn-backup-health check is not reporting.'
               description: >-
-                Watches the root disk. Down means its use is over the threshold or df failed.
+                Watches the Longhorn backups. Down means one is stale or its target is unavailable.
                 No current verdict: read `systemctl status
-                homelab-disk-health.timer`.
+                homelab-longhorn-backup-health.timer`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
           - exp_labels:
-              check: kubelet-shutdown-lock
+              check: systemd-units
               instance: daniel-box
               job: node
               origin: daniel-box
-              own_rule: KubeletShutdownLockMissing
+              own_rule: SystemdUnitsFailed
               service: daniel-box
               severity: warning
             exp_annotations:
-              summary: 'daniel-box: the kubelet-shutdown-lock check is not reporting.'
+              summary: 'daniel-box: the systemd-units check is not reporting.'
               description: >-
-                No current verdict. `expected-checks` means the check list is gone.
+                No current verdict.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 26m
         alertname: CheckFailed
         exp_alerts: []
 
-  # A result file that is deleted after its 10m run fires 1500s after that run, and clears when the
-  # check writes again at 50m.
+  # A result file that is deleted after its 10m run fires 15m after it is 1500s late, and clears when
+  # the check writes again at 65m.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
@@ -390,14 +431,14 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1x10 _x39 1x100'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0+60x10 _x39 3000+60x100'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '1500x10 _x39 1500x100'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x10 _x54 1x85'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0+60x10 _x54 3900+60x85'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1500x10 _x54 1500x85'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
       - series: 'homelab_check_success{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -407,45 +448,45 @@ tests:
       - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
     alert_rule_test:
-      - eval_time: 35m
+      - eval_time: 50m
         alertname: CheckNotReporting
         exp_alerts: []
-      - eval_time: 36m
-        alertname: CheckNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: critical
-            exp_annotations:
-              summary: 'daniel-box: the disk-health check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-      - eval_time: 49m
-        alertname: CheckNotReporting
-        exp_alerts:
-          - exp_labels:
-              check: disk-health
-              instance: daniel-box
-              job: node
-              origin: daniel-box
-              service: daniel-box
-              severity: critical
-            exp_annotations:
-              summary: 'daniel-box: the disk-health check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 51m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-box: the longhorn-backup-health check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+      - eval_time: 64m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: critical
+            exp_annotations:
+              summary: 'daniel-box: the longhorn-backup-health check is not reporting.'
+              description: >-
+                No current verdict. `expected-checks` means the check list is gone.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+      - eval_time: 66m
         alertname: CheckNotReporting
         exp_alerts: []
 
-  # A check that the package adds at 10m and that never writes a file fires 1500s after the list
-  # first named it, not at once.
+  # A check that the package adds at 10m and that never writes a file fires 15m after it is 1500s late,
+  # counted from when the list first named it.
   - interval: 1m
     input_series:
       - series: 'up{instance="daniel-server", job="node", origin="daniel-server"}'
@@ -456,7 +497,7 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '_x10 1500x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ups-secondary-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
@@ -475,21 +516,21 @@ tests:
       - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
     alert_rule_test:
-      - eval_time: 35m
+      - eval_time: 50m
         alertname: CheckNotReporting
         exp_alerts: []
-      - eval_time: 37m
+      - eval_time: 52m
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check is not reporting.'
+              summary: 'daniel-box: the longhorn-backup-health check is not reporting.'
               description: >-
                 No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
@@ -506,13 +547,13 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+60x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x10 _x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
@@ -530,14 +571,29 @@ tests:
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: ucf-dist
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              service: daniel-box
+              severity: warning
+            exp_annotations:
+              summary: 'daniel-box: the ucf-dist check is not reporting.'
+              description: >-
+                No current verdict.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
+      - eval_time: 35m
+        alertname: CheckNotReporting
+        exp_alerts:
+          - exp_labels:
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check is not reporting.'
+              summary: 'daniel-box: the longhorn-backup-health check is not reporting.'
               description: >-
                 No current verdict. `expected-checks` means the check list is gone.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
@@ -551,7 +607,7 @@ tests:
             exp_annotations:
               summary: 'daniel-box: the ucf-dist check is not reporting.'
               description: >-
-                No current verdict. `expected-checks` means the check list is gone.
+                No current verdict.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
       - eval_time: 20m
         alertname: CheckFailed
@@ -569,13 +625,13 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x10 0x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x10 _x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x10 _x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x10 _x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x10 _x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x10 _x400'
@@ -617,13 +673,13 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x10 _x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ups-secondary-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
@@ -646,14 +702,14 @@ tests:
         alertname: CheckFailed
         exp_alerts:
           - exp_labels:
-              check: disk-health
+              check: longhorn-backup-health
               instance: daniel-box
               job: node
               origin: daniel-box
               service: daniel-box
               severity: critical
             exp_annotations:
-              summary: 'daniel-box: the disk-health check failed.'
+              summary: 'daniel-box: the longhorn-backup-health check failed.'
               description: >-
                 `checks:` in hosts/components names its timer.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
@@ -676,13 +732,13 @@ tests:
         values: '0x400'
       - series: 'up{instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_expected_deadline_seconds{check="disk-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_expected_deadline_seconds{check="longhorn-backup-health", severity="critical", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x10 _x400'
-      - series: 'homelab_check_success{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_success{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x400'
-      - series: 'homelab_check_last_run_timestamp_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_last_run_timestamp_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0+60x400'
-      - series: 'homelab_check_deadline_seconds{check="disk-health", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_deadline_seconds{check="longhorn-backup-health", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1500x400'
       - series: 'homelab_check_expected_deadline_seconds{check="ucf-dist", severity="warning", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x10 _x400'
@@ -693,10 +749,10 @@ tests:
       - series: 'homelab_check_deadline_seconds{check="ucf-dist", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '10800x400'
     alert_rule_test:
-      - eval_time: 24m
+      - eval_time: 39m
         alertname: CheckNotReporting
         exp_alerts: []
-      - eval_time: 26m
+      - eval_time: 41m
         alertname: CheckNotReporting
         exp_alerts:
           - exp_labels:
@@ -704,16 +760,6 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: critical
-            exp_annotations:
-              summary: 'daniel-box: the expected-checks check is not reporting.'
-              description: >-
-                No current verdict. `expected-checks` means the check list is gone.
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#checkfailed-and-checknotreporting
-          - exp_labels:
-              check: expected-checks
-              origin: daniel-box
-              service: daniel-box
-              severity: warning
             exp_annotations:
               summary: 'daniel-box: the expected-checks check is not reporting.'
               description: >-

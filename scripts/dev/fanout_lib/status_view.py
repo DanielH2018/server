@@ -24,7 +24,7 @@ ALSO_CHARS = 60
 
 
 def one_line(text: str, limit: int = 300) -> str:
-    """`text` on one line, cut at `limit`.
+    """`text` on one line, cut at `limit`, or after a backticked command that `limit` falls in.
 
     A reviewer's question that starts inside `limit` is shortened instead, so the line still
     shows the other reason that holds the PR and the PR link the text ends on. Such a line can
@@ -35,6 +35,8 @@ def one_line(text: str, limit: int = 300) -> str:
     line = " ".join(text.split())
     lead, asks, rest = line.partition(operator_hold.REVIEW)
     if len(line) <= limit or not asks or len(lead) > limit:
+        if line[:limit].count("`") % 2:
+            limit = line.find("`", limit) + 1 or limit
         return line[:limit]
     rest, _, link = rest.rpartition(" ")
     question, also, other = rest.partition(operator_hold.ALSO)

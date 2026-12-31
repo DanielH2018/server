@@ -230,70 +230,6 @@ tests:
                 the autofix-bridge pod is down or the autofix-bridge scrape job is gone from prometheus.yml.
                 Read the pod's events and log in the homelab namespace.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autofixbridgedown
-  # CloudflareDdnsUnavailable: the Deployment has no available replica for the whole hold.
-  - interval: 1m
-    input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns"}
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 9m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts: []
-      - eval_time: 12m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts:
-          - exp_labels:
-              job: kube-state-metrics
-              namespace: homelab
-              deployment: cloudflare-ddns
-              severity: warning
-              service: cloudflare-ddns
-              verify: 'true'
-            exp_annotations:
-              summary: 'cloudflare-ddns: cloudflare-ddns has no available replica.'
-              description: >-
-                cloudflare-ddns has had no available replica for 10 minutes,
-                or kube-state-metrics reports none, so its Cloudflare A records are
-                not being kept current. Read its pod events and log in the homelab
-                namespace.
-  # A rolling update: the pod is gone for 3 minutes, then returns. Quiet.
-  - interval: 1m
-    input_series:
-      - series: kube_deployment_status_replicas_available{job="kube-state-metrics",namespace="homelab",deployment="cloudflare-ddns"}
-        values: '1x5 0x3 1x25'
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts: []
-  # A Deployment that is gone from kube-state-metrics: the absent arm fires.
-  - interval: 1m
-    input_series: []
-    alert_rule_test:
-      - eval_time: 12m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts:
-          - exp_labels:
-              namespace: homelab
-              deployment: cloudflare-ddns
-              severity: warning
-              service: cloudflare-ddns
-              verify: 'true'
-            exp_annotations:
-              summary: 'cloudflare-ddns: cloudflare-ddns has no available replica.'
-              description: >-
-                cloudflare-ddns has had no available replica for 10 minutes,
-                or kube-state-metrics reports none, so its Cloudflare A records are
-                not being kept current. Read its pod events and log in the homelab
-                namespace.
-  # A dead kube-state-metrics leaves the Deployment to ScrapeTargetDown: no series, `up` 0.
-  - interval: 1m
-    input_series:
-      - series: up{job="kube-state-metrics",instance="kube-state-metrics:8080"}
-        values: '0x30'
-    alert_rule_test:
-      - eval_time: 25m
-        alertname: CloudflareDdnsUnavailable
-        exp_alerts: []
   # CronJobFailed: the newest scheduled run has no success after it, so the rule fires once the
   # 3h hold passes. A CronJob that never succeeded fires too, and a newer success stays quiet.
   - interval: 1m
@@ -384,7 +320,8 @@ tests:
         alertname: CronJobFailed
         exp_alerts: []
   # Each job another rule judges is failing and stale, and neither alert fires. zot-tagger is
-  # CronJobFailed's, and its staleness is ZotTaggerStale's.
+  # CronJobFailed's, and its staleness is ZotTaggerStale's. Longhorn's trim job sits among them
+  # and is judged here like any other CronJob.
   - interval: 1m
     input_series:
       - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="configarr"}
@@ -426,7 +363,17 @@ tests:
     alert_rule_test:
       - eval_time: 10m
         alertname: CronJobStale
-        exp_alerts: []
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: longhorn-system
+              cronjob: trim
+              severity: warning
+              service: trim
+            exp_annotations:
+              summary: 'longhorn-system/trim: no run has succeeded in 3 days.'
+              description: "trim last succeeded 4d 15h 16m 40s ago, so it is suspended, not scheduling, or every run since has failed. Read `kubectl -n longhorn-system get cronjob trim` and its newest Job's log."
       - eval_time: 181m
         alertname: CronJobFailed
         exp_alerts:
@@ -440,6 +387,16 @@ tests:
             exp_annotations:
               summary: 'homelab/zot-tagger: the CronJob keeps failing.'
               description: "The newest scheduled run of zot-tagger has had no success after it for 3 hours. Read `kubectl -n homelab get jobs` for its newest Job, then that pod's log in loki-homelab."
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: longhorn-system
+              cronjob: trim
+              severity: warning
+              service: trim
+            exp_annotations:
+              summary: 'longhorn-system/trim: the CronJob keeps failing.'
+              description: "The newest scheduled run of trim has had no success after it for 3 hours. Read `kubectl -n longhorn-system get jobs` for its newest Job, then that pod's log in loki-homelab."
   # CronJobNeverScheduled: a CronJob three days old with no run clock fires after the hold, and
   # one mapped to nothing fires as `unmapped`. A scheduled job and a job another rule judges are
   # as old and stay quiet.

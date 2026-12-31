@@ -47,36 +47,27 @@ def netpol_callers(entry: Mapping[str, Any]) -> list[str]:
     return callers
 
 
-def netpol_caller_fences(
-    containers_list: Sequence[Mapping[str, Any]] | None,
-) -> list[dict[str, Any]]:
-    """The caller fences netpol-baseline renders, each `{app, port, callers}`, in list order.
+def caller_fences(
+    entry: Mapping[str, Any], role_owned: bool
+) -> list[tuple[str, int, list[str]]]:
+    """The caller fences of `entry` that its own role ships, or those netpol-baseline does.
 
-    First one fence per entry with any `netpol_callers`, unless the entry sets
-    `netpol_role_owned` because its own role renders that fence. The fence takes the entry's
-    `name` and `port`. Then one per `netpol_fences` item of each
-    entry, unless the item sets `role_owned`. Returning the fences rather than the entries
-    lets the deploy narrowing name the fields the template reads (#4395).
+    Each is its app, port and callers. First the entry's own, from `netpol_callers` and its
+    `port`, which `netpol_role_owned` hands to the role. Then one per `netpol_fences` item, for
+    a pod of the role that has no entry or an entry with no `port`, which `role_owned` hands
+    to the role.
     """
-    entries = containers_list or []
-    fences = []
-    for entry in entries:
-        callers = netpol_callers(entry)
-        if callers and not entry.get("netpol_role_owned", False):
-            fences.append(
-                {"app": entry["name"], "port": entry["port"], "callers": callers}
-            )
-    for entry in entries:
-        for fence in entry.get("netpol_fences", []):
-            if not fence.get("role_owned", False):
-                fences.append(
-                    {
-                        "app": fence["app"],
-                        "port": fence["port"],
-                        "callers": fence["from"],
-                    }
-                )
-    return fences
+    own = netpol_callers(entry)
+    if entry.get("netpol_role_owned", False) != role_owned:
+        own = []
+    return [
+        *([(entry["name"], entry["port"], own)] if own else []),
+        *(
+            (f["app"], f["port"], f["from"])
+            for f in entry.get("netpol_fences") or []
+            if f.get("role_owned", False) == role_owned
+        ),
+    ]
 
 
 def homepage_widget_url(

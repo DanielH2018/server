@@ -5,8 +5,8 @@ a firing alert's `alertname`, or the `instance` of an ingress or extra probe tha
 failure with no name, such as a probe that stopped reporting or a rollout that did not finish,
 prints no line, so a reader that finds none knows nothing it could match.
 
-The landing's health gate reads it to match a PR's declared outage
-(`deploy_tools/land_lib/gate_grade.py`).
+The landing's health gate reads it to print a `failing:` line for each tag
+(`deploy_tools/land_lib/health_gate.py`).
 
 Typical usage example:
 

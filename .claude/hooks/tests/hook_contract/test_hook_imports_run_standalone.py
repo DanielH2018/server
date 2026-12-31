@@ -18,6 +18,8 @@ stdlib, with the `run-hook.sh` mode of each `settings.json` entry that reaches i
   the wrong tree, which only this assertion sees.
 
 `_hook_import_probe.py` documents how each import's own `sys.path` inserts are applied.
+
+The same walk from the `settings.json` entries names a hook file that nothing runs.
 """
 
 import ast
@@ -85,7 +87,7 @@ def _imported_names(path: Path) -> set[str]:
         if isinstance(node, ast.Import):
             names |= {alias.name for alias in node.names}
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            names.add(node.module)
+            names |= {node.module, *(f"{node.module}.{a.name}" for a in node.names)}
     return names
 
 
@@ -105,11 +107,12 @@ def _siblings(path: Path, files: dict[str, Path]) -> set[str]:
     return found
 
 
-def census() -> dict[str, set[str]]:
-    """Every hook file that imports beyond the stdlib, with the modes that reach it."""
-    files = _hook_files()
+def reached(
+    files: dict[str, Path], entries: dict[str, set[str]]
+) -> dict[str, set[str]]:
+    """Every hook file an entry runs, imports or loads, with the modes that reach it."""
     modes: dict[str, set[str]] = {}
-    for entry, entry_modes in _entries().items():
+    for entry, entry_modes in entries.items():
         seen, todo = set(), [entry]
         while todo:
             key = todo.pop()
@@ -119,9 +122,15 @@ def census() -> dict[str, set[str]]:
             todo += _siblings(files[key], files)
         for key in seen:
             modes.setdefault(key, set()).update(entry_modes)
+    return modes
+
+
+def census() -> dict[str, set[str]]:
+    """Every reached hook file that imports beyond the stdlib, with its modes."""
+    files = _hook_files()
     return {
         key: found
-        for key, found in modes.items()
+        for key, found in reached(files, _entries()).items()
         if any(
             name.partition(".")[0] not in sys.stdlib_module_names | OUT_OF_TREE
             for name in _imported_names(files[key])
@@ -187,6 +196,21 @@ def test_the_census_finds_each_named_hook_in_its_mode():
         if not modes <= CENSUS.get(hook, set())
     }
     assert not missing, f"the census lost these hooks or modes: {missing}"
+
+
+def test_every_hook_file_is_reached_by_a_registered_hook():
+    files = _hook_files()
+    assert not files.keys() - reached(files, _entries()).keys()
+    assert [path.name for path in HOOKS.glob("*.sh")] == ["run-hook.sh"]
+
+
+def test_a_hook_file_nothing_runs_is_not_reached(tmp_path):
+    sources = {"entry.py": "import helper\n", "helper.py": "", "forgotten.py": ""}
+    files = {name: tmp_path / name for name in sources}
+    for name, text in sources.items():
+        files[name].write_text(text)
+    found = reached(files, {"entry.py": {"project"}})
+    assert found.keys() == {"entry.py", "helper.py"}
 
 
 @pytest.mark.parametrize(

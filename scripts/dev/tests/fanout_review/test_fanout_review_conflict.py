@@ -26,8 +26,10 @@ from _review_fakes import (
     unreadable_head,
 )
 from dev.fanout_lib import review_unit
+from dev.fanout_lib.account import AGENT
 from dev.fanout_lib.launch import RESUME_FLAG, RESUME_REQUEST
 from dev.fanout_lib.review_stats import load, summarize
+from dev.fanout_lib.target import server_target
 
 CONFLICT = (
     "VERDICT: merge-conflict (PR #4000 conflicts with master — rebase it, push, "
@@ -269,7 +271,7 @@ def test_a_pr_head_unread_after_a_pushed_rebase_holds_the_pr(tmp_path):
 
 
 def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path):
-    pipeline, run = _ended(tmp_path, host="daniel-server")
+    pipeline, run = _ended(tmp_path, target=server_target(AGENT))
     run.pr_fields = OWN_SURFACE
     final = review_unit.run(pipeline, [RESUME_FLAG])
     assert final["result"].startswith(
@@ -286,10 +288,21 @@ def test_a_resumed_pr_the_lander_rule_holds_ends_reviewed_and_unlanded(tmp_path)
 def test_a_resumed_pr_with_an_open_question_names_the_operator_step_not_land_sh(
     tmp_path,
 ):
-    pipeline, run = _ended(tmp_path, host="daniel-server")
+    pipeline, run = _ended(tmp_path, target=server_target(AGENT))
     run.pr_fields = OWN_SURFACE
     save_record(tmp_path, head="aaa", operator_ask="Rule on the grant.")
     result = review_unit.run(pipeline, [RESUME_FLAG])["result"]
     assert result.startswith("needs input: pass its operator step to the operator")
     assert result.index("Rule on the grant.") < result.index("own surface")
     assert "land.sh --pr" not in result and not _landings(run)
+
+
+def test_a_resumed_unit_counts_only_what_its_session_spent_since_the_first_unit(
+    tmp_path,
+):
+    # A resumed session reports its running total, which the first unit left at 3.0.
+    save_record(tmp_path, head="aaa", session_cost=3.0)
+    pipeline, run = _ended(tmp_path)
+    run.reports[0]["total_cost_usd"] = 4.5
+    review_unit.run(pipeline, [RESUME_FLAG])
+    assert pipeline.record.costs["conflict"] == 1.5

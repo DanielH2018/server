@@ -139,7 +139,7 @@ def find_gaps(
                 name=reason,
                 scope=SCOPE,
                 suffix=register.TITLE_SUFFIXES["autofix"],
-                starts=(now,) * n,
+                starts=(now - WINDOW_DAYS * 86400,) * n,
                 budget=ACTION_BUDGET,
                 severity="low",
                 detail=detail,

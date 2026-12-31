@@ -1,7 +1,6 @@
 """Tests for `probe.py monitors --checks`, the per-check verdict view.
 
-The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`, and the streak
-line in the shape monitor-bridge logs.
+The series are in the shape Prometheus returns for `monitor_checks.CHECK_QUERY`.
 """
 
 import argparse
@@ -12,10 +11,6 @@ from lib import observability
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE
 
 NOW = 1794777200.0
-STREAK = (
-    "OK   arr_queue - down streak 1/3 (deploy/restart grace): sonarr: "
-    "<urlopen error timed out>"
-)
 
 
 def _check(name, value=1, age=60, deadline=900, details=()):
@@ -33,14 +28,13 @@ def _check(name, value=1, age=60, deadline=900, details=()):
     return out + [s("homelab_check_detail", 1, detail=d) for d in details]
 
 
-def _report(series, held=None, gates=None, names=None, rules=None, only=""):
+def _report(series, gates=None, names=None, rules=None, only=""):
     rows = monitor_checks.rows_of(series)
     return monitor_checks.report(
         rows,
         table_gates=gates or {},
         table_names=list(rows) if names is None else list(names),
         rules={n: [] for n in rows} if rules is None else rules,
-        held={} if held is None else held,
         now=NOW,
         only=only,
     )
@@ -58,13 +52,13 @@ def test_every_up_check_is_listed_with_its_last_run_age():
 
 
 def test_a_down_check_names_its_failing_members_and_fails():
-    text, code = _report(_check("prowlarr_indexers", 0, details=("nyaa", "1337x")))
+    text, code = _report(_check("arr_queue", 0, details=("nyaa", "1337x")))
     assert code == PROBE_FAILED
-    assert _line(text, "prowlarr_indexers").endswith("down: 1337x, nyaa")
+    assert _line(text, "arr_queue").endswith("down: 1337x, nyaa")
 
 
 def test_a_row_behind_a_down_gate_is_skipped_not_down():
-    series = _check("wan_reachable", 0) + _check("discord", 0)
+    series = _check("wan_reachable", 0) + _check("discord")
     text, _ = _report(series, gates={"discord": "wan_reachable"})
     assert _line(text, "discord").endswith("skipped: gate wan_reachable down")
     assert "1 down, 1 skipped" in text.splitlines()[0]
@@ -72,8 +66,8 @@ def test_a_row_behind_a_down_gate_is_skipped_not_down():
 
 @pytest.mark.parametrize(
     ("gate", "gate_row"),
-    [("startup_grace", []), ("wan_reachable", _check("wan_reachable"))],
-    ids=["a-gate-with-no-row-of-its-own", "a-gate-that-is-up"],
+    [("b2_reachable", []), ("wan_reachable", _check("wan_reachable"))],
+    ids=["a-gate-with-no-series", "a-gate-that-is-up"],
 )
 def test_a_gate_that_is_not_down_does_not_explain_a_zero(gate, gate_row):
     text, code = _report(_check("n8n", 0) + gate_row, gates={"n8n": gate})
@@ -87,34 +81,14 @@ def test_a_run_older_than_its_deadline_is_stale_and_fails():
     assert "stale: past 900s" in _line(text, "speedtest")
 
 
-def test_a_streak_line_from_the_rows_newest_cycle_is_its_note():
-    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
-    held = monitor_checks.streaks([(int((NOW - 62) * 1e9), STREAK)], rows)
-    assert held == {"arr_queue": "down streak 1/3"}
-    text, code = _report(_check("arr_queue", age=60), held=held)
-    assert code == PROBE_OK
-    assert _line(text, "arr_queue").endswith("down streak 1/3")
-
-
-def test_a_streak_line_from_an_older_cycle_is_dropped():
-    rows = monitor_checks.rows_of(_check("arr_queue", age=60))
-    assert monitor_checks.streaks([(int((NOW - 360) * 1e9), STREAK)], rows) == {}
-
-
-def test_an_unread_loki_says_so_rather_than_reading_as_no_streak():
-    text, code = _report(_check("n8n"), held="loki: timed out")
-    assert code == PROBE_OK
-    assert "streak notes unread: loki: timed out" in text
-
-
 def test_a_check_with_no_rule_is_flagged_as_never_paging():
     text, _ = _report(_check("n8n"), rules={})
     assert "no rule in bridge-exporter.yaml" in _line(text, "n8n")
 
 
 def test_a_live_row_this_checkout_lacks_is_not_called_ruleless():
-    text, _ = _report(_check("r2_etcd_lock", 0), names=[], rules={})
-    line = _line(text, "r2_etcd_lock")
+    text, _ = _report(_check("unlisted_row", 0), names=[], rules={})
+    line = _line(text, "unlisted_row")
     assert "never pages" not in line
     assert line.endswith("not in this checkout's check table, pull to read its rule")
 
@@ -132,7 +106,7 @@ def test_an_unknown_check_name_is_refused_rather_than_read_as_healthy():
 
 def test_the_real_rule_file_and_table_cover_a_known_check():
     rules = monitor_checks.rules_by_check(monitor_checks.RULES.read_text())
-    assert rules["r2_etcd_lock"] == ["R2EtcdLockNotHolding"]
+    assert rules["r2_usage"] == ["R2FreeTierHeadroomLow"]
     gates = monitor_checks.gates(monitor_checks.CHECK_TABLE.read_text())
     assert gates["discord"] == "wan_reachable"
 

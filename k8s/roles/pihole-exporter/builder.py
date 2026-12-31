@@ -41,6 +41,8 @@ def deployment(ctx: Context, port: int) -> Manifest:
             # The port it dials on the Pi-holes, not the one it serves.
             {"name": "PIHOLE_PORT", "value": str(ctx["container_item"]["port"])},
             {"name": "PIHOLE_PROTOCOL", "value": "http"},
+            # Every client, not the ten busiest: the DNS history holds each client's queries.
+            {"name": "TOP_CLIENTS_COUNT", "value": "50"},
             {"name": "PORT", "value": str(port)},
         ],
         "ports": [{"name": "metrics", "containerPort": port}],

@@ -51,7 +51,8 @@ A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY = Census(
     reason=(
         "A listed check's schedule and deadline are written once, in its entry under "
         "`checks:` in component.yml. A number typed in a timer, a unit or a script is a second "
-        'copy to keep in step: read `checks["<check>"].on_calendar`, `.every` or `.deadline_s`.'
+        'copy to keep in step. A timer reads `checks["<check>"].on_calendar` or `.every`, and a '
+        "producer reads its deadline from the installed list through the check library."
     ),
     files=lambda: [
         rel

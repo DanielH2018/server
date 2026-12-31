@@ -12,7 +12,8 @@ from _helpers import copy_digest_inputs, rotate_secret
 from lib.exit_codes import RENDER_OK
 from renderer.renderer_lib.documents import parse_documents
 from renderer import homelab_render
-from renderer.renderer_lib.restart import RESTART_ANNOTATION, any_pod_template
+from renderer.renderer_lib.pod_names import any_pod_template
+from renderer.renderer_lib.restart import RESTART_ANNOTATION
 
 TAG = "pihole-exporter"
 

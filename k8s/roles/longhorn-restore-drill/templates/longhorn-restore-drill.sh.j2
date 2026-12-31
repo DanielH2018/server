@@ -181,11 +181,10 @@ ELIGIBLE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" --arg b2 
           size: (.spec.size | tostring),
           bs: ((.spec.backupBlockSize // 16777216) | tostring),
           target: (.spec.backupTargetName // $b2),
-          asize: (((.status.actualSize // 0) | tonumber) | tostring),
           backup: $backed[.metadata.name]}
        | select(.pvc != "")]
       | sort_by(.pvc)[]
-      | [.pvc, .ns, .vol, .size, .bs, .target, .asize, .backup.name, .backup.size] | @tsv' <<<"$VOLUMES")
+      | [.pvc, .ns, .vol, .size, .bs, .target, .backup.name, .backup.size] | @tsv' <<<"$VOLUMES")
 OVERSIZE=$(jq -r --argjson backed "$BACKED" --argjson max "$MAX_BYTES" '
       [.items[]
        | select('"$IN_BACKUP_GROUP"')
@@ -241,7 +240,7 @@ if [[ -z "$PIN" ]]; then
   ELIGIBLE=$(jq -nRr --argjson cm "$CM_JSON" --argjson midnight "$(( NOW - NOW % 86400 ))" \
     --arg b2 "$B2_TARGET" --argjson budget "{{ k3s_longhorn_restore_drill_b2_daily_budget_bytes }}" '
       def epoch($key): $cm.data[$key] | tonumber? // 0;
-      [inputs | split("\t") | {row: ., pvc: .[0], b2: (.[5] == $b2), bytes: (.[8] | tonumber)}] as $all
+      [inputs | split("\t") | {row: ., pvc: .[0], b2: (.[5] == $b2), bytes: (.[7] | tonumber)}] as $all
       | [$all[] | select(.b2 and epoch("attempts." + .pvc) >= $midnight)] as $today
       | any($today[]; epoch("success." + .pvc) < epoch("attempts." + .pvc)) as $unproven
       | ([$today[].bytes] | add // 0) as $spent
@@ -282,7 +281,7 @@ if [[ -z "$PIN" ]]; then
 fi
 [[ -n "$RETRY" ]] && CHOICE="$RETRY"
 
-IFS=$'\t' read -r PVC PVC_NS VOL SIZE BLOCKSIZE TARGET ACTUAL_SIZE BACKUP BACKUP_SIZE <<<"$CHOICE"
+IFS=$'\t' read -r PVC PVC_NS VOL SIZE BLOCKSIZE TARGET BACKUP BACKUP_SIZE <<<"$CHOICE"
 [[ -n "$PVC" && -n "$VOL" && -n "$SIZE" && -n "$BACKUP" ]] || fail "could not select a volume to drill"
 PVC_NS="${PVC_NS:-$FALLBACK_NS}"
 
@@ -591,32 +590,11 @@ PROBE=$($KUBECTL -n "$PVC_NS" logs "${DRILL}-probe" --all-containers=true 2>&1)
 FILES=$(sed -n 's/^files=\([0-9]\{1,\}\) bytes=[0-9]\{1,\}$/\1/p' <<<"$PROBE" | head -1)
 BYTES=$(sed -n 's/^files=[0-9]\{1,\} bytes=\([0-9]\{1,\}\)$/\1/p' <<<"$PROBE" | head -1)
 
-# Waives the content assertions for DECLARED empty volumes only; the restore, mount and probe output
-# must still pass.
-# An undeclared volume that restores empty still fails.
-EMPTY_OK="{{ k3s_longhorn_restore_drill_empty_ok_pvcs | join(' ') }}"
-EMPTY_OK_MAX_BYTES="{{ k3s_longhorn_restore_drill_empty_ok_max_actual_bytes }}"
-DECLARED_EMPTY=""
-WAIVER_NOTE=""
-# actualSize can only OVER-count, because it includes snapshot blocks, so a wrong reading puts a
-# declared volume on the ordinary content assertions and never waives one wrongly. Over the
-# ceiling the waiver is WITHHELD rather than the run failed, so a filled volume that restores its
-# content passes.
-# DECIDED: the waiver is gated on the SOURCE volume's actualSize as well as on the name, because
-# the name alone would stamp success on an empty restore once the volume holds data.
-if [[ " ${EMPTY_OK} " == *" ${PVC} "* ]]; then
-  if (( ${ACTUAL_SIZE:-0} < EMPTY_OK_MAX_BYTES )); then
-    DECLARED_EMPTY=1
-  else
-    WAIVER_NOTE=" — declared may-be-empty, but the source volume's actualSize ${ACTUAL_SIZE:-0} is at or over the ${EMPTY_OK_MAX_BYTES}-byte bare-filesystem ceiling, so the waiver does not apply"
-  fi
-fi
-
-[[ -n "$FILES" && ( "$FILES" -gt 0 || -n "$DECLARED_EMPTY" ) ]] \
-  || fail "restored volume for ${PVC} has no files: ${PROBE}${WAIVER_NOTE}"
+[[ -n "$FILES" && "$FILES" -gt 0 ]] \
+  || fail "restored volume for ${PVC} has no files: ${PROBE}"
 MIN_BYTES="{{ k3s_longhorn_restore_drill_min_bytes }}"
-[[ -n "$BYTES" && ( "$BYTES" -ge "$MIN_BYTES" || -n "$DECLARED_EMPTY" ) ]] \
-  || fail "restored volume for ${PVC} holds ${BYTES:-0} bytes, under the ${MIN_BYTES} floor: ${PROBE}${WAIVER_NOTE}"
+[[ -n "$BYTES" && "$BYTES" -ge "$MIN_BYTES" ]] \
+  || fail "restored volume for ${PVC} holds ${BYTES:-0} bytes, under the ${MIN_BYTES} floor: ${PROBE}"
 
 # A missing summary means the check did not finish, so the databases' state is unknown, not clean.
 SQLITE_CHECKED=$(sed -n 's/^sqlite_checked=\([0-9]\{1,\}\) sqlite_bad=[0-9]\{1,\}$/\1/p' <<<"$PROBE" | tail -1)
@@ -671,6 +649,4 @@ else
     "sqlite.${PVC}" "${PASSED_AT} checked=${SQLITE_CHECKED}" "postgres.${PVC}" "${PASSED_AT} checked=${PG_CHECKED}" \
     || fail "cannot record the pass for ${PVC} in ${STATE_CM}"
 fi
-NOTE=""
-[[ -n "$DECLARED_EMPTY" && "$FILES" == "0" ]] && NOTE=" — declared may-be-empty, content assertions waived"
-echo "longhorn-restore-drill: PASS: ${PVC} restored from ${BACKUP} (files=${FILES}, bytes=${BYTES}, sqlite_ok=${SQLITE_CHECKED}, postgres_ok=${PG_CHECKED}, probe=${PROBE_ELAPSED}s)${NOTE}"
+echo "longhorn-restore-drill: PASS: ${PVC} restored from ${BACKUP} (files=${FILES}, bytes=${BYTES}, sqlite_ok=${SQLITE_CHECKED}, postgres_ok=${PG_CHECKED}, probe=${PROBE_ELAPSED}s)"

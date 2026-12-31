@@ -19,6 +19,7 @@ from _longhorn_reader_stubs import (
     NOW,
     _backup_list_body,
     _rfc3339,
+    causes,
     run_reader,
     verdict,
 )
@@ -179,9 +180,10 @@ def test_reader_names_a_volume_that_failed_its_test_and_the_retry(
         STUB_FAIL_BRANCH=failed_fetch,
     )
 
-    lines = out.splitlines()
-    assert "detail\tfailed-restore" in lines, out
-    assert [line for line in lines if line.startswith("failed-restore\t")] == [
-        f"failed-restore\tweb-data\t{days}"
-    ], out
+    assert "failed-restore" in causes(tmp_path)
+    *_, series = (tmp_path / "metrics").read_text().splitlines()
+    name = "homelab_restore_failed_days_left"
+    assert series == (
+        f'{name}{{check="longhorn-backup-health",volume="web-data"}} {days}'
+    )
     assert verdict(out).startswith("down\t"), out

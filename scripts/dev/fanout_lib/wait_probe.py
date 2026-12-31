@@ -17,7 +17,7 @@ regex over the text lines would break silently when their wording changes.
 
 THE STATE. `running` while any batch runs unthrottled or could not be read, with a count of
 the finished batches as its detail, and the name of each one that needs a hand. A
-daniel-server batch whose PR its coordinator still has to land reads `needs-input`
+batch whose PR its coordinator still has to land reads `needs-input`
 (`status.with_ruling`), so it ends the wait as `needs-attention`. A Monitor running `cc-wait
 fanout` therefore prints one line each time a batch finishes, and nothing in between. Once no batch runs, the worst exit tier `status` returned
 decides:

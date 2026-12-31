@@ -1,8 +1,8 @@
 """`pods.yaml` names the objects the roles render, and its CronJob rules fit every CronJob.
 
-The rule file is plain YAML, so each `check` label and Deployment name is a literal that mirrors
-a rendered manifest or a constant in a script. A Deployment that changed name would leave a rule
-reading an object that no longer exists and staying quiet. The CronJob rules read every
+The rule file is plain YAML, so each `check` label and job name is a literal that mirrors
+a rendered manifest or a constant in a script. A name that changed would leave a rule reading
+a series that no longer exists and staying quiet. The CronJob rules read every
 CronJob, so each rendered one must run daily, end inside the hold, and map to its role.
 `test_pod_producer_rule_literals.py` does the same for `pod-producers.yaml`.
 
@@ -60,14 +60,6 @@ def object_problems(rules: dict[str, dict]) -> list[str]:
         need(alert, [f'check="{check}"', 'job="autofix-bridge"'])
     for alert in ("AutofixBridgeDown", "AutofixBridgeStale"):
         need(alert, ['job="autofix-bridge"'])
-
-    # cloudflare-ddns: the Deployment, by the name the builder renders.
-    [updater] = [
-        d["metadata"]["name"]
-        for d in rendered("cloudflare-ddns", "deployment.yaml")
-        if d["kind"] == "Deployment"
-    ]
-    need("CloudflareDdnsUnavailable", [f'deployment="{updater}"'])
 
     return problems
 
@@ -246,11 +238,6 @@ def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_update
     ("old", "new", "alert"),
     [
         ('check="arr-autoblock"', 'check="arr-auto-block"', "ArrAutoBlockFailing"),
-        (
-            'deployment="cloudflare-ddns"',
-            'deployment="cloudflare-dns"',
-            "CloudflareDdnsUnavailable",
-        ),
     ],
 )
 def test_a_renamed_object_or_retuned_limit_is_flagged(old, new, alert):

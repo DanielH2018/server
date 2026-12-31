@@ -11,10 +11,9 @@ from typing import NoReturn
 
 
 from deploy_tools.land_lib.health_gate import GateResult
-from deploy_tools.land_lib import first_attempt, gate_grade, gh_read, promotion
+from deploy_tools.land_lib import gate_grade, promotion
 from deploy_tools.land_lib.landing import BRANCH, Landing
 from deploy_tools.land_lib.outcome import (
-    STALE_GATE_NOTE,
     UNREADABLE_GATE_NOTE,
     Cause,
     Verdict,
@@ -124,16 +123,16 @@ def applied_wording(ln: Landing) -> str:
     return "services deployed and hosts applied" if services else "hosts applied"
 
 
-def _worth_asking_again(grade: gate_grade.Grade) -> str:
+def _worth_asking_again(result: GateResult, grade: gate_grade.Grade) -> str:
     """Why the next gate may answer differently, or "" when it cannot.
 
-    A failure the PR did not declare already fails the landing, unless it is only a rollout in
-    progress. A stale tree is not worth asking again: the same tree refuses again.
+    A failed tag already fails the landing, unless every one of them is only a rollout in
+    progress.
     """
-    if grade.undeclared and all(f.rolling for f in grade.undeclared):
-        return f"{', '.join(f.tag for f in grade.undeclared)} still rolling out"
+    if result.failures and all(f.rolling for f in result.failures):
+        return f"{', '.join(f.tag for f in result.failures)} still rolling out"
     if grade.cause == Cause.GATE_UNREADABLE:
-        return "the health gate could not read its store"
+        return "the health gate could not grade"
     return ""
 
 
@@ -142,57 +141,27 @@ def _graded_once_steady(
 ) -> tuple[GateResult, gate_grade.Grade]:
     """The gate's answer and its grade, asked again while the next ask may answer differently.
 
-    DECIDED: an unreadable store is retried before the landing defers, because a deferred
-    landing is rarely re-run, so its deploy goes ungraded.
+    DECIDED: a gate that could not grade is asked again before the landing defers, because a
+    deferred landing is rarely re-run, so its deploy goes ungraded (operator, 2026-12-31).
+
+    A gate cannot grade when the store does not answer, or when master has moved past its tree.
+    The next ask takes a snapshot of the `origin/master` it reads then.
 
     DECIDED: a rollout in progress is retried before the landing ends `unhealthy`. The
     promotion of a later merge can restart a workload while this landing waits for a host.
 
-    Past the bound, a store still unreadable ends `deferred` and a rollout still in progress
-    ends `unhealthy`.
+    Past the bound, a gate that still cannot grade ends `deferred` and a rollout still in
+    progress ends `unhealthy`.
     """
     give_up_at = ln.tools.clock() + GATE_RETRY_S
-    outages: frozenset[gate_grade.Outage] | None = None
     while True:
         result = gate_from_the_deployed_tree(ln)
-        if result.failures and outages is None:
-            outages = _declared_outages(ln)
-        grade = gate_grade.grade(result, outages or frozenset(), unreached)
-        why = _worth_asking_again(grade)
+        grade = gate_grade.grade(result, unreached)
+        why = _worth_asking_again(result, grade)
         if not why or ln.tools.clock() >= give_up_at:
             return result, grade
         say(f"{why}; asking again in {GATE_POLL_S}s")
         ln.tools.sleep(GATE_POLL_S)
-
-
-def _declared_outages(ln: Landing) -> frozenset[gate_grade.Outage]:
-    """What the PR's commits declare, and declared at its first landing attempt too.
-
-    DECIDED: a line added after any landing attempt never counts, so that no commit message can
-    excuse a failure a landing already showed. A warning names each one. When the commits or
-    the record of the first attempt cannot be read, no line counts, and a warning says why.
-    """
-    pr = ln.opts.pr
-    try:
-        commits = ln.read_view("commits").get("commits", [])
-        now = gate_grade.declared(
-            "\n\n".join(c.get("messageBody", "") for c in commits)
-        )
-        if not now:
-            return now
-        at_first = gate_grade.declared(first_attempt.messages(ln))
-    except (gh_read.GhReadFailed, ValueError) as exc:
-        ln.warn(
-            f"could not read what PR #{pr} declared at its first landing attempt ({exc}), "
-            f"so no `{gate_grade.KEY}:` line counted"
-        )
-        return frozenset()
-    for late in sorted(now - at_first):
-        ln.warn(
-            f"ignored `{gate_grade.KEY}: {late.tag} {late.input}`: it was added after "
-            f"PR #{pr}'s first landing attempt"
-        )
-    return now & at_first
 
 
 def _shown(tags: list[str]) -> str:
@@ -246,31 +215,23 @@ def health(ln: Landing) -> NoReturn:
     if ln.plane:
         print(f"  STILL UNAPPLIED, and no deploy tag covers it: {ln.plane}")
     ln.ledger.cause = grade.cause
-    if grade.cause == Cause.GATE_STALE:
-        print(STALE_GATE_NOTE)
-        end(
-            Verdict.DEFERRED,
-            75,
-            " — deployed, but the health gate's tree was older than origin/master",
-        )
     if grade.cause == Cause.GATE_UNREADABLE:
         print(UNREADABLE_GATE_NOTE)
         end(
             Verdict.DEFERRED,
             75,
-            " — deployed, but the health gate could not read its store",
+            " — deployed, but the health gate could not grade it",
         )
     if grade.verdict == Verdict.UNHEALTHY:
         if not result.unreadable:
-            ln.ledger.failed = tuple(f.tag for f in grade.undeclared)
-        failed = [f.tag for f in grade.undeclared if f.tag in outside]
+            ln.ledger.failed = tuple(f.tag for f in result.failures)
+        failed = [f.tag for f in result.failures if f.tag in outside]
         end(Verdict.UNHEALTHY, 1, _outside_note(ln, failed))
-    outage = "".join(f"; intended outage: {o.tag} {o.input}" for o in grade.outages)
     if ln.plane:
         ln.finish(
             Verdict.NEEDS_MANUAL_APPLY,
             1,
-            f"PR #{pr}, {sha} — {done}, the plane above not{outage}",
+            f"PR #{pr}, {sha} — {done}, the plane above not",
         )
     hosts = ", ".join(t.host for t in ln.host_targets)
-    end(grade.verdict, 0, (f", hosts: {hosts}" if hosts else "") + outage)
+    end(grade.verdict, 0, f", hosts: {hosts}" if hosts else "")

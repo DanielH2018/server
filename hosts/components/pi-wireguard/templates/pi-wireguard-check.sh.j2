@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Usage: pi-wireguard-check [-h|--help]
-# Compares the backup VPN's config with the running wg0. Prints `match` or `differ` for each field
-# and never a value, and writes the verdict to pi-wireguard.prom in node_exporter's textfile
-# directory. homelab-pi-wireguard-check.timer runs it every 5 minutes. By hand, run it as root.
+# Compares the backup VPN's config with the running wg0. Prints `<field>: differ` for each field
+# that differs, nothing when all match, and never a value. Writes the verdict to pi-wireguard.prom
+# in node_exporter's textfile directory. homelab-pi-wireguard-check.timer runs it every 5 minutes. By hand, run it as root.
 set -uo pipefail
 case "${1:-}" in
   -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
@@ -14,9 +14,7 @@ source "${CHECK_LIB:-/usr/lib/homelab/homelab-check-lib.sh}" || exit 1
 
 ok=1
 compare() {
-  if [ -n "$2" ] && [ "$2" = "$3" ]; then
-    echo "$1: match"
-  else
+  if [ -z "$2" ] || [ "$2" != "$3" ]; then
     echo "$1: differ"
     ok=0
   fi
@@ -35,5 +33,4 @@ compare "devices" \
     $1 == "AllowedIPs" { gsub(/, */, " ", $2); print key, psk, $2 }' "$conf" | sort)" \
   "$(join <(wg show wg0 preshared-keys | sort) <(wg show wg0 allowed-ips | sort))"
 
-DEADLINE_S={{ checks["pi-wireguard"].deadline_s }}
-write_check_textfile pi-wireguard "$ok" "$(date +%s)" "$DEADLINE_S" || echo "textfile write failed" >&2
+CHECK_ONCE=1 finish_check pi-wireguard "$ok" || :

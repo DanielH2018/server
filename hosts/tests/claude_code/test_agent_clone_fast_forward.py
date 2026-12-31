@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from _setup_render import CLAUDE_CODE
 from lib.git_testing import commit, git, git_out, init_repo, scrubbed_env
-from lib.proc_testing import run, write_exec
+from lib.proc_testing import fake_bin, run
 
 ROLE = CLAUDE_CODE
 SCRIPT = ROLE / "files" / "claude-clone-sync.sh"
@@ -36,9 +36,12 @@ class Repos:
         git(root, "clone", "-q", str(self.origin), str(self.clone))
         self.home = root / "home"
         self.calls = root / "calls.log"
-        # A stand-in for the agent's uv, recording its arguments.
-        uv = self.home / ".local/bin/uv"
-        write_exec(uv, f'echo "{uv.name} $*" >> {self.calls}\n')
+        # The packaged uv, recording its arguments. It fails while `uv-fails` exists.
+        self.uv_fails = root / "uv-fails"
+        self.bin = fake_bin(
+            root / "bin",
+            uv=f'echo "uv $*" >> {self.calls}\n[ ! -e {self.uv_fails} ]\n',
+        )
 
     def push(self, **files: str) -> str:
         sha = commit(self.pusher, "upstream", **files)
@@ -52,6 +55,7 @@ class Repos:
         return run(
             ["bash", str(SCRIPT), str(self.clone)],
             env=scrubbed_env(HOME=str(self.home)),
+            stub_bin=self.bin,
         )
 
     def tool_calls(self) -> list[str]:
@@ -72,7 +76,6 @@ def test_a_clean_master_advances_to_origin(repos: Repos) -> None:
     assert result.returncode == 0, result.stderr
     assert repos.head() == target
     assert result.stdout == f"advanced {before[:12]}..{target[:12]}\n"
-    assert repos.tool_calls() == [], "no lock file moved, so nothing re-syncs"
 
 
 def _modified(repos: Repos) -> None:
@@ -115,10 +118,15 @@ def test_a_diverged_master_fails(repos: Repos) -> None:
     assert result.returncode != 0, "a master that cannot fast-forward must page"
 
 
-def test_a_moved_lock_resyncs_the_venv_and_installs_no_collections(
+def test_a_sync_that_failed_is_tried_again_although_the_clone_is_up_to_date(
     repos: Repos,
 ) -> None:
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
-    repos.push(**{"uv.lock": "b\n", "ansible/requirements.yml": "collections: []\n"})
-    assert repos.sync().returncode == 0
-    assert repos.tool_calls() == ["uv sync --frozen --compile-bytecode"]
+    repos.push(**{"uv.lock": "b\n"})
+    repos.uv_fails.touch()
+    assert repos.sync().returncode != 0
+    repos.uv_fails.unlink()
+    second = repos.sync()
+    assert second.returncode == 0, second.stderr
+    assert second.stdout.startswith("up to date at ")
+    assert repos.tool_calls() == ["uv sync --frozen --compile-bytecode --quiet"] * 2

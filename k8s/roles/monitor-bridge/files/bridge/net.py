@@ -133,30 +133,15 @@ def _post_json(
     headers: dict[str, str] | None = None,
     opener: Opener | None = None,
 ) -> JsonValue:
-    """POST a JSON body and return the parsed JSON response. Same failure contract as _get_json.
-
-    Only the Cloudflare GraphQL endpoint needs this — every other source here is a GET.
-    """
-    # Same required User-Agent as _get_json above, for the same Cloudflare 1010 reason.
-    hdrs = {"User-Agent": "monitor-bridge", "Content-Type": "application/json"}
-    if headers is not None:
-        hdrs.update(headers)
-    body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
-    try:
-        with (opener or urllib.request.urlopen)(req, timeout=HTTP_TIMEOUT) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as e:
-        try:
-            detail = " ".join(e.read().decode("utf-8", "replace").split())
-        except Exception:
-            detail = ""
-        finally:
-            e.close()  # same as _get_json: the body is consumed here, nowhere else
-        e.msg = "%s: %s" % (endpoint_label(url), detail[:FETCH_BODY_MAX] or e.msg)
-        raise
-    except Exception as e:
-        raise RuntimeError(describe_fetch_failure(url, e)) from e
+    """POST a JSON body and return the parsed JSON response. Same failure contract as _get_json."""
+    return _request(
+        url,
+        {"Content-Type": "application/json", **(headers or {})},
+        opener,
+        json.load,
+        "POST",
+        json.dumps(payload).encode("utf-8"),
+    )
 
 
 def _query_result(body: JsonValue, source: str) -> list[JsonValue]:
@@ -181,12 +166,6 @@ def _sample_value(series: JsonObject) -> float:
     return float(raw)
 
 
-def _labels(series: JsonObject) -> dict[str, str]:
-    """A series' `metric` label set; Prometheus and Loki label values are always strings."""
-    metric = as_object(series.get("metric", {}), "series metric")
-    return {k: v for k, v in metric.items() if isinstance(v, str)}
-
-
 def _instant_query(
     base_url: str, path: str, query: str, source: str, opener: Opener | None = None
 ) -> list[JsonObject]:
@@ -205,38 +184,6 @@ def _instant_query(
 def prom_scalar(cfg: Config, promql: str, opener: Opener | None = None) -> float | None:
     """Run an instant query; return the first result's value as float, or None if empty."""
     result = _instant_query(cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener)
-    if not result:
-        return None
-    return _sample_value(result[0])
-
-
-def prom_vector(
-    cfg: Config, promql: str, opener: Opener | None = None
-) -> list[tuple[dict[str, str], float]]:
-    """Run an instant query; return [(labels: dict, value: float), ...] (empty if none).
-
-    Unlike prom_scalar this keeps each series' labels, so checks can name *which*
-    container / target / route is failing.
-    """
-    return [
-        (_labels(series), _sample_value(series))
-        for series in _instant_query(
-            cfg.PROM_URL, "/api/v1/query", promql, "prometheus", opener
-        )
-    ]
-
-
-def loki_count(
-    cfg: Config, selector: str, window: str, opener: Opener | None = None
-) -> float | None:
-    """Instant LogQL query: total log lines for `selector` over `window`. None if no series.
-
-    Loki's instant-query endpoint evaluates a metric query — here
-    sum(count_over_time(SELECTOR[WINDOW])) — and returns a vector with the same
-    [ts, value] shape prom_scalar parses, so we read result[0].value[1].
-    """
-    query = "sum(count_over_time(%s[%s]))" % (selector, window)
-    result = _instant_query(cfg.LOKI_URL, "/loki/api/v1/query", query, "loki", opener)
     if not result:
         return None
     return _sample_value(result[0])

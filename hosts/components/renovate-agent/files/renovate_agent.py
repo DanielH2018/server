@@ -17,9 +17,9 @@ Stdlib only.
 
 Usage: renovate_agent.py   (takes no arguments; -h/--help prints this text)
 
-Run by renovate-agent.service from renovate-agent.timer (daily), installed as
+Run by homelab-renovate-agent.service from homelab-renovate-agent.timer (daily), installed as
 /usr/lib/homelab/renovate-agent/renovate_agent.py. To start a tick by hand, run
-`sudo systemctl start renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
+`sudo systemctl start homelab-renovate-agent`. RENOVATE_AGENT_CONFIG overrides the config path.
 REPO, DOTFILES_REPO, REPO_DIR, EXCHANGE_DIR and SESSION_USER are required in the config file.
 """
 
@@ -66,6 +66,8 @@ from run_requests import REQUESTS_DIR, Outcome, carry_out
 CONFIG = os.environ.get("RENOVATE_AGENT_CONFIG", "/etc/renovate-agent/config.env")
 USER_AGENT = "renovate-agent"
 SESSION_OUTPUT_MAX = 1 << 20
+# The controller's own state folder, when config.env names none or cannot be read.
+STATE_DIR = "/var/lib/renovate-agent-ctl"
 # One JSON line per tick under STATE_DIR, from agent_logic.run_record.
 RUNS_FILE = "runs.jsonl"
 # The unit's ExecStopPost copies it to node_exporter for RenovateAgentLandsNothing.
@@ -256,7 +258,7 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
         raise RuntimeError(f"{config_path} is missing {', '.join(missing)}")
     host = os.uname().nodename
     webhook = cfg.get("DISCORD_WEBHOOK", "")
-    state_dir = cfg.get("STATE_DIR", "/var/lib/renovate-agent-ctl")
+    state_dir = cfg.get("STATE_DIR", STATE_DIR)
     exchange = cfg["EXCHANGE_DIR"]
     log_path = os.path.join(state_dir, "last_session.json")
     spool = discord_spool(state_dir)
@@ -385,7 +387,7 @@ def report_crash(
         cfg = parse_env_file(config_path)
     except OSError:
         cfg = {}
-    state_dir = cfg.get("STATE_DIR", "/var/lib/renovate-agent")
+    state_dir = cfg.get("STATE_DIR", STATE_DIR)
     record_run(state_dir, run_record(int(time.time()), "crashed", text[:200]))
     tools.discord_post(
         cfg.get("DISCORD_WEBHOOK", ""),

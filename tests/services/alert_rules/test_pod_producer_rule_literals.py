@@ -25,7 +25,7 @@ FAILED = "ConfigarrSyncFailed"
 STALE = "ConfigarrSyncStale"
 LOGGED = "ConfigarrSyncLoggedError"
 JOB_NAME = re.compile(r'job_name=~"([^"]+)"')
-LOG_FILTER = re.compile(r"\} \|~ `([^`]+)` \[(\d+)h\]")
+LOG_FILTER = re.compile(r"\} \|~ `([^`]+)` \[(\d+)h\](?: offset (\d+)h)?")
 # configarr's own line shapes, read from a live sync's log.
 ERROR_LINES = (
     "ERROR [10:30:06.662]: Failed syncing CustomFormats",
@@ -46,13 +46,18 @@ def rules_by_name(text: str) -> dict[str, dict]:
 
 def log_rule_problems(expr: str, limit_s: int) -> list[str]:
     """What in the log rule's expr misses the role's age limit or configarr's line shapes."""
-    found = LOG_FILTER.search(expr)
-    if not found:
-        return [f"{LOGGED}: expr has no line filter and hour range"]
-    pattern, hours = found.groups()
+    windows = LOG_FILTER.findall(expr)
+    if len(windows) != 2 or windows[0][0] != windows[1][0]:
+        return [f"{LOGGED}: expr has no two hour ranges over one line filter"]
+    (pattern, hours, _), (_, _, offset) = windows
+    limit_h = limit_s // 3600
     problems = []
-    if int(hours) * 3600 != limit_s:
-        problems.append(f"{LOGGED}: counts over {hours}h, not {limit_s // 3600}h")
+    if int(hours) != limit_h:
+        problems.append(f"{LOGGED}: counts over {hours}h, not {limit_h}h")
+    if offset != str(limit_h):
+        problems.append(
+            f"{LOGGED}: the day before starts {offset}h back, not {limit_h}h"
+        )
     problems += [
         f"{LOGGED}: {pattern} misses {line!r}"
         for line in ERROR_LINES
@@ -117,6 +122,7 @@ def test_the_configarr_rules_name_what_the_role_renders_is_clean():
         ("configarr-([0-9]+|", "configarr-([0-9]+|health-[0-9]+|", FAILED),
         ("configarr-([0-9]+|deploy-gate-", "configarr-(.+|deploy-gate-", STALE),
         ("[26h]", "[24h]", LOGGED),
+        ("offset 26h", "offset 50h", LOGGED),
         (r"^[^\w]*(error|fatal)\b", r"(error|fatal)", LOGGED),
     ],
 )

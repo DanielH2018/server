@@ -55,8 +55,7 @@ Before the merge:
 - **Queued.** The landing waits for the turn. A draft with no CI run stands in the line, where the
   holder of the turn can stack it.
 - **Holding.** The landing has the turn, and forms a batch from the drafts in the line.
-- **Yielded.** The landing gave the turn back, for a rate-limit wait or because the ssh session
-  that held it ended. It asks again afterwards.
+- **Yielded.** The landing gave the turn back for a rate-limit wait. It asks again afterwards.
 - **Testing.** One CI run covers a tree stacked on a known commit of master: the batch's run, or
   the PR's own.
 - **Split.** The batch was not green. The holder's own run decides whether the other PRs go back to
@@ -67,8 +66,8 @@ Before the merge:
   merges the exact commit that was tested.
 - **Rejoining.** Master moved. The PR becomes a draft again, its branch is updated, and it stands in
   the line.
-- **NoTurn.** The wait for the turn timed out, or daniel-box did not answer. The landing goes on
-  without the turn, and merges under the stale-base rule alone.
+- **NoTurn.** The wait for the turn timed out, or its lock file could not be opened. The landing
+  goes on without the turn, and merges under the stale-base rule alone.
 
 After the merge, **Resolving** works out what the change deploys, **MasterCI** waits for master's
 run, **Promoting** waits for Flux and the soak, **HostWait** waits for the hosts, and **Grading**
@@ -81,7 +80,9 @@ Every landing ends with exactly one verdict: `outcome.Outcome` gives an exit-1 e
 
 ## The queue
 
-The turn is one lock file on daniel-box. The landing that holds it is the only one between its CI
+The turn is one lock file on daniel-box, and every landing runs there. `land.sh` on another host
+starts the landing on daniel-box over ssh and copies its log back (`land_lib/remote.py`), so no lock
+is held over ssh. The landing that holds the turn is the only one between its CI
 run and its merge. Each landing runs `schedule` over what it reads of the queue, so no daemon
 coordinates them, and the lock is the only thing that keeps two landings apart.
 
@@ -101,11 +102,11 @@ What happens when something dies:
 
 - **A waiting landing dies.** Its ticket goes stale after `FRESH_S`, 120 s. Younger landings wait
   for it until then.
-- **The holder dies.** The kernel frees a lock held on daniel-box at once.
-- **daniel-server loses power or its network while it holds the lock.** The landing there writes a
-  heartbeat every `HEARTBEAT_S`, 5 s, and daniel-box frees the lock after three missed ones. A
-  landing that is alive but silent that long reads that it lost the lock before it merges
-  (`SshLock.lost`), and asks again.
+- **The holder dies.** The kernel frees its lock at once.
+- **daniel-server loses power or its network after it asked for a landing.** The landing on
+  daniel-box goes on to its verdict. Only the copy of its log on daniel-server stops.
+- **daniel-box is off.** daniel-server lands the PR itself, with lock files of its own and without
+  the turn.
 
 ## What a batch run proves
 
@@ -114,10 +115,13 @@ endpoint (`batch_stack.py`), and one CI run tests the top of the stack.
 
 - **A member's own run takes two short jobs.** `prove` runs on a PR with the `landing-batch`
   label and asks whether the head carries a tested-tree record (`tested_tree.py prove-head`). The
-  landing labels a member only when it is about to merge it, at the head the batch stacked, and
-  only while master is the commit that head was stacked on (`stale_base.batch_tested`). A PR that
+  holder labels every member together, at the heads the batch stacked, once its own PR has merged
+  and while master is that merge commit, so their short jobs run side by side. Each member still
+  merges only while master is the commit it was stacked on (`stale_base.batch_tested`). A PR that
   was labelled and then did not merge goes to draft and back with no label, which starts a full
-  run.
+  run. The operator ruled on 2026-12-31 that the members are labelled together: a holder killed
+  between the labels and the merges leaves members ready on a run that tested them only behind
+  each other, and master's own run tests what lands.
 - **The other required checks run once, on the top of the stack.** `flux-deletion-drill` and
   `renovate config validator` pass on a member when they were green there
   (`.github/actions/batch-check`). A red, skipped or missing one runs in full.
@@ -203,11 +207,16 @@ uv run python scripts/diagnostics/probe.py queue-wait --day YYYY-MM-DD
 It exits 0 when the day meets the bar, 1 when it misses it, and 3 for a day with fewer than 100
 attempts.
 
-### The holder polls every 10 s
+### The holder and the line poll every 10 s
 
-A landing that holds the turn sleeps `options.TURN_POLL_S`, 10 s, between polls. A landing that
-waits sleeps `LAND_MERGE_POLL`, 30 s by default. Only one landing holds the turn, so only one spends
-the faster rate:
+A landing that holds the turn sleeps `options.TURN_POLL_S`, 10 s, between polls, and so does a
+landing that stands in line for it. A landing that waits for anything else, such as a merge made
+elsewhere or a landing slot, sleeps `LAND_MERGE_POLL`, 30 s by default.
+
+A landing in the line reads a lock and the line's files on daniel-box, so its polls cost no
+GitHub call.
+
+Only one landing holds the turn, so only one spends GitHub calls at the faster rate:
 
 - Waiting for the batch's run takes 1 call a poll, 360 an hour.
 - Waiting for a PR's own run takes 2 calls a poll, 720 an hour, of the 5,000 GitHub allows.

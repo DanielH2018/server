@@ -57,22 +57,25 @@ down.
   or a profile and the policy in the same change
   (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule`).
 - **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
-  cel-rust and cel-go evaluate alike. `scripts/validate/validate_lib/policy_cel_types.py`
-  type-checks each `object` comparison against the PV, PVC and pod schemas, in the commit hook
-  and in CI. No offline check types the Longhorn Volume rule, because no core schema covers
-  that CRD.
+  cel-rust and cel-go evaluate alike. Nothing type-checks the CEL offline, so give each new
+  comparison one object it admits and one it refuses in
+  `tests/longhorn/test_longhorn_restore_drill_admission.py`.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
 - **The next run sweeps each leftover past the deadline plus grace**
   (`tests/longhorn/test_longhorn_restore_drill_state.py::test_the_next_run_sweeps_a_leftover_past_the_deadline_and_grace`).
-  A delete that fails fails the run, so a stuck leftover blocks every scheduled drill.
+  A delete that fails fails the run, so a stuck leftover blocks every scheduled drill
+  (`tests/longhorn/test_longhorn_restore_drill_state.py::test_a_leftover_that_cannot_be_removed_fails_the_run_before_any_restore`).
 
-## Three bounds: operator pin, empty-restore waiver, one retry
+## Two bounds: operator pin, one retry
 
-- **An operator pin, an empty-restore waiver and one retry bound the drill**
+- **An operator pin and one retry bound the drill**
   (`tests/longhorn/test_longhorn_restore_drill_retry.py::test_a_retry_already_spent_leaves_the_rotation_alone`).
   `k8s/roles/longhorn-restore-drill/docs/longhorn-restore-drill-record.md` gives the reason for each.
+- **A volume that restores empty fails the drill, with no exception**
+  (`tests/longhorn/test_longhorn_restore_drill_empty_restore.py::test_a_volume_that_restores_empty_fails_and_stamps_nothing`).
+  Give a claim that may stay empty the `longhorn-nobackup` class.
 
 ## The drill never spends the B2 download cap a weekly backup needs
 

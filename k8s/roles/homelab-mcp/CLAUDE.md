@@ -35,24 +35,26 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
   pod logs a traceback
   (`k8s/roles/homelab-mcp/tests/test_tools_off_the_loop.py::test_a_malformed_backend_answer_tells_the_client_only_the_tool_name`).
 
-## A build-context file goes in `image_builder_context_files`, and an edit to one moves the image tag
+## A module the server imports ships by its import, and an edit to one rolls the pod without a build
 
-- `image_builder_context_files` (not `image_builder_context`) carries `app.py`,
-  `safe_reads.py`, `k8s_reads.py`, `refusing_server.py` and `obs_api.py` verbatim into the
-  build — they embed PromQL whose `{{...}}` braces a Jinja render would otherwise eat. The renderer reads the same list
-  for the context it writes.
-- **vault-mcp's image carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
-  and `files/refusing_server.py` (`k8s/roles/vault-mcp/defaults/main.yml:image_builder_builds`).
-  An edit to either moves both content tags, so the next promotion rebuilds both images.
+- `k8s/roles/homelab-mcp/builder.py:script_configmap` puts `app.py` and each module it imports in
+  the `homelab-mcp-script` ConfigMap, which the pod mounts at `/app`. `role_scripts` reads the list
+  from the imports, unrendered, because `app.py` embeds PromQL whose `{{...}}` braces a Jinja
+  render would eat. The image holds the base and the pip packages alone, so a new pip package goes
+  in `templates/Dockerfile.j2` and in the builder's `image_packages`. The render fails on an import
+  that neither holds
+  (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
+- **vault-mcp's ConfigMap carries `files/safe_reads.py` too**, for `allowed_hosts_and_origins`,
+  and `files/refusing_server.py` (`k8s/roles/vault-mcp/builder.py:script_configmap`).
+  An edit to either rolls both pods.
 - **Every Prometheus and Loki read goes through `obs_api`**, the client probe.py and
-  postflight share (`scripts/lib/obs_api.py`). The image carries it
-  flat at `/app/obs_api.py`, so it stays stdlib-only with no first-party import;
-  `scripts/lib/tests/utils/test_obs_api.py` imports it with `scripts/` off the path. The file
-  is part of the build context, so a merged edit to it alone moves homelab-mcp's content tag,
-  and the next promotion builds the image and rolls the pod.
-- The build paths in `defaults/main.yml` come from `role_file()`. The render context resolves
-  them against this role before image-builder reads them, so they name this role's files even
-  though image-builder's defaults sit under the build.
+  postflight share (`scripts/lib/obs_api.py`). The pod holds it flat at `/app/obs_api.py`, so it
+  stays stdlib-only with no first-party import;
+  `scripts/lib/tests/utils/test_obs_api.py` imports it with `scripts/` off the path. A merged
+  edit to it alone moves homelab-mcp's restart checksum, and the next promotion rolls the pod.
+- The `image_builder_dockerfile` path in `defaults/main.yml` comes from `role_file()`. The render
+  context resolves it against this role before image-builder reads it, so it names this role's
+  file even though image-builder's defaults sit under the build.
 
 ## Keep the `homelab-mcp-probe` router an exact Path on /health; the bearer token stays in the gate Secret
 

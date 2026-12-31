@@ -1,7 +1,7 @@
 """The Loki reads the server's tools send: an explicit window, and which Claude streams.
 
-The image carries `obs_api` flat beside app.py. Here a copy of the repo module takes the
-image's bare name, with `get_json` replaced by a recorder, so a test can read which queries
+The pod holds `obs_api` flat beside app.py. Here a copy of the repo module takes the
+pod's bare name, with `get_json` replaced by a recorder, so a test can read which queries
 the tools send.
 
 Run: uv run pytest k8s/roles/homelab-mcp/tests/test_loki_reads.py

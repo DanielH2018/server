@@ -30,8 +30,8 @@ an episode whose file was deleted: turn on the bookmark icon of the episode firs
 
 ## Keep a title from being deleted
 
-Maintainerr deletes old titles when the disk runs low. To keep one, add the tag `janitorr-keep` to it
-in Sonarr or Radarr.
+Maintainerr has one rule, *Watch Episodes*, which matches only episodes somebody has watched. To keep
+a series, add the tag `janitorr-keep` to it in Sonarr. No rule matches a film or music.
 
 ## Subtitles
 

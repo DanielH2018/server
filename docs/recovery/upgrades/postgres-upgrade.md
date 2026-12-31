@@ -18,7 +18,7 @@ under way.
 | Variable prefix, `<prefix>` below | `airflow_k8s` | `sports_db_k8s` |
 | Claim variable | `airflow_k8s_postgres_claim` | `sports_db_k8s_claim` |
 | Backup list of the next claim, in `k8s/services.yml` | `r2_backup_claims` | `no_backup_claims` |
-| Outage in `migrate` | The scheduler scales to 0, so the PR declares it | None |
+| Outage in `migrate` | The scheduler scales to 0, so the landing ends `unhealthy` | None |
 | Also repointed when the move ends | `k8s_autodeploy_snapshot_pvcs` and `flux_snapshot_migrators` | Nothing |
 
 ## Steps
@@ -27,17 +27,10 @@ under way.
    (the next major's pin) and `<prefix>_postgres_next_claim` (a new claim name).
 2. In the same change, list the next claim in its backup list. A `longhorn` claim in no tier list
    backs up daily to B2.
-3. For airflow, put this line in a commit message and push it before the first `land.sh`:
-
-    ```text
-    Intended-Outage: airflow http://airflow-scheduler.homelab.svc.cluster.local:8974/health
-    ```
-
-    With the line the landing ends `VERDICT: intended-outage`, and without it `unhealthy`. Any other
-    failing input still ends it `unhealthy`. See
-    [A PR that stops a workload on purpose](../../deploy/landing/landing.md#a-pr-that-stops-a-workload-on-purpose).
-
-4. Land the PR. Then check that the successor's pod is Ready, for both services before `cutover`:
+3. Land the PR. Airflow's landing ends `unhealthy` by design, and its `failing:` line then names
+   only `http://airflow-scheduler.homelab.svc.cluster.local:8974/health`. Any other failing input
+   or tag is a fault.
+4. Check that the successor's pod is Ready, for both services before `cutover`:
 
     ```bash
     kubectl -n homelab get pods -l app=airflow-postgres-next

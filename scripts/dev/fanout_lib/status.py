@@ -245,10 +245,10 @@ def parse_status(batches: Sequence[Batch], stdout: str) -> list[BatchStatus]:
             named = final_state(_section(body, "report"))
             if named:
                 # Tested first, so a blocker line wins whatever URL follows it: the review hold ends
-                # on the full PR URL, which reads as `done` on daniel-server. `m` still fills the PR
-                # url below.
+                # on the full PR URL, which reads as `done` for a batch that does not land. `m`
+                # still fills the PR url below.
                 state = named
-            elif m and lands(b.host, b.repo, b.account) and not landed:
+            elif m and lands(b.repo, b.account) and not landed:
                 # Any other batch stops at the PR, so its PR URL is the finish; here a PR URL only
                 # means `gh pr create` returned.
                 state = BatchState.NO_VERDICT
@@ -516,7 +516,7 @@ def _stopped_at_pr(b: Batch, s: BatchStatus) -> bool:
     """
     return (
         b.repo == SERVER
-        and not lands(b.host, b.repo, b.account)
+        and not lands(b.repo, b.account)
         and s.state == BatchState.DONE
         and bool(s.pr_url)
         and not VERDICT.search(s.final_text)

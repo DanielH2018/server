@@ -4,7 +4,7 @@
 # Usage: aide-check.sh [-h|--help] [--accept]
 # With no arguments: homelab-aide-check.timer runs it as root, Monday 03:00. It runs
 # `aide --update` against /var/lib/aide/aide.db at idle CPU and IO priority, writes the report to
-# the journal under the `aide` tag and a count of its entries per tree under `aide-check`,
+# the journal and a count of its entries per tree, both under the `aide-check` tag,
 # classifies every difference (below), and writes the verdict to the node_exporter textfile as
 # check `aide-check`, where AideCheckFailed and CheckNotReporting read it. Running it by hand is
 # safe, but it takes as long as the scheduled run and it rewrites the textfile.
@@ -12,8 +12,9 @@
 # --accept: after a human has reviewed a DOWN run's unexplained changes, moves that run's
 # aide.db.new over aide.db, and its root-only copies of the account files, every
 # authorized_keys and the package's declarations of key lines into /var/lib/aide/accounts, so
-# the next run reports against the accepted state. It scans nothing and writes no verdict; the
-# alert clears on the next run.
+# the next run reports against the accepted state. It scans nothing. When the last verdict was
+# DOWN for unexplained changes, it records the reviewed run as up, stamped with that run's time,
+# so the alert clears. A DOWN for any other cause stays until the next run.
 #
 # WHY A SCRIPT. A cron that pipes `aide --check` into `logger -t aide` reports logger's exit
 # status, and nothing reads the tag, so a failing check goes unseen. This script keeps AIDE's
@@ -43,7 +44,7 @@
 #   kernel headers' rust link to a package that is not installed, in a window its owner ran,
 #   and a link GENERATED_LINKS pairs with the file a maintainer script writes at its target.
 # - /etc: a package-owned path whose content differs from the package's copy, or that is gone.
-#   Ansible writes unpackaged /etc files on every merge, so those are logged, not paged. A
+#   An unpackaged /etc file is logged, not paged, unless a group below holds it. A
 #   conffile the host package's lines arm adds a block to is the package's copy while removing
 #   that block, once, between its markers and as declared, leaves the digest dpkg records. One it
 #   only makes line edits to is the package's copy while replaying those edits on a kept copy of
@@ -93,7 +94,6 @@ source {{ aide_scan_host_lib_dir }}/homelab-check-lib.sh || {
   exit 1
 }
 
-DEADLINE_S={{ checks["aide-check"].deadline_s }}
 
 # The report goes to the journal one line per entry. A baseline that predates months of package
 # upgrades reports every file they touched, which can run to thousands of lines. Past this many
@@ -202,7 +202,7 @@ UNEXPLAINED_MAX_LINES=500
 # long DOWN stays inside journald's default burst of 10000 lines.
 DETAIL_MAX_ENTRIES=50
 
-# The word each down verdict below sets, which the alert prints. write_check_textfile reads it.
+# The word each down verdict below sets, which the alert prints. write_listed_check reads it.
 export CHECK_CAUSES=""
 
 # Logs the verdict, then writes the textfile the host-checks rules read. The log line is
@@ -218,7 +218,7 @@ report() {
     exec 8>&-
     recheck_if_down "$STATUS"
   fi
-  write_check_textfile aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" "$DEADLINE_S" \
+  write_listed_check aide-check "$([[ "$STATUS" == up ]] && echo 1 || echo 0)" "$(date +%s)" \
     && return
   echo "textfile write failed (status=${STATUS})" >&2
   return 1
@@ -280,12 +280,26 @@ if ! flock -n 8; then
 fi
 
 if [[ "$MODE" == accept ]]; then
+  # When the scan under review wrote the database this takes.
+  SCANNED=$(stat -c %Y "$AIDE_DIR/aide.db.new" 2>/dev/null)
   if ! advance_baseline; then
     echo "nothing to accept: needs both ${AIDE_DIR}/aide.db and a non-empty ${AIDE_DIR}/aide.db.new from the last run" >&2
     exit 1
   fi
   logger -p daemon.notice -t aide-check "baseline accepted by hand; the next run reports against it"
-  echo "accepted ${AIDE_DIR}/aide.db.new as the baseline; the alert clears on the next run"
+  ACCEPTED="accepted ${AIDE_DIR}/aide.db.new as the baseline"
+  # Only unexplained changes are answered by a review. Every other cause says a run judged
+  # nothing, and that run can leave an aide.db.new too.
+  if ! grep -qxF 'homelab_check_detail{check="aide-check",detail="unexplained-changes"} 1' \
+    "${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}/aide-check.prom" 2>/dev/null; then
+    echo "${ACCEPTED}; the last verdict was not unexplained changes, so it stands until the next run"
+    exit 0
+  fi
+  if ! write_listed_check aide-check 1 "$SCANNED"; then
+    echo "${ACCEPTED}, but the textfile write failed, so the alert stays until the next run" >&2
+    exit 1
+  fi
+  echo "${ACCEPTED}; the reviewed run now reads up, so its alert clears"
   exit 0
 fi
 

@@ -5,33 +5,14 @@
 # opencl-intel DOCKER_MODS variant.
 jellyfin_k8s_image: lscr.io/linuxserver/jellyfin:12.4ubu2604-ls66@sha256:934dee66596a9e6c81ea838cb9c436ca22f6fa34642c2b87ca1b36c8e975e924
 
-# Budget of the jellyfin-prepull Job: Recreate would otherwise leave jellyfin down for the whole
-# image pull.
-# 2700s covers a re-pull down to 0.135 MB/s; a slower pull costs that revision its verdict. Only
-# Flux reads it.
+# The budget of `jellyfin-prepull`. It covers a full re-pull down to 0.135 MB/s.
 flux_prepull_timeout: 2700s
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges, and
-# a deploy restarts Jellyfin and ends every playback, so a person picks the time.
-# Migrating state — strategy is Recreate and the config volume is a ReadWriteOnce claim
-# (`k8s_claims` below), so a bad image swap can migrate the library
-# database, artwork and trickplay data before the gate observes a fault, then fail the rollback
-# redeploy against data it can no longer read. Also the fleet's only workload requesting the
-# `devic.es/dri` GPU resource — a wrong image can wedge transcoding in a way a plain
-# readinessProbe never sees.
-# Flux's jellyfin-snapshot Job snapshots the claim below before each revision applies. A failed
-# revision that changes jellyfin writes the stateful hold without a reset, and the operator
-# reverts the claim through docs/recovery/drills/volume-snapshot-drills.md, so a bad swap can be
-# reverted instead of leaving the library database, artwork and trickplay data unreadable by the
-# old image.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "a restart ends every playback, so a person picks the time; migrating state — Recreate + RWO config PVC, protected by the jellyfin-snapshot Job before each revision and an operator revert to it after a failed one; also the only GPU (devic.es/dri) workload in the fleet. WEIGHED: jellyfin also mounts media-data (shared RWX, not reverted); a revert rewinds the library cache and watch history, self-healing on a rescan"
+k8s_autodeploy_reason: "a restart ends every playback, so a person picks the time; migrating state — Recreate + RWO config PVC, protected by the jellyfin-snapshot Job before each revision and an operator revert to it after a failed one; also the only GPU (devic.es/dri) workload in the fleet, and a wrong image can break transcoding in a way no readinessProbe sees. WEIGHED: jellyfin also mounts media-data (shared RWX, not reverted); a revert rewinds the library cache and watch history, self-healing on a rescan"
 # Snapshotted before each revision applies (the jellyfin-snapshot Kustomization); the recovery point
 # this role's deploys depend on.
 k8s_autodeploy_snapshot_pvcs: [jellyfin-config]
-# Claims this role MOUNTS but does not revert; media-data is rendered by k8s/media-volume, so no
-# guard reading what this role creates sees the coupling.
-k8s_autodeploy_unreverted_claims: [media-data]
 
 # data/ holds the library database, artwork and trickplay. longhorn, not
 # longhorn-nobackup: re-scanning a library rebuilds the metadata but loses watch state, user
@@ -49,7 +30,7 @@ k8s_claims:
     storage_class: "{{ jellyfin_k8s_storage_class }}"
     size: "{{ jellyfin_k8s_size }}"
 
-# READ-ONLY, and mounted TWICE — see the deployment template. Not a tidy-up target.
+# READ-ONLY, and mounted TWICE — see builder.py. Not a tidy-up target.
 jellyfin_k8s_media_claim: media-data
 
 # Where /config/data/metadata/People lives, under the media-data root rather than the backed-up
@@ -102,6 +83,5 @@ jellyfin_k8s_introskipper_sha256: "a898f2e451a5421e02d09efb9c11d7fe3226ea1226052
 jellyfin_k8s_cpu_limit: "4"
 jellyfin_k8s_mem_limit: 4096Mi
 jellyfin_k8s_cpu_request: "250m"
-# The request is the kubelet's eviction datum: one well under the working set (peaks 1.85-2.8GiB)
-# puts jellyfin in the worst bucket. Stays under the 4096Mi limit, so QoS remains Burstable.
+# The working set peaks at 1.85-2.8GiB. The scheduler places the pod by this request.
 jellyfin_k8s_mem_request: 2Gi

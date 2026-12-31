@@ -109,7 +109,7 @@ def check(reads: ResetReads, run_id: str = "") -> Check:
         return Check(
             "refused",
             f"{HOLD_VARIABLE} {found}, and a reset needs a hold, or the next promote run "
-            f"moves prod forward again. Set one first (operator-only): gh variable set "
+            f"moves prod forward again. Set one first: gh variable set "
             f"{HOLD_VARIABLE} --body <reason> -R {forge_state.REPOSITORY}",
         )
     hold = read.reason

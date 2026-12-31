@@ -39,12 +39,20 @@ def test_a_require_head_that_is_no_full_sha_is_a_usage_error(monkeypatch, value)
     assert exc.value.code == exit_codes.USAGE_ERROR
 
 
-def test_an_abbreviated_flag_is_rejected_rather_than_silently_resolved():
-    """An unknown flag is rejected outright: `--su x` is `land: unknown
-    argument '--su'`. argparse's default abbreviation matching would instead silently
-    resolve `--su` to `--subject` and `--sin` to `--since`."""
+@pytest.mark.parametrize("flag", ["--pr", "--regate"])
+@pytest.mark.parametrize("value", ["", "#7", "seven"])
+def test_a_pr_number_that_is_not_digits_is_a_usage_error(flag, value):
     with pytest.raises(SystemExit) as exc:
-        options.parse_args(["--pr", "7", "--su", "text"], "d")
+        options.parse_args([flag, value], "d")
+    assert exc.value.code == exit_codes.USAGE_ERROR
+
+
+def test_an_abbreviated_flag_is_rejected_rather_than_silently_resolved():
+    """An unknown flag is rejected outright: `--sin x` is `land: unknown
+    argument '--sin'`. argparse's default abbreviation matching would instead silently
+    resolve `--sin` to `--since`."""
+    with pytest.raises(SystemExit) as exc:
+        options.parse_args(["--pr", "7", "--sin", "abc123"], "d")
     assert exc.value.code == 64
 
 
@@ -53,3 +61,24 @@ def test_a_landing_forms_a_batch_unless_land_batch_is_0(monkeypatch, value, batc
     if value is not None:
         monkeypatch.setenv("LAND_BATCH", value)
     assert options.parse_args(["--pr", "7"], "d").batch is batch
+
+
+def test_a_setting_the_asking_host_sent_and_that_did_not_arrive_is_refused(
+    monkeypatch, capsys
+):
+    monkeypatch.setenv(
+        options.SENT_KNOBS_ENV, "LAND_REQUIRE_AUTHOR,LAND_APPROVAL_PATHS"
+    )
+    monkeypatch.setenv("LAND_REQUIRE_AUTHOR", "app/renovate")
+    monkeypatch.setenv("LAND_APPROVAL_PATHS", "")
+    with pytest.raises(SystemExit) as exc:
+        options.parse_args(["--pr", "7"], "d")
+    assert exc.value.code == exit_codes.USAGE_ERROR
+    assert "sent LAND_APPROVAL_PATHS, which did not arrive" in capsys.readouterr().err
+    monkeypatch.setenv("LAND_APPROVAL_PATHS", "/etc/claude-land/approval-paths")
+    assert options.parse_args(["--pr", "7"], "d").policy_active
+
+
+def test_every_setting_a_landing_reads_is_one_another_host_sends():
+    named = {v for k, v in vars(options).items() if k.endswith("_ENV")}
+    assert named - {options.SENT_KNOBS_ENV} == set(options.ENV_KNOBS)

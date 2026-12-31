@@ -30,7 +30,7 @@ class FailedRestore:
     """A volume whose newest backup failed its restore test and the retry.
 
     `days_left` is the whole days until the newest copy that passed a test is deleted, and 1 on
-    its last day. It is 0 when no such copy is left, and None when the run could not work it out.
+    its last day. It is 0 when no such copy is listed, and None when the run could not work it out.
     """
 
     pvc: str
@@ -40,7 +40,7 @@ class FailedRestore:
         if self.days_left is None:
             return f"{self.pvc} (age of the last tested copy unknown)"
         if self.days_left == 0:
-            return f"{self.pvc} (no tested copy left)"
+            return f"{self.pvc} (no tested copy is listed)"
         return f"{self.pvc} (last tested copy kept {self.days_left}d more)"
 
 
@@ -121,12 +121,33 @@ def failed_restores(
     return failed
 
 
+def metric_lines(failed: list[FailedRestore]) -> list[str]:
+    """The textfile lines LonghornRestoreTestFailed names the volume and its days from."""
+    if not failed:
+        return []
+    name = "homelab_restore_failed_days_left"
+    return [
+        f"# HELP {name} Whole days until the newest copy that passed a restore test is deleted, "
+        "per volume that failed its test and the retry. 0: none is left. -1: unknown.",
+        f"# TYPE {name} gauge",
+        *(
+            f'{name}{{check="longhorn-backup-health",volume="{volume.pvc}"}} '
+            f"{-1 if volume.days_left is None else volume.days_left}"
+            for volume in failed
+        ),
+    ]
+
+
 def problem(failed: list[FailedRestore]) -> tuple[int, str] | None:
     """The check's (rank, message), or None when no volume failed. Same rank as check 8."""
     if not failed:
         return None
-    return (
-        3,
-        "volume(s) that failed the restore drill and its retry: "
-        + ", ".join(str(volume) for volume in failed),
+    message = "volume(s) that failed the restore drill and its retry: " + ", ".join(
+        str(volume) for volume in failed
     )
+    if any(volume.days_left == 0 for volume in failed):
+        message += (
+            " — see 'A volume failed its restore test twice' in "
+            "docs/recovery/longhorn-disaster-recovery.md"
+        )
+    return 3, message

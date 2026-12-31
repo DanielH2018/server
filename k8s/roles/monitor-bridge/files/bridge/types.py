@@ -115,14 +115,12 @@ class PushCheck:
       name: The check's own name — what `--check` and the gate sets refer to.
       fn: The check body, or the gate's probe for a row with `is_gate`.
       gate: The gate whose outage suppresses this check (`b2_reachable`, `wan_reachable`),
-        or `startup_grace` for a reach-out check with no gate. The rules of `startup_grace`
-        rows, of both reachability gates and of their dependents carry `for: 10m`. One value
-        per row.
+        or None.
       is_gate: This row is one of the two reachability gates, which `check.run_once`
         evaluates first.
       critical: The row's rule carries `severity: critical` and mails as well as posts.
-      runbook: The docs page slug the rule's `runbook_url` links to. On `alert-runbooks` the
-        URL adds the alert name, lowercased, as its anchor. None means the rule has no
+      runbook: The `<page>#<heading>` the rule's `runbook_url` links to. An `alert-runbooks` row
+        names the page alone, because its heading is the alert name. None means the rule has no
         `runbook_url`.
     """
 

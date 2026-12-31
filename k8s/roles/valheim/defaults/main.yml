@@ -4,8 +4,7 @@
 # is the wrapper's own release.
 valheim_k8s_image: ghcr.io/community-valheim-tools/valheim-server:1.4.1@sha256:f34d67ba8023e343b10ffda0144759a8c8d986f276510460315a01051bed8a6d
 
-# Pre-pull budget for the server and mods images; 2700s covers a full re-pull down to 0.137 MB/s.
-# The Job has no deadline: a slower pull costs that revision its verdict; Flux applies on retry.
+# The budget of `valheim-prepull`. It covers a full re-pull of the server and mods images down to 0.137 MB/s.
 flux_prepull_timeout: 2700s
 
 # BepInEx and the mod set
@@ -57,9 +56,6 @@ valheim_k8s_mods:
     version: 0.3.2
     url: https://thunderstore.io/package/download/MidnightMods/AchievementEnabler/0.3.2/
     sha256: 2e7346d86a975f9c1c8a3e3a7d4599fcad186114e0ccea1078e24ea17fd07d46
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Two independent reasons: (1) the Deployment renders no readinessProbe; (2) migrating state:
-# Recreate plus a ReadWriteOnce valheim-config claim that holds worlds, lists and prefs.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "two reasons: (1) probe-less — no readinessProbe at all; (2) migrating state — Recreate + RWO PVC holding worlds"
 
@@ -68,7 +64,6 @@ valheim_k8s_claim: valheim-config
 valheim_k8s_size: 5Gi
 valheim_k8s_storage_class: longhorn
 # Hourly zips go to the nobackup claim, so this claim carries only the world and the lists.
-# The seed pod's `tar -p --numeric-owner` restores uid 0, which the server runs as.
 
 # /opt/valheim is the SteamCMD install, which is entirely re-downloadable, so it takes no backup.
 # A real PVC rather than an emptyDir: the image re-runs steamcmd on every start, and an emptyDir
@@ -81,9 +76,6 @@ valheim_k8s_server_claim: valheim-server
 valheim_k8s_server_size: 20Gi
 # nobackup: every byte here is re-downloadable from Steam, and B2 is the scarce resource.
 valheim_k8s_server_storage_class: longhorn-nobackup
-# Largest update transient (2.2 G) as 3 GiB; PVCBelowFreeFloor pages below it.
-# tests/services/alert_rules/test_storage_rule_literals.py fails when the two declarations drift.
-valheim_k8s_server_update_transient_bytes: 3221225472
 
 # Server identity
 # The name stays stable so returning players' saved entries keep matching. The password lives

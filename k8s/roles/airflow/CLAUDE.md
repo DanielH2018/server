@@ -22,7 +22,7 @@ the catalogue of what each DAG loads.
 - **One partition per day, replaced in one transaction**
   (`k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:load_day`). A rerun
   or a backfill is always safe. A source that revises whole seasons, such as
-  `nfl_player_week`, partitions by season instead; its `check` reads each season back through
+  `nfl_pbp`, partitions by season instead; its `check` reads each season back through
   `check_day`'s `partitions` and still records the day it ran. A table rebuilt whole each
   run, such as `nfl_win_probability`'s predictions, has no partition: its load replaces
   whole tables through
@@ -32,8 +32,8 @@ the catalogue of what each DAG loads.
   first: concurrent `GRANT`s on one catalog row fail with "tuple concurrently updated". It
   grants the schema to the connected database's `<database>_reader`, so it serves the
   warehouse and the sports-db store alike.
-- **A `check` task after each `load` reads the day back.** It fails the run on a missing key,
-  an hour-long gap or a value out of bounds.
+- **A `check` task after each `load` reads the day back.** It fails the run on a missing key
+  or a value out of bounds, and only logs a gap.
 - **A day the source no longer wholly holds is skipped, not loaded.** The function that reads
   it raises `k8s/roles/airflow/files/dags/homelab_warehouse/warehouse.py:DayNotHeld`.
   Prometheus' size cap can delete a day before its 30-day time cap does, so
@@ -73,29 +73,33 @@ the catalogue of what each DAG loads.
 - **A run's ID names the day after the one it loads.** `scheduled__2026-11-09T00:00:00+00:00`
   is the run whose `logical_date`, and so whose data day, is 2026-11-08.
 
-## How the role is built: four Deployments, DAGs baked into the image, three additive fences
+## How the role is built: three Deployments, DAGs baked into the image, three additive fences
 
 - **A DAG edit rolls every Airflow pod,** and a DAG that fails to import fails the image build.
-- **The scheduler's init container runs `airflow db migrate`.** The api-server and the
-  dag-processor wait in `airflow db check-migrations` before they start. The scheduler is
-  `Recreate`, so two migrators never run at once.
+- **No DAG processor runs.** The scheduler pod's `airflow-dag-parse` init container parses the
+  DAG files once at each start, and retires a DAG the image no longer holds. The files change
+  only with the image, which rolls the pod. So the UI shows the Dag Processor as unhealthy.
+  A DAG file that fails to parse at a start keeps the version the database holds.
+- **The scheduler's first init container runs `airflow db migrate`.** The api-server waits
+  in `airflow db check-migrations` before it starts. The scheduler is `Recreate`, so two
+  migrators never run at once.
 - **Task pods hold no metadata credential.** The `airflow` Postgres role is the image's
-  superuser, so only the api-server, scheduler and dag-processor hold its password.
+  superuser, so only the api-server and scheduler hold its password.
   `k8s/roles/airflow/builder.py:pod_template_configmap` gives task pods the execution-API URL,
   the `warehouse` connection as `warehouse_writer`, which owns that database alone and
   cannot connect to `airflow`, and the `sports` connection to sports-db as `sports_writer`.
-  A source's own credential, such as `HA_TOKEN`, reaches only the `load` that reads it,
+  A source's own credential, such as `GITHUB_TOKEN`, reaches only the `load` that reads it,
   through `secret_env`. The airflow Secret carries `sports_db_writer_password` as `SPORTS_WRITER_PASSWORD`. Their
   image is the scheduler's, written into the ConfigMap's text.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_at_ghcr`
   holds the two equal.
 - **A task that needs more memory asks for it through `executor_config`,** and none names an image.
-- **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
-  writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
+- **Three additive fences.** `networkpolicy-fences.yaml`, which the renderer writes from the
+  services entry, admits `airflow-task` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.
-  The Postgres fence (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the four Airflow apps
+  The Postgres fence (`scripts/renderer/builders/postgres.py:callers_networkpolicy`) admits the three Airflow apps
   and observability's Grafana to 5432. A source a DAG reads needs an allow for
   `app: airflow-task` in its own fence, after a caller census (ADR 0009). Prometheus's is
   netpol-baseline's `prometheus-callers`. A grant for a source in another role is a PR of its
@@ -107,7 +111,8 @@ the catalogue of what each DAG loads.
 ## A policy describes the one pod shape the scheduler writes
 
 - **`k8s/roles/airflow/builder.py:task_pod_policy` checks each pod the scheduler's
-  ServiceAccount writes.**
+  ServiceAccount writes**
+  (`tests/services/apps/test_airflow_task_admission.py::test_a_pod_of_another_shape_fails_its_one_rule`).
 - **A credential a DAG names in `secret_env` is also an entry in
   `k8s/roles/airflow/builder.py:TASK_SECRET_KEYS`**
   (`tests/services/apps/test_airflow_task_admission.py::test_every_pod_a_dag_asks_for_is_admitted`).
@@ -129,13 +134,14 @@ has the three phases, the steps and where airflow and sports-db differ. Both rol
 
 - **A task's log lives in loki-homelab, not in Airflow.** The task's supervisor writes every
   log line, the exception and its frames included, to the pod's stdout as JSON. The scheduler
-  deletes the pod as soon as it exits, and the UI's log view reads only the pod's own file, so
-  the view is empty for a finished task. A task that fails still exits 0, so its pod goes
+  deletes the pod as soon as it exits, and the api-server has no right to read a pod's log, so
+  the UI's log view holds no task log. A task that fails still exits 0, so its pod goes
   too. `AIRFLOW__KUBERNETES_EXECUTOR__DELETE_WORKER_PODS_ON_FAILURE` is `True`, so the
   scheduler also deletes a pod whose container crashed, such as an OOM kill. The provider's
   default would keep that pod.
 
-- **Every task pod lingers 15 seconds after its task exits,** so that Alloy ships its log.
+- **Every task pod lingers 15 seconds after its task exits,** so that Alloy ships its log
+  (`tests/services/apps/test_airflow_task_log_linger.py::test_the_task_pod_outlives_alloys_file_sync_after_the_task_exits`).
 
 - **A task instance's page has a `Logs in Grafana` button, under *Details* in *Extra Links*.** It opens that attempt's pod in
   Explore, around the time the attempt ran. The api-server builds the link when the page loads
@@ -163,14 +169,10 @@ has the three phases, the steps and where airflow and sports-db differ. Both rol
   `airflow_warehouse_reader_password`, the operator runs `ALTER ROLE … PASSWORD` in the pod
   after the new value deploys. Nothing else changes the stored hash.
 
-- **`airflow_ha_token` is a Home Assistant long-lived access token.** To rotate it, the
-  operator makes a new one in HA's UI as the user `readers`, under Profile → Security, takes the steps of
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old
-  token in HA once the new one deploys.
-
 - **`airflow_github_token` is a fine-grained GitHub token** with read-only access to this
   repo's Actions, issues, metadata and pull requests. It expires; to rotate it, the operator
-  makes a new one with the same access, stores it the same way, and deletes the old one on
+  makes a new one with the same access, takes the steps of
+  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, and deletes the old one on
   GitHub once the new one deploys.
 
 - **A warehouse DAG that misses a day pages through Healthchecks.io.** A new warehouse DAG joins

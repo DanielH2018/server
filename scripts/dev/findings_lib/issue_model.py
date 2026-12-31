@@ -255,16 +255,16 @@ class Issue:
         Read from GitHub's native "blocked by" relationship, which `block` and `open
         --blocked-by` write. A closed blocker no longer withholds anything, so the issue
         becomes workable the moment its last blocker closes, with nothing to clear. A
-        blocker in another repository is spelled with its slug.
+        blocker in another repository than this issue's is spelled with its slug.
         """
+        own = _ISSUE_URL_RE.match(self.url)
+        here = own.group(1).lower() if own else PR_REPO.lower()
         found = []
         for b in self.blockers:
             if b.state != IssueState.OPEN:
                 continue
             m = _ISSUE_URL_RE.match(b.url)
-            repo = (
-                "" if m is None or m.group(1).lower() == PR_REPO.lower() else m.group(1)
-            )
+            repo = "" if m is None or m.group(1).lower() == here else m.group(1)
             found.append((repo, b.number))
         return [f"{repo}#{n}" for repo, n in sorted(found)]
 
@@ -502,11 +502,17 @@ def today_utc() -> date:
 
 
 def find_by_fingerprint(issues: list[Issue], fp: str) -> Issue | None:
-    for issue in issues:
-        m = _FP_RE.search(issue.body)
-        if m and m.group(1) == fp:
-            return issue
-    return None
+    """The issue that carries ``fp``: an open one before a closed one, then the oldest.
+
+    Two issues share a fingerprint when a finding was filed twice and one copy was closed as
+    the duplicate. That copy's ruling says nothing about the finding.
+    """
+    owners = [
+        issue
+        for issue in issues
+        if (m := _FP_RE.search(issue.body)) and m.group(1) == fp
+    ]
+    return min(owners, key=lambda i: (not i.is_open, i.number), default=None)
 
 
 def reobservations(issue: Issue) -> int:

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: PreToolUse
-#   matcher: Edit|Write|MultiEdit|NotebookEdit
-#   timeout: 10
-#   order: 60
-#   args: --ask-on-cd
 """PreToolUse(Edit|Write) guard: deny direct edits to files you must not edit by hand.
 
 Usage: Claude Code runs this hook on PreToolUse for the Edit, Write, MultiEdit and NotebookEdit

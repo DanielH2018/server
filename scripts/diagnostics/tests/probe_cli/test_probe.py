@@ -12,7 +12,7 @@ from diagnostics.probe_lib import cluster_ip
 from diagnostics.probe_lib import metrics
 from diagnostics.probe_lib import core
 from lib import observability
-from lib.json_types import JsonObject
+from lib.json_types import JsonObject, JsonValue
 
 
 def test_parse_duration_seconds_rejects_junk_rather_than_defaulting():
@@ -46,7 +46,7 @@ def test_format_metric_vector_prints_labels_and_value_per_series():
     assert "__name__" not in out
 
 
-def test_format_metric_matrix_uses_latest_point():
+def test_format_metric_prints_every_point_of_a_range_with_its_time():
     data: JsonObject = {
         "data": {
             "resultType": "matrix",
@@ -58,7 +58,24 @@ def test_format_metric_matrix_uses_latest_point():
             ],
         }
     }
-    assert metrics.format_metric(data) == "mountpoint=/ = 15"
+    assert metrics.format_metric(data).splitlines() == [
+        "1970-01-01T00:00:01Z mountpoint=/ = 10",
+        "1970-01-01T00:00:02Z mountpoint=/ = 12",
+        "1970-01-01T00:00:03Z mountpoint=/ = 15",
+    ]
+
+
+def test_format_metric_says_how_many_points_of_a_long_range_it_left_out():
+    values: list[JsonValue] = [[ts, str(ts)] for ts in range(1, 251)]
+    data: JsonObject = {
+        "data": {"resultType": "matrix", "result": [{"metric": {}, "values": values}]}
+    }
+    first, *shown = metrics.format_metric(data).splitlines()
+    assert first.startswith("(50 earlier values not shown")
+    assert (shown[0], shown[-1]) == (
+        "1970-01-01T00:00:51Z 51",
+        "1970-01-01T00:04:10Z 250",
+    )
 
 
 def test_format_loki_prints_lines_oldest_first_across_streams():
@@ -75,7 +92,44 @@ def test_format_loki_prints_lines_oldest_first_across_streams():
         }
     }
     # Sorted by nanosecond timestamp so the newest line sits nearest the prompt.
-    assert metrics.format_loki(data) == "oldest\nmiddle\nnewest"
+    assert [line.split()[-1] for line in metrics.format_loki(data).splitlines()] == [
+        "oldest",
+        "middle",
+        "newest",
+    ]
+
+
+def _streams(*streams: tuple[dict[str, str], str]) -> JsonObject:
+    """A log answer holding one line per (labels, line), a second apart from 2026-12-22."""
+    return {
+        "data": {
+            "resultType": "streams",
+            "result": [
+                {"stream": {**labels}, "values": [[f"{1797897600 + n}000000000", line]]}
+                for n, (labels, line) in enumerate(streams)
+            ],
+        }
+    }
+
+
+def test_format_loki_names_the_app_only_when_several_answer():
+    sonarr = {"container": "sonarr", "machine": "daniel-box"}
+    assert (
+        metrics.format_loki(_streams((sonarr, "one"), (sonarr, "two")))
+        == "2026-12-22T00:00:00Z one\n2026-12-22T00:00:01Z two"
+    )
+    sshd = {"job": "authlog", "program": "sshd"}
+    assert (
+        metrics.format_loki(_streams((sonarr, "one"), (sshd, "two")))
+        == "2026-12-22T00:00:00Z [sonarr@daniel-box] one\n2026-12-22T00:00:01Z [sshd] two"
+    )
+
+
+@pytest.mark.parametrize(
+    "line", ['{"level":"info"}', "2026-12-22T01:02:03.4+00:00 daniel-box sshd: hi"]
+)
+def test_format_loki_leaves_a_json_or_dated_line_as_it_is(line):
+    assert metrics.format_loki(_streams(({"container": "a"}, line))) == line
 
 
 def test_format_loki_shows_the_time_and_labels_of_each_stepped_value():

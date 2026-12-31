@@ -62,6 +62,17 @@ def _host_ip_offence(role: str, port: dict) -> str | None:
     )
 
 
+def _services(role: str, tpl: str, doc: dict):
+    if doc.get("kind") == "Service":
+        yield doc["metadata"]["name"], doc["spec"]
+
+
+def _external_ips_offence(role: str, spec: dict) -> str | None:
+    if role == "traefik" or not spec.get("externalIPs"):
+        return None
+    return "spec.externalIPs is set; Kubernetes is removing it, so use a hostPort with a hostIP"
+
+
 def _load_balancers(role: str, tpl: str, doc: dict):
     if doc.get("kind") == "Service" and doc["spec"].get("type") == "LoadBalancer":
         yield doc["metadata"]["name"], doc["spec"]
@@ -126,18 +137,32 @@ PORT_PROPERTIES = (
         ),
         select=_load_balancers,
         offence=_node_port_allocation_offence,
-        red=("mosquitto", {"type": "LoadBalancer"}),
+        red=("jellyfin", {"type": "LoadBalancer"}),
         green=(
-            "mosquitto",
+            "jellyfin",
             {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": False},
         ),
         more_red=(
             (
-                "mosquitto",
+                "jellyfin",
                 {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": True},
             ),
         ),
-        min_matches=6,
-        must_find=frozenset({"mosquitto-lan", "pihole-dns", "traefik"}),
+        min_matches=3,
+        must_find=frozenset({"jellyfin-lan", "pihole-dns", "traefik"}),
+    ),
+    Property(
+        name="only-traefik-sets-external-ips",
+        reason=(
+            "Kubernetes deprecated Service externalIPs and plans to remove them "
+            "(docs/recovery/upgrades/k3s-upgrade.md). Traefik's Service is the one left to move."
+        ),
+        select=_services,
+        offence=_external_ips_offence,
+        red=("valheim", {"externalIPs": ["10.0.0.215"]}),
+        green=("traefik", {"externalIPs": ["10.0.0.215"]}),
+        more_green=(("valheim", {"type": "ClusterIP"}),),
+        min_matches=50,
+        must_find=frozenset({"traefik"}),
     ),
 )

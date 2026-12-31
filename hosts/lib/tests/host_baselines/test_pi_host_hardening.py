@@ -22,7 +22,7 @@ VISUDO_PATHS = ("/usr/sbin/visudo", "/usr/sbin/visudo.ws", "/usr/lib/cargo/bin/v
 # `Install required packages`, `Install Raspberry Pi-specific packages` and `Install auditd`.
 INSTALLED = {
     *("unzip", "unattended-upgrades", "update-notifier-common"),
-    *("libpam-tmpdir", "debsums", "jq", "linux-raspi", "wireguard", "auditd"),
+    *("libpam-tmpdir", "jq", "linux-raspi", "wireguard", "auditd"),
 }
 
 

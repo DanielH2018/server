@@ -199,8 +199,8 @@ def deployment(ctx: Context) -> Manifest:
                 },
                 "spec": {
                     # DECIDED: every Deployment of a home-critical entry is pinned to
-                    # k8s_primary_node, because Traefik, pihole and mosquitto run there for their
-                    # MetalLB VIPs, so the house already stops working when that node goes down.
+                    # k8s_primary_node, because Traefik and pihole run there for their MetalLB
+                    # VIPs, so the house already stops working when that node goes down.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell(
                         tier_priority_class(ctx["services"], "home-assistant")

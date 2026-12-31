@@ -1,4 +1,4 @@
-"""mosquitto's manifests: the broker, its config Secret, and its cluster and LAN Services."""
+"""mosquitto's manifests: the broker, its config Secret, and its Service."""
 
 from renderer.builders import edge, workload
 from renderer.builders.role import Context, Manifest
@@ -23,7 +23,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "service.yaml": [
             edge.service(ctx, "mosquitto", PORT, "mqtt"),
-            lan_service(ctx),
         ],
     }
 
@@ -64,28 +63,6 @@ def config_secret(ctx: Context) -> Manifest:
                 f"{ctx['mqtt_agent_username']}:{ctx['mqtt_agent_password_hash']}\n"
             ),
             "aclfile": acl(ctx),
-        },
-    }
-
-
-def lan_service(ctx: Context) -> Manifest:
-    """The MetalLB Service that gives the broker its LAN address."""
-    port = {"name": "mqtt", "port": PORT, "targetPort": PORT}
-    return {
-        "apiVersion": "v1",
-        "kind": "Service",
-        "metadata": {
-            "name": "mosquitto-lan",
-            "namespace": ctx["k8s_namespace"],
-            "annotations": {"metallb.io/loadBalancerIPs": ctx["mosquitto_k8s_lan_ip"]},
-        },
-        "spec": {
-            "type": "LoadBalancer",
-            # Preserves the real client address in broker logs.
-            "externalTrafficPolicy": "Local",
-            "selector": {"app": "mosquitto"},
-            "allocateLoadBalancerNodePorts": False,
-            "ports": [port],
         },
     }
 
@@ -171,9 +148,8 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "mosquitto", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    # DECIDED: permanent posture
-                    # (operator 2026-08-14). With ETP Local, a pod off the announcing node gets no
-                    # LAN traffic, so this pin moves only with the L2Advertisement nodeSelector.
+                    # DECIDED: permanent posture (operator 2026-08-14). The broker is part of the
+                    # home-critical set, whose reason home-assistant's Deployment holds.
                     "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
                     **workload.pod_shell(
                         tier_priority_class(ctx["services"], "mosquitto"),

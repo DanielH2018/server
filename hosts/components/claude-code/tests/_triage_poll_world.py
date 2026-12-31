@@ -34,10 +34,14 @@ def reads(*alerts_by_poll):
     return read
 
 
-def poll_once(config: str, read, started: list[str]) -> int:
-    return poll.main(
-        ["claude_triage_poll.py"], config, read, started.append, lambda: T0
-    )
+def poll_once(config: str, read, started: list[str], *, accept: bool = True) -> int:
+    """One poll. `accept` is whether systemd takes the start."""
+
+    def start(episode: str) -> bool:
+        started.append(episode)
+        return accept
+
+    return poll.main(["claude_triage_poll.py"], config, read, start, lambda: T0)
 
 
 def falls(*names: str, **labels: str) -> list[dict]:

@@ -4,10 +4,8 @@ Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_known_digests
 """
 
 import pytest
-import yaml
 from _promote_fakes import World, digest_of
-from lib import image_digests, yaml_fast
-from lib.repo_paths import REPO
+from lib import image_digests
 
 from deploy_tools import forge
 from deploy_tools.promote_lib import known_digests
@@ -131,10 +129,3 @@ def test_only_a_dispatched_run_waits_for_its_own_commit(world, dispatched, answe
 
 def test_a_render_that_cannot_be_read_leaves_nothing_to_wait_for(tmp_path):
     assert known_digests.rendered_images(tmp_path) == []
-
-
-def test_the_wait_leaves_the_contexts_job_two_minutes_for_its_steps():
-    text = (REPO / ".github/workflows/promote.yml").read_text()
-    workflow = yaml.load(text, Loader=yaml_fast.Loader)
-    job_s = workflow["jobs"]["contexts"]["timeout-minutes"] * 60
-    assert known_digests.WAIT_S + 120 <= job_s

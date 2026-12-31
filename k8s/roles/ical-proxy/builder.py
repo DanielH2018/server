@@ -1,7 +1,10 @@
-"""ical-proxy's manifests: its Deployment and the Service of its entry."""
+"""ical-proxy's manifests: its Deployment, the ConfigMap holding its app, and its Service."""
 
 from renderer.builders import edge, workload
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
+
+SCRIPT = "ical-proxy-script"
 
 # Google's US holidays calendar. The address is public, so it is no secret.
 HOLIDAYS_ICS_URL = (
@@ -13,10 +16,25 @@ HOLIDAYS_ICS_URL = (
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
+        "script-configmap.yaml": [script_configmap(ctx)],
         # DECIDED: no Traefik route. Every caller reaches the Service in-cluster, where the
         # pod-level NetworkPolicy tells callers apart; through Traefik every caller carries
         # Traefik's identity, and the feeds are private and unauthenticated.
         "service.yaml": [edge.default_service(ctx)],
+    }
+
+
+def script_configmap(ctx: Context) -> Manifest:
+    """The app, which the pod mounts at /app over an image that holds its packages alone."""
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": SCRIPT, "namespace": ctx["k8s_namespace"]},
+        "data": role_scripts(
+            ctx,
+            "files/ical_proxy.py",
+            image_packages=("flask", "icalendar", "requests"),
+        ),
     }
 
 
@@ -26,6 +44,7 @@ def deployment(ctx: Context) -> Manifest:
         "name": "ical-proxy",
         "image": workload.built_image(ctx, "ical-proxy"),
         "imagePullPolicy": "IfNotPresent",
+        "command": ["python", "/app/ical_proxy.py"],
         "ports": [{"containerPort": 5000}],
         "env": [
             {"name": "TZ", "value": ctx["tz"]},
@@ -40,7 +59,10 @@ def deployment(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(
             non_root=True, run_as_user=1000
         ),
-        "volumeMounts": [{"name": "ical-proxy-tmp", "mountPath": "/tmp"}],
+        "volumeMounts": [
+            {"name": SCRIPT, "mountPath": "/app", "readOnly": True},
+            {"name": "ical-proxy-tmp", "mountPath": "/tmp"},
+        ],
         "readinessProbe": {
             "tcpSocket": port,
             "initialDelaySeconds": 5,
@@ -74,7 +96,10 @@ def deployment(ctx: Context) -> Manifest:
                     **workload.pod_shell("homelab-best-effort"),
                     **workload.node_affinity_preference("daniel-server"),
                     "containers": [container],
-                    "volumes": [{"name": "ical-proxy-tmp", "emptyDir": {}}],
+                    "volumes": [
+                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+                        {"name": "ical-proxy-tmp", "emptyDir": {}},
+                    ],
                 },
             },
         },

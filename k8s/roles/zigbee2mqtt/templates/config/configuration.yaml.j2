@@ -5,7 +5,7 @@ homeassistant:
   enabled: true
 mqtt:
   base_topic: zigbee2mqtt
-  server: mqtt://{{ zigbee2mqtt_k8s_mqtt_broker | default(mqtt_k8s_vip) }}:1883
+  server: mqtt://{{ zigbee2mqtt_k8s_mqtt_broker }}:1883
   user: "{{ mqtt_username }}"
   password: "{{ mqtt_password }}"
 serial:

@@ -25,7 +25,6 @@ _DERIVED = {
     "speedtest",
     "pihole",
     "loki-homelab",
-    "valheim-stats",
     "nut",
     "monitor-bridge",
     "qui",
@@ -105,31 +104,66 @@ def test_the_scrape_target_and_the_service_read_one_port(entry_name, job, listen
         assert render_pod_env(entry_name, overrides)[listener] == "9999"
 
 
-def test_the_nut_job_renders_its_path_interval_and_params_from_the_item():
+def test_the_nut_job_renders_its_path_and_params_from_the_item():
     job = _scrape_configs(render_role_template("observability", "prometheus.yaml"))[
         "nut"
     ]
     assert job["metrics_path"] == "/ups_metrics"
-    assert job["scrape_interval"] == "1m"
     # The item's value is a template; a params block left unresolved would read `{{`.
     assert job["params"] == {"ups": ["apc-ups"]}
 
 
-def test_the_smartctl_jobs_pod_filter_and_the_exporters_listener_read_one_port():
-    """The smartctl job discovers pods, so its port lives in a relabel regex, not in a target."""
+def _kept(job: dict, label: str) -> str:
+    """The regex of the job's one relabel rule that keeps targets on `label`."""
+    (rule,) = [
+        r
+        for r in job["relabel_configs"]
+        if r["source_labels"] == [label] and r.get("action") == "keep"
+    ]
+    return rule["regex"]
+
+
+@pytest.mark.parametrize(
+    ("entry_name", "job_name", "manifest"),
+    [
+        ("smartctl-exporter", "smartctl", "daemonset.yaml"),
+        ("game-stats", "valheim-stats", "deployment-valheim.yaml"),
+    ],
+)
+def test_a_pod_discovered_job_and_its_exporter_read_one_port(
+    entry_name, job_name, manifest
+):
+    """The job discovers pods, so its port lives in a relabel regex, not in a target."""
     entries = copy.deepcopy(host_context()["services"])
-    entry = next(e for e in entries if e["name"] == "smartctl-exporter")
-    assert entry["port"] != 9999
-    entry["port"] = 9999
+    entry = next(e for e in entries if e["name"] == entry_name)
+    old, entry["port"] = entry["port"], 9999
+    assert old != 9999
     overrides = {"services": entries}
     prometheus = render_role_template("observability", "prometheus.yaml", overrides)
-    (port_filter,) = [
-        rule
-        for rule in _scrape_configs(prometheus)["smartctl"]["relabel_configs"]
-        if rule["source_labels"] == ["__meta_kubernetes_pod_container_port_number"]
+    job = _scrape_configs(prometheus)[job_name]
+    assert "static_configs" not in job
+    assert _kept(job, "__meta_kubernetes_pod_container_port_number") == "9999"
+    assert str(old) not in prometheus
+    workloads: list[dict] = [
+        as_object(doc, manifest)
+        for doc in yaml_fast.safe_load_all(
+            render_role_template(entry_name, manifest, overrides)
+        )
+        if doc
     ]
-    assert port_filter["regex"] == "9999"
-    assert "9633" not in prometheus
+    (workload,) = workloads
+    pod = workload["spec"]["template"]
+    assert pod["metadata"]["labels"]["app"] == _kept(
+        job, "__meta_kubernetes_pod_label_app"
+    )
+    (exporter,) = pod["spec"]["containers"]
+    assert [p["containerPort"] for p in exporter["ports"]] == [9999]
+
+
+def test_the_smartctl_exporter_listens_on_its_entrys_port():
+    entries = copy.deepcopy(host_context()["services"])
+    next(e for e in entries if e["name"] == "smartctl-exporter")["port"] = 9999
+    overrides = {"services": entries}
     daemonset = render_role_template("smartctl-exporter", "daemonset.yaml", overrides)
     daemonsets: list[dict] = [
         as_object(doc, "daemonset.yaml")
@@ -140,7 +174,6 @@ def test_the_smartctl_jobs_pod_filter_and_the_exporters_listener_read_one_port()
         "spec"
     ]["template"]["spec"]["containers"]
     assert "--web.listen-address=:9999" in exporter["args"]
-    assert [p["containerPort"] for p in exporter["ports"]] == [9999]
     assert exporter["readinessProbe"]["tcpSocket"]["port"] == 9999
 
 

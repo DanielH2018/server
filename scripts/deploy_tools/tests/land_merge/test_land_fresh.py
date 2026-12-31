@@ -70,34 +70,24 @@ def test_a_fresh_landing_runs_land_sh_from_a_checkout_of_the_fetched_tip(
     assert str(checkout) not in listed
 
 
-@dataclasses.dataclass(frozen=True)
-class _HeldOverSsh:
-    session: int | None
-    log: Path | None = None
-
-
-def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary, tmp_path):
+def test_a_fresh_landing_handed_the_turn_inherits_its_descriptor(primary):
     seen: list = []
 
     def popen(argv, **inherit):
         seen.append(inherit)
         return _exits(0)
 
-    log = tmp_path / "land.log"
     fresh.land_fresh(
         primary,
         ["--pr", "7"],
         turn_fd=9,
-        pr_lock=_HeldOverSsh(11, log),
         parent="elapsed=900 turn_wait=540",
         popen=popen,
     )
     [inherit] = seen
-    assert {9, 11} <= set(inherit["pass_fds"])
+    assert 9 in inherit["pass_fds"]
     env = inherit["env"]
     assert env[fresh.TURN_FD_ENV] == "9"
-    assert env[fresh.PR_LOCK_FD_ENV] == "11"
-    assert env[fresh.PR_LOCK_LOG_ENV] == str(log)
     assert env[fresh.LEDGER_ENV] == "elapsed=900 turn_wait=540"
 
 
@@ -250,8 +240,8 @@ def test_land_hands_a_fresh_landing_to_the_checkout_and_annotates_nothing():
     tools, calls = build_tools(Fakes())
     handed: list = []
 
-    def fresh_landing(primary, argv, pr_lock):
-        handed.append((argv, pr_lock))
+    def fresh_landing(primary, argv):
+        handed.append((argv, os.environ.get(pr_lock.HELD_ENV)))
         return 75
 
     tools = dataclasses.replace(tools, fresh_landing=fresh_landing)
@@ -259,9 +249,9 @@ def test_land_hands_a_fresh_landing_to_the_checkout_and_annotates_nothing():
         ["--pr", "999", "--arm-merge", "--await-merge", "--fresh"], tools=tools
     )
     assert rc == 75
-    [(argv, lock)] = handed
+    [(argv, held_pr)] = handed
     assert argv == ["--pr", "999", "--arm-merge", "--await-merge"]
-    assert isinstance(lock, pr_lock.Held)
+    assert held_pr == "999"
     assert not annotations(calls)
     assert not [c for c in calls if c[0] == "gh"]
 
@@ -280,7 +270,7 @@ def test_land_runs_a_handed_over_turn_from_a_fresh_checkout_and_annotates_nothin
     tools, calls = build_tools(Fakes(fresh_rc=0))
     tools = dataclasses.replace(tools, gh_json=hand_over)
     opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
-    child = ["--pr", "999", "--arm-merge", "--await-merge", "--subject", "Kept"]
+    child = ["--pr", "999", "--arm-merge", "--await-merge", "--ci-timeout", "600"]
     assert land._land(opts, tools, None, child) == 0
     [handed] = [c for c in calls if c[0] == "fresh_landing"]
     assert handed[1][1] == child
@@ -341,8 +331,9 @@ def test_a_grading_landing_stopped_at_its_first_read_records_that_its_pr_needs_a
 
     tools, calls = build_tools(Fakes())
     tools = dataclasses.replace(tools, gh_json=stopped)
+    armed = dataclasses.replace(opts, arm_merge=True, await_merge=True)
     with pytest.raises(fresh.Stopped):
-        land._land(opts, tools, None, ["--pr", "999"])
+        land._land(armed, tools, None, ["--pr", "999"])
     [ending] = [json.loads(args[1]) for op, args, _ in calls if op == "record"]
     assert (ending["verdict"], ending["next"]) == ("aborted", "rerun")
 

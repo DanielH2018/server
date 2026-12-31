@@ -1,5 +1,5 @@
 {
-  "receiver": "discord",
+  "receiver": "critical",
   "status": "firing",
   "groupLabels": {"alertname": "LonghornVolumeDegraded", "service": "longhorn"},
   "commonLabels": {"alertname": "LonghornVolumeDegraded", "service": "longhorn", "severity": "critical"},
@@ -10,8 +10,8 @@
       "status": "firing",
       "labels": {"alertname": "LonghornVolumeDegraded", "service": "longhorn", "severity": "critical", "pvc": "jellyfin-config"},
       "annotations": {
-        "summary": "longhorn: volume jellyfin-config is degraded.",
-        "description": "jellyfin-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness."
+        "summary": "longhorn: volume jellyfin-config has only one good copy.",
+        "description": "The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space."
       },
       "startsAt": "2026-10-24T14:03:00Z",
       "endsAt": "0001-01-01T00:00:00Z"
@@ -20,9 +20,9 @@
       "status": "firing",
       "labels": {"alertname": "LonghornVolumeDegraded", "service": "longhorn", "severity": "critical", "pvc": "sonarr-config"},
       "annotations": {
-        "summary": "longhorn: volume sonarr-config is degraded.",
-        "description": "sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.",
-        "runbook_url": "https://docs.example.com/recovery/longhorn-disaster-recovery/"
+        "summary": "longhorn: volume sonarr-config has only one good copy.",
+        "description": "The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space.",
+        "runbook_url": "https://docs.example.com/monitoring/alerting/alert-runbooks/#longhornvolumedegraded"
       },
       "startsAt": "2026-10-24T14:05:30Z",
       "endsAt": "0001-01-01T00:00:00Z"
@@ -31,8 +31,8 @@
       "status": "resolved",
       "labels": {"alertname": "LonghornVolumeDegraded", "service": "longhorn", "severity": "critical", "pvc": "radarr-config"},
       "annotations": {
-        "summary": "longhorn: volume radarr-config is degraded.",
-        "description": "radarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness."
+        "summary": "longhorn: volume radarr-config has only one good copy.",
+        "description": "The app still runs. Longhorn makes the second copy again by itself once both servers are up. If this lasts an hour, check both servers and their free disk space."
       },
       "startsAt": "2026-10-24T13:40:00Z",
       "endsAt": "2026-10-24T14:10:00Z"

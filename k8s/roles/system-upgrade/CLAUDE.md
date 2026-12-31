@@ -39,8 +39,8 @@ nothing else upgrades k3s. The decision is
   the patch reads them.
   - `system-upgrade-controller.yaml` pins the controller image by digest and sets the pod's
     `priorityClassName` to the platform tier's class. It also sets the controller's
-    requests and limits, because a BestEffort pod is evicted first under memory pressure
-    whatever its class. Changing them rolls the controller pod.
+    requests and limits, because the kernel kills a BestEffort pod before any other when
+    memory runs out, whatever its class. Changing them rolls the controller pod.
   - `system-upgrade-controller-env.yaml` sets the default Job deadline, no maximum, and the Job
     backoff limit. A maximum would also end `k3s-pi`'s Job, which has no deadline.
     The controller reads its environment at start, so a change moves `checksum/controller-env` in
@@ -108,18 +108,13 @@ cd /home/ubuntu/server && sudo k3s kubectl auth can-i get plans.upgrade.cattle.i
 
 ## Autonomous-role contract
 
-SUC and `homelab-k3s-restart` change state with no human in the loop. This section is their
-contract.
+SUC changes state with no human in the loop. This section is its contract.
 
 - **Scope.** SUC replaces the k3s binary with the pinned version on a selected node, daniel-pi5 last, and never
-  drains, cordons or downgrades. The restart unit restarts one k3s unit once per changed config
-  hash, inside the window.
-- **Mode and arming.** `system_upgrade_nodes`, the node pause label `homelab/k3s-upgrade-paused`,
-  and the restart timer's mask.
-- **Abort valves.** The `prepare` gates, the Job deadline, the restart unit's gates with their
-  SUC and Flux in-flight checks, and one attempt per hash, a killed attempt included.
-- **Required evidence.** The Plans' `Complete` condition and `flux/system-upgrade`, the restart
-  unit's notice lines and textfile metrics, and the five alerts. `K3sUpgradeJobFailed` is in
-  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`.
-- **Next-run review.** Read the last bump's Plan conditions and the restart unit's journal
-  before widening the scope or narrowing the window.
+  drains, cordons or downgrades.
+- **Mode and arming.** `system_upgrade_nodes` and the node pause label
+  `homelab/k3s-upgrade-paused`.
+- **Abort valves.** The `prepare` gates and the Job deadline.
+- **Required evidence.** The Plans' `Complete` condition, `flux/system-upgrade`, and the alerts in
+  `k8s/roles/observability/files/rules/k3s-upgrade.yaml`, `K3sUpgradeJobFailed` first.
+- **Next-run review.** Read the last bump's Plan conditions before widening the scope.

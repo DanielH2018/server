@@ -302,7 +302,7 @@ def ready_again(ln: Landing) -> None:
         )
 
 
-def rejoin_line(ln: Landing, head: str, conflicting: bool) -> bool:
+def rejoin_line(ln: Landing, head: str, conflicting: bool = False) -> bool:
     """Put a green ready head that master moved past back in the line for the turn.
 
     A PR opened ready got its run on the master of its last push. Merged as it stands, it

@@ -36,7 +36,8 @@ the container's name, because it names the *check* and the rules select it. A gr
   edit to `check_exporter.py` rolls the crowdsec and monitor-bridge pods too. The renderer's restart annotation (`RESTART_ANNOTATION` in
   `scripts/renderer/renderer_lib/restart.py`) hashes the ConfigMap into the pod template. `scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py` holds both the
   embed and the checksum.
-- Manifests: `builder.py:deployment`, which carries every setting as an `env` value,
+- Manifests: `builder.py:deployment`, whose `env` holds only the settings that differ from the
+  defaults `files/autofix.py` reads them with,
   the `autofix-bridge-env` Secret from
   `k8s/roles/autofix-bridge/defaults/main.yml:render_secrets`, which carries only the
   credentials, and
