@@ -1114,7 +1114,7 @@ to three more times, 10 seconds apart, because no run deletes `prod` and GHCR ha
 for a `prod` that exists. A `prod` still absent after those reads fails the job, and `tag`
 moves nothing. `scripts/deploy_tools/tests/promote/test_promote_settle.py` runs the step.
 
-`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group and a
+`verify` and `settle` join no concurrency group: GitHub keeps one pending job per group by default and a
 newer one cancels it, so a pending `settle` could be dropped with its hold unwritten. Without
 the two checks, a second run could move `prod` past a T that `verify` still waits on, Flux
 would never post T's statuses, and the timeout would write a false hold. A run that never
@@ -1449,7 +1449,7 @@ it. One of two jobs runs it, depending on whether the commit needs an image buil
 
 1. `contexts` renders the image contexts, and `promote.py known-digests` reads the image digests
    out of the newest published bundle that cosign verifies. When that bundle lacks an image and
-   an earlier run has not published, it reads again for up to 3 minutes
+   an earlier run has not published, it reads again for up to 5 minutes
    (`scripts/deploy_tools/promote_lib/known_digests.py:known_digests`), so two merges close
    together build the image once. When the record holds every image and GHCR serves each digest
    (`scripts/deploy_tools/ci_images.py:reuse`), `contexts` runs the action itself. `images` and

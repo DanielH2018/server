@@ -325,6 +325,12 @@ def test_check_bundle_fails_a_published_plumbing_tag_that_drops_a_named_member(
     )
 
 
+def test_a_plumbing_tag_with_no_file_is_flagged(tmp_path):
+    out = _cluster_base(tmp_path)
+    (out / "flux" / "cluster-base.yaml").unlink()
+    assert len(bundle_census.member_census(out, ["cluster-base"])) == 3
+
+
 def test_a_named_member_in_a_directory_no_kustomization_applies_is_flagged(tmp_path):
     """A stray `cluster-base-verify/` with no verify grant is never applied by Flux."""
     out = _cluster_base(tmp_path, DEPLOYMENT.format(name="x"))
