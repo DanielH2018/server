@@ -191,8 +191,8 @@ def _copy_problems(where: str, rules: list[dict], hosts: dict[str, Host]) -> lis
     ]
 
 
-def _reads_probes(rule: dict) -> bool:
-    found = list(host_alerts.selectors(str(rule.get("expr", ""))))
+def _reads_probes(expr: str) -> bool:
+    found = list(host_alerts.selectors(expr))
     return bool(found) and all(s.value("job") in _PROBE_JOBS for s in found)
 
 
@@ -208,7 +208,8 @@ def alert_problems(
         if service == host_alerts.HOST_SERVICE:
             templated.append(rule)
         elif "{{" in service and not (
-            service == host_alerts.TARGET_SERVICE and _reads_probes(rule)
+            service == host_alerts.TARGET_SERVICE
+            and _reads_probes(str(rule.get("expr", "")))
         ):
             problems.append(
                 f"{where}: service is {service!r}; a rule may use "

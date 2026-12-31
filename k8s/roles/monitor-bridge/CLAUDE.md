@@ -144,7 +144,7 @@ state
 Each has its own port and scrape job (`k8s/roles/monitor-bridge/files/cli.py:main`). The
 internals page has their series and wiring.
 
-- **The check value is the verdict before suppression.** A body that raises exports 0
+- **The check value is the verdict, and a row its gate skips exports 1.** A body that raises exports 0
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_verdict_export.py::test_a_raising_body_exports_zero_and_the_next_row_still_runs`).
   A row with no rule in `bridge-exporter.yaml` never pages.
 - **A failed deploy-pipeline read exports no series, never a 0**

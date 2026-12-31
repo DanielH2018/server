@@ -57,12 +57,10 @@ def rule_of(row: str, rule_groups: dict[str, list[dict]]) -> dict:
 def want_runbook_url(row, alert: str) -> str | None:
     if not row.runbook:
         return None
-    anchor = (
-        f"#{alert.lower()}"
-        if row.runbook == "monitoring/alerting/alert-runbooks"
-        else ""
-    )
-    return f"{DOCS}/{row.runbook}/{anchor}"
+    page, _, anchor = row.runbook.partition("#")
+    if page == "monitoring/alerting/alert-runbooks":
+        anchor = alert.lower()
+    return f"{DOCS}/{page}/#{anchor}"
 
 
 def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:

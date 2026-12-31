@@ -7,13 +7,13 @@
 | `ha_trusted_proxies` | none |  |  |
 | `ha_repairs` | none |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
-| `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering` |
-| `r2_etcd_lock` | `wan_reachable` |  | `adr/background/longhorn-backup-tiering` |
+| `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering#when-a-backup-alert-fires` |
+| `r2_etcd_lock` | `wan_reachable` |  | `adr/background/longhorn-backup-tiering#when-a-backup-alert-fires` |
 | `cloudflare_ips_drift` | `wan_reachable` |  |  |
-| `healthchecks_drift` | `wan_reachable` |  | `monitoring/alerting/healthchecks-io-deadman` |
+| `healthchecks_drift` | `wan_reachable` |  | `monitoring/alerting/healthchecks-io-deadman#the-console-drifts-and-monitor-bridge-checks-it` |
 | `domain_registration` | `wan_reachable` |  |  |
 | `dotfiles_mac_test` | `wan_reachable` |  |  |
-| `uptime_robot_monitors` | `wan_reachable` |  | `monitoring/alerting/uptime-robot-monitors` |
-| `b2_storage` | `b2_reachable` | yes | `adr/background/longhorn-backup-tiering` |
-| `b2_reachable` | is a gate | yes | `adr/background/longhorn-backup-tiering` |
+| `uptime_robot_monitors` | `wan_reachable` |  | `monitoring/alerting/uptime-robot-monitors#when-uptimerobotmonitormissing-fires` |
+| `b2_storage` | `b2_reachable` | yes | `adr/background/longhorn-backup-tiering#when-a-backup-alert-fires` |
+| `b2_reachable` | is a gate | yes | `adr/background/longhorn-backup-tiering#when-a-backup-alert-fires` |
 | `wan_reachable` | is a gate | yes | `monitoring/alerting/alert-runbooks` |

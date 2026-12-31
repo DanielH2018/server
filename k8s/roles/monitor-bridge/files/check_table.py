@@ -44,21 +44,21 @@ CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
     # WAN-gated: the gate covers the reboot transient.
-    PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
+    PushCheck(name="r2_usage", fn=r2.check_r2_usage, gate="wan_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering#when-a-backup-alert-fires"),
     # Proves ADR-0041's R2 lock over etcd-snapshots/ with a daily canary; holds a verdict a day.
-    PushCheck(name="r2_etcd_lock", fn=r2.check_r2_etcd_lock, gate="wan_reachable", runbook="adr/background/longhorn-backup-tiering"),
+    PushCheck(name="r2_etcd_lock", fn=r2.check_r2_etcd_lock, gate="wan_reachable", runbook="adr/background/longhorn-backup-tiering#when-a-backup-alert-fires"),
     PushCheck(name="cloudflare_ips_drift", fn=cloudflare_ips.check_cloudflare_ips_drift, gate="wan_reachable"),
     # Same cache shape as cloudflare_ips_drift.
-    PushCheck(name="healthchecks_drift", fn=healthchecks.check_healthchecks_drift, gate="wan_reachable", runbook="monitoring/alerting/healthchecks-io-deadman"),
+    PushCheck(name="healthchecks_drift", fn=healthchecks.check_healthchecks_drift, gate="wan_reachable", runbook="monitoring/alerting/healthchecks-io-deadman#the-console-drifts-and-monitor-bridge-checks-it"),
     # Down only when RDAP cannot be read; the days-left gauge carries the expiry thresholds.
     PushCheck(name="domain_registration", fn=domain_registration.check_domain_registration, gate="wan_reachable"),
     PushCheck(name="dotfiles_mac_test", fn=dotfiles_mac.check_dotfiles_mac_test, gate="wan_reachable"),
     # Same cache shape as healthchecks_drift. A monitor that is down is Uptime Robot's own page.
-    PushCheck(name="uptime_robot_monitors", fn=uptime_robot.check_uptime_robot_monitors, gate="wan_reachable", runbook="monitoring/alerting/uptime-robot-monitors"),
-    PushCheck(name="b2_storage", fn=b2.check_b2_storage, gate="b2_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering"),
+    PushCheck(name="uptime_robot_monitors", fn=uptime_robot.check_uptime_robot_monitors, gate="wan_reachable", runbook="monitoring/alerting/uptime-robot-monitors#when-uptimerobotmonitormissing-fires"),
+    PushCheck(name="b2_storage", fn=b2.check_b2_storage, gate="b2_reachable", critical=True, runbook="adr/background/longhorn-backup-tiering#when-a-backup-alert-fires"),
     # A gate has no gate of its own: a gate that cannot go red is not coverage. No Prometheus
     # gate, as the Watchdog covers it.
-    PushCheck(name="b2_reachable", fn=b2.check_b2_reachable, is_gate=True, critical=True, runbook="adr/background/longhorn-backup-tiering"),
+    PushCheck(name="b2_reachable", fn=b2.check_b2_reachable, is_gate=True, critical=True, runbook="adr/background/longhorn-backup-tiering#when-a-backup-alert-fires"),
     PushCheck(name="wan_reachable", fn=wan.check_wan_reachable, is_gate=True, critical=True, runbook="monitoring/alerting/alert-runbooks"),
 )
 # fmt: on
