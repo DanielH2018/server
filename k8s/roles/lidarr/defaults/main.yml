@@ -1,9 +1,8 @@
 ---
-# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
-# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-image_builder_builds:
-  - image_builder_name: lidarr
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+# DECIDED: Lidarr runs the v4 develop channel (operator, 2026-12-18), because 3.1.6.5079 matches a
+# blocklisted info hash case-sensitively and re-grabs it (Lidarr PR 6190). The way back to 3.x is in
+# the lidarr CLAUDE.md, *Rolling back Lidarr*.
+lidarr_k8s_image: lscr.io/linuxserver/lidarr:develop-4.0.0.5292-ls279@sha256:ed04f42b5bff9e1f0a82a5917162abef0e4866b1259af4186fa0746d332dfb88
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the lidarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: lidarr also mounts media-data (shared, not reverted); a revert rewinds import history while the files stay, recoverable by a library rescan"

@@ -61,7 +61,7 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/drill.sh.j2"),
         Subject("k8s/templates/Dockerfile-sports-python.j2"),
     ),
-    min_matches=60,
+    min_matches=59,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
 )
 

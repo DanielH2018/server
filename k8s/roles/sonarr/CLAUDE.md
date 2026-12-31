@@ -1,7 +1,7 @@
 # sonarr — TV library management (\*arr)
 
-Sonarr with an exportarr metrics sidecar, on an image that sets the estate's uid
-(`k8s/roles/sonarr/templates/Dockerfile.j2`). Shares the `media-data`
+Sonarr with an exportarr metrics sidecar, on LinuxServer's image, started directly as the
+estate's uid. Shares the `media-data`
 RWX volume with the rest of the \*arr stack
 (`k8s/roles/sonarr/defaults/main.yml:sonarr_k8s_media_claim`). See repo-root `CLAUDE.md` for shared
 conventions.
@@ -9,7 +9,7 @@ conventions.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=sonarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/sonarr` (built here), `alpine` (`k8s_alpine_image`),
+- **Images:** `lscr.io/linuxserver/sonarr` (`sonarr_k8s_image`), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
 - **Route:** `sonarr.<domain>` · `sonarr.local.<domain>`, Authelia one_factor
 - **Claims:** `sonarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -55,18 +55,16 @@ conventions.
   `k8s_claims` and `render_secrets` in `defaults/main.yml`. A manifest carries no comment, so
   each reason and each `DECIDED:` note sits in `builder.py` beside its field.
 - **The Deployment is one call to a shared shape.** The body the \*arr apps share is
-  `scripts/renderer/builders/servarr.py:deployment`, which radarr and lidarr call too.
-  `additional_metrics` is sonarr's alone.
-- **The root filesystem is read-only, for all three apps on the shared shape, and each
-  role builds its image.** On a read-only root the LinuxServer init skips the `usermod` that
-  applies `PUID`, and every `DOCKER_MODS` entry. The show folders on `media-data` are owned by
-  the estate uid with mode 2755, so the app must run as that uid to import into them. Each
-  role's `templates/Dockerfile.j2` therefore sets abc's uid and gid from the estate's `puid`
-  and `pgid` at build time. `/run` is a Memory emptyDir
-  and `/tmp` a disk emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp`
-  sits on the 64Mi `/run` and the scheduled backup copies the whole database there.
-  `tests/services/apps/test_arr_apps_run_read_only.py` holds these properties. Changing
-  the estate's ids takes an image rebuild, which a content-tag change triggers.
+  `scripts/renderer/builders/servarr.py:deployment`, which radarr, lidarr and prowlarr call
+  too. `additional_metrics` is sonarr's alone.
+- **The pod runs the app's own program, not the image's init, for every app on the shared
+  shape** (`scripts/renderer/builders/servarr.py:process`), with a read-only root and no
+  capability. The show folders on `media-data` are owned by the estate uid with mode 2755, so
+  the app runs as that uid to import into them. Nothing re-owns `/config` at start, and
+  `fsGroup` makes an empty claim writable, such as one a rollback starts from. `/tmp` is a disk
+  emptyDir. `TMPDIR` names `/tmp`, because the image's `/run/<app>-temp` is a directory only
+  the init makes, and the scheduled backup copies the whole database there.
+  `tests/services/apps/test_arr_apps_run_read_only.py` holds these properties.
 - **`builder.py:verify_job` is sonarr's verify Job, which proves the library loaded.**
   A running pod alone proves nothing about a broken import. The renderer emits the Job into
   `sonarr-verify`, which Flux applies once `sonarr` is Ready. It runs `files/sonarr_verify.py`,
