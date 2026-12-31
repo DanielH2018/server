@@ -86,7 +86,6 @@ _NO_READINESS = {
     "probe would log a join attempt every cycle",
     # No Service fronts these; a livenessProbe restarts them and an Alertmanager rule pages.
     ("autofix-bridge", "autofix-bridge"): "no Service; liveness plus AutofixBridgeDown",
-    ("karakeep", "time-tagger"): "no Service; liveness probe covers a hung worker",
     (
         "monitor-bridge",
         "monitor-bridge",
