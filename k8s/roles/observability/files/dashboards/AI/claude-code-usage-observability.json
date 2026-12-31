@@ -333,7 +333,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "tool_result events with success=false. A denied permission counts as a failure here.",
+      "description": "tool_result events with success=false.",
       "fieldConfig": {
         "defaults": {
           "custom": {
