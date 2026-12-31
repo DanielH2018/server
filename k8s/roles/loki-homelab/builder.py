@@ -61,9 +61,8 @@ def read_route(ctx: Context) -> Manifest:
     """
     # The sources are the nodes' cni0 gateways and flannel.1 addresses. A host process
     # arrives as its node's cni0 gateway when Traefik's pod is on that node, and as its
-    # flannel.1 address when it is on the other, so both lists are needed. The prefix still
-    # admits push, because PathPrefix cannot exclude. Loki refuses a delete itself
-    # (`deletion_mode`).
+    # flannel.1 address when it is on the other, so both lists are needed. The method keeps
+    # push and delete out, because PathPrefix cannot exclude a path.
     # DECIDED 2026-08-24: was PathPrefix(`/`) with the pod range 10.42.0.0/16 admitted,
     # which gave every pod the whole API of a Loki with no login. A NetworkPolicy cannot contain
     # it, because a request through this route carries Traefik's identity, not the sender's.
@@ -71,6 +70,7 @@ def read_route(ctx: Context) -> Manifest:
         ctx,
         "/loki/api/v1/",
         [*ctx["k3s_cni0_gateways"], *ctx["k3s_flannel_node_ips"]],
+        method="GET",
     )
 
 

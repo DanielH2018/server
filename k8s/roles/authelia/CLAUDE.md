@@ -67,7 +67,7 @@ the builder embeds in the `authelia-config` Secret.
   DanielH2018/server`, and dispatches `promote`.
 - **Routes name the `authelia` Middleware, which is a chain, not the forwardAuth.** Its first member
   clears X-Forwarded-Host/-Uri/-Method so forwardAuth rebuilds them, and no route names
-  `authelia-forwardauth` directly; the same unit is copied into the observability namespace. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
+  `authelia-forwardauth` directly. ENFORCED: `tests/k8s/edge/test_forwardauth_rebuilds_request_target.py`.
 
 ## A service's tier is `auth_tier` on its `containers_list` entry, and an entry without one fails the render
 

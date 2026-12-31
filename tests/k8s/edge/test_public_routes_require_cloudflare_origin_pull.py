@@ -37,8 +37,6 @@ CA_SECRET = "cloudflare-origin-pull-ca"
 
 # `.local.` routers the walk must find, so the negative half is not vacuous either.
 REQUIRED_LOCAL_ROUTERS = frozenset({"karakeep", "grafana", "livesync-probe"})
-# Namespaces that must render both the option and its CA Secret.
-REQUIRED_NAMESPACES = frozenset({"homelab", "observability"})
 
 
 def _option_problem(router: Router, options: set[Ref]) -> str | None:
@@ -123,7 +121,7 @@ def test_the_origin_pull_option_is_modern_plus_client_auth():
             f"{namespace}: no {CA_SECRET} Secret rendered beside the option"
         )
         assert "-----BEGIN CERTIFICATE-----" in ca["stringData"]["tls.ca"], namespace
-    assert REQUIRED_NAMESPACES <= seen, sorted(REQUIRED_NAMESPACES - seen)
+    assert seen == {"homelab"}
 
 
 _PUBLIC, _LOCAL = "Host(`x.example.com`)", "Host(`x.local.example.com`)"

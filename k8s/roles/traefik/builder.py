@@ -4,7 +4,6 @@ from lib.guard_jinja_env import ansible_bool
 from renderer.builders import workload
 from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.builders.route_copies import origin_pull_ca_secret
 from renderer.renderer_lib.digest_job import (
     digest_job,
     key_ciphertext_digest,
@@ -15,6 +14,7 @@ from .builder_lib.configs import (
     cloudflare_token,
     crowdsec_secret,
     livesync_gate,
+    origin_pull_ca,
     repo_plugin,
     static_config,
 )
@@ -40,8 +40,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "sessionstrip-plugin.yaml": [
             repo_plugin(ctx, "sessionstrip", "sessionstrip.go")
         ],
-        # A Secret: the only shape `clientAuth.secretNames` reads. The CA content is public.
-        "origin-pull-secret.yaml": [origin_pull_ca_secret(ctx, ctx["k8s_namespace"])],
+        "origin-pull-secret.yaml": [origin_pull_ca(ctx)],
         "edge-selfcheck-ingressroute.yaml": [edge_selfcheck_route(ctx)],
         "cloudflare-realip-plugin.yaml": [
             repo_plugin(ctx, "cloudflare-realip", "cloudflarerealip.go")

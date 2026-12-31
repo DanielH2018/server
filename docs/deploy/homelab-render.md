@@ -238,8 +238,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 | Module under `scripts/renderer/` | What it holds |
 |---|---|
 | `builders/workload.py` | a Deployment (`deployment`) and the workload shell it takes, a claim's volume, the env entry that reads a Secret key, the hardened container security context, container resources, the node preference, the required node pin and the linuxserver.io env |
-| `builders/edge.py` | a Service and the default Service (`service` takes a `namespace`), the IngressRoutes of an entry (`default_ingressroutes`) and of any other Service (`ingressroutes`), `route_tls`, the Service and EndpointSlice of a `host_backed` entry, the monitoring route (a second one takes a `door` suffix) and the caller fence |
-| `builders/route_copies.py` | the Middleware, TLSOption and origin-pull CA copies that a namespace with its own routes needs |
+| `builders/edge.py` | a Service and the default Service (`service` takes a `namespace`), the IngressRoutes of an entry (`default_ingressroutes`), the alias a route dials for a Service of another namespace (`alias_service`), `route_tls`, the Service and EndpointSlice of a `host_backed` entry, the monitoring route (a second one takes a `door` suffix) and the caller fence |
 | `builders/crowdsec.py` | the CrowdSec agent's init containers, sidecar and volumes |
 | `builders/wireguard.py` | the Mullvad WireGuard sidecar, with its netns-reset ConfigMap, volumes and sysctl |
 | `builders/servarr.py` | the \*arr Deployment, its exportarr sidecar and the Allowed Hosts env |
