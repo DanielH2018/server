@@ -106,6 +106,7 @@ Every `k3s` subcommand needs root.
     Go on only when both `s3://` and `file://` rows read `true` and the gates exit 0. A restore
     follows *Restoring* in [`docs/recovery/k3s-etcd-restore.md`](../k3s-etcd-restore.md): the S3 form passes
     the bare name, and the local form passes the file's full path.
+
 1. Open a root shell with `sudo -i` and keep it open. Every command from here up to the reboot
    runs in it, without `sudo`, unless its step names the `ubuntu` shell. The upgrade replaces
    sudo, so no step after this one depends on `sudo` working until the sudo check passes.
