@@ -8,7 +8,7 @@ sets). Run it on the rebuilt cluster after bring-up and before the first restore
 
 The gates, in the order the runbook gives them:
 
-  1. Both backup targets are armed and available. The four R2 volumes restore only from the
+  1. Both backup targets are armed and available. The daily-tier volumes restore only from the
      `r2` target, so a B2-only bring-up leaves them with nothing to restore from; and an armed
      target that is not `available` cannot list what it holds.
   2. The backupstore has synced. A new target syncs once by itself, and nothing syncs after that,

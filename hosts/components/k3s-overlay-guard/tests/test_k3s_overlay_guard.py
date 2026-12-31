@@ -10,6 +10,7 @@ Run: uv run pytest hosts/components/k3s-overlay-guard/tests/test_k3s_overlay_gua
 import re
 from typing import Any
 
+import _host_packages
 import pytest
 
 from lib import yaml_fast
@@ -17,7 +18,6 @@ from lib.estate import host_vars, shared_vars
 from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.repo_paths import REPO
-from renderer.renderer_lib import host as host_mode
 
 LOADER = REPO / "hosts/components/k3s-overlay-guard/files/k3s-overlay-guard"
 RULESET = "/usr/lib/homelab/k3s-overlay-guard.nft"
@@ -130,7 +130,7 @@ def node_host(request):
 
 @pytest.fixture(scope="module")
 def package(node_host):
-    return host_mode.render_host(node_host)
+    return _host_packages.package(node_host)
 
 
 def test_the_k3s_nodes_are_found():

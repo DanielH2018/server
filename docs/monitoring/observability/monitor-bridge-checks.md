@@ -33,9 +33,10 @@ internals page lists which checks each gate suppresses.
     `N8N_API_KEY` disables the check. An unreachable API, or a reply with no `data` list, is
     `down`.
 - **`arr_queue`** watches the Sonarr and Radarr `/api/v3/queue`.
-  - **Down when** an item has `trackedDownloadStatus == "warning"`, `trackedDownloadState ==
-    "importBlocked"`, or `importPending` with `statusMessages`. The message names the release and app.
-    A queue item that needs review pages on the cycle it is seen.
+  - **Down when** an item has `trackedDownloadStatus` `warning` or `error`, `trackedDownloadState`
+    `importBlocked` or `importFailed`, or `importPending` with `statusMessages`. The message names the
+    release and app. The check goes down on the cycle it sees the item, and the warning posts 15
+    minutes later. An item Sonarr holds only for a TBA title waits 48 hours.
   - **To fix:** open the app's queue and review the release. A poisoned release can sit seeding with
     nothing else reporting it.
   - **An unreachable app** waits `ARR_FETCH_CONSECUTIVE` (3 cycles, 15 minutes), because each
@@ -181,7 +182,7 @@ internals page lists which checks each gate suppresses.
   - **The floor** is about the fifth percentile of 95 runs on the pinned server 41671 (median 869
     Mbps). It also shows a pinned server that has gone bad.
   - A failed fetch waits `SPEEDTEST_CONSECUTIVE` cycles.
-  - The bridge must be in speedtest's `netpol_from` list in `hosts/daniel-box/vars.yml`.
+  - The bridge must be in the `netpol_from` list of speedtest's entry in `k8s/services.yml`.
   - It reads the REST API, not Prometheus, because the scrape has no result timestamp and needs a
     hand-set UI toggle (the `# DECIDED:` at the fetch in `checks/host_edge.py`).
 - **`wan_reachable`** is the gate for the internet checks. It fetches the two URLs of
@@ -197,8 +198,8 @@ internals page lists which checks each gate suppresses.
     `home_ips_discover.py`. A test holds the bridge's `WAN_PROBE_DEFAULT` to the same list.
   - An empty `WAN_PROBE_URLS` disables the gate.
 - **`discord`** verifies the two Discord webhooks with a GET, which posts no message:
-  `monitor_discord_webhook_url` for Alertmanager, and `discord_alert_webhook` for Flux errors,
-  promotion holds, host job failures and the Renovate digests.
+  `monitor_discord_webhook_url` for Alertmanager, and `discord_alert_webhook` for promotion
+  holds, Renovate reports, and the few host jobs and Claude Code units that report a failure at once.
   - **Down** if either is invalid, naming which. A rotated or deleted webhook otherwise makes those
     alerts fail silently.
   - **It also logs in to the alert email account** (`email_backstop`), so a revoked app password
@@ -233,15 +234,13 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 The rule files' comments and `DECIDED:` markers hold the reason for each threshold. `WorkloadLogErrors`
 is a Loki rule, so it never appears in Prometheus `ALERTS` and `probe.py health` cannot see it. Read
 `loki_prometheus_rule_*` and the ruler's notification counters instead. It fires above 20 matching
-lines per container in an hour.
+lines per container in an hour (60 for Soularr).
 
 `PiMemoryLow`, `PiDiskFull`, `PiFilesystemReadOnly` and `PiMetricsMissing` are separate Pi rules,
 because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 
 ## Check mechanics, and what set each number
 
-- The pod-count, target and route checks use `prom_vector()`, which keeps series labels, so the alert
-  names the failing one. The others use `prom_scalar()`.
 - **A `startup_grace` row holds nothing in the bridge.** Its rule carries `for: 10m`, which rides out
   the weekly reboot. The rules of the gates and their dependents carry it too, so one bad cycle never
   pages.

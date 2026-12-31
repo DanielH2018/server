@@ -46,77 +46,24 @@ repo with no policy file, only ancestry and the forge remove one. When no merged
 branch's name, the forge layer looks its tip up among merged PRs' commits, so a branch pushed
 to another PR's head counts as landed.
 
-A detached tree under `.claude/worktrees/` is removed only by ancestry: it must be clean,
-unlocked, a week old and its commit an ancestor of `origin/master`. A detached tree whose
-commit sits inside a squash-merged PR is not an ancestor, so the sweep keeps it.
+**The weekly timer removes finished trees.** A weekly timer on daniel-box and daniel-server,
+`homelab-worktree-sweep.timer`, runs `--prune`
+(`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2`). It removes a tree that is
+merged, clean and unlocked, then deletes its orphan session branch. It is the only automatic
+remover, so leave a finished tree to it.
 
-The pruner also reports landed work it never removes, judged by ancestry alone: a clean,
-unlocked, week-old tree outside `.claude/worktrees/`, and a branch outside the policy's
-`branch_prefixes` whose tip is on `origin/master`. `--brief` prints a count of each, and
-`--check` lists each one with the `git worktree remove` or `git branch -d` command that
-retires it.
+A tree stays while its session or any other program uses it. A prune that prints `kept <tree>: in
+use by a live process` is normal, and the next weekly run tries again. End that session, and never
+delete the folder by hand. `git worktree remove` refuses a locked tree.
 
-**`--prune` also deletes the orphan session branches.** Removing a worktree leaves its
-branch. A session branch is `worktree-<name>` from `EnterWorktree` or `claude/<name>` from the
-desktop app (`scripts/lib/worktree_owner.py:SESSION_BRANCH_PREFIXES`, which the policy's
-`branch_prefixes` repeats), and the sweep touches no other branch. It deletes a local branch
-only when all three hold:
-
-- no worktree holds it;
-- its work is on `origin/master` by the same four-layer ladder, the forge layer included, which
-  is what settles a squash-merged branch master has since drifted from;
-- the policy's `branch_holds` command does not print it. Here that command is
-  `scripts/dev/held_branches.py`, which prints the head of every open PR and every branch a
-  claim in the findings register names, stale claims included.
-
-A holds command that fails keeps every landed branch
-(`scripts/dev/tests/fanout/test_held_branches.py::test_main_fails_and_prints_no_branch_when_a_register_is_unread`).
-The sweep never deletes a remote branch. To list the branches on origin that no open PR, no claim
-and no Dependency Dashboard entry holds and that have had no commit for a week, run
-`uv run python scripts/dev/stale_branches.py`. `.github/workflows/stale-branches.yml` runs it
-weekly and keeps one issue open while it names a branch. It names the issues each batch branch
-carries and deletes nothing. To see what a sweep would delete and why, with a
-count of the branches it keeps under each reason, run `--check` with no branch:
+To see what a sweep would delete, and why each kept branch stays, run `--check` with no branch:
 
 ```bash
 uv run ~/.claude/hooks/prune-worktrees.py --check
 ```
 
-**A prune also repairs the shared object store.** Removing a worktree makes its branch's objects
-unreachable, and `git gc --auto` only runs once loose objects pass 6700 or packs pass 50 — so the
-churn accumulates below the threshold and `git fetch` warns about it. `--prune` and `--gc`
-both drop unreachable objects older than a day and remove git's stale gc log.
-A weekly timer on daniel-box and daniel-server, `homelab-worktree-sweep.timer`, runs
-`--require 3 --prune --brief`
-(`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2`), because a worktree-isolated
-session's git commands are refused against the primary checkout: the sessions that see the
-warning are the ones that cannot clear it. That timer is the only automatic remover. No
-SessionStart hook lists or removes a tree here, and the pruner's own SessionStart sweep stays
-out of this repo, for the reason in
-`hosts/components/worktree-sweep/templates/worktree-sweep.sh.j2:DECIDED: the weekly timer alone PRUNES`.
-
-**Locks.** A lock held by a *running* session is never overridden. A lock whose process is
-gone is ignored, because Claude Code does not release the lock when a session ends — which is
-why a worktree the current session still holds stays `keep` until that session exits. Nothing
-you can do from inside a worktree makes the pruner collect it. A fan-out batch's lock names
-its systemd unit, and it holds the tree while the unit runs
-(`scripts/lib/tests/git_and_gh/test_fanout_lock.py::test_a_merged_tree_whose_batch_unit_runs_is_kept`)
-and for a day after the lock was written (`scripts/lib/fanout_lock.py`).
-
-`git worktree remove` refuses outright while a worktree is locked, and unlocking is a separate
-step — a caller that skips the unlock and ignores the refusal reports success having removed
-nothing, so the pruner unlocks first.
-
-**Live processes.** A lock is not the only sign of use: a session can run from a tree whose
-lock names a dead pid, and deleting its `$CLAUDE_PROJECT_DIR` breaks every repo hook it runs.
-The pruner's `remove`, which `fanout.py place clean` calls too (`scripts/lib/worktrees.py`),
-refuses a tree that any live process has as its cwd or its `CLAUDE_PROJECT_DIR`. A prune prints
-`kept <tree>: in use by a live process: pid N (...); removed once it exits`. The pruner
-counts it as a skip, not a failure, so the weekly sweep still exits 0 and removes the tree the
-next week. Find that session and end it rather than deleting the directory by hand. The root
-helper behind `worktree-holders.socket` lets the check see another uid's processes. Without
-it, the check sees only the processes of the uid running the removal, plus another uid's
-process inside that uid's login slice.
+The sweep never deletes a branch on origin. `uv run python scripts/dev/stale_branches.py` lists the
+branches there that nothing holds.
 
 **A host with no pruner, or a stale one, fails loudly.** The timer exits 127 with no launcher,
 69 with no library and 78 when the deployed copy is older than `--require` names, and each

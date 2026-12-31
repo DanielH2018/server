@@ -51,10 +51,9 @@ merges it outside `land.sh`, runs `land.sh --regate <pr>` for it, then clears th
    Class-B cap denial surfaced as `cannot find volume.cfg in backupstore`, which reads as data
    loss. The daily drill's `last-success` stamp must be younger than
    `k3s_longhorn_restore_drill_max_age_days`, the same window backup health's check 7 pages
-   on. `docs/recovery/longhorn-disaster-recovery.md` names the two places the stamp lives. A stale stamp means: fix the drill first, or run it by hand
-   (an **operator-only** Job from the CronJob: `kubectl -n homelab create job
-   --from=cronjob/longhorn-restore-drill longhorn-restore-drill-manual-1`, outside the 12:10 and
-   14:10 UTC slots and after the 04:30 UTC weekly backup; `docs/hosts/k3s-node-plane-crons-and-incidents.md` has the pinned form).
+   on. The stamp is in the ConfigMap `longhorn-restore-drill-stamps`. A stale stamp means: fix the
+   drill first, or run it by hand (**operator-only**), with the plain run of
+   [Running the restore test by hand](../longhorn-disaster-recovery.md#running-the-restore-test-by-hand).
 3. **Every volume accounted for.** Attached or detached, and healthy (an idle volume reports
    `unknown`). A volume mid-attach, `degraded` or `faulted` before the hop cannot be told apart
    from upgrade damage after it.
@@ -187,8 +186,8 @@ through Flux. `k3s_longhorn_version` records where it stands. Four lessons carry
 
 Two node-CR conditions read `False` here and neither is an upgrade failure:
 
-- **`Multipathd=False`** — long-standing. `multipathd` runs, and the role blacklists Longhorn
-  devices from it (`/etc/multipath/conf.d/50-homelab-longhorn.conf`). Longhorn flags the daemon's presence regardless.
+- **`Multipathd=False`** — long-standing. `multipathd` runs, and the host package keeps it off
+  Longhorn's devices with `/etc/multipath/conf.d/50-homelab-longhorn.conf`. Longhorn flags the daemon's presence regardless.
 - **`KernelModulesLoaded=False`** — a node condition added in v1.10. It reports `dm_crypt`
   missing, which is only required for **encrypted** volumes. Nothing here uses volume
   encryption, so this is informational. It would become real if an encrypted StorageClass were

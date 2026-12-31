@@ -1,17 +1,15 @@
 """The three ratchets themselves, and the census of the tree that feeds them.
 
-`_ratchet.py` and `_ratchet_patches.py` hold the pure half — the allowlist parser, the two
-comparisons and the patch counter, and `_ratchet_rulings.py` measures a `DECIDED:` note. This
+`_ratchet.py` and `_ratchet_patches.py` hold the pure half — the allowlist parser, the
+comparison and the patch counter, and `_ratchet_rulings.py` measures a `DECIDED:` note. This
 module is the impure half that reads the working tree: the monkeypatch counts, the copied-test
 counts and the long-note counts. It sits beside the pure module rather than inside the test module so the `--tighten` writer
 (`scripts/dev/tighten_ratchets.py`) imports the SAME census the ratchet asserts on.
 Importing a `test_*.py` from a script would work under pytest and nowhere else.
 
-The reads of the merge base with `origin/master`, and the tests for all of this, stay in
-`tests/repo/ratchets/test_allowlist_ratchets.py`.
+The tests for all of this stay in `tests/repo/ratchets/test_allowlist_ratchets.py`.
 """
 
-import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -23,11 +21,6 @@ from dev.duplicate_tests import duplicate_groups, tracked_test_sources
 from lib.proc_testing import run
 
 HERE = REPO / "tests" / "repo"
-
-
-def run_git(*args: str) -> subprocess.CompletedProcess[str]:
-    """`git` in the repo root, never raising — the caller reads `returncode`."""
-    return run(["git", *args], cwd=REPO, check=False)
 
 
 PATCHES = Ratchet(

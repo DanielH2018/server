@@ -1,59 +1,46 @@
-"""Markdown extension: stamp every hand-written page with its age and its moved sources.
+"""Markdown extension: stamp every hand-written page with the date of its last change.
 
-The generated reference pages already say when they were built. This gives the other
-pages the equivalent, computed at build time from git so nothing is committed: the date of
-the page's last change, how many repo files it names, and which of those changed after it.
-`scripts/lib/doc_freshness.py` carries the definitions; `reference/freshness.py` renders
-the same numbers as one table across all pages, so a reader can go from "this page looks
-old" to "these are the pages to reread".
-
-Built at build time rather than committed for the same reason `build-info.json` is: a
-stamp that changes whenever any source changes would be a commit on nearly every cron run.
+The generated reference pages already say when they were built. This gives the other pages the
+equivalent, read from git at build time so nothing is committed.
 
 The footer is appended as Markdown so the theme styles it like the rest of the page;
 `assets/extra.css` mutes `.doc-freshness`.
 """
 
 import functools
-import posixpath
+import re
+from pathlib import Path
 
 from markdown import Extension, Markdown
 from markdown.preprocessors import Preprocessor
 
 from docs._site_page import current_page
-from lib.doc_freshness import (
-    PageFreshness,
-    is_hand_written,
-    last_change_dates,
-    page_freshness,
-)
-from lib.facts.citations import tracked_files
-
-TABLE = "reference/freshness.md"  # src_uri of the page reference/freshness.py writes
+from lib.git import git_stdout
 
 
-def footer(fresh: PageFreshness, table_link: str) -> str:
-    """The stamp for one page, as Markdown appended below a rule.
+@functools.cache
+def last_change_dates(repo: Path) -> dict[str, str]:
+    """The last-change date of every path in history.
 
-    Args:
-        fresh: the page's PageFreshness.
-        table_link: the freshness table's URL relative to this page.
+    One log over the whole history: a `git log -1` per page would start a process for each.
     """
-    changed = fresh.changed or "not committed"
-    parts = [f"Last content change: {changed}."]
-    if fresh.sources:
-        parts.append(f"Repo files this page names: {len(fresh.sources)}")
-        if fresh.moved:
-            listed = ", ".join(f"`{p}` ({d})" for p, d in fresh.moved)
-            parts[-1] += f", of which {len(fresh.moved)} changed since: {listed}."
-        else:
-            parts[-1] += ", none changed since."
-    parts.append(f"The [freshness table]({table_link}) ranks every page.")
-    return '\n\n---\n\n<p class="doc-freshness" markdown>' + " ".join(parts) + "</p>\n"
+    log = git_stdout("log", "--format=%cs", "--name-only", cwd=repo)
+    dates: dict[str, str] = {}
+    current = ""
+    for line in log.splitlines():
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", line):
+            current = line
+        elif line:
+            dates.setdefault(line, current)
+    return dates
 
 
-tracked_in = functools.cache(tracked_files)
-dates_in = functools.cache(last_change_dates)
+def is_hand_written(uri: str, text: str) -> bool:
+    """Whether the page at `uri` under docs/ is a live page that a person wrote."""
+    if uri.startswith("archive/"):
+        return False
+    # Only a frontmatter marker counts: a page about the generators names the key in prose.
+    return not re.match(r"---\n(?:.+\n)*?generated_from:", text)
 
 
 class Freshness(Preprocessor):
@@ -61,19 +48,17 @@ class Freshness(Preprocessor):
 
     def run(self, lines: list[str]) -> list[str]:
         site_page = current_page(self.md)
-        page = f"docs/{site_page.uri}"
         # The file and not `lines`: Zensical strips the frontmatter that marks a generated page.
         source = (site_page.docs / site_page.uri).read_text(encoding="utf-8")
-        if not is_hand_written(page, source):
+        if not is_hand_written(site_page.uri, source):
             return lines
-        repo = site_page.docs.parent
-        fresh = page_freshness(page, source, dates_in(repo), tracked_in(repo))
-        link = posixpath.relpath(TABLE, posixpath.dirname(site_page.uri) or ".")
-        body = "\n".join(lines).rstrip("\n")
-        return (body + footer(fresh, link)).split("\n")
+        dates = last_change_dates(site_page.docs.parent)
+        changed = dates.get(f"docs/{site_page.uri}", "not committed")
+        stamp = f'<p class="doc-freshness">Last content change: {changed}.</p>'
+        return ["\n".join(lines).rstrip("\n"), "", "---", "", stamp, ""]
 
 
 class FreshnessExtension(Extension):
     def extendMarkdown(self, md: Markdown) -> None:
-        # Ahead of md_in_html, which parses the footer's `markdown` attribute.
+        # Ahead of the step that takes raw HTML out of the text.
         md.preprocessors.register(Freshness(md), "page_freshness", 100)

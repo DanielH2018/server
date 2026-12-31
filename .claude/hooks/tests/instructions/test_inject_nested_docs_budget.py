@@ -15,13 +15,14 @@ _build, _mod = base._build, base._mod
 
 FOO_FILE = "k8s/roles/foo/templates/deployment.yaml.j2"
 BAR_DOC = "k8s/roles/bar/CLAUDE.md"
+BAR_FILE = "k8s/roles/bar/notes.txt"
 # About 2 KB, so it fits the session budget alone but not after `_spend_the_budget`.
 BAR_TEXT = (
     "# Bar\n\n## Bar rules\n\nthe bar body rule\n\n## Bar deploy\n\n"
     + "more bar text on this line\n" * 70
 )
 # Each rule's filler outgrows what `_spend_the_budget` leaves, so only the exemption inlines it.
-_RULE_FILLER = "a rule line that the budget alone would outline\n" * 40
+_RULE_FILLER = "a rule line that the budget alone would cut to a pointer\n" * 40
 SECRETS_RULE = '---\npaths:\n  - "secrets/**"\n---\n\n# Secrets body\n' + _RULE_FILLER
 GENERATED_RULE = (
     '---\npaths:\n  - "docs/**"\n---\n\n# Generated docs body\n' + _RULE_FILLER
@@ -44,16 +45,34 @@ def _spend_the_budget(repo, session="sess-a", agent_id=None):
 def _add_bar(repo):
     (repo / "k8s" / "roles" / "bar").mkdir()
     (repo / BAR_DOC).write_text(BAR_TEXT)
+    (repo / BAR_FILE).write_text("x\n")
 
 
-def test_a_role_doc_after_the_budget_is_spent_is_its_outline(repo):
+def test_a_role_doc_after_the_budget_is_spent_is_one_pointer(repo):
     _spend_the_budget(repo)
     _add_bar(repo)
-    context, chosen = _build(repo, f"cat {BAR_DOC}")
+    context, chosen = _build(repo, f"cat {BAR_FILE}")
     assert [d for d, _ in chosen] == [BAR_DOC]
-    assert "## Bar rules" in context and "## Bar deploy" in context
-    assert "the bar body rule" not in context
     assert f"Read `{BAR_DOC}`" in context
+    assert "## Bar rules" not in context and "the bar body rule" not in context
+    assert _build(repo, f"grep x {BAR_FILE}") == ("", [])
+
+
+def test_a_visible_write_after_a_budget_pointer_inlines_the_doc(repo):
+    """An inline interpreter does not show what it writes, so it stays with the pointer."""
+    _spend_the_budget(repo)
+    _add_bar(repo)
+    _build(repo, f"cat {BAR_FILE}")
+    assert _build(repo, f"python3 -c 'print(1)' {BAR_FILE}") == ("", [])
+    context, _ = _build(repo, f"sed -i s/x/y/ {BAR_FILE}")
+    assert "the bar body rule" in context
+
+
+def test_a_command_that_opens_the_doc_itself_gets_no_block_for_it(repo):
+    _add_bar(repo)
+    assert _build(repo, f"cat {BAR_DOC}") == ("", [])
+    context, _ = _build(repo, f"sed -i s/bar/baz/ {BAR_DOC}")
+    assert "the bar body rule" in context
 
 
 def test_the_secrets_rule_is_whole_on_a_grep_after_the_budget_is_spent(repo):
@@ -99,5 +118,5 @@ def test_the_secrets_rule_and_preamble_are_charged_to_the_session(repo):
     )
     _build(repo, "grep -c sops secrets/values/a.sops.env")
     context, chosen = _mod.build_context(f"cat {FOO_FILE}", str(repo), "sess-a")
-    assert [_mod._form(block) for _, _, block in chosen] == ["outline"]
+    assert [_mod._form(block) for _, _, block in chosen] == ["pointer"]
     assert "foo doc line" not in context

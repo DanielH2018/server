@@ -86,13 +86,11 @@ that aborted left four routes returning 5xx for 17 minutes.
 - 2026-12-25: W dropped to 90 seconds from at least 210. In 29 days about 613 soaks passed and one
   failed, on a crash older than the deploy. The soak also stopped failing a revision for a fault that
   predates it.
-- The Ansible deploy path is gone. The soak Job's script is
-  `scripts/renderer/job_files/flux_soak.py`, not the `k8s/roles/manifests/` path that *Governs*
-  names.
+- The Ansible deploy path is gone.
 
 ## Governs
 
 `governs:` names two markers, the one on W's length and the one on the soak's wait past W. The gates themselves have no
 single line. The Ansible gate lives in `scripts/diagnostics/probe.py health`
 and in the shared rollout tasks. The Flux gate lives in
-`k8s/roles/manifests/files/flux_soak.py` and in `promote.py verify`.
+`scripts/renderer/job_files/flux_soak.py` and in `promote.py verify`.

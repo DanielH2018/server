@@ -9,6 +9,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_unattended_upgrade.py
 
 import re
 
+import _host_packages
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -19,7 +20,7 @@ TIMER_DROPIN = "/usr/lib/systemd/system/apt-daily-upgrade.timer.d/50-homelab.con
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def _service(package: host_mode.Package) -> str:
@@ -69,4 +70,4 @@ def test_only_daniel_pi_runs_the_unattended_upgrade_without_minimal_steps(packag
     # fact: hosts/components/pi-tuning/CLAUDE.md#The weekly unattended upgrade's limits on daniel-pi0
     assert _minimal_steps(package) == "false"
     for host in ("daniel-box", "daniel-server"):
-        assert _minimal_steps(host_mode.render_host(host)) is None, host
+        assert _minimal_steps(_host_packages.package(host)) is None, host
