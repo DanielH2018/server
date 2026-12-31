@@ -88,7 +88,7 @@ def test_a_snapshot_is_ready_only_when_ready_to_use_is_exactly_true():
         },
     }
     assert LonghornSnapshot.from_item(item) == LonghornSnapshot(
-        "snap-1", "pvc-a", "2026-12-01T00:00:00Z", "daily-backup", False, True
+        "snap-1", "pvc-a", "2026-12-01T00:00:00Z", "daily-backup", True
     )
     item["status"]["readyToUse"] = "true"
     assert not LonghornSnapshot.from_item(item).ready

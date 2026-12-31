@@ -818,7 +818,7 @@ uv run python scripts/diagnostics/probe.py loki-query --since 24h '{container="l
 passes `k3s_longhorn_weekly_backup_max_age_hours` (198 h).
 
 To back up a volume before the job does, use *Create Backup* on the volume in the Longhorn UI.
-No RecurringJob prunes that backup: `scripts/backup/longhorn_reap.py backups --mode hand-made`
+No RecurringJob prunes that backup: `scripts/backup/longhorn_reap.py --mode hand-made`
 does.
 
 ## Assurance gap (known, narrowing)

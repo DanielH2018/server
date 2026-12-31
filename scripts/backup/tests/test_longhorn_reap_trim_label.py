@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The backups reaper reads the native trim's per-job label as no tier.
+"""The reaper reads the native trim's per-job label as no tier.
 
 A volume joins Longhorn's `trim` RecurringJob with the per-job label
 `recurring-job.longhorn.io/trim`, never with a `recurring-job-group.longhorn.io/trim` group
