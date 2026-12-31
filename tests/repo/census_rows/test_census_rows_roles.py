@@ -130,6 +130,11 @@ def _bespoke_policies_without_a_decision(subject: Subject) -> list[str]:
     ]
 
 
+def _tests_directories(rel: str) -> list[str]:
+    above = rel.split("/")[4:-1]
+    return [f"{rel} is in a `tests` directory"] if "tests" in above else []
+
+
 ROWS = (
     Census(
         name="no-role-ships-a-pytest-file",
@@ -165,6 +170,27 @@ ROWS = (
                 "k8s/roles/longhorn-reconcile/builder.py",
                 "k8s/roles/failed-pod-reaper/builder.py",
             }
+        ),
+    ),
+    Census(
+        name="no-role-keeps-a-tests-directory-under-files",
+        reason=(
+            "`role_paths.is_test_path` drops every path with a `tests` directory in it, so "
+            "`land.sh` reports nothing to deploy for a change there, and an image or a ConfigMap "
+            "that takes a folder of `files/` whole ships it all the same. Name the directory "
+            "for what it holds, such as `checks/`."
+        ),
+        files=lambda: _role_files("files"),
+        offence=lambda s: _tests_directories(s.rel),
+        count=lambda s: 1,
+        red=(Subject("k8s/roles/a/files/dbt/tests/shares.sql", ""),),
+        green=(
+            Subject("k8s/roles/a/files/dbt/checks/shares.sql", ""),
+            Subject("k8s/roles/a/files/tests.py", ""),
+        ),
+        min_matches=100,
+        must_find=frozenset(
+            {"k8s/roles/airflow/files/dbt/checks/assert_usage_shares_are_fractions.sql"}
         ),
     ),
     Census(

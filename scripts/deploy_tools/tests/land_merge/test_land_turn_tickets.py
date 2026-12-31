@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from _land_fakes import Fakes
-from deploy_tools.land_lib import line, turn
+from deploy_tools.land_lib import line, lock_files, turn
 from deploy_tools.land_lib.outcome import say
 
 HEAD = "a" * 40
@@ -20,11 +20,11 @@ _TIMEOUT_S = 10
 
 
 def _turn_dir() -> Path:
-    return Path(os.environ[turn.TURN_DIR_ENV])
+    return Path(os.environ[lock_files.TURN_DIR_ENV])
 
 
 def _lock() -> Path:
-    return _turn_dir() / turn.LOCK.name
+    return _turn_dir() / turn.LOCK_NAME
 
 
 def _landing(landing, pr: str, **tools):
@@ -100,8 +100,8 @@ def test_a_single_task_landing_takes_the_freed_turn_ahead_of_older_bulk_ones(lan
 
 
 def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):
-    line.here(_turn_dir() / line.DIR.name)("join", "7", HEAD, "1")
-    dead = _turn_dir() / line.DIR.name / "7"
+    line.here(_turn_dir() / line.DIR_NAME)("join", "7", HEAD, "1")
+    dead = _turn_dir() / line.DIR_NAME / "7"
 
     def sleep(_seconds: float) -> None:
         os.utime(dead, (0, 0))
@@ -116,19 +116,17 @@ def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):
 
 
 def test_a_landing_that_steps_out_of_the_turn_keeps_its_ticket(landing):
-    take = turn._taker("daniel-box")
-    assert take is not None
-    place = _turn_dir() / line.DIR.name / "7"
+    place = _turn_dir() / line.DIR_NAME / "7"
     tickets, stood = [], []
 
     def try_turn():
         # The place as it stands when the landing tries the lock.
         tickets.append(place.read_text().split()[1] if place.exists() else None)
-        return take()
+        return turn.try_take()
 
     def wait_outside() -> None:
         stood.append(place.exists())
-        line.here(_turn_dir() / line.DIR.name)("join", "8", HEAD, "")
+        line.here(_turn_dir() / line.DIR_NAME)("join", "8", HEAD, "")
 
     ln = _landing(landing, "7", try_turn=try_turn)
     with turn.held(ln) as take_turn:

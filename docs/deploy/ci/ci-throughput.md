@@ -361,8 +361,8 @@ outside the turn during a batch's run breaks that batch.
 
 ### The limit on live landings
 
-Every live landing polls GitHub on one token, so both hosts share one count of 6 live landings
-(`land_lib/core/queue_machine.py:SLOTS`). [Landing a Pull
+Every live landing polls GitHub on one token and runs on daniel-box, so one count of 6 covers them
+all (`land_lib/core/queue_machine.py:SLOTS`). [Landing a Pull
 Request](../landing/landing.md#the-landing-slots) has how a slot is held, and [GitHub API
 Quota](github-quota.md) the account-wide design.
 

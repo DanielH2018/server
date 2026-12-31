@@ -303,6 +303,23 @@ def test_an_unchanged_tag_that_is_not_ready_does_not_block_settled():
     assert result.verdict == "settled" and not result.widened
 
 
+def _broken_dependent_sim(last_good: str) -> Sim:
+    """bento-pdf moved and applied M; sonarr, which depends on it, is not Ready at M."""
+    sonarr = kustomization("sonarr", f"master@sha1:{M}", False)
+    sonarr["spec"] = {**sonarr.get("spec", {}), "dependsOn": [{"name": "bento-pdf"}]}
+    return _changed_set_sim(polls=[[*at(M, "bento-pdf"), sonarr]], last_good=last_good)
+
+
+def test_a_dependent_broken_before_the_merge_does_not_block_settled():
+    result = _broken_dependent_sim(last_good=M).wait()
+    assert result.verdict == "settled"
+    assert "sonarr was broken before this merge" in result.detail
+
+
+def test_a_dependent_blocks_settled_until_verify_has_passed_the_merge():
+    assert _broken_dependent_sim(last_good=P).wait().verdict == "gave-up"
+
+
 @pytest.mark.parametrize(
     ("applied", "ready"), [(M, False), (P, True)], ids=["not-ready", "before-the-merge"]
 )

@@ -38,8 +38,22 @@ exit 0
 """
 
 
+# Answers the one read the script makes, and nothing for a cluster without the Service.
+_KUBECTL = """#!/bin/bash
+[[ "$*" == "-n homelab get service mosquitto -o jsonpath={.spec.clusterIP}" ]] || exit 2
+[[ -n "$Z2M_STUB_CLUSTER_IP" ]] || exit 1
+printf '%s' "$Z2M_STUB_CLUSTER_IP"
+"""
+
+
 def _run(
-    tmp_path: Path, args: list[str], state: str, *, login: str | None = _LOGIN
+    tmp_path: Path,
+    args: list[str],
+    state: str,
+    *,
+    login: str | None = _LOGIN,
+    host: str = "broker.test",
+    cluster_ip: str = "",
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     login_file = tmp_path / "mqtt-agent.json"
     if login is not None:
@@ -48,13 +62,15 @@ def _run(
         tmp_path / "bin",
         mosquitto_pub=_MOSQUITTO_PUB,
         mosquitto_sub=_MOSQUITTO_SUB,
+        kubectl=_KUBECTL,
     )
     pub_args = tmp_path / "pub-args"
     sub_args = tmp_path / "sub-args"
     env = dict(
         os.environ,
         PATH=path_with(bin_dir),
-        Z2M_MQTT_HOST="broker.test",
+        Z2M_MQTT_HOST=host,
+        Z2M_STUB_CLUSTER_IP=cluster_ip,
         Z2M_MQTT_LOGIN=str(login_file),
         Z2M_READBACK_TIMEOUT="3",
         Z2M_STUB_STATE=state,
@@ -293,3 +309,26 @@ def test_reporting_mode_reports_the_bridge_error(tmp_path):
     )
     assert result.returncode == 1, result.stderr
     assert "configureReporting failed (Timeout)" in result.stderr
+
+
+def test_without_a_host_both_clients_dial_the_service_address(tmp_path):
+    # fact: k8s/roles/mosquitto/CLAUDE.md#mosquitto — the MQTT broker for zigbee2mqtt and Home Assistant
+    result, recorded = _run(
+        tmp_path,
+        ["Aqara FP300", "absence_delay_timer", "60"],
+        state=json.dumps({"absence_delay_timer": 60}),
+        host="",
+        cluster_ip="192.0.2.7",
+    )
+    assert result.returncode == 0, result.stderr
+    hosts = [recorded[i + 1] for i, arg in enumerate(recorded) if arg == "-h"]
+    assert hosts == ["192.0.2.7", "192.0.2.7"]
+
+
+def test_no_service_address_is_a_usage_error_and_publishes_nothing(tmp_path):
+    result, recorded = _run(
+        tmp_path, ["Aqara FP300", "absence_delay_timer", "60"], state="", host=""
+    )
+    assert result.returncode == 64
+    assert "no broker address" in result.stderr
+    assert recorded == []

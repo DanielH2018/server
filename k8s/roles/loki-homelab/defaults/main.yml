@@ -17,11 +17,6 @@ k8s_claims:
 
 loki_homelab_retention: 744h
 
-# The offline renderer has no fileglob, so a rule file not named in this list never reaches the
-# ruler.
-loki_homelab_rule_groups:
-  - homelab-logs
-
 loki_homelab_cpu_limit: "2"
 # The builder derives GOMEMLIMIT from this number.
 loki_homelab_mem_limit_mib: 2048

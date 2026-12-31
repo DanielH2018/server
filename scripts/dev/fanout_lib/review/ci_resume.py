@@ -60,6 +60,7 @@ from dev.fanout_lib.review.review_prompts import (
     ci_fix_review_prompt,
     unread_range,
 )
+from lib.git import past_a_fetch_race
 from dev.fanout_lib.review.review_record import (
     actionable,
     findings_of,
@@ -92,11 +93,9 @@ def _review(
     what = "the CI fix" if checks else "the commits pushed since the last review"
     after_it = f"A person must review the PR's commits after {before[:8]}"
     # The worktree lacks a head pushed from elsewhere, and a finding there would read as unverified.
-    fetched = pipe.run(
-        ["git", "-C", str(pipe.worktree), "fetch", "--quiet", "origin", branch,
-         f"refs/pull/{number}/head"],
-        None,
-    )  # fmt: skip
+    fetch = ["git", "-C", str(pipe.worktree), "fetch", "--quiet", "origin", branch,
+             f"refs/pull/{number}/head"]  # fmt: skip
+    fetched = past_a_fetch_race(lambda: pipe.run(fetch, None))
     if fetched.returncode != 0:
         when = " after the CI fix" if checks else ""
         why = f"the PR's head could not be fetched{when}, so no review read it"
