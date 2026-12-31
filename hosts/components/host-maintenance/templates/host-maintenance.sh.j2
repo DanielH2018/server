@@ -45,8 +45,9 @@ case "$JOB" in
     DEADLINE_S={{ checks["firmware-update"].deadline_s }}
     # `refresh --force`: a plain refresh exits non-zero when metadata is fresh, the normal weekly
     # case.
-    # Its failure is not the verdict; `update` uses the metadata on disk.
-    fwupdmgr refresh --force >/dev/null 2>&1
+    # Its failure is logged and is not the verdict; `update` uses the metadata on disk.
+    REFRESH_OUT=$(fwupdmgr refresh --force 2>&1) ||
+      echo "${JOB}: the metadata refresh failed: exit $?: ${REFRESH_OUT}"
     # `--no-reboot-check` because the weekly restart 30 minutes later commits the update.
     fwupdmgr update -y --no-reboot-check 2>&1
     RC=$?

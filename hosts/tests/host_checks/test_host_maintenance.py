@@ -86,6 +86,18 @@ def test_the_autoremove_job_runs_both_halves_and_names_the_failed_one(
     assert out.count("half failed") == 1
 
 
+def test_a_failed_firmware_refresh_is_logged_and_leaves_the_verdict(tmp_path):
+    stubs = {
+        "fwupdmgr": '[ "$1" = refresh ] && { echo "no network"; exit 1; }\nexit 2\n'
+    }
+    code, out, series = run_host_check(
+        tmp_path, SCRIPT, "firmware-update", stubs, "firmware-update"
+    )
+    assert "the metadata refresh failed: exit 1: no network" in out
+    assert series["homelab_check_success"] == "1"
+    assert code == 0
+
+
 def test_each_unit_runs_the_wrapper_with_the_check_its_rules_read():
     for check, (_, _, hosts) in JOBS.items():
         unit = f"/usr/lib/systemd/system/homelab-{check}.service"
