@@ -54,9 +54,15 @@
   `append_to_note`, `replace_section` and `move_note`
   (`k8s/roles/vault-mcp/files/vault_server.py`). Each tool is a plain `def`, and
   the MCP SDK runs each sync tool in a worker thread. An `async` tool runs on the event loop,
-  where a full-vault walk would stall `/health` past its readiness probe's 1s timeout. The
-  image builds from
-  `templates/Dockerfile.j2` and runs `files/vault_server.py` as `app.py`.
+  where a full-vault walk would stall `/health` past its readiness probe's 1s timeout.
+- **The image holds packages alone, and the code is a ConfigMap.** `templates/Dockerfile.j2`
+  holds the base and the pip packages.
+  `k8s/roles/vault-mcp/builder.py:script_configmap` ships `vault_server.py` and each module it
+  imports as `vault-mcp-script`, mounted at `/app`, two of them from `k8s/roles/homelab-mcp/files/`.
+  A code edit builds no image: it moves the restart checksum, which rolls the pod. A new pip package
+  goes in the Dockerfile and in the builder's `image_packages`, and the render fails on an import that
+  neither holds
+  (`scripts/lib/tests/script_census/test_import_closure.py::test_an_import_that_would_not_ship_is_refused`).
 - **`k8s/roles/vault-mcp/files/vault_notes.py:Vault` owns what Claude may not see.** A path
   segment that starts with `.` is hidden at any depth, whatever the list says. Each
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_exclude_paths` entry hides its folder by
@@ -65,7 +71,7 @@
   `NoteNotFound` as a missing one, and no walk follows a symlink. Every tool reads through
   `Vault`, so a tool that read `/vault` directly would skip the rule.
 - **`NoteNotFound` and `WriteRefused` are the only vault exceptions whose message the client reads.**
-  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer`, which this image carries,
+  `k8s/roles/homelab-mcp/files/refusing_server.py:RefusingServer`, which this pod mounts,
   reports those two types. Any other exception gives the client the tool's name alone and logs
   a traceback, so a new kind of refusal raises one of the two.
 - **Two writes add text, two change it, and the daemon pushes each to every device.**
