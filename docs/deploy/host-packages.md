@@ -960,16 +960,11 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     sudo --preserve-env=K3S_URL,K3S_TOKEN ./bootstrap-host.sh daniel-server
     ```
 
-1. Rebuild the initramfs and reboot, before the agent starts. The reboot does two things:
-    - It loads the i915 option the package ships. i915 loads from the initramfs, so
-      `/etc/modprobe.d/i915.conf` reaches it only then, and QuickSync needs the GuC firmware the
-      option enables.
-    - It brings up the static LAN address. The package's netplan pin activates only at boot, and
-      the agent's `node-ip` is `server_ip`, so an agent started on a DHCP address it does not
-      hold fails to join.
+1. Reboot before the agent starts. The reboot brings up the static LAN address. The package's
+   netplan pin activates only at boot, and the agent's `node-ip` is `server_ip`, so an agent
+   started on a DHCP address it does not hold fails to join.
 
     ```bash
-    sudo update-initramfs -u
     sudo reboot
     ```
 

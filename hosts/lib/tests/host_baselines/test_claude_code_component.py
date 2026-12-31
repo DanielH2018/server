@@ -1,7 +1,7 @@
 """daniel-server's Claude subjects ship in its host package.
 
-These tests hold the packaged unit names each unit points at, the units the package leaves
-disabled, and the sudoers grant it installs.
+These tests hold the packaged unit names each unit points at, the units the package enables, and
+the sudoers grant it installs.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_code_component.py
 """
@@ -31,13 +31,7 @@ def text(package, path: str) -> str:
     return package.files[path][0].decode()
 
 
-def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(
-    package, manifest
-):
-    assert f"{UNITS}/homelab-claude-rc.service" in package.files
-    assert "homelab-claude-rc.service" not in manifest["enable_links"]
-    assert "homelab-claude-rc-restart.timer" not in manifest["enable_links"]
-    assert manifest["units"]["homelab-claude-rc.service"] == {"policy": "manual"}
+def test_the_agents_units_are_enabled(manifest):
     assert {
         "homelab-claude-agent.service",
         "homelab-claude-cgroup-metrics.timer",
@@ -49,10 +43,6 @@ def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(
 
 def test_each_packaged_unit_names_its_packaged_sibling(package):
     # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-clone-sync`, `claude-dotfiles-sync`)
-    rc = text(package, f"{UNITS}/homelab-claude-rc.service")
-    assert "\nOnFailure=homelab-claude-rc-alert.service\n" in rc
-    restart = text(package, f"{UNITS}/homelab-claude-rc-restart.service")
-    assert "try-restart homelab-claude-rc.service\n" in restart
     timer = text(package, f"{UNITS}/homelab-claude-cgroup-metrics.timer")
     assert "\nUnit=homelab-claude-cgroup-metrics.service\n" in timer
     for sync in ("clone-sync", "dotfiles-sync"):

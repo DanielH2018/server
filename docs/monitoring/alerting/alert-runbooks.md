@@ -846,7 +846,7 @@ git tag -s -m "T2 config" t2-<n> origin/main
 git push origin t2-<n>
 ```
 
-The mirror runs every 15 minutes. `journalctl -t claude-dotfiles-mirror -n 1` then reads
+The mirror runs once an hour. `journalctl -t claude-dotfiles-mirror -n 1` then reads
 `verified tag t2-<n>`, and the alert clears.
 
 ### `ClaudeTriagePollNotReporting`

@@ -4,8 +4,8 @@
 #   - the agent user: homelab-claude-agent.service gives it its groups, home, identity and clone.
 #     Each host's package.yml declares the user to the users arm, because its uid differs per
 #     host, and ships the agent's per-uid login-slice cap;
-#   - the Remote Control host (homelab-claude-rc.service), installed but not enabled while
-#     claude_code_rc_enabled is false, its weekly restart and its failure page;
+#   - the Remote Control host (homelab-claude-rc.service), its weekly restart and its failure page,
+#     where claude_code_rc_enabled;
 #   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
 #   - the weekly update of the operator's Claude Code and the agent's;
 #   - the fleet and login-session caps, and the pytest fan-out cap;
@@ -19,9 +19,8 @@
 #     artifacts pod mounts;
 #   - alert-triggered triage, armed only in daniel-box's host_vars; the agent's peer key and ssh
 #     config on claude_agent_ssh_key_host, both in
-#     claude-agent-setup; its homelab-ui login; and its homelab-ui browser oneshot, which ships
-#     wherever the agent exists so that switching homelab-ui off takes it back. The operator
-#     config subset is not shipped.
+#     claude-agent-setup; and, where claude_code_agent_homelab_ui_enabled, its homelab-ui login and
+#     browser oneshot. The operator config subset is not shipped.
 #
 # Templates, scripts and defaults sit beside this file (`templates/`, `files/` and
 # `defaults/main.yml`); the renderer loads defaults/main.yml beneath the `defaults:` below. Each
@@ -106,16 +105,16 @@ files:
   - {src: templates/agent-authorized-keys.j2, dst: /usr/lib/homelab/claude-agent/authorized_keys, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/agent-ssh-config.j2, dst: /usr/lib/homelab/claude-agent/ssh-config, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled and inventory_hostname == claude_agent_ssh_key_host"}
   - {src: units/homelab-claude-agent.service.j2, dst: /usr/lib/systemd/system/homelab-claude-agent.service, when: "claude_code_agent_user_enabled"}
-  # Ships whatever claude_code_agent_homelab_ui_enabled says; switched off, the same script removes
-  # it.
-  - {src: templates/claude-agent-browser.sh.j2, dst: /usr/lib/homelab/claude-agent-browser, mode: "0755", when: "claude_code_agent_user_enabled"}
-  - {src: units/homelab-claude-agent-browser.service.j2, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.service, when: "claude_code_agent_user_enabled"}
-  - {src: units/homelab-claude-agent-browser.timer, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.timer, when: "claude_code_agent_user_enabled"}
-  - {src: templates/claude-rc.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc.service}
-  - {src: files/claude-rc-drop-redraw.sh, dst: /usr/lib/homelab/claude-rc/drop-redraw, mode: "0755"}
-  - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service}
-  - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service}
-  - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer}
+  # Switching homelab-ui off drops these three, and leaves the agent's Node tree, Chromium cache and
+  # `homelab-ui` registration for the operator to remove.
+  - {src: templates/claude-agent-browser.sh.j2, dst: /usr/lib/homelab/claude-agent-browser, mode: "0755", when: "claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled"}
+  - {src: units/homelab-claude-agent-browser.service.j2, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.service, when: "claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled"}
+  - {src: units/homelab-claude-agent-browser.timer, dst: /usr/lib/systemd/system/homelab-claude-agent-browser.timer, when: "claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled"}
+  - {src: templates/claude-rc.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc.service, when: "claude_code_rc_enabled"}
+  - {src: files/claude-rc-drop-redraw.sh, dst: /usr/lib/homelab/claude-rc/drop-redraw, mode: "0755", when: "claude_code_rc_enabled"}
+  - {src: units/homelab-claude-rc-alert.service, dst: /usr/lib/systemd/system/homelab-claude-rc-alert.service, when: "claude_code_rc_enabled"}
+  - {src: templates/claude-rc-restart.service.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.service, when: "claude_code_rc_enabled"}
+  - {src: templates/claude-rc-restart.timer.j2, dst: /usr/lib/systemd/system/homelab-claude-rc-restart.timer, when: "claude_code_rc_enabled"}
   - {src: templates/claude-update.sh.j2, dst: /usr/lib/homelab/claude-update, mode: "0755", when: "claude_code_update_enabled"}
   - {src: templates/claude-update-agent.sh.j2, dst: /usr/lib/homelab/claude-update-agent, mode: "0755", when: "claude_code_update_enabled and claude_code_agent_user_enabled"}
   - {src: units/homelab-claude-update.service.j2, dst: /usr/lib/systemd/system/homelab-claude-update.service, when: "claude_code_update_enabled"}
@@ -208,14 +207,16 @@ files:
   - {src: templates/50-claude-triage.rules.j2, dst: /usr/share/polkit-1/rules.d/50-claude-triage.rules, when: "claude_code_agent_user_enabled and claude_code_triage_enabled"}
 units:
   # A restart drops every session the host runs, so a changed unit waits for the operator.
-  homelab-claude-rc.service: {policy: manual}
+  homelab-claude-rc.service: {policy: manual, when: claude_code_rc_enabled}
   # Started by claude-triage@ for one episode's session; a package install never starts it.
   homelab-claude-triage-session.service:
     policy: manual
     when: claude_code_agent_user_enabled and claude_code_triage_enabled
 enable:
   homelab-claude-agent.service: {target: multi-user.target, when: claude_code_agent_user_enabled}
-  homelab-claude-agent-browser.timer: {target: timers.target, when: claude_code_agent_user_enabled}
+  homelab-claude-agent-browser.timer:
+    target: timers.target
+    when: claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled
   homelab-claude-rc.service: {target: multi-user.target, when: claude_code_rc_enabled}
   homelab-claude-rc-restart.timer: {target: timers.target, when: claude_code_rc_enabled}
   homelab-claude-update.timer: {target: timers.target, when: claude_code_update_enabled}
@@ -258,7 +259,9 @@ checks:
     about: Posts each guardrail change to Discord. Down means it could not read a path, render the dotfiles or post, so a change reaches nobody.
   claude-dotfiles-mirror:
     timer: homelab-claude-dotfiles-mirror.timer
-    on_calendar: "*-*-* *:07/15:00"
+    on_calendar: "*-*-* *:07:00"
+    # Two periods and 300s.
+    deadline_s: 7500
     about: Verifies each dotfiles tag. Down means the fetch failed, or the newest tag is unsigned, wrongly signed or off the verified line.
   # Each host's slot is after the weekly reboot and its promotion window, in the hours with the
   # fewest landings, and before Monday's homelab-claude-rc-restart, which moves the phone host to
@@ -270,12 +273,12 @@ checks:
     deadline_s: 612000
     about: The weekly Claude Code update. Down means it failed or the new version does not start. On daniel-server, also no good daniel-box run.
   # Four minutes after each run of claude-dotfiles-mirror. A run may take 10 minutes, on top of
-  # the 2100s a check every 15 minutes gets. A run whose render matches what is published writes
+  # the 7500s an hourly check gets. A run whose render matches what is published writes
   # nothing, so the period only bounds how long a newly verified tag or a changed overlay waits.
   claude-config-render:
     timer: homelab-claude-config-render.timer
-    on_calendar: "*-*-* *:11/15:00"
-    deadline_s: 2700
+    on_calendar: "*-*-* *:11:00"
+    deadline_s: 8100
     about: Renders the settings the triage and Renovate sessions read. Only a clean run reports.
   # A merge that touches only the hook shim's or homelab-ui launcher's code ships no package
   # version, so the period bounds how long the agent runs the old copy.

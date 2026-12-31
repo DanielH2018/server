@@ -42,8 +42,8 @@ updates it.
   back means removing its entries from `component.yml`. The agent user is the one
   exception: the users arm takes no `when:`, so switching the agent off means deleting the
   host's `users:` entry, which the arm then expires. A test holds the two together.
-- **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
-  false, and reconcile never restarts it (`policy: manual`).
+- **The Remote Control host ships only where `claude_code_rc_enabled` is true**, and reconcile
+  never restarts it (`policy: manual`).
 - **Two keys log in to the agent, both from daniel-box alone.** The operator's machine key
   (`ssh_machine_key` in `hosts/daniel-box/vars.yml`) logs in on both hosts. The agent's own peer
   key logs in where `claude_agent_ssh_login_enabled` is true. The package cannot read that key, so
@@ -80,8 +80,9 @@ updates it.
 - **The homelab-ui browser is `homelab-claude-agent-browser.service`**, a oneshot run as the
   agent, which `homelab-claude-agent-browser.timer` starts 10 minutes after boot and every six
   hours. Its script installs the pinned Node and `@playwright/mcp` and registers the
-  MCP server, or removes all of it while `claude_code_agent_homelab_ui_enabled` is false. The
-  timer ships wherever the agent exists, so the way out runs, and a pin bump or a failed run
+  MCP server. The browser ships only where `claude_code_agent_homelab_ui_enabled` is true.
+  Switching the variable off drops the units and the login link, and leaves the Node tree, the
+  Chromium cache and the registration for the operator to remove. A pin bump or a failed run
   converges on the next run. The Node and `@playwright/mcp` pins are in the component's
   `defaults:`, where Renovate and `asset_pins.py --refresh node` read them.
 - **Triage's token is a `LoadCredential=` file, `/etc/claude-triage/oauth-token`,** which only
@@ -316,7 +317,7 @@ it off on daniel-server.
 ## Autonomous-role contract (`claude-config-render`, T2's Claude Code config from the verified tag)
 
 `homelab-claude-config-render.timer` runs
-`hosts/components/claude-code/files/claude_config_render.py` on daniel-box every 15 minutes, in
+`hosts/components/claude-code/files/claude_config_render.py` on daniel-box once an hour, in
 two steps of one unit.
 
 - **Scope:** `render` runs as `claude-triage-render`, which no session runs as, with no network

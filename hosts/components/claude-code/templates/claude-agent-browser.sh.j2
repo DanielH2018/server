@@ -5,11 +5,7 @@
 # Usage: claude-agent-browser [-h|--help]
 # Takes no arguments. Running it by hand as {{ claude_code_agent_user }} applies every step below.
 #
-{% if claude_code_agent_homelab_ui_enabled %}
 # Only the pinned Node tree stays: a bump removes the previous one.
-{% else %}
-# Switched off here: removes the agent's `homelab-ui` registration, Node trees and Chromium cache.
-{% endif %}
 # Root never runs this, so no step acts as root on a path the agent controls.
 set -euo pipefail
 
@@ -32,7 +28,6 @@ registered() {
     "$home/.claude.json" 2> /dev/null || true
 }
 
-{% if claude_code_agent_homelab_ui_enabled %}
 version={{ claude_code_agent_node_version }}
 tree="node-v$version-linux-x64"
 mkdir -p "$node_dir"
@@ -69,9 +64,3 @@ if [ "$live" != "$want" ]; then
   "$claude" mcp add-json --scope user homelab-ui "$(jq -nc --arg command "$launcher" \
     --arg node_bin "$node_bin" '{type: "stdio", command: $command, args: [], env: {NODE_BIN: $node_bin}}')"
 fi
-{% else %}
-if [ -n "$(registered)" ] && [ -x "$claude" ]; then
-  "$claude" mcp remove --scope user homelab-ui
-fi
-rm -rf "$node_dir" "$home/.cache/ms-playwright"
-{% endif %}
