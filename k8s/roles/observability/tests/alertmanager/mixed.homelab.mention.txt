@@ -1,1 +1,1 @@
-@everyone
+@everyone longhorn: volume jellyfin-config is degraded. (2 alerts)

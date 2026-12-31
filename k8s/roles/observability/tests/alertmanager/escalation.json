@@ -1,5 +1,5 @@
 {
-  "receiver": "email",
+  "receiver": "critical",
   "status": "firing",
   "groupLabels": {"alertname": "WarningUnresolved", "escalated_from": "SystemdUnitsFailed"},
   "commonLabels": {"alertname": "WarningUnresolved", "check": "systemd-units", "escalated_from": "SystemdUnitsFailed", "service": "alert-escalation", "severity": "critical"},

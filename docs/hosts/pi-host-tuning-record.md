@@ -271,8 +271,7 @@ boot.
   after the reboot's slot opens misses it, and the kernel boots a week later.
 - `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
 
-Alertmanager mutes every daniel-pi0 alert from 06:00 until the `weekly-reboot` mute opens at 07:25. A
-fault that lasts still pages when that mute closes at 08:15. To install a kernel by hand, run
+Alertmanager does not mute the install, so a daniel-pi0 alert that fires during it posts. To install a kernel by hand, run
 `sudo systemctl start homelab-kernel-upgrade` on the Pi from a LAN session, then reboot. To pause the
 timer, run `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it, `unmask` it and
 then `start` it.

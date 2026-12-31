@@ -1,5 +1,5 @@
 {
-  "receiver": "discord",
+  "receiver": "critical",
   "status": "firing",
   "groupLabels": {"alertname": "HostReconcileFailed", "service": "daniel-server"},
   "commonLabels": {"alertname": "HostReconcileFailed", "service": "daniel-server", "severity": "critical"},

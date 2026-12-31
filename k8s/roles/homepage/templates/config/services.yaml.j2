@@ -68,7 +68,7 @@
                       Content-Type: application/json
                       Remote-User: homepage
                   requestBody:
-                      filters: ["@state=active", "@receiver!=blackhole", "@receiver!=email", "severity={{ severity }}"]
+                      filters: ["@state=active", "@receiver!=blackhole", "severity={{ severity }}"]
                       defaultGroupLimit: 1
                   refreshInterval: 60000
                   mappings:

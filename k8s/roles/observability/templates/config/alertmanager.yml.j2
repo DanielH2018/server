@@ -8,67 +8,20 @@
   allowance, counted in minutes from Sunday 00:00. Alertmanager's `times` cannot cross
   midnight (`end_time` stops at 24:00), so a window that does is split into one entry per day.
   tests/services/alertmanager/test_alertmanager_reboot_mute.py holds it to that sum.
-
-  The `pi-kernel-upgrade` mute opens when daniel-pi0's kernel install starts,
-  `pi_kernel_upgrade_lead_minutes` before the reboot's cron (homelab-kernel-upgrade.timer.j2 reads
-  the same variable), and closes where `weekly-reboot` opens. Only the daniel-pi0 route carries it.
 #}
 {% set reboot_cron = (weekly_reboot_weekday | int) * 1440 + (weekly_reboot_hour | int) * 60 + (weekly_reboot_minute | int) %}
 {% set mute_opens = reboot_cron - (weekly_reboot_mute_lead_minutes | int) %}
 {% set mute_closes = mute_opens + (weekly_reboot_mute_lead_minutes | int) + (weekly_reboot_shutdown_delay_minutes | int) + (weekly_reboot_mute_recovery_minutes | int) %}
-{% set mutes = namespace(by_name={}) %}
-{% for name, opens, closes in [
-     ("weekly-reboot", mute_opens, mute_closes),
-     ("pi-kernel-upgrade", reboot_cron - (pi_kernel_upgrade_lead_minutes | int), mute_opens),
-   ] %}
-{%   set window = namespace(entries=[]) %}
-{%   for day in range(opens // 1440, (closes - 1) // 1440 + 1) %}
-{%     set starts = [opens, day * 1440] | max - day * 1440 %}
-{%     set ends = [closes, (day + 1) * 1440] | min - day * 1440 %}
-{%     set window.entries = window.entries + [{
-         "weekday": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][day % 7],
-         "start_time": "%02d:%02d" | format(starts // 60, starts % 60),
-         "end_time": "%02d:%02d" | format(ends // 60, ends % 60),
-       }] %}
-{%   endfor %}
-{%   set mutes.by_name = dict(mutes.by_name, **{name: window.entries}) %}
+{% set window = namespace(entries=[]) %}
+{% for day in range(mute_opens // 1440, (mute_closes - 1) // 1440 + 1) %}
+{%   set starts = [mute_opens, day * 1440] | max - day * 1440 %}
+{%   set ends = [mute_closes, (day + 1) * 1440] | min - day * 1440 %}
+{%   set window.entries = window.entries + [{
+       "weekday": ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"][day % 7],
+       "start_time": "%02d:%02d" | format(starts // 60, starts % 60),
+       "end_time": "%02d:%02d" | format(ends // 60, ends % 60),
+     }] %}
 {% endfor %}
-{# The grouping routes nest a copy because Alertmanager groups per route and an alert stops at the
-   first match.
-   A warning that holds by design carries escalate="false" and repeats daily.
-   `pace` holds the ordinary warnings of a flapping subject to one message per interval after
-   the first, and `warning_group_by` groups them. A critical takes neither.
-   A new group of warnings waits 15 minutes before its first message, so a warning that clears
-   inside it posts nothing. A critical inherits the `group_wait` of the route that nests it.
-   A critical posts through `discord` and every other alert through `discord-warnings`, which
-   sends no resolved message. The two critical routes stop a critical before the catch-all, so
-   no group holds both. #}
-{% macro paging_routes(mute=["weekly-reboot"], pace=none, warning_group_by=none) %}
-- matchers: ['severity="warning"', 'escalate="false"']
-  receiver: discord-warnings
-  repeat_interval: 24h
-  group_wait: 15m
-  mute_time_intervals: [{{ mute | join(", ") }}]
-- matchers: ['severity="critical"']
-  receiver: discord
-  continue: true
-  mute_time_intervals: [{{ mute | join(", ") }}]
-- matchers: ['severity="critical"']
-  receiver: email
-  mute_time_intervals: [{{ mute | join(", ") }}]
-- receiver: discord-warnings
-  mute_time_intervals: [{{ mute | join(", ") }}]
-  group_wait: 15m
-{%   if warning_group_by %}
-  group_by: [{{ warning_group_by | join(", ") }}]
-{%   endif %}
-{%   if pace %}
-  group_interval: {{ pace }}
-{%   endif %}
-{%- endmacro %}
-{# daniel-pi0's alerts clear and fire again within minutes while it is short of memory. #}
-{% set pi_pace = "30m" %}
-{% set pi_mutes = ["weekly-reboot", "pi-kernel-upgrade"] %}
 global:
   resolve_timeout: 5m
   # Gmail on 465. Port 465 is implicit TLS, which Alertmanager picks from the port alone.
@@ -81,20 +34,20 @@ templates:
   - homelab.tmpl
 # Routes that page carry this mute, except the Watchdog's and the mute="false" one.
 time_intervals:
-{% for name, entries in mutes.by_name | dictsort %}
-  - name: {{ name }}
+  - name: weekly-reboot
     time_intervals:
-{%   for entry in entries %}
+{% for entry in window.entries %}
       - weekdays: [{{ entry.weekday }}]
         times:
           - start_time: "{{ entry.start_time }}"
             end_time: "{{ entry.end_time }}"
         location: {{ weekly_reboot_timezone }}
-{%   endfor %}
 {% endfor %}
+# A group is one alert, or one check or escalated warning of a general one. `service` is left out,
+# so one alert on several services is one message.
 route:
-  receiver: discord
-  group_by: [alertname, service]
+  receiver: critical
+  group_by: [alertname, check, escalated_from]
   group_wait: 30s
   # Bounds a resolved notice's delay. AlertmanagerNotificationsRateLimited's window derives from it.
   group_interval: 2m
@@ -115,92 +68,46 @@ route:
     # escalation still pages.
     - matchers: ['alertname="SystemdUnitsFailed"', 'unit=~"(homelab-(builder|promote-window-end|renovate-agent|repo-sign)|(claude-triage|homelab-claude-land)@.*)[.]service"']
       receiver: blackhole
-    # A drill alert fails a health gate on purpose and pages nobody, so it sits ahead of both
-    # critical routes.
+    # A drill alert fails a health gate on purpose and pages nobody, so it sits ahead of every
+    # critical route.
     - matchers: ['drill="true"']
       receiver: blackhole
-    # A critical on one event carries mute="false" and posts when it fires, reboot or not.
+    # A critical on one event carries mute="false" and posts when it fires, reboot or not. It
+    # clears with its window, so its receiver posts nothing about that.
     - matchers: ['mute="false"']
-      group_by: [alertname]
-      routes:
-        {{ paging_routes(mute=[]) | indent(8) }}
-    # One message per escalated warning, listing each service it escalated for. `check` splits
-    # the general check rules as the host-plane route below does.
-    - matchers: ['alertname="WarningUnresolved"']
-      group_by: [alertname, escalated_from, check]
-      routes:
-        {{ paging_routes() | indent(8) }}
-    # daniel-pi0's Sunday kernel install saturates its SD card, so the Pi's own alerts also take
-    # the `pi-kernel-upgrade` mute. One fault on it fires several of its warnings, so they share
-    # one message.
-    - matchers: ['service="daniel-pi0"']
-      group_by: [alertname]
-      routes:
-        {{ paging_routes(pi_mutes, pace=pi_pace, warning_group_by=["service"]) | indent(8) }}
-    # An edge or DNS fault fails many probes at once, so one message lists every service.
-    - matchers: ['alertname="IngressProbeFailed"']
-      group_by: [alertname]
-      routes:
-        {{ paging_routes() | indent(8) }}
+      receiver: critical-event
     # A probe that recovers within this wait posts nothing. The wait sits here and not in the
     # rule's `for:`, because the deploy soak takes its length from the longest such `for:`.
     - matchers: ['alertname="IngressProbeFailedCritical"']
+      receiver: critical
       group_wait: 2m30s
-      routes:
-        {{ paging_routes() | indent(8) }}
+      mute_time_intervals: [weekly-reboot]
+    - matchers: ['severity="critical"']
+      receiver: critical
+      mute_time_intervals: [weekly-reboot]
+    # Every route below waits 15 minutes before a group's first message, so a warning that clears
+    # inside that posts nothing. A warning that holds by design carries escalate="false".
+    - matchers: ['escalate="false"']
+      receiver: warning
+      group_wait: 15m
+      repeat_interval: 24h
+      mute_time_intervals: [weekly-reboot]
     # A node or storage fault breaks many workloads at once, and one broken workload fires several
     # of these, so they share one message.
     - matchers: ['alertname=~"K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']
-      routes:
-        {{ paging_routes(warning_group_by=["severity"]) | indent(8) }}
-    # One stalled Kustomization holds back the ones that depend on it, and they turn not ready one
-    # by one.
-    - matchers: ['alertname="FluxNotReady"']
-      routes:
-        {{ paging_routes(pace="30m") | indent(8) }}
-    # A host-plane rule carries its host as `service`, so grouping without it sends one fault on
-    # every host as one message. CheckFailed and CheckNotReporting cover every host check, so
-    # `check` gives each check a message of its own.
-    - matchers: ['service=~"{{ observability_expected_hosts | list | sort | join('|') }}"']
-      group_by: [alertname, check]
-      routes:
-        {{ paging_routes() | indent(8) }}
-    {{ paging_routes() | indent(4) }}
-# A bridge row behind a reachability gate exports 0 while the gate reads down, and its rule
-# carries `requires`; the gate's rule sources the inhibit, with no `equal` list.
+      receiver: warning
+      group_by: [severity]
+      group_wait: 15m
+      mute_time_intervals: [weekly-reboot]
+    - receiver: warning
+      group_wait: 15m
+      mute_time_intervals: [weekly-reboot]
 # Inhibition runs before routing, so a source and target must both be shadow or both live.
 inhibit_rules:
-  - source_matchers: ['alertname="WANUnreachable"']
-    target_matchers: ['requires="wan"']
-  # The same shape for B2: one cap breach pages once, and `b2_storage` is the dependent.
-  - source_matchers: ['alertname="B2Unreachable"']
-    target_matchers: ['requires="b2"']
   # A spent cap also fails weekly backups and their jobs. Both classes look back 24h, so the
   # backup check still pages once B2 answers again.
   - source_matchers: ['alertname="B2Unreachable"']
     target_matchers: ['alertname="LonghornBackupHealthFailed"', 'detail=~"errored-backups|failed-jobs"']
-  # A host check's own NotReporting alert outranks the catch-all deadman. Both compare
-  # the same timestamp with the same deadline, and HostCheckOverdue's `for: 2m` outlasts the
-  # evaluation interval by which a pair in another rule group can lag it, so the source is cached
-  # before the target fires. `equal` keeps another check or another host's copy paging.
-  - source_matchers: ['alertname=~".+NotReporting"']
-    target_matchers: ['alertname="HostCheckOverdue"']
-    equal: [check, origin]
-  # One dead blackbox_exporter pages once. A single dead target still pages through
-  # ScrapeTargetDown, since BlackboxExporterDown fires only when every ingress target reads 0.
-  # Both probe jobs scrape that one exporter.
-  # No `equal` list: the source is a `max()` carrying neither `job` nor `instance`.
-  - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
-  # `equal` keeps the other controllers paging, and keeps the absent() arm (no `instance`) from
-  # holding any scrape page.
-  - source_matchers: ['alertname="FluxControllerDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job="flux"']
-    equal: [job, instance]
-  # AutofixBridgeDown holds the same-job ScrapeTargetDown warning so one outage pages once.
-  # No `equal` list: one target, and the source's absent() arm carries only `job`.
-  - source_matchers: ['alertname="AutofixBridgeDown"']
-    target_matchers: ['alertname="ScrapeTargetDown"', 'job="autofix-bridge"']
   # A failing triage poll pages once, as its SystemdUnitsFailed; a stopped timer fails no unit,
   # so ClaudeTriagePollNotReporting still pages.
   # `equal` names `origin` alone, because the source's `check` is `systemd-units`.
@@ -209,18 +116,8 @@ inhibit_rules:
     equal: [origin]
   # Prometheus cannot see an inhibit, so a held warning still escalates into WarningUnresolved
   # after 48h, naming it in `escalated_from`.
-  # Each rule below repeats one above for that escalation (test_warning_escalation_exemptions.py
-  # fails one that is missing); a `requires` target needs none.
-  - source_matchers: ['alertname=~".+NotReporting"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="HostCheckOverdue"']
-    equal: [check, origin]
-  - source_matchers: ['alertname="BlackboxExporterDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job=~"blackbox-ingress|blackbox-extra"']
-  - source_matchers: ['alertname="FluxControllerDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="flux"']
-    equal: [job, instance]
-  - source_matchers: ['alertname="AutofixBridgeDown"']
-    target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ScrapeTargetDown"', 'job="autofix-bridge"']
+  # The rule below repeats the one above for that escalation
+  # (test_warning_escalation_exemptions.py fails one that is missing).
   - source_matchers: ['alertname="SystemdUnitsFailed"', 'unit="homelab-claude-triage-poll.service"']
     target_matchers: ['alertname="WarningUnresolved"', 'escalated_from="ClaudeTriagePollNotReporting"']
     equal: [origin]
@@ -240,8 +137,8 @@ receivers:
         # labels or URLs.
         payload:
           status: '{% raw %}{{ .Status }}{% endraw %}'
-{# Two receivers on one webhook, because `send_resolved` belongs to the receiver. #}
-{% for name, resolved in [("discord", "true"), ("discord-warnings", "false")] %}
+{# Three receivers on one webhook, because `send_resolved` belongs to the receiver. #}
+{% for name, resolved, mails in [("critical", "true", true), ("critical-event", "false", true), ("warning", "false", false)] %}
   - name: {{ name }}
     discord_configs:
       - webhook_url_file: /etc/alertmanager/discord-webhook-url
@@ -249,14 +146,15 @@ receivers:
         content: '{% raw %}{{ template "homelab.mention" . }}{% endraw %}'
         title: '{% raw %}{{ template "homelab.title" . }}{% endraw %}'
         message: '{% raw %}{{ template "homelab.message" . }}{% endraw %}'
-{% endfor %}
-  - name: email
+{%   if mails %}
     email_configs:
       - to: "{{ email }}"
         send_resolved: false
         headers:
-          Subject: '{% raw %}{{ template "homelab.title" . }}{% endraw %}'
+          Subject: '{% raw %}{{ template "homelab.headline" . }}{% endraw %}'
         text: '{% raw %}{{ template "homelab.email" . }}{% endraw %}'
         # Empty drops the default HTML part, so the email is the plain-text Discord body without
-        # Markdown and with UTC times.
+        # Markdown and with Central times.
         html: ''
+{%   endif %}
+{% endfor %}

@@ -694,6 +694,7 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   | `K8sDeploymentZeroAvailable` | `triage` | A Deployment with no available replica |
   | `K8sContainerCrashLooping` | `triage` | A crash-looping container |
   | `ScrapeTargetDown` | `triage` | A scrape target |
+  | `FluxControllerDown`, `AutofixBridgeDown`, `MonitorBridgeDown`, `BlackboxExporterDown` | `triage` | An exporter or controller that `ScrapeTargetDown` leaves to its own alert |
   | `SystemdUnitsFailed` | `none` | A host unit. A failed triage unit raises it, and `homelab-alert@` already pages the unit |
   | `ClaudeTriageNotDiagnosing` | `none` | Triage itself, which cannot diagnose its own failure |
   | `ScrapeTargetDown:daniel-pi0` | `none` | The Pi's scrape targets. They fall together when the Pi runs out of memory, and the session does not reach the Pi |

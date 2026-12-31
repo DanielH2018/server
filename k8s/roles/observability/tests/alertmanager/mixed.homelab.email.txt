@@ -1,17 +1,10 @@
-FIRING (2)
-
 CRITICAL: longhorn: volume jellyfin-config is degraded.
 jellyfin-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
-Started 2026-10-24 14:03 UTC
+Started Sat Oct 24, 9:03 AM CDT
 
 CRITICAL: longhorn: volume sonarr-config is degraded.
 sonarr-config has fewer healthy replicas than it asks for. Read `kubectl -n longhorn-system get volumes.longhorn.io` for its robustness.
-Started 2026-10-24 14:05 UTC
+Started Sat Oct 24, 9:05 AM CDT
 Runbook: https://docs.example.com/recovery/longhorn-disaster-recovery/
 
 Karma: https://karma.daniel-hunter.com/?q=alertname%3DLonghornVolumeDegraded&q=service%3Dlonghorn
-
-RESOLVED (1)
-
-longhorn: volume radarr-config is degraded.
-Cleared 2026-10-24 14:10 UTC, after starting 2026-10-24 13:40 UTC
