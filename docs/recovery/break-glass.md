@@ -32,6 +32,7 @@ them. None has been run from end to end. *Documented vs drilled* has the evidenc
 1. [One app is broken, or lost its data](longhorn-disaster-recovery.md#restoring-one-claim-on-a-healthy-cluster): partly
 1. [Your own computer is dead or lost](#scenario-the-laptopmachine-holding-your-working-access-is-dead-the-lab-hosts-are-fine): never
 1. [The password vault does not answer](#scenario-the-password-vault-is-unreachable): partly
+1. [The Zigbee radio is dead](zigbee-radio.md): never
 
 ## Reading the runbooks when the docs site is down
 

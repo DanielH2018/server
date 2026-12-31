@@ -174,7 +174,7 @@ def test_the_unit_posts_the_built_page_or_the_plain_one(
     config.write_text(f"STATE_DIR={tmp_path}\nREPORT_BASE_URL={BASE}\n")
     _Webhook.posts.clear()
     server = HTTPServer(("127.0.0.1", 0), _Webhook)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     try:
         _run_unit(tmp_path, str(config), f"http://127.0.0.1:{server.server_port}/")
     finally:

@@ -198,6 +198,8 @@ def _writes_sys_path(node: ast.AST) -> bool:
 
 
 def _sys_path_offence(subject: Subject) -> list[str]:
+    if "sys.path" not in subject.text:
+        return []
     return [
         f"line {node.lineno}: {ast.unparse(node)}"
         for node in ast.walk(ast.parse(subject.text))

@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+import _host_packages
 import pytest
 
 from lib.proc_testing import run, write_exec
@@ -17,7 +18,7 @@ GUARD = ".local/share/claude-guard/claude_guard"
 
 @pytest.fixture(scope="module")
 def box() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture

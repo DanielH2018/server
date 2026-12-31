@@ -6,7 +6,8 @@
   repository, and a start of homelab-updater.service. It installs nothing itself and writes only
   /var/lib/homelab-updater-poll/. The install, reconcile and their holds are the updater's.
 - **Mode (explicit and reversible):** the timer's enable link in the host package arms it, and
-  `updater_poll_interval` sets its period: one minute, unless a host's vars.yml sets another.
+  `updater_poll_interval` sets its period: one minute on every host, because the landing's host
+  wait has one fixed limit (`scripts/deploy_tools/land_lib/host_wait.py:HOST_LIMIT_S`).
   Dropping the link from a package version stops the timer on the install that drops it, and
   homelab-updater.timer alone remains. `systemctl stop homelab-updater-poll.timer` stops it until
   the next package install. Masking homelab-updater.timer stops the poll from starting the updater
@@ -34,6 +35,14 @@
   `updater_poll_interval` plus an updater run means the poll did not start the updater, or the
   run failed. Read `journalctl -u homelab-updater-poll -u homelab-updater` and
   /var/lib/homelab-updater-poll/triggered on the host before starting the updater by hand.
+
+## daniel-box's signer starts the poll too
+
+`homelab-repo-sign.service` starts `homelab-updater-poll.service` through `OnSuccess=` after each
+run that exits 0 (`hosts/components/builder/units/homelab-repo-sign.service.j2`). daniel-box
+therefore notices its own package at the publish, and the timer stays for the other hosts and as
+the fallback. That start also runs in the first 15 minutes after a boot, which the timer skips.
+Every valve above applies to it.
 
 ## A 304 never ends a run
 

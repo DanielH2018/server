@@ -75,9 +75,10 @@ jobs:
       - uses: $/.github/actions/pytest-tools
 
       # No file arguments, so pytest collects `testpaths` from pyproject.toml: the census
-      # ci.yml's legs split. `--with pytest-randomly` shuffles the order for this run only, so
-      # a test that depends on an earlier test's state fails here and in no leg. The plugin
-      # prints `Using --randomly-seed=N` in the log's header. `--randomly-seed=N`
+      # ci.yml's legs split. pytest-randomly shuffles the order for this run only, so a test that
+      # depends on an earlier test's state fails here and in no leg. It goes into the project's
+      # environment, because `uv run --with` lays a second one over it, which no pull request
+      # runs in. The plugin prints `Using --randomly-seed=N` in the log's header. `--randomly-seed=N`
       # fixes the collection order, not which xdist worker runs which module; `-n 0` on the
       # whole suite replays one serial order for the seed. `--hypothesis-profile=sweep` draws
       # fresh property-test inputs; a failure prints a `@reproduce_failure` blob to pin as an
@@ -86,7 +87,8 @@ jobs:
       - name: Run the whole test suite
         run: |
           set -euo pipefail
-          uv run --with pytest-randomly python -m pytest --hypothesis-profile=sweep --durations=30 --github-report | tee "$RUNNER_TEMP/sweep.log"
+          uv pip install pytest-randomly
+          uv run python -m pytest --hypothesis-profile=sweep --durations=30 --github-report | tee "$RUNNER_TEMP/sweep.log"
 
       # `-m image` replaces addopts' deselection; no paths, because collecting the tree finds a
       # marked test wherever it lives.
@@ -95,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           docker logout  # promote.yml's `images` job has the reason
-          uv run python -m pytest -n 0 -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
+          uv run python -m pytest -n 0 -p no:randomly -m image --github-report | tee -a "$RUNNER_TEMP/sweep.log"
 
       # The one writer of ci.yml's rewrite cache: it collects every module and restores nothing
       # first, so an entry never carries a deleted module.
@@ -121,6 +123,11 @@ jobs:
     name: duplicated blocks and whole-file alert tests (nightly sweep)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
+    outputs:
+      # The script of each red check, which the issue lists.
+      failed: >-
+        ${{ steps.blocks.outcome == 'failure' && 'duplicate_blocks.py' || '' }}
+        ${{ steps.rules.outcome == 'failure' && 'alert_rules.py' || '' }}
     env:
       UV_NO_GROUP: lint
       # The scb-check release the duplicated-block step runs through uvx. It stays out of
@@ -143,6 +150,7 @@ jobs:
       # any finding of any kind, so only its 2, a usage error, fails the scan; the script grades
       # the report. A red check writes the baseline the scan would record to the step summary.
       - name: Check for duplicated blocks the baseline does not hold
+        id: blocks
         if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
@@ -168,6 +176,7 @@ jobs:
       # (scripts/validate/validate_lib/rule_test_parts.py). This run gives it every rule in the
       # file, so a rule that fails to evaluate on another alert's input is found within a day.
       - name: Run the alert-rule tests with every rule in every group
+        id: rules
         if: ${{ !cancelled() }}
         run: uv run python scripts/validate/alert_rules.py --every-rule
 
@@ -207,7 +216,7 @@ jobs:
           install -m 0755 "$debs/root/usr/bin/strace" "$HOME/.local/bin/strace"
           strace -V | head -n 1
 
-      # The recorder's one end-to-end test runs only here: it skips without `strace`, and under
+      # The recorder's one end-to-end test runs in no other CI job: it skips there, and under
       # `record`, which is itself a tracer. A broken trace would give short rows.
       - name: Check the recorder against a real trace
         id: traced
@@ -277,10 +286,11 @@ jobs:
           PYTHONPATH: scripts
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.checks.result }}
+          FAILED: ${{ needs.checks.outputs.failed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python scripts/dev/scheduled_report.py report --report "$GITHUB_WORKFLOW-checks" \
-            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL"
+            --repo "$GITHUB_REPOSITORY" --result "$RESULT" --run-url "$RUN_URL" --items "$FAILED"
       - name: Open, update or close the test-tables issue
         if: ${{ always() }}
         env:

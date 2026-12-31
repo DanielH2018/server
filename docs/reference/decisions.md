@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 02:24 UTC
-generated_sha: 2fe304cf22
+generated_at: 2026-12-31 03:17 UTC
+generated_sha: 7708b8068a
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 2fe304cf22
 
 # Decision Notes in the Code
 
-700 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+698 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -79,7 +79,7 @@ generated_sha: 2fe304cf22
 | the simulator skips pyproject.toml's seven-day hold for `homeassistant` alone (operator, 2026-12-23), because the house already runs that release. Everything it pulls in still waits. | `k8s/roles/home-assistant/simulator/bedroom_sim.py` | 2026-12-23 |
 | a build-time rename over seeding the tree into an emptyDir at start. A seed copies the tree on every start. The rename's cost is pull size: an image layer cannot record a rename, so this layer holds the whole tree a second time. The tree stays root:7310 and group-writable, as upstream builds it. The init's `chown -R abc:abc` is skipped, because on a read-only root nothing writes there, and a chown in a later step would store the tree a third time. 2. abc's uid and gid, from the estate's puid and pgid. On a read-only root the init's init-adduser skips its usermod, so PUID and PGID no longer reach /etc/passwd at start; without this, HA runs as 911 against a /config that config-install writes as the estate uid. The home moves to /root around the change, as init-adduser does, so usermod chowns nothing. This is code-server's step 0 (k8s/roles/code-server/templates/Dockerfile.j2). 3. abc joins `lsio` (gid 7310), the group that owns the Python tree. The init adds it only while `id -G abc` lacks 7310. | `k8s/roles/home-assistant/templates/Dockerfile.j2` | 2026-12-16 |
 | keep the rename layer, not a `FROM scratch` + `COPY --from` flatten (2026-12-17). | `k8s/roles/home-assistant/templates/Dockerfile.j2` | 2026-12-17 |
-| these message the phone on one reading (operator, 2026-12-26 for the first two). | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` | 2026-12-26 |
+| these message the phone without a held sensor (operator, 2026-12-26 for the first two). | `k8s/roles/home-assistant/tests/alerts/test_phone_alerts_take_a_second_reading.py` | 2026-12-31 |
 | keep this server although sessions on daniel-box use probe.py and kubectl instead (operator ruling, 2026-12-22). Claude on the operator's desktop is registered with it. | `k8s/roles/homelab-mcp/builder.py` | 2026-12-23 |
 | a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an import: the image carries only this role's files and obs_api, and obs_api stays a transport. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-11-20 |
 | the app validates its own bearer; the Traefik Header() rule is defence in depth, not the only gate. | `k8s/roles/homelab-mcp/files/safe_reads.py` | 2026-09-30 |
@@ -436,10 +436,10 @@ generated_sha: 2fe304cf22
 | the gate stays a step of its own after land-wait, not reads folded into the soak, because it grades warning-tier ingress probes, a fresh probe_success sample and CronJob runs, none of which the soak reads. | `scripts/deploy_tools/land_lib/health_verdict.py` | 2026-12-21 |
 | an `ok`, `canary` or `no-green` builder that has not reached the merge is lagging | `scripts/deploy_tools/land_lib/host_published.py` | 2026-11-03 |
 | `sync=False`. Both snapshots share the primary's `.venv`, and their `uv.lock` can differ, so a synced render would change that venv while a session or `homelab-checkout-sync` may be using it. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-25 |
-| the schedule is read in UTC. OnCalendar fires on the host's local clock, and every host runs Etc/UTC (`weekly_reboot_timezone` in estate/vars.yml records the same fact for the reboot cron). | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| both the enable link and the schedule come from the first parent's render, never | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| a target whose schedule is unknown, because its render failed or its timer is | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-10-17 |
-| the deadline counts fires after `green_at`, never after the merge, because no host | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-25 |
+| one fixed limit for every host, and no timer is read (operator, 2026-12-31). Every host's homelab-updater-poll.timer fires each minute, which test_updater_poll_component.py holds, so no host is due later than another. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| the enable link comes from the first parent's render, never the merge commit's, because a host holds at best the first parent's package until an updater run installs this merge. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| the limit counts from `green_at`, never from the merge, because no host can apply a merge before master CI is green at it. | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
+| a target whose render failed, with `armed` None, waits the limit rather than being refused, so a failure waits rather than skips (operator, 2026-12-31). | `scripts/deploy_tools/land_lib/host_wait.py` | 2026-12-31 |
 | name the changed keys by comparing ciphertext across the PR's range, never by decrypting: SOPS leaves an untouched value's ciphertext alone. Without a range git can read, the note names every secret whose file the PR touches. | `scripts/deploy_tools/land_lib/land_tags.py` | 2026-12-25 |
 | any failure of a read lowers nothing and bars nothing. See the module docstring. | `scripts/deploy_tools/land_lib/live_limit.py` | 2026-11-15 |
 | a landing that went on without the turn updates too: one push costs less than a run on the master of the PR's last push and the stale-overlap refusal at its merge. | `scripts/deploy_tools/land_lib/merge.py` | 2026-12-03 |
@@ -498,6 +498,7 @@ generated_sha: 2fe304cf22
 | a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium ([How Design Findings Are Graded](../adr/0051-a-design-finding-is-graded-by-what-leaving-it-costs.md)) | `scripts/dev/fanout_lib/review/review_record.py` | 2026-12-18 |
 | 0.5, not 0.6 (#3675). Judged against 86 batches' records, 5 of the 6 medium findings at 0.5-0.55 were material defects the fix round never saw; at 0.45 it was 3 of 7. | `scripts/dev/fanout_lib/review/review_record.py` | 2026-10-11 |
 | the operator ruled on 2026-11-11 that sizing may pick Fable and reach `xhigh`, and never `max`. The order raises effort one level, then moves up a model at a lower effort. The budgets scale with a model's price and its effort. | `scripts/dev/fanout_lib/sizing.py` | 2026-11-11 |
+| `status` reads the ruling the timer recorded and never evaluates `autoland.problems`, which costs one more GitHub call on every `status` and `cc-wait` poll. | `scripts/dev/fanout_lib/status.py` | 2026-12-31 |
 | the start waits for the lock and does not hold it, because the lock would last as long | `scripts/dev/fanout_lib/update_wait.py` | 2026-12-25 |
 | the leaves are imported as `dev.findings_lib.<leaf>`, never as bare siblings. A caller reaches this code as `dev.findings` with only `scripts/` on sys.path, so a bare `from issue_model import ...` would raise ModuleNotFoundError there while pytest stayed green. | `scripts/dev/findings.py` | 2026-09-06 |
 | another repo's citations resolve against nothing, as `place launch` has it: this repo's files would resolve them to paths that repo does not have. | `scripts/dev/findings_lib/boundaries.py` | 2026-11-19 |
@@ -606,9 +607,7 @@ generated_sha: 2fe304cf22
 | Marker | File | Decided |
 |---|---|---|
 | 8 chars, not 12 — minimum-not-width, and the assert fires before the scale-down. ([One Lock for Every Git Tree Write](../adr/0011-one-lock-serialises-every-deploy-path.md)) | `docs/adr/template.md` | 2026-08-24 |
-| the `slice-` prefix in `k3s-migration/` stays, against the rule above. | `docs/archive/README.md` | 2026-09-02 |
 | 8 chars, not 12 — minimum-not-width, and the assert fires before the scale-down. | `docs/archive/docs-ui-and-adrs/2-adrs-and-style.md` | 2026-08-24 |
-| `status` reads the ruling the timer recorded and does not evaluate | `docs/claude/sessions/issue-claiming-and-fanout.md` | 2026-12-26 |
 | 2026-12-02, the operator ruled that `prHourlyLimit` in `renovate.json` drops from 4 to 2, | `docs/deploy/ci/ci-throughput.md` | 2026-12-26 |
 
 ## other
@@ -711,7 +710,6 @@ generated_sha: 2fe304cf22
 | `git ls-files`, not `rglob`. | `tests/_helpers.py` | 2026-12-25 |
 | shared docs, not deep copies. Every copy would spend part of what the cache saves. A test that needs to mutate a doc must copy it itself; `render_share` enforces the rule through `mutated()`. | `tests/_k8s_render.py` | 2026-12-25 |
 | an entry has to MATCH its file, not merely bound it. | `tests/_ratchet.py` | 2026-12-26 |
-| a changed guard may RAISE an entry, not only add one, because a widening finds patches that were always there in files that already have a line. A file the branch edited gets no exemption. | `tests/_ratchet.py` | 2026-12-25 |
 | an entry has to MATCH its file, not merely bound it, as this module's docstring says. | `tests/_ratchet.py` | 2026-12-26 |
 | the string form counts, resolved against `first_party` rather than `bound`, because it is the object form's equal at runtime and holds the module's own dotted name. | `tests/_ratchet_patches.py` | 2026-12-25 |
 | keep each module's hits, not its tree, because holding every tree costs hundreds of MiB per process, and the hits are a few strings per module. | `tests/_row_table.py` | 2026-12-25 |

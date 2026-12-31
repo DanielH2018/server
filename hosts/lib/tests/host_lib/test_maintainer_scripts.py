@@ -12,6 +12,7 @@ renders.
 Run: uv run pytest hosts/lib/tests/host_lib/test_maintainer_scripts.py
 """
 
+import _host_packages
 import pytest
 
 from lib.repo_paths import REPO
@@ -22,7 +23,7 @@ from validate.host_packages import lint_script as lint
 def test_every_shipped_maintainer_script_is_clean():
     hosts = sorted((REPO / "hosts").glob("*/package.yml"))
     shared = sorted((REPO / "hosts" / "packages").glob("*/package.yml"))
-    packages = [host_mode.render_host(spec.parent.name) for spec in hosts] + [
+    packages = [_host_packages.package(spec.parent.name) for spec in hosts] + [
         host_mode.render_package(spec.parent.name) for spec in shared
     ]
     scripts = {

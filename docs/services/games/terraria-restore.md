@@ -4,6 +4,9 @@ The Terraria server is retired, since 2026-12-03 (commit `0b7f2098d`). This page
 to bring it back. The one hard condition is a test: the server image must not crash when a
 connection opens and drops.
 
+The old world is gone. On 2026-12-30 no claim and no Longhorn backup of `terraria-config` was left,
+so a restore starts a new world unless you hold a copy.
+
 Do not use `VANILLA_VERSION 1458+` as that condition, although an older checklist on
 [issue #822](https://github.com/DanielH2018/server/issues/822) does. The pinned
 `beardedio/terraria:vanilla-latest` image sets no `VANILLA_VERSION`, and 1.4.5.8 still crashes.
@@ -72,22 +75,14 @@ An image is a candidate when the repro below, run against that image, produces z
 4. **If step 1 produced zero crashes,** drop `start_refused`. Only then add a probe that dials
    :7777, such as the netpol-baseline row or a `tcp_connect` target.
 5. **If step 1 produced any crash,** keep `start_refused` and keep every TCP prober off :7777.
-   The other route is a pin back to `vanilla-1.4.5.6`, whose world-format caveat is in #822:
-   1.4.5.7 saved this world nine times, and an older server may refuse or damage it. Test that
-   pin against a restored backup, never the live volume.
-
-The world lived on the `terraria-config` claim. The retirement left that claim and
-`terraria-stats-data` behind for the operator to delete with their backups
-(`docs/deploy/flux-deploy-plane.md`, *Retiring a flux-owned service*). Check that the claim or a
-backup of it still exists before step 2.
 
 ## The repro
 
 The repro runs off-cluster, with the server bound to 127.0.0.1 and a throwaway world. It touches
 neither the cluster nor `terraria-config`.
 
-1. Pull the image's linux/amd64 layers anonymously from Docker Hub's registry API, and extract them
-   into a directory.
+1. Ask Claude to download the image's linux/amd64 layers from Docker Hub's registry API and extract
+   them into a directory.
 2. Make a throwaway world: run the script with `-` as the world and `1` as the connect count. It
    creates a small world in `<workdir>/repro.wld` and exits.
 3. Run the script against a copy of that world with 200 connects. From `<rootfs>/vanilla` it runs

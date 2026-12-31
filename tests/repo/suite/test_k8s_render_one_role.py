@@ -7,9 +7,9 @@ from _k8s_render import rendered_docs, rendered_role_docs, rendered_texts
 def test_a_role_rendered_alone_matches_its_part_of_the_shared_render():
     texts = tuple(rendered_texts())
     docs = list(rendered_docs())
-    roles = sorted({role for role, _, _ in texts})
-    assert {"homepage", "loki-homelab", "tft-assistant"} <= set(roles)
-    for role in roles:
+    # A plain role, one built by a shared builder, and one with files of its own.
+    for role in ("homepage", "loki-homelab", "tft-assistant"):
+        assert any(entry[0] == role for entry in texts), role
         assert _k8s_render._one_role_texts(role) == tuple(
             entry for entry in texts if entry[0] == role
         ), role

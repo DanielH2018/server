@@ -5,7 +5,7 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 `CLAUDE.md` for shared conventions.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
 - **Image:** `ghcr.io/danielh2018/homelab-mcp` (built here)
 - **Route:** `mcp.local.<domain>` (no browser page, LAN only), no Authelia
@@ -79,11 +79,6 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 ## A token rotation crosses two Kustomizations, and bearer calls fail until both apply
 
-- **The token Secret substitutes from `homelab-cluster-vars`.** `homelab_mcp_token` and
-  `claude_ha_token` are `${<key>}` placeholders in the published render. Flux substitutes the
-  values from the `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so
-  a rotated value is live before homelab-mcp reconciles, and the restart checksum rolls the
-  pod. `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
 - **A `homelab_mcp_token` rotation crosses two Kustomizations.** traefik's gate Secret
   matches the same token in the `homelab-mcp-local` router's `Authorization` header. One
   promotion carries both copies, but traefik's Kustomization applies the edge's copy and
@@ -96,10 +91,6 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 - **RBAC:** `k8s/roles/homelab-mcp/builder.py:rbac` grants a dedicated `homelab-mcp` ServiceAccount
   `get`/`list` on pods, `pods/log`, nodes, deployments and daemonsets — no `watch`, no
   secrets, no exec. Deliberately narrower than the shell's own read-only ServiceAccount.
-- **Flux prunes the cluster-scoped RBAC.** Flux prunes by its own inventory, which holds the `homelab-mcp-read`
-  ClusterRole and ClusterRoleBinding,
-  so dropping one from the builder's `rbac.yaml` deletes it live at the next promotion.
-  Deleting the Kustomization deletes them too, because the tag takes the default deletion policy.
 - Flux renders the pull of `ghcr.io/danielh2018/homelab-mcp:<content tag>`.
   `k8s/roles/homelab-mcp/docs/homelab-mcp-deploy-path.md` has the image build, the rollout and the
   Deployment shape.

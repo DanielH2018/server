@@ -190,6 +190,20 @@ def test_a_credential_request_the_rule_leaves_out(line):
     assert not _counted("KubernetesCredentialTaken", line)
 
 
+@pytest.mark.parametrize(
+    ("line", "counted"),
+    [
+        (_request(ADMIN, "get", 101, "pods", "exec"), True),
+        (_request(ADMIN, "create", 101, "pods", "portforward"), True),
+        (_request(ADMIN, "create", 403, "pods", "exec"), False),
+        (_request(ADMIN, "get", 200, "pods", "log"), False),
+    ],
+    ids=["exec", "port-forward", "refused", "logs"],
+)
+def test_a_pod_session_is_counted_and_a_log_read_is_not(line, counted):
+    assert _counted("KubernetesPodSessionOpened", line) == counted
+
+
 # source-controller may read Secrets, for a private source, and reads none, so a read by it pages.
 FLUX_ACCOUNTS_THAT_READ_NONE = {"system:serviceaccount:flux-system:source-controller"}
 

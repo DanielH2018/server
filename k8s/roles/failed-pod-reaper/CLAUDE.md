@@ -2,10 +2,10 @@
 
 Two CronJobs run `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py` every 15 minutes.
 `failed-pod-reaper` reaps the workload namespace, and `failed-pod-reaper-addons` reaps every other
-namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventions.
+namespace that runs a ReplicaSet.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=failed-pod-reaper` gates the rollout
 - **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -51,14 +51,15 @@ namespace that runs a ReplicaSet. See repo-root `CLAUDE.md` for shared conventio
   keeps the failure on record and Loki keeps the output; the rule is
   `k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py:is_failed_job_pod`.
   `homelab` keeps its Job pods, because the health readers read their logs. The rule also
-  takes the failed pods of the one rendered CronJob in those namespaces, `longhorn-reconcile`;
-  its `failedJobsHistoryLimit` keeps the failed Jobs, and Loki keeps their output. Each listed
+  takes the failed pods of the rendered CronJobs in those namespaces, `longhorn-reconcile` and
+  `longhorn-seed`; their `failedJobsHistoryLimit` keeps the failed Jobs, and Loki keeps their
+  output. Each listed
   namespace in either list gets a Role and a RoleBinding to the
   `failed-pod-reaper-addons` ServiceAccount in `kube-system`. That grant reaches every pod in those
   namespaces, so it has its own account in `kube-system`: a pod in `homelab` cannot run as it,
-  and the `homelab` reaper's account holds no grant outside `homelab`. `system-upgrade` is not
-  listed: the SUC controller's `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` of 900 ages its
-  Plan Jobs out.
+  and the `homelab` reaper's account holds no grant outside `homelab`. `system-upgrade` is in the
+  tombstone list only: the SUC controller's `SYSTEM_UPGRADE_JOB_TTL_SECONDS_AFTER_FINISH` of 900
+  ages its Plan Jobs out.
 - **The reapers are a role of their own, not part of dri-device-plugin.**
   The graceful-shutdown tombstones in every namespace and the add-on Job pods are a larger job
   than the GPU admission rejects alone.

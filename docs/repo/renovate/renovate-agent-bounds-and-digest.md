@@ -60,7 +60,8 @@ the landing. It never reads the PR title, because the session can edit a title. 
 `hosts/components/renovate-agent/tests/test_land_renovate_pr.py`, which also holds the polkit
 rule's unit-name pattern to the PR numbers the script accepts.
 
-**The floor decides which landings need the operator's approval.**
+### The floor decides which landings need the operator's approval
+
 `files/t2-approval-floor`, installed at `/usr/lib/homelab/t2-approval-floor`, is the one list
 each unattended agent's lander reads. A lander that sets `LAND_APPROVAL_PATHS` to it reads it through
 `land_lib/policy.py`, and a test holds the two matchers equal over every tracked path. A
@@ -77,8 +78,10 @@ branch since the branch's newest creation, as the repository activity API report
 lander refuses outright a `renovate/stability-days` status that `renovate[bot]` did not post,
 because DanielClaudeBot's write access can post a status.
 
-**A routine change lands without approval** (operator, 2026-12-22). `Routine` in
-`files/renovate_floor.py` judges it on the files at the PR's merge base and head:
+### A routine change lands without approval
+
+`Routine` in `files/renovate_floor.py` judges it on the files at the PR's merge base and head
+(operator, 2026-12-22):
 
 - **Python development tools.** The lander parses `uv.lock` and `pyproject.toml` on both sides.
   Each package entry that is new or differs must come from PyPI and hold only files uploaded at
@@ -119,7 +122,9 @@ crash prints `VERDICT: refused` too, then its traceback. The traceback keeps the
 a broken deployer still fails the unit. Any other land.sh failure keeps its own nonzero exit and
 fails the unit.
 
-**The session nominates and the runner lands.** The session
+### The session nominates and the runner lands
+
+The session
 writes a `land` request for each PR it would land, and lands nothing itself. After the session
 ends and the other requests are carried out, `files/run_requests.py` starts the lander for each
 nomination in file order, one at a time, with a plain `systemctl start` that blocks until the
@@ -133,7 +138,9 @@ show` reports status 0. It lands at most
 passed. A wait cut short by that deadline leaves the landing running in its own unit. The
 digest names each nomination the runner did not land, with why, and each PR that landed on a retry.
 
-**The dotfiles lander** (operator, 2026-12-27). `homelab-renovate-agent-land-dotfiles@<n>.service`
+### The dotfiles lander
+
+`homelab-renovate-agent-land-dotfiles@<n>.service` (operator, 2026-12-27)
 runs `files/land_dotfiles_pr.py` as the operator's user, and the same polkit rule lets the runner
 start it. It holds `land.lock` in the dotfiles git directory, the lock `bin/land` takes, for up to
 45 minutes of waiting. Under it the lander does this:
@@ -167,7 +174,9 @@ one nobody checked, and the push would run the PR's own git hooks as the operato
 are scoped to this repo, and read the dotfiles repo over REST only because it is public. If it turned
 private, the runner could no longer list its PRs, and each digest would say so.
 
-**A stale base is retried once** (operator, 2026-12-24). This retry is for this repo's PRs. land.sh refuses a head when
+### A stale base is retried once
+
+This retry (operator, 2026-12-24) is for this repo's PRs. land.sh refuses a head when
 master changed one of the PR's files since the run that tested it. Beside `LAND_REQUIRE_HEAD` it
 gives that refusal the cause `head-stale`, and the lander then starts its line with
 `REFUSED: stale base at <head>: `. On that line alone, the runner does this before the next
@@ -231,7 +240,9 @@ would fail and every retry would end refused.
 *A head the operator approved is never retried for a stale base.* land.sh gives that refusal no
 cause, because a new head needs a new approval.
 
-**Stale landing code is retried once** (operator, 2026-12-24). land.sh refuses to merge from a
+### Stale landing code is retried once
+
+This retry is the operator's ruling of 2026-12-24. land.sh refuses to merge from a
 checkout whose landing code is older than master's, and the lander unit runs it from the primary
 checkout, so a merge that changes landing code minutes before the run stops every landing. land.sh
 gives that refusal the cause `checkout-behind`, and the lander then starts its line with
@@ -258,21 +269,27 @@ where the checkout is, which commit it lacks, and the reason the sync refused, s
 landing starts at most three times. A second refusal for a cause already retried ends the PR's run,
 and the digest names every cause the runner retried.
 
-**Refreshes follow the landings.** A landing can leave the next PR's branch out of date, above all
+### Refreshes follow the landings
+
+A landing can leave the next PR's branch out of date, above all
 for `uv.lock`. The session then writes a `refresh` request, and the runner runs
 `scripts/dev/renovate_rebase.py` in its clone, with the clone's own venv. The script ticks
 Renovate's rebase box, and refuses with exit 3 while the PR is in its waiting period, which the
 runner logs as not done. The runner skips a PR it closed or may have merged, and starts no refresh
 past the run's deadline. Nothing waits for the refresh, so the PR lands on a later day.
 
-**A stopped session lands nothing.** The operator ruled on 2026-12-23 that a session killed partway
+### A stopped session lands nothing
+
+The operator ruled on 2026-12-23 that a session killed partway
 gets none of its remaining landings, because it may have stopped in the middle of checking a PR.
 The time limit, the spend limit and a kill all count. So does a session that ended in an error,
 which leaves a check half done in the same way. The runner logs each landing as
 `not done: the session was stopped`, and the digest names it. It starts no refresh either. A close,
 a comment or a re-run is still carried out.
 
-**The session runs in its own unit.** The runner starts
+### The session runs in its own unit
+
+The runner starts
 `homelab-renovate-agent-session.service`, which polkit lets only the controller start
 (`templates/50-renovate-agent-session.rules.j2`), and waits for it through
 `hosts/lib/host_lib.py:start_unit`, the helper the landings use too. The unit runs
@@ -283,7 +300,9 @@ writes it to `session.out` under the exchange directory's `out/`, so session tex
 the journal. The runner's journal
 line for each request carries fixed words only, for the same reason.
 
-**Two users.** `templates/renovate-agent-pins.j2`
+### Two users
+
+`templates/renovate-agent-pins.j2`
 pins both, so no inventory value moves either:
 
 - `renovate-agent` (uid 901) runs the session. It holds the read-only GitHub token and the
@@ -307,6 +326,8 @@ hands the session its token, and how each reads the output. What they do share l
 `hosts/lib/host_lib.py`: `start_unit`, `fresh_dir` and `read_untrusted`. The runner reads the
 session's result with a 1 MiB cap, `SESSION_OUTPUT_MAX` in `files/renovate_agent.py`, because a
 long closing summary can pass the 16 KiB a request file gets.
+
+### A stopped lander leaves `PENDING`
 
 The lander unit's `ExecStartPre` replaces the last run's line with a `VERDICT: none` line before
 the lock wait, and the script writes `PENDING` once it holds the lock. A unit that systemd stops
@@ -334,12 +355,36 @@ The session reads third-party text: release notes, changelogs and PR bodies. It 
   clone safe through `GIT_CONFIG_*`, because git refuses a repository another user owns. The
   run record is in the controller's home, which carries the set-group-ID bit and group
   `sys_user`, so the docs cron reads it.
+- **Setup runs.** `homelab-renovate-agent.service` runs
+  `/usr/lib/homelab/renovate-agent-setup` as root through `ExecStartPre=+`, and the controller runs
+  every command that writes into the two directories. Each copy replaces the last one, so a file
+  the operator deletes leaves the session's copy too. The setup fails when the copied claude-guard
+  has no working `shfmt`, which that guard needs to read a command
+  (`hosts/lib/tests/components/test_session_toolchain.py::test_a_guard_copy_without_a_working_shfmt_fails_the_setup`).
+  `homelab-renovate-agent-setup.service` also runs the setup at boot and when the script changes, so
+  the toolchain exists while the agent is disarmed. A failed run retries every minute, because names
+  may not resolve until Pi-hole starts, and gives up after 10 starts in 15 minutes, paging once.
 - **Settings.** The session passes the root-owned
   `/var/lib/homelab-claude-config/current/renovate.json` with `--settings`, which
   `homelab-claude-config-render` publishes from the verified dotfiles tag. Its three hook
   commands run the controller's copies under `/var/lib/renovate-agent-tools/.claude/hooks`. The
-  setup removes any settings or hooks copy from the session's home, and `claude-guardrail-ack` posts
-  one that comes back.
+  setup removes any settings or hooks copy from the session's home, where Claude Code would still
+  load it. `claude-guardrail-audit` watches that home for both, and `claude-guardrail-ack` posts
+  one that comes back. The session refuses to start without the settings file.
+- **What the settings file holds.** claude-code's `claude-config-render` merges the tag's file with
+  this component's overlay,
+  `hosts/components/renovate-agent/files/claude-settings-overlay.json`. The overlay registers three
+  hooks: claude-guard on Bash, the permission-request guard, and `protect-secrets` on the file
+  tools. It also denies `sudo` and edits to the session's own settings, hooks and claude-guard, and
+  it disables bypass mode. The render adds the operator's deny list and, because the wrapper runs
+  the session in auto mode, the operator's `autoMode` deny rules, environment and
+  `classifyAllShell`. The file holds no allow rules, because the operator's carry `/home` paths that
+  `ProtectHome=` hides. Its `env` is the overlay's own: Claude Code telemetry to `127.0.0.1:4317`
+  with no prompt or tool content. A dotfiles change reaches the session at the next tag the operator
+  signs, never from `main`. The claude-code component's `CLAUDE.md` has the render's contract. The
+  overlay, the render, the setup script and its unit are on the approval lists of both landing units
+  (`hosts/components/claude-code/templates/claude-land-approval-paths.j2`, and `hosts/` in
+  `hosts/components/renovate-agent/files/t2-approval-floor`).
 - **Project hooks.** `.claude/hooks/run-hook.sh` defaults to the operator's checkout and uv. The
   unit sets `RUN_HOOK_PROJECT_DIR` to the clone, `RUN_HOOK_UV` to the controller's uv and
   `UV_NO_SYNC=1`, and the setup runs `uv sync --frozen` in the clone before each run, so a hook
@@ -579,7 +624,7 @@ minutes. The unit timeout, `unit_timeout`, is far longer, because it has to outl
 a landing that waits on the soak. A run that long raises `HostCheckOverdue` while it is still
 going.
 
-## The denylist marker's own history
+## How the denylist marker stays readable
 
 The session never touches a PR whose title or branch carries `k8s_autodeploy: false`. Two rules
 keep that marker reachable:
