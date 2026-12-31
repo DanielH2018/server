@@ -10,7 +10,7 @@ from dev.fanout_lib.review.base_check import BaseCheck
 from dev.fanout_lib.brief import render_brief
 from dev.findings_lib.issue_model import Issue, IssueState
 from dev.fanout_lib.review.review import Pipeline
-from dev.fanout_lib.review.review_ci import awaits_ci
+from dev.fanout_lib.review.review_ci import lands_by_rule
 from dev.fanout_lib.target import SERVER_TARGET
 
 PR = "https://github.com/DanielH2018/server/pull/4000"
@@ -179,21 +179,13 @@ class FakeRunner:
         self.land_rc = 0
         self.land_out = ""
         self.waits = [0]
-        self.ci_calls = []
-        self.ci: list[tuple[int, str]] = [
-            (0, "WAIT: passed abcd1234: 20 check runs passed\n")
-        ]
         self.rollup = []
         self.job_logs = {}
-        self.draft = False
         self.readied = []
-        self.ci_runs = [[1]]
         self.fix_pushes = False
         self.failed_runs = []
         self.reruns = []
         self.attempts = [2]
-        # Every `gh pr ready`, run-id read and `cc-wait gh-ci` call, in the order they ran.
-        self.log = []
         self.pr_fields = {}
         self.pr_fields_fixed: dict | None = None
         # What `git log` of the unread range prints; "" is a range that holds nothing.
@@ -271,14 +263,13 @@ class FakeRunner:
                 {
                     **fields,
                     "statusCheckRollup": self.rollup,
-                    "isDraft": self.draft,
+                    "isDraft": True,
                     "headRefOid": self._pr_head(fixed, rebased),
                 }
             )
             return subprocess.CompletedProcess(argv, 0, out, "")
         if argv[:3] == ["gh", "run", "rerun"]:
             self.reruns.append(argv)
-            self.log.append(("rerun", argv[3]))
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv[:2] == ["gh", "api"] and "status=failure" in argv[2]:
             return subprocess.CompletedProcess(
@@ -291,12 +282,7 @@ class FakeRunner:
             return subprocess.CompletedProcess(argv, 0, f"{attempt}\n", "")
         if argv[:3] == ["gh", "pr", "ready"]:
             self.readied.append(argv)
-            self.log.append(("undo" if "--undo" in argv else "ready",))
             return subprocess.CompletedProcess(argv, 0, "", "")
-        if argv[:2] == ["gh", "api"] and "/actions/workflows/ci.yml/runs" in argv[2]:
-            ids = self.ci_runs.pop(0) if len(self.ci_runs) > 1 else self.ci_runs[0]
-            self.log.append(("runs", ids))
-            return subprocess.CompletedProcess(argv, 0, json.dumps(ids), "")
         if argv[:3] == ["gh", "run", "view"]:
             log = self.job_logs.get(argv[4], "")
             return subprocess.CompletedProcess(argv, 0, log, "")
@@ -327,11 +313,6 @@ class FakeRunner:
 
     def _landing(self, argv):
         command = argv[argv.index("land") + 1 :]
-        if "gh-ci" in command:
-            self.ci_calls.append(command)
-            self.log.append(("gh-ci",))
-            rc, out = self.ci.pop(0) if len(self.ci) > 1 else self.ci[0]
-            return subprocess.CompletedProcess(argv, rc, out, "")
         self.lands.append(command)
         if command[0].endswith("land.sh"):
             if self.land_rc == 0:
@@ -364,7 +345,6 @@ def _pipeline(
     (tmp_path / ".fanout").mkdir(exist_ok=True)
     brief = render_brief(ISSUES, host, "1345", [])
     run = FakeRunner(tmp_path, reports, heads)
-    run.follows = not awaits_ci(host, target)
     pipeline = Pipeline(
         tmp_path,
         "1345",
@@ -378,4 +358,5 @@ def _pipeline(
         sleep=sleep or (lambda _: None),
         prove=prove,
     )
+    run.follows = not lands_by_rule(pipeline)
     return pipeline, run

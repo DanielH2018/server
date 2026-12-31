@@ -613,7 +613,7 @@ the two.
   reads the repo's open PRs in one `gh` call, and
   prints one ruling for each PR both name
   (`scripts/dev/fanout_lib/autoland.py:problems`). An eligible PR comes from a batch that ran
-  its review phase, ended `pr`, passed its CI gate and left no finding. It is still at
+  its review phase, ended `pr`, left no finding and met no CI run that stayed red. It is still at
   the head the review read, and `scripts/dev/fanout_lib/operator_hold.py:hold` does not
   hold it: no `operator_ruling` from its review, no unchecked box under an operator or
   before-merge heading, no hold wording in the body, and a body the pass could read. A

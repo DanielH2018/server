@@ -83,7 +83,7 @@ class BatchRun:
         clock: seconds since some fixed point; tests pass a fake.
         state_dir: where the local record goes.
         base_check: which new tests pass without the PR's code changes; tests script it.
-        sleep: the pause between CI waits that ended without a verdict; tests pass a fake.
+        sleep: the pause between two reads or two landings; tests pass a fake.
         now: the UTC time a saved record's file name carries; tests pass a fake.
         prove: why a `claude` command line would run without its hooks; tests pass a fake.
     """

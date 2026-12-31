@@ -207,10 +207,9 @@ def drafts_pr(target: Target) -> bool:
     review runs, so CI on the first push was wasted: from 2026-10-16 to 2026-10-18, 27 PR runs
     were cancelled by such a push, and 50 more finished on a head such a push replaced.
     After a completed review, `review_ci.land_draft` lands the draft unless `operator_hold.hold`
-    holds it or `review_ci.pipeline_lands` leaves it. A PR held for a
-    person (`Record.person_lands`) stays a draft until that person's `land.sh`, and
-    `review_ci.ready_gate` marks any other PR ready. Another repo's CI does not
-    skip drafts, so a draft there would save no run.
+    holds it or `review_ci.pipeline_lands` leaves it. A PR the pipeline does not land
+    (`Record.person_lands`) stays a draft until a person's `land.sh`. Another repo's CI does
+    not skip drafts, so a draft there would save no run.
     """
     return target.is_server
 
@@ -219,8 +218,8 @@ def _review_landing(target: Target) -> str:
     create = "`gh pr create --draft`" if drafts_pr(target) else "`gh pr create`"
     draft = (
         "\nThe PR stays a draft, with no CI, until the review and its fix round are done. Do "
-        "not mark it ready: the pipeline does, or lands the draft, so no CI run is spent on a "
-        "head the review replaces.\n"
+        "not mark it ready: its landing does, so no CI run is spent on a head the review "
+        "replaces.\n"
         if drafts_pr(target)
         else ""
     )
@@ -436,7 +435,7 @@ def _continuing(pr: OpenPr, branch: str, target: Target) -> str:
     )
     undraft = (
         f"\nThe PR is not a draft, so every push starts CI. Run `gh pr ready {number} --undo` "
-        "before your first push; the pipeline marks it ready after the review.\n"
+        "before your first push; its landing marks it ready.\n"
         if drafts_pr(target) and not pr.draft
         else ""
     )

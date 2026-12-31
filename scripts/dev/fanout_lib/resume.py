@@ -7,11 +7,6 @@ there finds no unit. `place resume` starts one that runs the resume, a review of
 pushed and the landing (`review/ci_resume.py` for a red run), and this module is what it
 checks first.
 
-A CONFLICT NO LANDING MET. A PR that conflicts with master when the batch marks it ready gets
-no CI run, so the batch ends before any landing (`review_ci.ready_for_ci`). With no landing
-log for the PR, the conflict `git merge-tree` names in the batch's worktree is the reason to
-resume.
-
 WHAT IT READS. One call on the batch's host for the unit's state, the worktree, the batch's
 own landing log and the files that conflict; the forge for the PR; one call on the landing
 locks' host for a live landing of the PR.
@@ -136,10 +131,8 @@ class Resumable:
     Attributes:
         batch: the batch's manifest entry, a last resume that ran nothing not counted.
         pr: its open PR's URL.
-        line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`, or the one
-            `unlanded_conflict` builds for a PR that conflicts before any landing.
-        landed: that landing's `LandingLog.stamp`, "" when no landing has run or its log holds
-            no time.
+        line: the `VERDICT:` line of the landing that ended `merge-conflict` or `pr-ci-red`.
+        landed: that landing's `LandingLog.stamp`, "" when its log holds no time.
     """
 
     batch: Batch
@@ -184,14 +177,6 @@ def conflicting(section: str) -> list[str]:
     if not lines or lines[-1] != "exit=1":
         return []
     return [line for line in lines[1:-1] if line]
-
-
-def unlanded_conflict(pr: str, files: Sequence[str]) -> str:
-    """The verdict line for PR number `pr`, which conflicts in `files` and was never landed."""
-    return (
-        f"VERDICT: {MERGE_CONFLICT} (PR #{pr} conflicts with {SERVER_TARGET.base} in "
-        f"{len(files)} file(s), read with git merge-tree; no landing has run on it)"
-    )
 
 
 def local_logs(pr: str, dirs: Sequence[Path]) -> list[LandingLog]:
@@ -333,26 +318,21 @@ def resumable(
             path, _, text = own.partition("\n")
             logs.append(LandingLog(f"{b.login}:{path}", text))
     files = conflicting(sections.get("conflicts", ""))
-    if logs:
-        last = max(logs, key=lambda entry: entry.stamp)
-        if last.verdict not in RESUMED_VERDICTS:
-            return (
-                f"{name}: the newest landing of #{pr} ({last.where}) ended "
-                f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
-                f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
-            )
-        line, landed = last.line, last.stamp
-    elif files:
-        line, landed = unlanded_conflict(pr, files), ""
-    else:
+    if not logs:
         return (
             f"{name}: found no landing log for #{pr}, in "
             f"{b.login}:{detach.batch_log_path(b.worktree, b.user)} "
-            f"or under {', '.join(str(d) for d in dirs)}, and its branch merges cleanly "
-            f"with {SERVER_TARGET.base}; "
+            f"or under {', '.join(str(d) for d in dirs)}; "
             "name the log with --log <path>, or land the PR with "
             f"`{reland_command(pr, b.account)}` "
             "once a person has cleared any hold in the batch's last report"
+        )
+    last = max(logs, key=lambda entry: entry.stamp)
+    if last.verdict not in RESUMED_VERDICTS:
+        return (
+            f"{name}: the newest landing of #{pr} ({last.where}) ended "
+            f"`{last.verdict or 'with no verdict yet'}`, not `{MERGE_CONFLICT}` or "
+            f"`{PR_CI_RED}`; {_next_step(run_id, last.verdict)}"
         )
     # A unit killed before it reports leaves the last run's report in place.
     if "Result=success" in head.splitlines() and sections.get("idle", "").strip():
@@ -361,13 +341,13 @@ def resumable(
         if files:
             left = f"#{pr} still conflicts with {SERVER_TARGET.base} in: {', '.join(files)}"
         else:
-            left = f"#{pr}'s last landing ended: {line}"
+            left = f"#{pr}'s last landing ended: {last.line}"
         return (
             f"{name} was resumed {b.conflict_resumes} times, which is the limit; {left}. "
             f"Repair it by hand, or discard the batch with "
             f"`fanout.py place abandon {run_id} {b.batch}`"
         )
-    return Resumable(b, url, line, landed)
+    return Resumable(b, url, last.line, last.stamp)
 
 
 def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
@@ -413,9 +393,8 @@ def add_resume_arguments(parser: argparse.ArgumentParser) -> None:
     """Add what `place resume` takes after its run id."""
     parser.description = (
         "Restart a finished batch's implementer to bring its PR's branch up to master "
-        "after a landing ended merge-conflict, or after the PR conflicted before any "
-        "landing ran, or to fix the failed checks after a landing ended pr-ci-red; then "
-        "review what it pushed, and land again. "
+        "after a landing ended merge-conflict, or to fix the failed checks after a landing "
+        "ended pr-ci-red; then review what it pushed, and land again. "
         "The pipeline lands the PR as it would have at first; a PR it does not land ends "
         "reviewed, with the land.sh command in its report."
     )

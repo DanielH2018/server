@@ -140,9 +140,6 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
 def test_a_failed_review_is_said_on_the_pr_and_holds_it_for_a_person(tmp_path):
     reports = [_report(f"Opened {PR}"), _report(is_error=True)]
     pipeline, run = _pipeline(tmp_path, reports)
-    run.draft = True
-    # A run would register at once, so a pipeline that marked the draft ready would go on.
-    run.ci_runs = [[1], [1, 2]]
     final = pipeline.run_all()
     assert final["result"].startswith(
         "needs input: the review did not complete (the review session failed (error)). "

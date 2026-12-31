@@ -218,14 +218,6 @@ CI_RED = "VERDICT: pr-ci-red (PR #4000's CI failed: pytest (shard 5))"
     ("changed", "line", "landed"),
     [
         pytest.param({}, CONFLICT, "20261120-100000", id="landing-conflicted"),
-        # A PR that conflicts when it is marked ready gets no CI run, so no landing either.
-        pytest.param(
-            {"landing": ""},
-            "VERDICT: merge-conflict (PR #4000 conflicts with origin/master in "
-            "2 file(s), read with git merge-tree; no landing has run on it)",
-            "",
-            id="conflict-before-any-landing",
-        ),
         pytest.param(
             {
                 "landing": "LAND-RESULT: verdict=pr-ci-red cause=- pr=4000 exit=1\n"
@@ -306,13 +298,9 @@ LOCK_RECORD = json.dumps(
             f"fanout.py place status {RUN_ID}",
         ),
         (
-            {
-                "landing": "",
-                "reads": [_host_read(merge="tree0\nexit=0\n"), ok("free\n")],
-            },
+            {"landing": "", "reads": [_host_read(), ok("free\n")]},
             "found no landing log for #4000",
-            "its branch merges cleanly with origin/master; name the log with --log <path>, "
-            "or land the PR with `land.sh --pr 4000 ",
+            "name the log with --log <path>, or land the PR with `land.sh --pr 4000 ",
         ),
     ],
     ids=[
@@ -324,7 +312,7 @@ LOCK_RECORD = json.dumps(
         "unreadable",
         "landing-live",
         "red",
-        "no-log-no-conflict",
+        "no-log",
     ],
 )
 def test_resume_refuses_with_its_reason_and_the_command_that_fits(

@@ -97,7 +97,8 @@ class Record:
     stray_refs: list[str] = field(default_factory=list)
     # The ruling a reviewer asked the operator for (`operator_hold.hold`), "" when none.
     operator_ask: str = ""
-    # The PR then stays a draft with no CI until a person's `land.sh` marks it ready.
+    # The pipeline landed nothing, so the PR stays a draft with no CI until a person's `land.sh`
+    # marks it ready.
     person_lands: bool = False
     ci_gate: str = ""
     ci_resumed: bool = False

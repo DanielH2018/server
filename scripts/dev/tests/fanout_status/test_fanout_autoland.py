@@ -127,11 +127,9 @@ def test_a_pr_touching_the_landing_paths_own_surface_is_ineligible_with_that_rea
     assert "ineligible, it changes the lander's own surface" in text
 
 
-def test_a_held_pr_with_no_ci_gate_is_ruled_on_the_landers_surface():
-    """The review pipeline leaves such a PR a draft for a person, so it has no CI gate."""
-    rec = _record(ci_gate="")
-    pr = _pr(files=[{"path": "scripts/deploy_tools/land.sh"}])
-    assert autoland.problems(rec, pr).startswith("it changes the lander's own surface")
+def test_a_pr_no_landing_has_tested_is_eligible():
+    """The review pipeline leaves such a PR a draft, and `land.sh` gives it its CI run."""
+    assert autoland.problems(_record(ci_gate=""), _pr()) == ""
 
 
 PYPROJECT = """\

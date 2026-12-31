@@ -11,7 +11,7 @@ package and the code in the checkout, so a rename would fail each pass between t
 THE RULE has two halves, both in `problems`. The review record the batch
 wrote (`~/.local/state/fanout-review/<batch>-<stamp>.json`, read in ONE ssh call per login in
 `LOGINS` because `ufw limit ssh` rejects 6 connections in 30 seconds) must show a batch that was reviewed, ended
-`pr`, passed its CI gate, and left no finding. A batch that saved no record is named by no
+`pr`, left no finding, and met no CI run that stayed red. A batch that saved no record is named by no
 pass. The PR read from GitHub must then still be the one the record reviewed: open, on
 the batch's own branch, at the head the record names, with no operator step in its body. A PR
 that passes both halves is its coordinator's to land with no further check.
@@ -179,12 +179,13 @@ def problems(
         body = pr.get("body")
         waits = operator_hold.hold(body if isinstance(body, str) else None, ask)
         return operator_hold.first(waits, unfit)
-    # Before the CI gate: a PR this rule holds stays a draft with no CI gate (`person_lands`).
     held = own_surface.pr_problems(pr, str(rec.get("batch")), pyproject_ok, ask)
     if held:
         return held
-    if not str(rec.get("ci_gate") or "").startswith("passed"):
-        return f"the CI gate did not pass ({rec.get('ci_gate') or 'it did not run'})"
+    # A record with no gate is a PR no landing has tested, and `land.sh` gives it its CI run.
+    gate = str(rec.get("ci_gate") or "")
+    if gate and not gate.startswith("passed"):
+        return f"the CI gate did not pass ({gate})"
     return ""
 
 

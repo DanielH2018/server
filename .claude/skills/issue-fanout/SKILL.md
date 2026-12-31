@@ -253,11 +253,9 @@ runs the copy in its own snapshot of this repo's `origin/master`, which `launch`
 the batch's `.fanout/server`. The snapshot also supplies that batch's system prompt.
 The agent stops at its PR on every host, and the pipeline decides what happens next. In
 this repo the agent opens that PR as a draft, and `ci.yml` runs no job on a draft. On
-either host a PR the pipeline lands stays a draft until its landing. A PR held for a person
-also stays a draft with no CI, and that person's `land.sh` marks it ready at its turn. That
-is a daniel-server PR that `scripts/dev/fanout_lib/own_surface.py:pr_problems` holds, and on either host a PR whose review
-did not complete. Any other PR the pipeline does not land is
-marked ready after the review and its fix round, so CI runs once, on the reviewed head.
+either host the PR stays a draft until its landing, so CI runs once, on the reviewed head. A PR
+the pipeline does not land stays a draft with no CI, whatever holds it, and a person's `land.sh`
+marks it ready at its turn.
 A fresh reviewer then reads only the issue text and the diff. A finding above the fix
 threshold resumes the agent for one fix round, and a finding above the stricter hold
 threshold that survives the round holds the PR: the batch ends `needs input:`, naming the
@@ -277,8 +275,7 @@ an unchecked operator box, or hold wording in the body
 `needs input: operator ruling asked`.
 On daniel-server, and for a batch run as `claude` on either host, it does so only when the PR passes that same rule
 (`scripts/dev/fanout_lib/review/review_ci.py:pipeline_lands`); a PR that rule holds stays a
-draft for a person to land. A PR held only because it could not be read or its head moved is
-marked ready, and the pipeline waits for its CI with `cc-wait gh-ci --pr`.
+draft for a person to land, and so does one that could not be read or whose head moved.
 The landing marks the draft ready, or a landing batch tests it with other drafts, so the PR's
 first CI run is the one it merges on (`docs/deploy/ci/ci-throughput.md`,
 *Who opens a draft, and what lands it*). A landing that ends
@@ -292,13 +289,10 @@ again (`docs/claude/sessions/issue-claiming-and-fanout.md`, *A batch whose landi
 Any other verdict ends the batch. Nothing lands a daniel-server PR that its pipeline did not
 land: the orchestrator runs `land.sh` on it. `place status` names each one and its next step. `land.sh` refuses a
 second landing of a PR while one is live. A red CI verdict resumes the agent once on either host, with
-each failed check's name and the end of its job's log, and the pipeline waits again on the new
-head, or lands again on daniel-box. When the resume pushed nothing, the pipeline first re-runs the failed jobs once, because
+each failed check's name and the end of its job's log, and the pipeline lands again. When the
+resume pushed nothing, the pipeline first re-runs the failed jobs once, because
 half the red-after-resume batches measured were flakes. A batch whose CI is still red then ends
-`needs input:` naming the checks. A `cancelled` run is no verdict: the pipeline waits on it
-again. A wait that spends its 35 minutes with no verdict also ends `needs input:`, unless the
-head's checks are still running, which extends it to 60 minutes. Only this repo's daniel-server batches wait; a daniel-box batch
-reads its run from its landing, and another repo's batch has no wait. The review's counts and costs go on the PR as
+`needs input:` naming the checks. The review's counts and costs go on the PR as
 a comment, with only the actionable findings listed and security findings as a count only. The full record goes to `~/.local/state/fanout-review/`.
 `scripts/dev/fanout_lib/review/review.py` has the phases and the reasons for them. Lint and tests
 stay with the implementer; only the slow model review moves out.
@@ -414,7 +408,7 @@ the line prints, on the host it names, or stop it
 PR its pipeline did not land reads `needs-input: #N is not landed`, with the next step and the
 ruling `homelab-claude-fanout-server-lander.timer` made on the PR (`scripts/dev/fanout_lib/status.py:with_ruling`).
 Land it from this session with `land.sh`, unless the step is the operator's. A batch on either host whose CI stayed red after its one
-resume, or gave no verdict in its wait, reads `needs-input` with the failing checks named. Read the
+resume reads `needs-input` with the failing checks named. Read the
 failure, then fix the branch or re-run the CI before landing. When your own `land.sh` on a
 finished batch's PR ends `pr-ci-red`, run `fanout.py place resume <run-id> <batch>`: it
 hands the failed checks to the batch's implementer, reviews every commit the last review did
@@ -424,8 +418,7 @@ conflicted with master a second time, or with too little run time left for its o
 reads `needs-input` with the conflicting files named. Run
 `fanout.py place resume <run-id> <batch>`, which restarts the batch's implementer to
 rebase, reviews the resolution and lands the PR again. Run the same command when your own
-`land.sh` on a finished batch's PR ends `merge-conflict`, and for a batch that reads
-`needs-input: PR #N conflicts with master`, whose PR conflicted before its first CI run.
+`land.sh` on a finished batch's PR ends `merge-conflict`.
 Do not rebase or merge the branch
 by hand: nobody reviews that resolution. A batch that ends `needs-input: the conflict
 resolution of <PR> passed its review` is one the pipeline does not land: land it with the

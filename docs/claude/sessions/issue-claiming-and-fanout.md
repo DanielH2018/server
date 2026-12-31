@@ -748,11 +748,8 @@ conflict resolution of <PR> passed its review at head <sha>`, with the hold and 
 
 A PR the pipeline did not land is landed after the batch's unit has stopped: by the server
 lander, or by a sub-coordinator's own `land.sh` for a PR that lander holds. A
-`merge-conflict` there has no unit left to resume. Neither has a conflict that no landing
-met: GitHub starts no CI run on a PR that conflicts with master, so a batch whose PR
-conflicts when it is marked ready ends `needs input: PR #N conflicts with master`
-(`scripts/dev/fanout_lib/review/review_ci.py:ready_for_ci`). `fanout.py place resume <run-id>
-<batch>` starts a unit for either:
+`merge-conflict` there has no unit left to resume. `fanout.py place resume <run-id> <batch>`
+starts one:
 
 ```bash
 uv run python scripts/dev/fanout.py place resume <run-id> <batch>
@@ -775,14 +772,11 @@ person. A second red landing ends `needs input:` with the failed checks named.
 
 - **What it resumes.** A batch of this repo whose unit has stopped, whose worktree still
   stands, whose PR is open, and whose newest landing ended `merge-conflict` or
-  `pr-ci-red`. A PR with no
-  landing log is resumed when its branch conflicts with master, which the command reads
-  with `git merge-tree` in the batch's worktree
-  (`scripts/dev/fanout_lib/resume.py:unlanded_conflict`). It refuses anything else with the
+  `pr-ci-red`. It refuses anything else with the
   reason and the command that fits: a running batch, a cleaned batch, a missing worktree, a
   merged or closed PR, a PR whose landing lock is held
   (`scripts/deploy_tools/land_lib/pr_lock.py`), a newest verdict that is neither a conflict nor a red CI run,
-  and a PR with no landing log whose branch merges cleanly.
+  and a PR with no landing log.
 - **A PR its review held.** When the batch's last record holds the PR for a review that did
   not complete or for a confident finding, the unit runs nothing until a landing newer than
   that record has run. A unit killed before its review ended leaves such a record too. The
@@ -1109,7 +1103,7 @@ command.
 | A review batch whose PR the rule holds | The batch leaves the PR a draft with no CI and stops, and its review comment says `Not landed by the pipeline:` with the reason. `place status` reads `needs-input: #N is not landed` with the next step: the sub-coordinator lands the PR, and `land.sh` marks it ready at its turn, or passes an operator step to the operator. |
 | A PR that passes the rule and that its batch did not land | The sub-coordinator, with `land.sh`. |
 | A PR whose head moved since the review | The sub-coordinator. It reads the commits pushed since the review, then lands the PR with `land.sh`. |
-| A PR whose CI gate did not pass | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
+| A PR whose CI stayed red after the batch's one resume | The sub-coordinator. It reads the PR's checks, then lands the PR with `land.sh` once they pass. |
 | A PR whose review did not complete, on either host | The sub-coordinator. The batch ends `needs input: the review did not complete` and leaves the PR a draft with no CI. The sub-coordinator reviews the diff, then lands the PR with `land.sh`, which marks it ready at its turn. |
 | A PR its coordinator landed by hand | Nobody. `place status` reads `landed`. |
 
