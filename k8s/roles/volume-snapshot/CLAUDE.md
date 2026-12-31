@@ -10,7 +10,7 @@ on an image bump, and the application may migrate its on-disk format before anyt
 fault, after which redeploying the previous image is not a rollback. Neither `rollout status` nor
 the stabilisation soak sees that, because a migration looks exactly like a healthy start.
 
-**This file carries the rules; `docs/recovery/drills/volume-snapshot-drills.md` carries the measurements.** Read
+**This file carries the rules; `docs/recovery/drills/volume-snapshot-drills.md` carries the revert runbook.** Read
 it before editing the snapshot Job, `scripts/renderer/job_files/flux_snapshot.py`.
 
 **No standalone deploy tag.** `--tags volume-snapshot` selects nothing: the Job renders for each

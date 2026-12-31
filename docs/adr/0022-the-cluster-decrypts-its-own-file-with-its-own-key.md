@@ -75,5 +75,5 @@ files list its public key, and [break-glass](../recovery/break-glass.md) has the
 
 ## Governs
 
-No single line. `governs:` is empty; the decision is expressed by the creation rules in
-`secrets/.sops.yaml` and by `scripts/secrets_mgmt/host_secrets.py`.
+No single line. `scripts/secrets_mgmt/secret.py` takes each file's readers from
+`secrets/.sops.yaml`.

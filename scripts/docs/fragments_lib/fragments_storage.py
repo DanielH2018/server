@@ -7,9 +7,10 @@ writes the file, so a builder returns only `(body, sources)`.
 
 - `snapshot-optin`: the k8s roles that declare `k8s_autodeploy_snapshot_pvcs`, with the
   claims each snapshots before an apply.
-- `longhorn-volume-shards`: every volume in a backup tier list, with its target and, for the
-  weekly tier, the weekday of its shard. The tier lists resolve through `lib.service_tiers`,
-  the same filters the k3s role runs.
+- `longhorn-volume-shards`: every Longhorn volume, with its target and, for the weekly tier,
+  the weekday of its shard. The tier lists resolve through `lib.service_tiers`, the same filters
+  the k3s role runs, and the volumes on the `longhorn-nobackup` class come from
+  `catalog_backup.claim_index`.
 - `deadman-graces`: the schedule type and grace of each Healthchecks.io slug, read from
   monitor-bridge's `monitor_bridge_healthchecks_expected`.
 """
@@ -17,6 +18,7 @@ writes the file, so a builder returns only `(body, sources)`.
 from collections.abc import Callable
 from pathlib import Path as _Path
 
+from docs.catalog_lib.catalog_backup import claim_index
 from lib.estate import Estate, role_defaults
 from lib.repo_paths import K3S_SERVER, K8S_ROLES
 from lib.service_tiers import resolved_tier_lists
@@ -87,13 +89,13 @@ def _snapshot_optin() -> tuple[str, list[str]]:
 def render_volume_shards(
     r2: list[str], weekly: dict[str, int], nobackup: list[str], namespace: str
 ) -> str:
-    """Renders one row per volume in a backup tier list.
+    """Renders one row per volume.
 
     Args:
         r2: `namespace/claim` of the daily tier, which backs up to R2.
         weekly: `{namespace/claim: shard}` of the weekly tier, which backs up to B2 on the
             weekday of its shard.
-        nobackup: `namespace/claim` of the volumes in the `no-backup` group.
+        nobackup: `namespace/claim` or the bare claim of each volume with no backup.
         namespace: the namespace stripped from a name that carries it.
 
     Raises:
@@ -117,16 +119,38 @@ def render_volume_shards(
     return "\n".join(lines) + "\n"
 
 
+def nobackup_volumes(
+    listed: list[str], classes: dict[str, str | None], namespace: str
+) -> list[str]:
+    """The listed no-backup volumes, then every other claim on the `longhorn-nobackup` class.
+
+    Args:
+        listed: `namespace/claim` of the volumes in the `no-backup` group.
+        classes: each claim's StorageClass, as `claim_index` returns it.
+        namespace: the namespace the listed names carry.
+    """
+    named = {pvc.removeprefix(namespace + "/") for pvc in listed}
+    return listed + sorted(
+        claim
+        for claim, storage_class in classes.items()
+        if storage_class == "longhorn-nobackup" and claim not in named
+    )
+
+
 def _volume_shards() -> tuple[str, list[str]]:
     estate = Estate()
     tiers = resolved_tier_lists(estate.role_vars(K3S_SERVER))
+    namespace = estate.group_vars["k8s_namespace"]
     return render_volume_shards(
         tiers["k3s_longhorn_r2_volumes"],
         tiers["k3s_longhorn_weekly_volumes"],
-        tiers["k3s_longhorn_nobackup_volumes"],
-        estate.group_vars["k8s_namespace"],
+        nobackup_volumes(
+            tiers["k3s_longhorn_nobackup_volumes"], claim_index(), namespace
+        ),
+        namespace,
     ), [
-        "k8s/roles/longhorn-reconcile/defaults/main.yml",
+        "k8s/roles/*/builder.py",
+        "k8s/roles/*/defaults/main.yml",
         "k8s/services.yml",
     ]
 

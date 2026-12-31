@@ -17,7 +17,7 @@ from pathlib import Path as _Path
 from pathlib import PurePosixPath
 
 from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_list, as_object, as_object_list
 from lib.systemd_timer import calendar_fires, span_s, timer_settings
 from renderer.renderer_lib import host as host_mode
 
@@ -49,10 +49,31 @@ class PackageTimer:
     role: str | None
 
 
-def _component_timers(hosts_root: _Path) -> dict[str, tuple[str, str | None]]:
-    """Each timer's name mapped to the file declaring it and its component's `role:`."""
+def _listed_components(specs: list[_Path]) -> list[str]:
+    """Each component the `package.yml` files of `specs` list."""
+    return [
+        str(name)
+        for spec in specs
+        for name in as_list(
+            as_object(yaml_fast.safe_load(spec.read_text()) or {}, str(spec)).get(
+                "components"
+            )
+            or [],
+            f"{spec.parent.name} components",
+        )
+    ]
+
+
+def _component_timers(
+    hosts_root: _Path, components: list[str]
+) -> dict[str, tuple[str, str | None]]:
+    """Each timer's name mapped to the file declaring it and its component's `role:`.
+
+    Two components may ship a timer of one name, so `components` is the list one host installs.
+    """
     found: dict[str, tuple[str, str | None]] = {}
-    for spec in sorted(hosts_root.glob("components/*/component.yml")):
+    for component in sorted(set(components)):
+        spec = hosts_root / "components" / component / "component.yml"
         data = as_object(yaml_fast.safe_load(spec.read_text()) or {}, str(spec))
         role = data.get("role")
         for entry in as_object_list(data.get("files"), f"{spec.parent.name} files"):
@@ -93,7 +114,7 @@ def host_timers(
         host: The host's name.
         own: The host's rendered `Package`.
         shared: The rendered shared `Package`s.
-        declared: What `_component_timers` returns.
+        declared: What `_component_timers` returns for this host's components.
 
     Returns:
         One `PackageTimer` per timer unit, sorted by unit name.
@@ -135,15 +156,18 @@ def package_timers(hosts_root: _Path = host_mode.HOSTS) -> tuple[PackageTimer, .
         RenderRefused: A package spec is malformed.
         RenderError: A package's template failed to render.
     """
+    shared_specs = sorted(hosts_root.glob("packages/*/package.yml"))
     shared = [
         host_mode.render_package(spec.parent.name, hosts_root=hosts_root)
-        for spec in sorted(hosts_root.glob("packages/*/package.yml"))
+        for spec in shared_specs
     ]
-    declared = _component_timers(hosts_root)
     timers: list[PackageTimer] = []
     for spec in sorted(hosts_root.glob("*/package.yml")):
         host = spec.parent.name
         own = host_mode.render_host(host, hosts_root=hosts_root)
+        declared = _component_timers(
+            hosts_root, _listed_components([*shared_specs, spec])
+        )
         timers.extend(host_timers(host, own, shared, declared))
     return tuple(timers)
 

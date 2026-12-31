@@ -10,10 +10,10 @@ which `fanout.py place read` reports, or works with more reach than the design g
 Run: uv run pytest hosts/tests/claude_code/test_claude_agent_ssh_login.py
 """
 
+import _host_packages
 from _agent_package import agent_setup_script, render_daniel_server_with
 from _setup_render import CLAUDE_CODE, render_component_text
 from lib.estate import host_vars
-from renderer.renderer_lib import host as host_mode
 
 ROLE = CLAUDE_CODE
 AUTHORIZED_KEYS = "/usr/lib/homelab/claude-agent/authorized_keys"
@@ -31,7 +31,7 @@ def test_the_operators_key_logs_in_on_each_host_and_the_peer_key_where_it_is_swi
     operator = f"{pin} {box['ssh_machine_key']} ubuntu (daniel-box)\n"
     server = render_daniel_server_with(tmp_path, claude_agent_peer_public_key=KEY)
     assert (
-        host_mode.render_host("daniel-box").files[AUTHORIZED_KEYS][0].decode()
+        _host_packages.package("daniel-box").files[AUTHORIZED_KEYS][0].decode()
         == operator
     )
     assert server.files[AUTHORIZED_KEYS][0].decode() == f"{operator}{pin} {KEY}\n"

@@ -44,7 +44,7 @@ RECORD_COMMAND = "uv run python scripts/secrets_mgmt/recovery_kit.py record"
 HEADER = (
     "# The off-site recovery kit's last refresh — MANAGED by scripts/secrets_mgmt/recovery_kit.py.\n"
     "# Run `recovery_kit.py record` after each refresh and commit this file. The daily\n"
-    "# secret-rotation audit reads it (docs/recovery/longhorn-disaster-recovery.md, The off-site recovery kit).\n"
+    "# secret-rotation audit reads it (docs/recovery/break-glass.md, Refresh the kit).\n"
 )
 
 

@@ -10,6 +10,8 @@ import json
 import shutil
 import subprocess
 
+import _host_packages
+from _host_packages import text
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -19,16 +21,12 @@ UNITS = "/usr/lib/systemd/system"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-server")
+    return _host_packages.package("daniel-server")
 
 
 @pytest.fixture(scope="module")
 def manifest(package) -> dict:
     return json.loads(package.files["/usr/lib/homelab/manifest.json"][0])
-
-
-def text(package, path: str) -> str:
-    return package.files[path][0].decode()
 
 
 def test_the_remote_control_host_ships_disabled_and_restarts_only_by_hand(

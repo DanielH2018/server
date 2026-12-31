@@ -8,6 +8,7 @@ import re
 import shlex
 from urllib.parse import urlsplit
 
+import _host_packages
 import pytest
 import yaml
 
@@ -62,7 +63,7 @@ def foreign_tables(text: str) -> list[str]:
 
 @pytest.fixture(scope="module")
 def box() -> host_mode.Package:
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 @pytest.fixture(scope="module")

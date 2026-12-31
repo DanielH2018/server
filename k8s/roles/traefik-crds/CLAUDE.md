@@ -7,7 +7,7 @@ every routed role reaches the CRDs through its edge to `traefik`
 (`tests/deploy/test_k8s_toposort.py::test_the_derived_traefik_edge_agrees_with_the_render`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=traefik-crds` gates the rollout
 - **Route:** none (the role renders no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

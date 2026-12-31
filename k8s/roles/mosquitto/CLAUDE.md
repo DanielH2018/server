@@ -4,7 +4,7 @@ Eclipse Mosquitto (the image key in `k8s/roles/mosquitto/defaults/main.yml`), th
 Zigbee device event crosses on its way to Home Assistant. No web UI, no route — infra role.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=mosquitto` gates the rollout
 - **Image:** `eclipse-mosquitto` (`mosquitto_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -15,8 +15,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route �
   rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`, and the
   role declares no snapshot claim, so the tag renders no `-snapshot` Job.
 - **Its checks.** `secret.py set` refuses a hash that holds a colon (below). Observability's
-  `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN address. The
-  Kustomization's `wait` holds the rollout.
+  `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN address.
 - **Must deploy before `zigbee2mqtt`** — z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.

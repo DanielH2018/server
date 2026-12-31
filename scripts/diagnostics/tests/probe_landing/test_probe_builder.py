@@ -79,8 +79,8 @@ def test_a_fetch_older_than_the_deadline_is_stale():
 
 
 def test_the_deadline_is_two_timer_periods_plus_the_run_ceiling():
-    """2min timer, 20min TimeoutStartSec in hosts/components/builder/units/."""
-    assert DEADLINE == 2 * 120 + 1200
+    """1min timer, 20min TimeoutStartSec in hosts/components/builder/units/."""
+    assert DEADLINE == 2 * 60 + 1200
 
 
 def test_a_builder_error_line_counts_as_a_failure():

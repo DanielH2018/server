@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+import _host_packages
 import pytest
 from _k8s_render import rendered_tags
 from _k3s_schedule import Unparseable, calendar_fires, clock_text, cron_fires
@@ -206,7 +207,7 @@ def job_schedules() -> tuple[list[Schedule], set[str], set[str]]:
 
 @pytest.fixture(scope="module")
 def box_package():
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def _window(package) -> tuple[Schedule, int]:

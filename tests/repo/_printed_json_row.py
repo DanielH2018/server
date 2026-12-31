@@ -21,6 +21,8 @@ def _printed_with_indent(subject: Subject) -> list[str]:
 
     Reading the syntax tree, not lines, catches a call whose `indent=` sits on a later line.
     """
+    if "indent" not in subject.text or "json" not in subject.text:
+        return []
     try:
         tree = ast.parse(subject.text)
     except SyntaxError:

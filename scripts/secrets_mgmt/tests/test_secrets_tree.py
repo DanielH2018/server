@@ -1,7 +1,7 @@
-"""The committed `secrets/` tree: `secret.py check` over it, and the render that check reads.
+"""The render that `secret.py check` compares the committed `secrets/` tree with.
 
-CI's gate on the real files. A pull request that gives a secret another reader without running
-`secret.py set` fails here, because the file is not encrypted to it. Nothing is decrypted.
+The `secret-values` hook runs `secret.py check` on the real files, in a commit and in CI's hooks
+job. This module holds the members that render must name.
 
 Run: uv run pytest scripts/secrets_mgmt/tests/test_secrets_tree.py
 """
@@ -11,19 +11,12 @@ import pytest
 from render_share import sharing_placeholder_renders
 from renderer.renderer_lib import placeholders
 from secrets_mgmt.cluster_use import cluster_use
-from secrets_mgmt.secret import main
 
 
 @pytest.fixture(autouse=True)
 def _one_render():
     with sharing_placeholder_renders(placeholders):
         yield
-
-
-def test_the_committed_files_pass_check(capsys):
-    code = main(["check"])
-    err = capsys.readouterr().err
-    assert code == 0, err
 
 
 def test_the_real_render_names_its_known_members():

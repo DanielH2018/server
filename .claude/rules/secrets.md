@@ -11,8 +11,7 @@ paths:
 # Secrets Rules
 
 The root `CLAUDE.md`, *Secrets Management*, is the home of the safety rules: never decrypt, and
-never commit plaintext. This file is the home of the key list and of the enforcement detail these
-paths carry. A template reads a value as `{{ name }}`. A secret has
+never commit plaintext. This file holds the enforcement detail these paths carry. A template reads a value as `{{ name }}`. A secret has
 a file of its own under `secrets/values/`. Flux decrypts the ones the cluster reads with the
 cluster's age key (ADR 0022), and each host decrypts the ones it reads with that host's key
 (ADR 0029).
