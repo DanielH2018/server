@@ -5,7 +5,7 @@ from renderer.builders.role import Context, Manifest
 
 # The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
 # container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
-# a cold pull of the rebuilt image after a bump.
+# a cold pull of the new image after a bump.
 ROLLOUT_TIMEOUT = "360s"
 
 

@@ -323,20 +323,17 @@ SECURITY_PROPERTIES = (
         ),
         select=_user_switching_containers,
         offence=_cannot_signal_offence,
-        red=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID")),
-        green=("sonarr", _with_capabilities("CHOWN", "SETUID", "SETGID", "KILL")),
+        red=("jellyfin", _with_capabilities("CHOWN", "SETUID", "SETGID")),
+        green=("jellyfin", _with_capabilities("CHOWN", "SETUID", "SETGID", "KILL")),
         must_find=frozenset(
             {
                 "code-server/code-server",
                 "freshrss/freshrss",
                 "home-assistant/home-assistant",
                 "jellyfin/jellyfin",
-                "lidarr/lidarr",
                 "livesync/couchdb",
                 "pihole/pihole",
                 "qbittorrent/qbittorrent",
-                "radarr/radarr",
-                "sonarr/sonarr",
                 "speedtest/speedtest",
             }
         ),

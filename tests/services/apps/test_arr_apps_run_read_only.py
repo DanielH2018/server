@@ -1,8 +1,8 @@
 """Guard: the LSIO apps run on a read-only root, under the uid that owns their files.
 
 On a read-only root the LSIO init skips the usermod that applies PUID and PGID, and every
-DOCKER_MODS entry. prowlarr therefore starts its own program as that uid, on the upstream
-image, without the init. The apps that keep the init build their image from
+DOCKER_MODS entry. The *arr apps therefore start their own program as that uid, on the
+upstream image, without the init. The apps that keep the init build their image from
 `templates/Dockerfile.j2`, which sets abc's ids at build time.
 
 Run: uv run pytest tests/services/apps/test_arr_apps_run_read_only.py
@@ -13,10 +13,13 @@ import pytest
 from lib.estate import shared_vars
 from _k8s_render import pod_spec, rendered_build_text, rendered_role_docs
 
-SERVARR_APPS = ("sonarr", "radarr", "lidarr")
-APPS = ("home-assistant", "qbittorrent", *SERVARR_APPS)
+ARR_APPS = ("sonarr", "radarr", "lidarr", "prowlarr")
+INIT_APPS = ("home-assistant", "qbittorrent")
 # Each app that starts its own program, mapped to the uid that owns its config claim.
-DIRECT_START = {"prowlarr": 911}
+DIRECT_START = {
+    **dict.fromkeys(ARR_APPS, int(shared_vars()["puid"])),
+    "prowlarr": 911,
+}
 
 
 def _container_and_pod(app: str) -> tuple[dict, dict]:
@@ -34,7 +37,7 @@ def _env(container: dict) -> dict:
     return {e["name"]: e.get("value") for e in container["env"]}
 
 
-@pytest.mark.parametrize("app", APPS)
+@pytest.mark.parametrize("app", INIT_APPS)
 def test_the_container_runs_on_a_read_only_root_with_run_and_tmp_writable(
     app: str,
 ) -> None:
@@ -69,14 +72,14 @@ def test_an_empty_config_claim_is_writable_by_the_app(app: str) -> None:
     )
 
 
-@pytest.mark.parametrize("app", (*SERVARR_APPS, *DIRECT_START))
+@pytest.mark.parametrize("app", ARR_APPS)
 def test_the_temp_dir_is_on_the_disk_backed_tmp(app: str) -> None:
     """The image's TMPDIR is a directory only its init makes, and the backup writes there."""
     container, _ = _container_and_pod(app)
     assert _env(container)["TMPDIR"] == "/tmp"
 
 
-@pytest.mark.parametrize("app", ("code-server", *APPS))
+@pytest.mark.parametrize("app", ("code-server", *INIT_APPS))
 def test_the_deployment_runs_an_image_that_sets_abc_to_the_estate_ids(
     app: str,
 ) -> None:

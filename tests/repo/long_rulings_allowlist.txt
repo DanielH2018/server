@@ -11,6 +11,5 @@ hosts/components/nut-secondary/templates/host-upsmon.conf.j2 2
 hosts/lib/tests/container/Dockerfile 1
 k8s/roles/code-server/templates/Dockerfile.j2 1
 k8s/roles/home-assistant/templates/Dockerfile.j2 2
-k8s/roles/lidarr/templates/Dockerfile.j2 1
 k8s/roles/nut/templates/Dockerfile.j2 1
 k8s/roles/pihole/templates/config/pihole-dnsmasq.conf.j2 1
