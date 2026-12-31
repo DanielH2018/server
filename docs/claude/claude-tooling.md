@@ -762,10 +762,20 @@ the rendered `loki-homelab-rules` ConfigMap's keys disagree, because a file the 
 name never reaches the ruler. LogQL has no `promtool test rules` counterpart, so the
 conventions above do not apply to these files.
 
+The hook also loads five rendered server configs with the program that reads each one: Alloy's,
+the OpenTelemetry collector's, one for each of the two Loki servers, and Traefik's
+`traefik.yml`. Each program refuses to
+start on a key it does not know, so a version bump that drops a key fails its pull request.
+Traefik has no command that only checks a config. The hook runs `traefik healthcheck`, which
+loads the config and then asks the ping port, and an answer about that port means the config
+loaded (`scripts/validate/alert_rules.py:TRAEFIK_LOADED`).
+
 `scripts/validate/alert_tools.sh` provisions `promtool` and `amtool` at the tags of the
 role's `observability_k8s_prometheus_image` and `observability_k8s_alertmanager_image` pins,
 `lokitool` at the tag of the `k8s_loki_image` pin in `k8s/vars.yml`, and `pint` at the
-`pint_version` it pins itself, which a Renovate regex manager bumps. It installs them into `alert-tools/` under the git common dir (`git rev-parse
+`pint_version` it pins itself, which a Renovate regex manager bumps. It fetches `alloy`,
+`otelcol-contrib`, `loki` and `traefik` at their servers' image tags only when a check asks for
+one. It installs them into `alert-tools/` under the git common dir (`git rev-parse
 --git-common-dir`). Every worktree of a clone shares that cache. The first run in a clone
 downloads about 180 MB, and a later worktree of the same clone downloads nothing. To run a
 tool by hand, pass it through the script: `scripts/validate/alert_tools.sh promtool test rules
