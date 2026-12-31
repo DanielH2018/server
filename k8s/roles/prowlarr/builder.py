@@ -6,9 +6,6 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
 FLARESOLVERR = "flaresolverr"
-TMP = "prowlarr-tmp"
-# The uid and gid that own `prowlarr-config`, which nothing else mounts.
-UID, GID = 911, 1001
 FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
@@ -52,85 +49,20 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def deployment(ctx: Context) -> Manifest:
-    port = ctx["container_item"]["port"]
-    ping = {"path": "/ping", "port": port, "httpHeaders": servarr.PROBE_HOST_HEADER}
-    container = {
-        "name": "prowlarr",
-        "image": ctx["prowlarr_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "ports": [{"containerPort": port}],
-        **servarr.process("prowlarr", UID, GID),
-        "env": [
-            {"name": "TZ", "value": ctx["tz"]},
-            # The image points TMPDIR at /run/prowlarr-temp, which only its init makes. The
-            # scheduled backup copies the whole database there before zipping it.
-            {"name": "TMPDIR", "value": "/tmp"},
-            *servarr.log_env(ctx),
-            *servarr.login_env(ctx),
-            servarr.allowed_hosts_env(ctx),
-        ],
-        "volumeMounts": [
-            {"name": "prowlarr-config", "mountPath": "/config"},
-            {"name": TMP, "mountPath": "/tmp"},
-        ],
-        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
-        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
-        "readinessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
-        "resources": workload.container_resources(
-            cpu_limit=ctx["prowlarr_k8s_cpu_limit"],
-            mem_limit=ctx["prowlarr_k8s_mem_limit"],
-            cpu_request=ctx["prowlarr_k8s_cpu_request"],
-            mem_request=ctx["prowlarr_k8s_mem_request"],
-        ),
-    }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "prowlarr", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
-            # waits for a volume the old pod has not released.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
-            "selector": {"matchLabels": {"app": "prowlarr"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "prowlarr", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # fsGroup makes an empty config claim writable, which nothing else does.
-                    # No media mount: prowlarr never reads library files, so it gets no write
-                    # access to them.
-                    **workload.pod_shell("homelab-standard", fs_group=GID),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [
-                        container,
-                        servarr.exportarr(ctx, "prowlarr"),
-                    ],
-                    "volumes": [
-                        {
-                            "name": "prowlarr-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["prowlarr_k8s_claim"]
-                            },
-                        },
-                        {"name": TMP, "emptyDir": {}},
-                        servarr.exportarr_volume(ctx),
-                    ],
-                },
-            },
-        },
-    }
+    # No media claim: prowlarr never reads library files, so it gets no write access to them.
+    return servarr.deployment(
+        ctx,
+        "prowlarr",
+        rollout_timeout=ROLLOUT_TIMEOUT,
+        config_claim=ctx["prowlarr_k8s_claim"],
+        # 911 and 1001 own `prowlarr-config`, which nothing else mounts.
+        ids=(911, 1001),
+        prefer_node="daniel-server",
+        cpu_limit=ctx["prowlarr_k8s_cpu_limit"],
+        mem_limit=ctx["prowlarr_k8s_mem_limit"],
+        cpu_request=ctx["prowlarr_k8s_cpu_request"],
+        mem_request=ctx["prowlarr_k8s_mem_request"],
+    )
 
 
 def flaresolverr(ctx: Context) -> Manifest:

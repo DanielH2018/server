@@ -17,9 +17,9 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 
 ## Editing: the route is LAN-only by the operator's ruling, and WireGuard covers remote use
 
-- Manifests: `k8s/roles/prowlarr/builder.py`, which writes prowlarr's
-  Deployment beside flaresolverr's and takes the exportarr sidecar and the
-  login and Allowed Hosts env from `scripts/renderer/builders/servarr.py`.
+- Manifests: `k8s/roles/prowlarr/builder.py`, which writes flaresolverr's
+  Deployment. Prowlarr's own is one call to
+  `scripts/renderer/builders/servarr.py:deployment`, which the other \*arr roles call too.
 - **The route is LAN-only.** The entry in `k8s/services.yml` sets `public_route: false`,
   and `scripts/renderer/builders/edge.py:default_ingressroutes` renders no public name from it
   whatever `k8s_public_route` says. The operator ruled it: WireGuard
