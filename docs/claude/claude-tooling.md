@@ -215,7 +215,9 @@ parameters differ from the class in ConfigMap `longhorn-system/longhorn-storagec
 for that is an **operator-only** delete of the class, which longhorn-manager recreates. Each
 check runs only once its tag resolves to a k8s role.
 
-The gate reads the role's workloads from the role's files in the checkout it runs from. It
+The gate reads the role's workloads from the role's files in the checkout it runs from. In a
+session's worktree that is behind `origin/master` under `k8s/`, `estate/` or `scripts/`, it
+starts again from the primary checkout and says so. `--here` keeps it in the worktree. It
 exits 75 rather than judge from an old definition: when `origin/master` holds the role and this
 checkout does not, and when `origin/master` changed the role after this checkout's HEAD
 (`scripts/diagnostics/probe_lib/health_checkout.py`). The read uses the local

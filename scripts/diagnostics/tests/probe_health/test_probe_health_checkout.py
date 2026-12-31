@@ -7,10 +7,16 @@ named `metallb` in the default namespace and failed a healthy MetalLB. The role 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_checkout.py
 """
 
+import sys
+from pathlib import Path
+
+import pytest
+
 from _probe_health_fixtures import QUIET
 from diagnostics.probe_lib import health, health_checkout
 from lib.exit_codes import PROBE_UNREADABLE
 from lib.git_testing import commit, git, init_repo, scrub_process_git_env
+from lib.proc_testing import run
 
 
 def test_a_role_only_on_origin_is_unreadable_not_a_failure(tmp_path, capsys):
@@ -134,3 +140,55 @@ def test_a_squash_merged_branch_holding_origins_role_is_not_stale(
         health_checkout.stale_checkout_reason("metallb", roles_dir, lambda _r: True)
         is None
     )
+
+
+_ROLE = "k8s/roles/metallb/defaults/main.yml"
+# Stands for the probe: it names the tree its code and its library come from.
+_PROBE = "import sys, which_tree; print(__file__, which_tree.NAME, *sys.argv[1:])\n"
+
+
+@pytest.fixture
+def trees(tmp_path, monkeypatch) -> tuple[Path, Path]:
+    """(primary, worktree): a session's worktree whose `origin/master` changed a role since."""
+    scrub_process_git_env(monkeypatch)
+    primary = init_repo(tmp_path / "primary")
+    probe = "scripts/diagnostics/probe.py"
+    library = "scripts/diagnostics/which_tree.py"
+    old = {probe: _PROBE, library: "NAME = 'old'\n", _ROLE: "replicas: 1\n"}
+    commit(primary, "first", **old)
+    worktree = tmp_path / "wt"
+    git(primary, "worktree", "add", "-q", "-b", "session", str(worktree))
+    new = commit(primary, "role", **{library: "NAME = 'new'\n", _ROLE: "replicas: 2\n"})
+    git(primary, "update-ref", "refs/remotes/origin/master", new)
+    (primary / ".venv/bin").mkdir(parents=True)
+    (primary / ".venv/bin/python").symlink_to(sys.executable)
+    return primary, worktree
+
+
+def test_a_check_from_a_worktree_behind_master_runs_the_primarys_code(
+    trees, monkeypatch
+):
+    primary, worktree = trees
+    monkeypatch.setenv("PYTHONPATH", str(worktree / "scripts/diagnostics"))
+    monkeypatch.setenv("VIRTUAL_ENV", str(worktree / ".venv"))
+    found = health_checkout.primary_run("metallb", worktree, primary)
+    assert found is not None
+    assert _ROLE in found.stale
+    answer = run(found.argv, cwd=found.cwd, env=found.env, check=True).stdout
+    assert answer == f"{primary}/scripts/diagnostics/probe.py new health metallb\n"
+    assert not {"PYTHONPATH", "VIRTUAL_ENV"} & found.env.keys()
+
+
+def test_a_check_stays_where_its_files_are_masters_or_a_landing_put_it(trees):
+    primary, worktree = trees
+    # The branch holds master's files without its commit, as after a squash merge.
+    git(worktree, "checkout", "-q", "origin/master", "--", ".")
+    git(worktree, "commit", "-qm", "the same change")
+    assert health_checkout.primary_run("metallb", worktree, primary) is None
+
+    # A landing's snapshot is detached at the commit it deployed.
+    git(worktree, "checkout", "-q", "--detach", "HEAD~1")
+    assert health_checkout.primary_run("metallb", worktree, primary) is None
+
+    git(primary, "reset", "-q", "--hard", "HEAD~1")
+    assert health_checkout.primary_run("metallb", primary, primary) is None
