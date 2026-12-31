@@ -424,6 +424,10 @@ a later commit removed. It ends in one of these ways:
   that `probe.py landing` shows `last-good` at or past the merge commit. When only some tags are
   suspended, the wait settles on the rest. When the PR also owes a hand apply, the landing ends
   `needs-manual-apply` instead. A PR that changes a host package goes on to the host wait.
+- **`deferred`, cause `promote-stopped`, exit 75.** The merge commit's `promote` run stopped at its
+  CI wait, and the commit's CI passed afterwards. Nothing promotes the commit until the next merge,
+  so the wait ends at once and prints the `promote` dispatch
+  (`scripts/deploy_tools/land_lib/stopped_promotion.py:stopped`). Dispatch it, then re-run.
 - **`deferred`, cause `promote-timeout`, exit 75.** No promotion covered the merge commit within
   twice the promote timeout (`scripts/deploy_tools/promote_lib/wait.py:LAND_WAIT_TIMEOUT_S`), or
   within twice `verify`'s wait on the `soak` Kustomization's `timeout`, whichever is later. That
@@ -662,7 +666,7 @@ failure, which is the wrong blame.
 
 ### A PR that merged behind a hold
 
-Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs after a green CI run on master
+Clearing `DEPLOY_HOLD` starts no promotion. `promote.yml` runs on a push to master
 and on a dispatch, such as the one `homelab-promote-window-end.timer` sends when the reboot
 window ends. A variable write is neither.
 The next promotion covers the merge whichever commit starts it: `promote.py decide` ignores
@@ -673,7 +677,7 @@ A re-run of `land.sh` on the merged PR starts no promotion either. `--arm-merge`
 on a merged PR, and the landing goes straight to the promotion wait and then the health
 gate. So the re-run is what verifies the merge, and it needs a promotion to wait on:
 
-- When master has taken a later merge since the hold, the CI run of that merge starts the
+- When master has taken a later merge since the hold, that merge starts the
   promotion and the re-run settles on it.
 - When nothing has merged since, the re-run waits `LAND_WAIT_TIMEOUT_S` and ends `deferred`,
   cause `promote-timeout`. The operator who clears the hold also dispatches `promote` for the
