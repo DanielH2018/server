@@ -27,8 +27,8 @@ State keys:
     commands: command -> stderr. `sysctl`, `systemd-tmpfiles`, `locale-gen`, `sshd`,
         `squid` and `rsyslogd` exit 1 with that text.
     ufw: {"active": bool, "rules": [[spec, comment], ...], "fail": ["<argv joined>", ...]}. The
-        stub replays what `ufw` 0.36.2-9build1 did when measured (docs/deploy/host-packages.md, *The ufw
-        arm*): appending a spec that exists relabels it in place, `insert` of one skips, a delete
+        stub replays what `ufw` 0.36.2-9build1 did when measured (`reconcile_lib/ufw.py`):
+        appending a spec that exists relabels it in place, `insert` of one skips, a delete
         with no comment matches any comment, and a delete with another comment matches none.
         "reorder_on_enable" reverses the rules when ufw is enabled. `ufw status` prints only
         `Status: inactive` while inactive, which is why the arm reads

@@ -36,9 +36,9 @@
 #   no ~/.gitconfig.
 # - The debloat purge (Open vSwitch, snapd, fwupd, appstream) and rsyslog's and wpa_supplicant's
 #   mask are one-time state. They persist on the live Pi, and step 4 of hosts/bootstrap-host.sh
-#   carries them for a rebuild. Step 4 also removes rsyslog's text logs, and step 7 removes the
-#   report aideinit leaves at /var/log/aide/aide.log. Audit rotations need no step, because
-#   auditd's cap below is in place before a rebuilt Pi has any to spare.
+#   carries them for a rebuild. Step 4 also removes rsyslog's text logs. Audit
+#   rotations need no step, because auditd's cap below is in place before a rebuilt Pi has any
+#   to spare.
 depends:
   - zram-tools
   - earlyoom

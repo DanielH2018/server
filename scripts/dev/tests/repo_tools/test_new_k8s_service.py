@@ -231,3 +231,8 @@ def test_a_tag_only_image_is_refused_at_the_command_line(capsys):
             ]
         )
     assert "repo:tag@sha256:" in capsys.readouterr().err
+
+
+def test_an_autodeploy_reason_with_a_quote_parses_back(args):
+    args.autodeploy_reason = 'its "latest" tag moves: 100% of the time'
+    assert _defaults(args)["k8s_autodeploy_reason"] == args.autodeploy_reason

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """PreToolUse(Bash) guard: the file rules the Edit tool had, and a read-only agent's writes.
 
 Usage: `bash-pretool.py` loads this file as an arm on PreToolUse:Bash and calls `decision`,

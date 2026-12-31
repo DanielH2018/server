@@ -10,10 +10,8 @@ instead: no cluster, and on a PR. A CRD is checked against the schema vendored f
 CustomResourceDefinition, made strict the same way, and one with neither is reported as skipped
 rather than passed.
 
-Each ValidatingAdmissionPolicy's CEL is type-checked against the same core schemas
-(``validate_lib/policy_cel_types.py``). A ``--dry-run=server`` create types ``object`` as
-``dyn``, so it passes a comparison such as ``object.spec.replicas == "3"`` that the API server's
-type-checking controller later flags and admission then refuses.
+Each shell script a ConfigMap carries gets ``bash -n`` and shellcheck, because its source may
+be a ``.sh.j2``, which the shellcheck hook does not read.
 
 Also cross-checks every ``persistentVolumeClaim.claimName`` against the PVC names actually
 rendered across the whole tree (a Deployment mounting a PVC nothing declares passes admission —
@@ -53,7 +51,7 @@ from validate.validate_lib.k8s_net_rules import (
     workload_container_ports,
 )
 from validate.validate_lib.k8s_schema import K8S_SCHEMA_VERSION, NO_SCHEMA, schema_error
-from validate.validate_lib.policy_cel_types import policy_type_errors
+from validate.validate_lib.shell_lint import is_shell, shell_errors
 
 if TYPE_CHECKING:
     from renderer.renderer_lib.cluster import RenderedTag
@@ -76,6 +74,17 @@ def _manifests(rendered: "RenderedTag") -> list[tuple[str, str]]:
     ]
 
 
+def _config_map_scripts(rel: str, docs: list) -> dict[str, bytes]:
+    """Each shell script the ConfigMaps in `docs` carry, named by file and key."""
+    return {
+        f"{rel}: {key}": value.encode()
+        for doc in docs
+        if isinstance(doc, dict) and doc.get("kind") == "ConfigMap"
+        for key, value in (doc.get("data") or {}).items()
+        if isinstance(value, str) and is_shell(value.encode())
+    }
+
+
 def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int, int]:
     """Validate what the renderer writes for every k8s role against the k3s schemas.
 
@@ -91,7 +100,7 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
 
     Returns:
         (files checked, failures). A failure is a file that did not render, parse or
-        schema-check clean.
+        schema-check clean, or a ConfigMap script a linter flags.
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.shadow_diff import stub_vars
@@ -225,17 +234,12 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
                 )
     failures += schema_failures
 
+    scripts: dict[str, bytes] = {}
     for rel, docs in parsed_templates:
-        for doc in docs:
-            if not isinstance(doc, dict):
-                continue
-            for problem in policy_type_errors(doc):
-                failures += 1
-                print(
-                    f"  [FAIL] {rel}: ValidatingAdmissionPolicy "
-                    f"{doc.get('metadata', {}).get('name')} {problem}",
-                    file=sys.stderr,
-                )
+        scripts |= _config_map_scripts(rel, docs)
+    for name, err in shell_errors(scripts).items():
+        failures += 1
+        print(f"  [FAIL] {name}: {err}", file=sys.stderr)
 
     # Printed rather than silent: an unschema'd kind is unvalidated. This should read 0; a CRD kind
     # here means no vendored CRD defines it, which tests/k8s/rendered_properties/test_rendered_properties.py fails

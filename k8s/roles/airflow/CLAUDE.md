@@ -94,8 +94,8 @@ the catalogue of what each DAG loads.
   `tests/services/apps/test_airflow_task_image.py::test_the_task_pods_name_the_schedulers_image_at_ghcr`
   holds the two equal.
 - **A task that needs more memory asks for it through `executor_config`,** and none names an image.
-- **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
-  writes, admits `airflow-task` to 8080, from the entry's
+- **Three additive fences.** `networkpolicy-fences.yaml`, which the renderer writes from the
+  services entry, admits `airflow-task` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.

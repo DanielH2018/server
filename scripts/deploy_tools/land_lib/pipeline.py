@@ -17,8 +17,7 @@ and frozen; `plane` is a read-only property over it:
 
 | Phase | Reads | Writes |
 |---|---|---|
-| `first_attempt.record` (before any other phase) | `opts.pr` | `ledger.t_merged`, for a PR already merged |
-| `merge.arm_merge` | `opts.subject`, `opts.require_author` | `direct_merge_subject` |
+| `merge.arm_merge` | `opts.require_author` | `direct_merge_subject`; `ledger.t_merged`, for a PR already merged |
 | `classify.refuse_stale_code_before_merge` (when `direct_merge_subject` is set; it may move the landing to a fresh checkout) | `opts.pr`, `opts.primary`, `tools.stale_code`, `tools.newest_code` | `ledger.cause`, `ledger.needs` |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
@@ -50,7 +49,6 @@ from deploy_tools.land_lib import (
     classify,
     closing_refs,
     deploy,
-    first_attempt,
     health_verdict,
     host_wait,
     merge,
@@ -144,10 +142,8 @@ def run(ln: Landing) -> Outcome:
 def _phases(ln: Landing) -> None:
     if not ln.opts.primary.is_dir():
         ln.die(f"cannot cd to {ln.opts.primary}", 1)
-    first_attempt.record(ln)
     if ln.opts.arm_merge:
         print(f"== arm  arming PR #{ln.opts.pr}'s merge")
-        ln.transitions.enter(State.ARMED)
         merge.arm_merge(ln)
     if ln.opts.await_merge:
         how = (

@@ -6,14 +6,12 @@ from renderer.builders import edge, postgres, workload
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.manifest_yaml import dump_manifests
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     entry = ctx["container_item"]
     fences = entry["netpol_fences"]
     health = next(fence for fence in fences if fence["app"] == "airflow-scheduler")
-    callers = netpol_callers(entry)
     return {
         "admission-policy.yaml": task_pod_policy(ctx),
         "deployment-scheduler.yaml": [scheduler_deployment(ctx, health["port"])],
@@ -30,12 +28,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 ],
                 postgres.upgrade(ctx, "airflow_k8s"),
             )
-        ],
-        # The execution API that task pods call, and the scheduler's health server. The
-        # entry's `netpol_role_owned` keeps netpol-baseline from rendering a second copy.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], callers),
-            edge.networkpolicy(ctx, health["app"], health["port"], health["from"]),
         ],
         "pod-template.yaml": [pod_template_configmap(ctx)],
         "postgres.yaml": _postgres(ctx),

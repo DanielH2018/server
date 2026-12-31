@@ -103,7 +103,7 @@ def _unfit(member: Landing, head: str) -> str:
 
 def landing_of(ln: Landing, pr: str) -> Landing:
     """A landing of the draft `pr` with `ln`'s options, to check and merge it in `ln`'s batch."""
-    opts = replace(ln.opts, pr=pr, subject="", merge_timeout=MEMBER_TIMEOUT_S)
+    opts = replace(ln.opts, pr=pr, merge_timeout=MEMBER_TIMEOUT_S)
     member = Landing(opts, ln.tools, ln.classifier)
     member.transitions = Transitions(pr, None)
     member.step_out_of_turn = partial(_wait_without_turn, ln, member)
@@ -162,6 +162,7 @@ def choose(ln: Landing, head: str) -> list[Member]:
     except OSError as exc:
         say(f"could not read the line for the landing turn ({exc}); no batch")
         return []
+    ln.line_seen = frozenset((p.pr, p.head) for p in waiting)
     if not waiting:
         say(f"no batch: no other draft stands in the line behind PR #{ln.opts.pr}")
         return []
