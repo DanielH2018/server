@@ -285,8 +285,7 @@ checks:
   kubelet-shutdown-lock:
     timer: homelab-kubelet-shutdown-lock.timer
     on_calendar: "*:0/5"
-    own_rule: KubeletShutdownLockMissing
-    about: Reads whether kubelet holds its shutdown lock.
+    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
   # Three runs, because a node cut off from the gateway must page fast.
   wired-gateway:
     timer: homelab-wired-gateway.timer

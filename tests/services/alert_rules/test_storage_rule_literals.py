@@ -126,9 +126,9 @@ def disk_floor_problems(text: str) -> list[str]:
     """`LonghornDiskOverSchedulingFloor` must page at k3s-host-checks' `k3s_disk_max_pct`.
 
     Both encode Longhorn's replica scheduling floor (100 minus its 25%
-    storage-minimal-available-percentage): disk-health.sh pages daniel-box's root at it, and
-    the rule pages each node's Longhorn disk at it. One moved alone would page the two
-    nodes at different lines.
+    storage-minimal-available-percentage): disk-health.sh reports daniel-box's root down at it, and
+    the rule pages each node's Longhorn disk at it. One moved alone would put the two
+    at different lines.
     """
     match = re.search(
         r"^k3s_disk_max_pct:\s*(\d+)\s*$", K3S_HOST_CHECKS_DEFAULTS.read_text(), re.M

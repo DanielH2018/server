@@ -436,7 +436,9 @@ caught up.
 
 #### `disk-health`
 
-Down means the root filesystem on daniel-box is above its threshold, or `df` failed.
+Down means the root filesystem on daniel-box is above its threshold, or `df` failed. This check
+is a warning. `LonghornDiskOverSchedulingFloor` is critical and fires at the same 75% on each
+node's Longhorn disk.
 
 - `homelab_disk_root_used_ratio{check="disk-health"}` holds the share it read, and the
   `disk-health` syslog tag holds the run's message.
