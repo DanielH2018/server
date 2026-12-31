@@ -43,8 +43,8 @@ and `homelab-daniel-box`. The dotfiles repo installs the operator's own Claude C
 - **A toggle decides each subject a host can switch off.** That subject's files, outputs and enable
   links all carry the toggle's `when:`. The agent user is the exception: the users arm takes no
   `when:`, so switching the agent off means deleting the host's `users:` entry too.
-- **The Remote Control host ships without an enable link** while `claude_code_rc_enabled` is
-  false, and reconcile never restarts it (`policy: manual`).
+- **The Remote Control host ships only where `claude_code_rc_enabled` is true**, and reconcile
+  never restarts it (`policy: manual`).
 - **The lander and triage take their settings from a pins file**,
   `hosts/components/claude-code/templates/claude-land-pins.j2` or `claude-triage-pins.j2` beside it. A block var would pin nothing,
   because the host package renderer puts the inventory above a component's defaults.
@@ -71,9 +71,9 @@ shell** spawns sessions **on demand** up to `--capacity`, so only it lets the ph
 
 ## Activating it: stop any hand-run host before deploying, and re-check the trust dialog when a phone session hangs
 
-`claude_code_rc_enabled: true` enables and starts the host; back to `false` stops **and** disables
-it and its restart timer, which is the rollback. `component.yml`'s `enable:` rows for both, each
-`when: claude_code_rc_enabled`, apply the toggle.
+`claude_code_rc_enabled: true` ships, enables and starts the host; back to `false` drops its units
+from the package, and reconcile stops it and its restart timer, which is the rollback.
+`hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py` pins both directions.
 
 One prerequisite the host package cannot check, the trust dialog, is in `docs/claude/sessions/claude-code-rc-caps.md`. **Re-run that check after a spawn-mode change, and when a phone session hangs at its start: `homelab-claude-update.timer` upgrades daniel-box every week with no such check.**
 
@@ -422,6 +422,6 @@ git refuses that clone as dubious ownership, and `ubuntu` cannot write to it.
 ## The root helpers: read `docs/claude/claude-tooling.md` before you change a helper, its allowlist or its grant
 
 `docs/claude/claude-tooling.md` holds the grant.
-rootq reads root-only host state through a sudo line, and the
-agent user reaches it through `homelab-rootq.socket`. Read that page before you change a
+rootq reads root-only host state through a sudo line, which the
+agent user does not have. Read that page before you change a
 helper, its allowlist or its grant.

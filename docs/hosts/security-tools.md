@@ -214,8 +214,9 @@ Once every path is accounted for, accept the run's database as the baseline. Thi
 lock and moves `aide.db.new` over `aide.db`. It also moves the copies of the four account files,
 which the run took before its scan, into `/var/lib/aide/accounts`. Each copy is mode 0600. A run
 made before those copies existed leaves none, so the account rule above applies once a later run
-advances the baseline. `--accept` scans nothing and writes no verdict, and the alert clears on the
-next run that passes:
+advances the baseline. `--accept` scans nothing. When the last verdict was DOWN for unexplained
+changes, it records the reviewed run as up, stamped with that run's time, so `AideCheckFailed`
+clears. A DOWN for any other cause, such as a classifier that failed, stands until the next run:
 
 ```bash
 sudo /usr/lib/homelab/aide-check --accept

@@ -22,7 +22,7 @@ packages' status, then releases the lock before its first systemctl call.
 `--wait-for-apt` is what `homelab-reconcile-wait.service` runs. homelab-reconcile.service wants
 that unit and is ordered after it, so the wait for apt's post-invoke hooks spends the wait
 unit's start timeout, not reconcile's (#7648). Its journal line is `wait for apt to release the
-dpkg lock`, and a full run's own `wait for the dpkg lock` then reads near zero. The wait unit has
+dpkg lock`, and a full run's own `wait for the dpkg lock` is then too quick to log. The wait unit has
 no enable link and is inactive once it exits, so no reconcile step starts or restarts it.
 
 The manifest, /usr/lib/homelab/manifest.json, which the host package ships:
@@ -81,11 +81,11 @@ object a running guest still references, or a user the floor kept. It is counted
 never fails the run, and is retried by the next run. A fault fails the run, which holds the host. The run also writes
 homelab_host_reconcile.prom (reconcile_lib/textfile.py).
 
-The journal holds two lines for every command the run calls and for its wait on the dpkg lock:
-`<action> starts` before it and `<action> took <N>s` after it. A run systemd's timeout killed ends
-on the `starts` line of the action it was in, when the time ran out inside a command or the lock
-wait (#7490). Python work between commands has no line, so a long gap after a `took` line means
-that work. When HOMELAB_RECONCILE_TIMING_LOG names a file, each timing line is also appended there
+The journal names only the slow commands the run calls, and a slow wait on the dpkg lock. An
+action still running after 5 s logs `<action> still running`, and one that took 1 s or more logs
+`<action> took <N>s` when it returns. A run systemd's timeout killed 5 s or more into a command or
+the lock wait ends on that action's `still running` line (#7490). Quick commands and Python work
+between commands have no line. When HOMELAB_RECONCILE_TIMING_LOG names a file, each timing line is also appended there
 with a timestamp and the host name. daniel-pi0's package sets it to /var/log/pi-health/reconcile.log,
 which its log forwarder ships to Loki, because no agent can read that host's journal archives.
 

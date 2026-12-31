@@ -276,9 +276,8 @@ Step 4 of `hosts/bootstrap-host.sh` does this once, and it persists on a running
   bridges. fwupd's hourly refresh swap-thrashed the board, and firmware arrives through apt. One
   `appstream` refresh ran for 53 minutes on 2026-11-05.
 - **Masked:** `rsyslog.service`, because journald is the log of record, and `wpa_supplicant.service`,
-  because the Pi is wired. A mask survives a package update. `has_rsyslog: false` in
-  `hosts/daniel-pi0/vars.yml` keeps the `rsyslog-filter` component off the Pi. Flip it if you unmask
-  rsyslog.
+  because the Pi is wired. A mask survives a package update. `hosts/daniel-pi0/package.yml` lists no
+  `rsyslog-filter` component. Add it if you unmask rsyslog.
 - **Removed:** rsyslog's text logs.
 
 To purge `appstream` by hand on a Pi that is already up:

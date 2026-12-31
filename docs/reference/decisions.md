@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 13:01 UTC
-generated_sha: d2f9f255e1
+generated_at: 2026-12-31 13:34 UTC
+generated_sha: 9777c6ebe9
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: d2f9f255e1
 
 # Decision Notes in the Code
 
-686 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+697 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -161,9 +161,9 @@ generated_sha: d2f9f255e1
 | wg-easy's 51820/UDP listener is open to the internet, so this fence stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | the observability baseline selects a whole other namespace and admits traefik across namespaces plus node ipBlocks, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
 | alertmanager-callers sits in the observability namespace and admits loki-homelab and karma from the homelab namespace, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| loki-callers sits in the observability namespace and admits homelab-mcp and airflow-task from the homelab namespace, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
+| loki-callers sits in the observability namespace and admits homelab-mcp from the homelab namespace, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-31 |
 | prometheus-callers sits in the observability namespace and admits callers from the homelab namespace and from flux-system, so it stays bespoke. | `k8s/roles/netpol-baseline/builder.py` | 2026-12-12 |
-| the spec carries a digest of every policy this builder writes, the deferred | `k8s/roles/netpol-baseline/builder.py` | 2026-12-17 |
+| the spec carries a digest of every policy this builder writes and of the k3s | `k8s/roles/netpol-baseline/builder.py` | 2026-12-31 |
 | the readiness gate is an initContainer, not a step of the main container's | `k8s/roles/netpol-baseline/builder.py` | 2026-12-17 |
 | nut renders no `homelab/role` label (#3388, operator decision 2026-10-05). Arming it restarts the UPS monitor once, which leaves about a minute without power-cut shutdown coverage. | `k8s/roles/nut/builder.py` | 2026-12-22 |
 | the ClusterIP is pinned, because daniel-box's host package renders it literally into upsmon.conf. An auto-assigned address would change on a Service recreate and strand the shutdown chain on a value nothing re-resolves. | `k8s/roles/nut/builder.py` | 2026-12-10 |
@@ -234,13 +234,7 @@ generated_sha: d2f9f255e1
 | 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
-| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
-| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
 | 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
-| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this role stays, because Homepage's Pi-hole tile reads its series through Prometheus. No alert or dashboard names a `pihole_*` metric, so a search of those alone finds no reader. | `k8s/roles/pihole-exporter/builder.py` | 2026-12-24 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin moves only together with the L2Advertisement nodeSelector. | `k8s/roles/pihole/builder.py` | 2026-12-12 |
@@ -343,7 +337,6 @@ generated_sha: d2f9f255e1
 | UMask=0027, so the result the session writes is readable by the controller through the session's group and by nobody else. | `hosts/components/claude-code/templates/claude-triage-session.service.j2` | 2026-11-14 |
 | the install script is fetched unpinned, as the operator's install is. The controller owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1. | `hosts/components/claude-code/templates/claude-triage-setup.sh.j2` | 2026-11-14 |
 | UMask=0027. The operator's group can traverse the state directory, so under systemd's default 0022 it could read a file there by its fixed name. | `hosts/components/claude-code/templates/claude-triage@.service.j2` | 2026-12-29 |
-| no PrivateNetwork=, RestrictAddressFamilies= or CapabilityBoundingSet= here. nft and ufw read the host's network namespace, and a private one would print an empty ruleset that looks healthy. | `hosts/components/claude-code/templates/homelab-rootq@.service.j2` | 2026-12-25 |
 | every failure logs a line, and only the run that REACHES the threshold logs the `sync-artifacts:` outage line, because a peer that is simply powered off is the common case. | `hosts/components/claude-code/templates/sync-artifacts.sh.j2` | 2026-12-04 |
 | no file-age staleness check. rsync -a copies the peer's own mtimes, so the newest file's age measures how often the peer writes artifacts, not whether this sync runs. | `hosts/components/claude-code/templates/sync-artifacts.sh.j2` | 2026-12-25 |
 | reads count for a scratchpad under /tmp. Only a session started without CLAUDE_CODE_TMPDIR has one, and a long session there still reads files it wrote days ago. | `hosts/components/claude-code/tmpfiles.d/homelab-claude-tmp-age.conf.j2` | 2026-12-25 |
@@ -364,7 +357,13 @@ generated_sha: d2f9f255e1
 | the kubernetes Service, not an app's ClusterIP. A target proves the fence only if daniel-server's host leg reaches it, and an app's Service can sit behind a NetworkPolicy that refuses the host. No NetworkPolicy reaches the API server, and the address never moves. | `hosts/components/hypervisor/defaults/main.yml` | 2026-12-02 |
 | pin the checksum even though `current` rotates, so a guest is never built from an image nobody reviewed. A host with no copy fails here once upstream rotates: re-pin it then. | `hosts/components/hypervisor/templates/etcd-drill-prepare.sh.j2` | 2026-11-07 |
 | a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
+| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
+| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
+| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
+| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
+| the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
+| the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | a libvirt nwfilter, not a ufw `route deny` and not a FORWARD hook script. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
 | drop one destination, do not allowlist. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
@@ -382,8 +381,16 @@ generated_sha: d2f9f255e1
 | a CoreDNS bump goes live at the unit's next start, which the weekly reboot bounds, rather than at a restart nothing would gate on the forwarder answering. | `hosts/components/k3s-host-dns/component.yml` | 2026-12-25 |
 | the wildcard, rather than the node's own routable address. CoreDNS starts healthy with no metrics listener when the address it binds is not yet assigned. No ExecStartPost asserts the listener: under `Restart=always` a failing one would take the node's DNS down. | `hosts/components/k3s-host-dns/templates/host-corefile.j2` | 2026-12-25 |
 | the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
+| the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
+| the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-server/component.yml` | 2026-12-25 |
+| user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
+| user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
 | user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-server/component.yml` | 2026-11-14 |
 | etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
+| etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
+| etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the database size without it. | `hosts/components/k3s-server/component.yml` | 2026-12-31 |
+| a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
+| a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
 | a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own. A mask stops working silently if the package renames its file. | `hosts/components/k3s-server/component.yml` | 2026-11-21 |
 | MemoryLow on the homelab plane, beside the fleet's own hard limit, so reclaim takes the Claude fleet's pages first. No MemoryMin: a hard floor turns fleet pressure into a global OOM. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-25 |
 | 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G, because k3s passes 2560M only briefly and by a small margin. Contradict this with a peak from normal running. | `hosts/components/k3s-server/defaults/main.yml` | 2026-12-25 |
@@ -461,8 +468,7 @@ generated_sha: d2f9f255e1
 | a server batch stays claimed under the orchestrator's branch, and this read of the run manifests stays. A claim under the batch's own branch would keep an issue withheld until that batch's worktree is removed, where the unit's state frees it once the unit ends. | `scripts/dev/fanout_lib/batch_holds.py` | 2026-12-21 |
 | `--continue-on-collection-errors` on every pytest form. A new test that imports a name the change adds fails collection at the base, and pytest exits 2 for that without the flag. `redproof` reads exit 2 as a runner that never started and refuses to print RED. | `scripts/dev/fanout_lib/brief.py` | 2026-12-18 |
 | a call-time import. | `scripts/dev/fanout_lib/brief.py` | 2026-10-10 |
-| the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the batch worktree's copy is frozen at launch and a host's primary checkout can lag master. | `scripts/dev/fanout_lib/clean.py` | 2026-12-25 |
-| the gone-tree leg keeps its own `gh pr list` merged check in shell rather than calling `lib.worktrees.is_merged`, which needs a checkout to judge. | `scripts/dev/fanout_lib/clean.py` | 2026-10-09 |
+| the `clean-one` leg runs a snapshot of `origin/master`'s `scripts/`, because the batch worktree's copy is frozen at launch and a host's primary checkout can lag master. | `scripts/dev/fanout_lib/clean.py` | 2026-12-31 |
 | a project pages on the second pass in a row that reads it orphaned, and once, because a desktop session's process restarts mid-session. A pass that reads the project live or with nothing waiting drops the record, so the next orphaning pages again. | `scripts/dev/fanout_lib/coordinators.py` | 2026-12-25 |
 | not `remote`, although a read spends ssh and a `gh api` call. cc-wait replays a remote source's last reading, and a replayed `room` would end the next wait on a host the launch in between had filled. | `scripts/dev/fanout_lib/headroom_probe.py` | 2026-12-25 |
 | `RuntimeMaxSec=` here, where `claude-rc-restart.service.j2` rejects it: systemd records its expiry as a failure, and for a batch that ran out of time that is the verdict `status` should print. | `scripts/dev/fanout_lib/launch.py` | 2026-12-25 |
@@ -660,7 +666,6 @@ generated_sha: d2f9f255e1
 | daniel-pi5's Plan and its Job are left out. | `hosts/lib/k3s_gates.py` | 2026-12-29 |
 | the bundle is a secret mount, not a bind mount from a build context. BuildKit hashes a bind mount's content into this step's cache key, so a runner image with another bundle would miss the cache and fetch from the mirror again. apt authenticates the packages through the signed InRelease, so the bundle cannot change what this layer holds. The mode is 0444 because apt's https method runs as _apt, and a secret mount defaults to 0400 for root. | `hosts/lib/tests/container/Dockerfile` | 2026-11-05 |
 | only the Dockerfile is hashed. The script passes RELEASE alone as a build argument and the tag carries it, so an edit to the pull logic here still exercises the pull. | `hosts/lib/tests/container/build-image.sh` | 2026-11-08 |
-| the two envelope parsers stay two copies, held equal by `test_the_two_envelope_parsers_agree`, because `prom_envelope.py` ships in host packages and `flux_job_parse.py` in Flux Job ConfigMaps. | `hosts/lib/tests/host_lib/test_prom_envelope.py` | 2026-12-03 |
 | raising CEILING is an operator ruling, never part of an ordinary change. Crossing it is the trigger to cut reconcile, to raise the ceiling in [Each Host Has Its Own Package](../adr/0029-each-host-is-configured-by-its-own-package-not-ansible.md) with a reason, or to switch the host plan to ansible-pull. | `hosts/lib/tests/reconcile/test_reconcile_size_census.py` | 2026-10-24 |
 | chezmoi is pinned as its .tar.gz. Upstream publishes a bare binary for amd64 only, and `member` names the file the builder installs from inside the archive. | `hosts/packages/homelab-tools/package.yml` | 2026-10-23 |
 | the arm64 package ships only the tools the arm64 hosts' packages name, because the full set is too large to unpack onto daniel-pi0's SD card at every publish. | `hosts/packages/homelab-tools/package.yml` | 2026-12-25 |
@@ -684,7 +689,13 @@ generated_sha: d2f9f255e1
 | two_factor, because the UI sets a collection to delete media through Sonarr and Radarr, so a stolen password alone could empty the library. | `k8s/services.yml` | 2026-12-04 |
 | LAN-only, as the sports analytics milestone keeps every page (#11737). | `k8s/services.yml` | 2026-12-18 |
 | not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
+| not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
+| not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
+| cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
+| cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
+| 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
+| 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |

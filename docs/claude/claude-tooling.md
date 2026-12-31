@@ -597,10 +597,9 @@ script through one `NOPASSWD` sudoers line, and its verbs come in two tiers:
   placeholder.
 
 Anything not listed is refused. `rootq --help` lists the verbs, and a path that is not on the
-allowlist is refused with the paths that verb takes. The agent user has no sudo, so it runs
-`rootq-socket` with the same verbs, which asks a root helper through `/run/homelab-rootq.sock`.
-*The root inspector* below has the grant, its limits and how to
-take it back.
+allowlist is refused with the paths that verb takes. The agent user has no sudo and no `rootq`,
+so it reports the read it needs to the session that started it. *The root inspector* below has
+the grant, its limits and how to take it back.
 
 ## The root helper's grant
 
@@ -615,12 +614,8 @@ it prints, how to widen it and how to take it back.
 line in `/etc/sudoers.d/homelab-rootq`. The host package of the claude-code component ships it
 on daniel-box and daniel-server, and the operator reviews any change to the grant before it
 lands. `claude_code_rootq_users` grants the operator's account
-only, where fan-out batches and the operator's sessions run. The agent user stays without
-sudo, and
-`NoNewPrivileges=yes` in `homelab-claude-rc.service` stops sudo there anyway. The agent reaches the
-same script through a socket instead (*The agent's socket* below). The four files that decide
-what the grant reaches, and the four that decide what the socket reaches, are on the
-approval list the lander checks.
+only. The agent user stays without sudo, and has no other route to the script. The files that
+decide what the grant reaches are on the approval list the lander checks.
 
 Everything rootq accepts is an explicit allowlist, and anything not listed is refused. The
 list is deliberately minimal and grows only when a need appears.
@@ -664,48 +659,9 @@ list is deliberately minimal and grows only when a need appears.
   admit. A new tier-2 source also needs a structural argument, written at `CAT` or `COMMANDS`,
   for why the filter redacts its grammar cleanly, with must-pass and must-redact cases in
   `hosts/components/claude-code/tests/test_rootq_redaction.py`.
-- **To take it back:** remove the rootq and socket entries from
-  `hosts/components/claude-code/component.yml`. The next package version drops the socket, the
-  sudoers file, the shim and the script.
-
-#### The agent's socket
-
-`homelab-rootq.socket`
-(`hosts/components/claude-code/templates/homelab-rootq.socket.j2`) listens on `/run/homelab-rootq.sock`, mode 0660, group
-`homelab-rootq`, with `Accept=yes`. For each connection systemd runs the root helper
-`hosts/components/claude-code/files/homelab_rootq_socket.py`, installed as
-`/usr/local/libexec/homelab-rootq-socket`, through `homelab-rootq@.service`. The agent runs
-`rootq-socket` (`hosts/components/claude-code/files/rootq_socket.py`, the same verbs as `rootq`). `claude-agent-setup` puts
-the agent in the group. The group is the whole grant, because the helper checks no
-uid.
-
-- **The helper adds no allowlist of its own.** It reads one line, `VERB [PATH [HEX]]`, of at
-  most 4200 bytes within 5 seconds, and refuses anything else before rootq runs: a verb outside
-  `hosts/components/claude-code/files/homelab_rootq_socket.py:ARITY`, a wrong argument
-  count, a non-ASCII byte, a PATH holding an empty, `.` or `..` component, and a `matches` hash
-  that is not 64 lowercase hex. It then runs `/usr/local/sbin/homelab-rootq` by absolute path
-  with an argument list, a fixed environment and stdin closed, never a shell. Whether a PATH is
-  on the allowlist is rootq's decision, so the caller gets rootq's own refusal text. The
-  helper's own refusals use the same `refused: ...` text and exit 2.
-- **The answer is one JSON line** with `exit`, `stdout` and `stderr`, because a socket carries
-  no exit status. `rootq-socket` fails with 70 on an answer that is missing, truncated or not
-  that object, and with 69 when it cannot connect.
-- **`matches` sends a hash, never a file name.** The client hashes REPO_FILE as the caller, with
-  the shim's checks, and sends `matches PATH HEX`.
-- **The service keeps the host's network namespace.** `nft list ruleset` and `ufw status
-  verbose` read it, and a `PrivateNetwork=` would print an empty ruleset instead of refusing.
-- **A session sees the group after `homelab-claude-rc.service` restarts.** Group membership reaches a
-  process at its start. The weekly `homelab-claude-rc-restart.timer` restarts the service, or the
-  operator restarts it, and an older session gets exit 69 from `rootq-socket` until then.
-- **The approval list covers the socket's four files.** The sudo grant's entries cover only
-  the script. The helper, the client and the two unit
-  templates are listed in `hosts/components/claude-code/templates/claude-land-approval-paths.j2` and in `FLOOR` in
-  `hosts/tests/claude_code/test_claude_lander.py`.
-- **To take it back:** remove the four socket entries from
-  `hosts/components/claude-code/component.yml`, and the socket group from the `groups=` line of
-  `hosts/components/claude-code/templates/claude-agent-setup.sh.j2`. The next package version
-  drops the socket, its units, the helper and the client, and `claude-agent-setup` drops the
-  agent from the group. The operator's sudo path is untouched.
+- **To take it back:** remove the rootq entries from
+  `hosts/components/claude-code/component.yml`. The next package version drops the sudoers file,
+  the shim and the script.
 - **How to apply it:** a new version of the host's package, which the host's updater installs.
 
 ## `promtool`, `amtool`, `pint` and `lokitool` (`scripts/validate/alert_tools.sh`)

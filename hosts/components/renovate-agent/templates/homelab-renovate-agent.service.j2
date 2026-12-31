@@ -38,7 +38,7 @@ PrivateTmp=yes
 # `+` runs as root outside the sandbox, because it reads the operator's copies under ProtectHome.
 # `env -i` drops the unit's Environment= and the token.
 ExecStartPre=+/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/lib/homelab/renovate-agent-setup
-ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
+ExecStartPre=/usr/lib/homelab/bin/uv python install -q --no-bin {{ host_python_version }}
 # -n: never queue; a run still going when the next one fires means something is wrong. Lock in the
 # controller's home: fs.protected_regular=2 blocks creating it in sticky /run/lock.
 ExecStart=/usr/bin/flock -n {{ pins.ctl_home }}/run.lock \

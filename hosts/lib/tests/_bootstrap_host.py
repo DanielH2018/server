@@ -2,7 +2,7 @@
 
 The script runs under stub `hostname`, `apt-get`, `dpkg`, `dpkg-deb`, `dpkg-query`, `systemctl`,
 `systemd-sysusers`, `systemd-tmpfiles`, `fallocate`, `mkswap`, `swapon`, `id`, `getent`,
-`groupadd`, `usermod`, `rkhunter`, `aideinit` and `curl`, and the real `gpg`,
+`groupadd`, `usermod`, `cloud-init`, `rkhunter`, `aideinit` and `curl`, and the real `gpg`,
 `age-keygen`, `git`, `tar` and coreutils. Its pins name production digests, so `pin` rewrites a
 digest in the scratch COPY of the script to the fixture's own. A case that wants the production pin to refuse leaves it alone.
 """
@@ -37,10 +37,7 @@ TOOLS_SPEC = (
     "tools:\n  sops:\n    amd64:\n      # renovate: depName=getsops/sops\n      version: v1\n"
 )
 
-AGENT_ENV = {
-    "K3S_URL": "https://server.invalid:6443",
-    "K3S_TOKEN": "secret-token-value",
-}
+AGENT_ENV = {"K3S_TOKEN": "secret-token-value"}
 
 # WRONG_UNIT=1 creates the other mode's unit, FAIL_RUNS=n fails the first n runs, HANG_RUNS=n makes
 # the first n runs wait on a child process that does not return.
@@ -196,6 +193,7 @@ class FakeHost:
         self._stub("groupadd", f'echo "groupadd $*" >> {self.log}')
         self._stub("usermod", f'echo "usermod $*" >> {self.log}')
         self._stub("dig", "echo 192.0.2.1")
+        self._stub("cloud-init", f'echo "cloud-init $*" >> {self.log}')
         self._stub("update-grub", f'echo "update-grub" >> {self.log}')
         self._stub("rkhunter", f'echo "rkhunter $*" >> {self.log}')
         self._stub("aideinit", f'echo "aideinit $*" >> {self.log}')
@@ -309,6 +307,7 @@ class FakeHost:
                 "HOMELAB_ROOT": str(self.root),
                 **env,
             },
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=120,

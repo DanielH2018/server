@@ -24,7 +24,7 @@
       },
       "annotations": {
         "summary": "daniel-box: the apt-autoremove check failed.",
-        "description": "The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-box."
+        "description": "The weekly apt autoremove and config purge. Down means one half exited non-zero, and the log names it. Read `journalctl -u homelab-apt-autoremove` on daniel-box."
       },
       "startsAt": "2026-11-15T03:30:00Z",
       "endsAt": "0001-01-01T00:00:00Z"
@@ -40,7 +40,7 @@
       },
       "annotations": {
         "summary": "daniel-server: the apt-autoremove check failed.",
-        "description": "The weekly apt autoremove. Down means `apt-get autoremove` exited non-zero. Read `journalctl -u homelab-apt-autoremove` on daniel-server."
+        "description": "The weekly apt autoremove and config purge. Down means one half exited non-zero, and the log names it. Read `journalctl -u homelab-apt-autoremove` on daniel-server."
       },
       "startsAt": "2026-11-15T03:30:00Z",
       "endsAt": "0001-01-01T00:00:00Z"

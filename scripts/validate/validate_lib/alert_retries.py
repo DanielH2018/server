@@ -95,7 +95,6 @@ SINGLE_READING: dict[str, str] = {
     "HostLoginWithUnknownKey": "One login is the event.",
     "HostOutOfMemoryKill": "The kernel killed a process.",
     "HostReconcileFailed": "A failed reconcile holds the host's updates until something clears it.",
-    "K3sConfigRestartFailed": "A second restart attempt could take the control plane down again.",
     "KubernetesCredentialTaken": "One read of a Secret, or one token, is the event.",
     "KubernetesPodSessionOpened": "One session opened in a pod is the event.",
     "KubernetesRbacChangedOutsideFlux": "One change of permissions is the event.",

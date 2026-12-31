@@ -123,14 +123,10 @@ groups:
             The PSI `full` stall rate of {{ $labels.origin }}/{{ $labels.cgroup }} is over 10% of
             the last 5 minutes, for 10 minutes running. No task in the cgroup made progress, which
             is the 2026-09-05 shape (#1243) while it is still only a stall.
-      # The two textfiles a timer rewrites and no check deadline covers. 5 days covers the k3s
-      # timer's longest normal gap of 4: a weekend beside the 1st, which its window skips.
+      # The one textfile a timer rewrites and no check deadline covers.
       # hosts: {job: node}
       - alert: HostMetricsFileOld
-        expr: >-
-          time() - node_textfile_mtime_seconds{job="node", file=~".*/claude_cgroup[.]prom"} > 600
-          or
-          time() - node_textfile_mtime_seconds{job="node", file=~".*/homelab_k3s_restart[.]prom"} > 432000
+        expr: time() - node_textfile_mtime_seconds{job="node", file=~".*/claude_cgroup[.]prom"} > 600
         for: 10m
         labels:
           severity: warning

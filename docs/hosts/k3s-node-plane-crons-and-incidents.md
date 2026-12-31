@@ -254,7 +254,7 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
   when the installed version differs from the script's own pin. Never run an old copy of the script
   on an upgraded node, because it would install the older k3s.
 - The server's flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml`. When
-  they change, `homelab-k3s-restart` restarts k3s once, inside its window.
+  they change, the Sunday reboot brings them live.
 - A backup-target change is a pull request to the `longhorn-backup` role, which Flux applies. The
   BackupTarget break-glass in `docs/recovery/break-glass.md` covers what a pull request cannot
   reach.

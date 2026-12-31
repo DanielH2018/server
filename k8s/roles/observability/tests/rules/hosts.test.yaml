@@ -318,30 +318,11 @@ tests:
               summary: 'daniel-server: claude_cgroup.prom is 22m 0s old, so its timer has stopped.'
               description: 'Read `systemctl list-timers` on daniel-server, then the journal of the unit that writes /var/lib/node-exporter-textfile/claude_cgroup.prom.'
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmetricsfileold
-  # The k3s file passes its 5 days 10 minutes into the case.
-  - interval: 1m
-    input_series:
-      - series: 'node_textfile_mtime_seconds{instance="daniel-box", job="node", origin="daniel-box", file="/var/lib/node-exporter-textfile/homelab_k3s_restart.prom"}'
-        values: '-431400x30'
-    alert_rule_test:
-      - alertname: HostMetricsFileOld
-        eval_time: 20m
-        exp_alerts: []
-      - alertname: HostMetricsFileOld
-        eval_time: 22m
-        exp_alerts:
-          - exp_labels: {instance: daniel-box, job: node, origin: daniel-box, file: /var/lib/node-exporter-textfile/homelab_k3s_restart.prom, severity: warning, service: daniel-box}
-            exp_annotations:
-              summary: 'daniel-box: homelab_k3s_restart.prom is 5d 0h 12m 0s old, so its timer has stopped.'
-              description: 'Read `systemctl list-timers` on daniel-box, then the journal of the unit that writes /var/lib/node-exporter-textfile/homelab_k3s_restart.prom.'
-              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmetricsfileold
-  # A cgroup file rewritten every minute, and a k3s file 4 days old, the longest normal gap.
+  # A cgroup file rewritten every minute.
   - interval: 1m
     input_series:
       - series: 'node_textfile_mtime_seconds{instance="daniel-box", job="node", origin="daniel-box", file="/var/lib/node-exporter-textfile/claude_cgroup.prom"}'
         values: '0+60x30'
-      - series: 'node_textfile_mtime_seconds{instance="daniel-box", job="node", origin="daniel-box", file="/var/lib/node-exporter-textfile/homelab_k3s_restart.prom"}'
-        values: '-345600x30'
     alert_rule_test:
       - alertname: HostMetricsFileOld
         eval_time: 25m
