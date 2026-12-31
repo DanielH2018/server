@@ -114,7 +114,7 @@ def shipped(flux_tags) -> dict[str, set[str]]:
 @pytest.fixture(scope="module")
 def render(tmp_path_factory) -> Path:
     out = tmp_path_factory.mktemp("env-secret-restart") / "out"
-    code = homelab_render.cluster(out, None, None, render=placeholder_renderer())
+    code = homelab_render.cluster(out, None, render=placeholder_renderer())
     assert code == RENDER_OK
     return out
 

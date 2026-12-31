@@ -1,8 +1,8 @@
 """The shapes the *arr apps share: their Deployment and exportarr sidecar.
 
 sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
-mounts no media and prefers a node, and takes the sidecar, the login env and the Allowed Hosts
-env and the log env from here.
+mounts no media and prefers a node, and takes the sidecar, the direct start, the login env,
+the Allowed Hosts env and the log env from here.
 """
 
 import copy
@@ -189,6 +189,23 @@ def deployment(
                 },
             },
         },
+    }
+
+
+def process(app: str, uid: int, gid: int) -> Manifest:
+    """The container keys that start `app`'s own program as `uid`, without the image's init.
+
+    The LSIO init starts as root, re-owns `/config` to its own user and drops to it for the
+    app. A process that starts as the uid that already owns `/config` needs none of that.
+    """
+    home = f"/app/{app}/bin"
+    return {
+        "command": [f"{home}/{app.capitalize()}"],
+        "args": ["-nobrowser", "-data=/config"],
+        "workingDir": home,
+        "securityContext": workload.hardened_security_context(
+            non_root=True, run_as_user=uid, run_as_group=gid
+        ),
     }
 
 

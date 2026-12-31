@@ -184,7 +184,7 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "tests/k8s/test_x.py",
             "from renderer import homelab_render\n"
             "def test_a_tag_renders():\n"
-            "    assert homelab_render.cluster(OUT, ['a'], None) == 0\n"
+            "    assert homelab_render.cluster(OUT, ['a']) == 0\n"
             "    assert (OUT / 'a.yaml').read_text()\n",
         ),
         Subject(

@@ -110,7 +110,11 @@ def test_the_live_ordering_reads_a_suspend_from_a_role_outside_the_render(tmp_pa
     roles = _roles(tmp_path, traefik="flux_suspend: true\n")
     ordering = cluster_mod.bundle_ordering(roles=roles)
     assert ordering.suspended == {"traefik"}
-    doc = kustomizations(_bundle(roles, {}, ["texbrain"], ordering))["texbrain"]
+    route = "apiVersion: traefik.io/v1alpha1\nkind: IngressRoute\nmetadata: {name: r}\n"
+    directories = {"texbrain": {"r.yaml": route}}
+    doc = kustomizations(_bundle(roles, directories, ["texbrain"], ordering))[
+        "texbrain"
+    ]
     assert "traefik" not in depends(doc)
     assert "traefik" in (_suspended_deps(doc) or "").split(",")
 

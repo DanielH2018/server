@@ -57,7 +57,7 @@ tighter or looser allow-list than the baseline
   or the k3s version changes, so an edit to another role's fence is proven at its next run.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
   silently cancel the whole policy.
-- **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py`
+- **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py`
   gives the role an edge onto every other k8s entry. The renderer's ordering turns that into
   a dependency of `netpol-baseline` on every other flux-owned tag and on every other tag's
   `-deferred` Kustomization, so the namespace of the observability policies exists before they

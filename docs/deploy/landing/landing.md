@@ -456,7 +456,9 @@ tag counts as changed when its `cluster/<tag>/` output moved. The gate refuses f
 and keeps the arm numbers its history gave them:
 
 - **Arm 2, edge first.** A tag that is flux-owned at the base and at the head gains a
-  `dependsOn` edge, and its own render moves in the same PR. A tag that becomes flux-owned in
+  `dependsOn` edge onto another tag, and its own render moves in the same PR. An edge onto a
+  shared kind or a per-tag kind such as `<tag>-snapshot` does not count, so a role's first
+  secret or first claim is one PR. A tag that becomes flux-owned in
   the PR is not judged, because its Kustomization is born with its edges. **To split an arm-2
   refusal, land the edge alone first**, then the change.
 - **Arm 3, removals.** A flux-owned object dropped without a `Removes-Object:` trailer, a whole

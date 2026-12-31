@@ -334,7 +334,6 @@ SECURITY_PROPERTIES = (
                 "lidarr/lidarr",
                 "livesync/couchdb",
                 "pihole/pihole",
-                "prowlarr/prowlarr",
                 "qbittorrent/qbittorrent",
                 "radarr/radarr",
                 "sonarr/sonarr",

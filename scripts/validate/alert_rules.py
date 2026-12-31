@@ -433,7 +433,7 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.renderer_lib.documents import parse_documents
-    from renderer.shadow_diff import stub_vars
+    from renderer.template_filters.secret_stubs import stub_vars
 
     try:
         rendered = render_tag(role, stub_vars())

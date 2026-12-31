@@ -21,6 +21,7 @@ from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
 from renderer.renderer_lib.bundle import bundle_files
+from renderer.renderer_lib.ordering import Ordering
 from lib.tag_kinds import VERIFY
 
 TAG = "pihole"
@@ -376,7 +377,14 @@ def test_instance_2_applies_from_pihole_deferred_after_instance_1_is_ready(flipp
     }
     assert deployments["pihole"] == ["pihole"]
     assert deployments["pihole-deferred"] == ["pihole-2"]
-    files = bundle_files(flipped_tag.directories(), {}, [TAG], "600s", {})
+    files = bundle_files(
+        flipped_tag.directories(),
+        {},
+        [TAG],
+        "600s",
+        {},
+        ordering=Ordering(deps={"traefik": []}),
+    )
     kustomizations = {
         doc["metadata"]["name"]: doc["spec"]
         for doc in manifest_docs({"flux": files[f"flux/{TAG}.yaml"]})

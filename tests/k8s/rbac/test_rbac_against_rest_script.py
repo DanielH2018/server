@@ -22,7 +22,7 @@ from _script_rbac import (
 from lib import yaml_fast
 from lib.json_types import as_object_list
 from lib.tag_kinds import PRECHECK
-from renderer import shadow_diff
+from renderer.template_filters.secret_stubs import stub_vars
 from renderer.renderer_lib import cluster
 
 
@@ -49,9 +49,7 @@ def _pihole_guard_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def _pihole_guard_rbac() -> list[dict]:
-    text = cluster.render_tag("pihole", shadow_diff.stub_vars()).kinds[PRECHECK][
-        "rbac.yaml"
-    ]
+    text = cluster.render_tag("pihole", stub_vars()).kinds[PRECHECK]["rbac.yaml"]
     return as_object_list(list(yaml_fast.safe_load_all(text)), "pihole rbac.yaml")
 
 

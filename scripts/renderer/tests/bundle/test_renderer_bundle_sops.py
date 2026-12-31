@@ -44,7 +44,6 @@ def _publish(secrets_dir):
     code = homelab_render.cluster(
         out,
         [TAG, "bento-pdf"],
-        None,
         secrets_dir=secrets_dir,
     )
     return code, out
