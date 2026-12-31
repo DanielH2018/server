@@ -499,7 +499,11 @@ applying that one, and the next poll asks the registry again.
 
 - **After a refusal the next poll comes later.** source-controller doubles its wait after each
   failed reconcile, from under a second to 15 minutes, and a success resets it. So a promotion
-  right after a long wave can start late.
+  right after a long wave can start late. To make it poll at once, the operator runs:
+
+    ```bash
+    sudo k3s kubectl -n flux-system annotate --overwrite ocirepository homelab reconcile.fluxcd.io/requestedAt="$(date +%s)"
+    ```
 
 `flux-deletion-drill.yml` proves these cases on the real controllers
 (`scripts/deploy_tools/source_guard_drill.py:drill`).

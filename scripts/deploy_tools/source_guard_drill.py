@@ -33,6 +33,7 @@ from lib import secret_store, yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK
 from lib.json_types import as_object
+from lib.kubectl import kubectl_argv
 from lib.k8s_conditions import NO_CONDITION, parse_conditions
 from lib.tag_kinds import DEFERRED
 from renderer.deletion_drill import FLUX_NAMESPACE, ROOT
@@ -46,8 +47,6 @@ MARKER = "guard-marker"
 POLICY = "flux-source-guard"
 POSITION = "io.homelab.position"
 REFUSAL = "older bundle than the one Flux holds"
-HOLD_SECONDS = 40
-WAIT_SECONDS = 240
 OCI = "ocirepository.source.toolkit.fluxcd.io"
 KUSTOMIZATION = "kustomization.kustomize.toolkit.fluxcd.io"
 
@@ -118,6 +117,8 @@ class Drill:
     registry: str
     push: str
     out: Path
+    hold_seconds: int = 40
+    wait_seconds: int = 240
     results: list[tuple[str, bool, str]] = field(default_factory=list)
 
     def run(self, *argv: str, stdin: str | None = None, check: bool = True) -> str:
@@ -130,7 +131,7 @@ class Drill:
 
     def kubectl(self, *argv: str, stdin: str | None = None, check: bool = True) -> str:
         return self.run(
-            "kubectl", "--context", CONTEXT, *argv, stdin=stdin, check=check
+            *kubectl_argv("--context", CONTEXT, *argv), stdin=stdin, check=check
         )
 
     def apply(self, *docs: dict) -> None:
@@ -151,6 +152,13 @@ class Drill:
             f"--revision=master@sha1:{position:040x}",
             f"--annotations={POSITION}={position}",
             "--reproducible", "--insecure-registry",
+        )  # fmt: skip
+
+    def request(self, kind: str, name: str) -> None:
+        """Ask Flux to reconcile the object at once."""
+        self.kubectl(
+            "-n", FLUX_NAMESPACE, "annotate", "--overwrite", kind, name,
+            f"reconcile.fluxcd.io/requestedAt={time.time_ns()}",
         )  # fmt: skip
 
     def source(self, name: str) -> dict:
@@ -186,10 +194,10 @@ class Drill:
         )
 
     def reaches(self, case: str, wanted: State) -> None:
-        """Pass when the cluster holds `wanted` within `WAIT_SECONDS`."""
+        """Pass when the cluster holds `wanted` within `wait_seconds`."""
         began = time.monotonic()
         seen = self.state()
-        while seen != wanted and time.monotonic() - began < WAIT_SECONDS:
+        while seen != wanted and time.monotonic() - began < self.wait_seconds:
             time.sleep(2)
             seen = self.state()
         self.record(
@@ -197,8 +205,8 @@ class Drill:
         )
 
     def holds(self, case: str, wanted: State, *, factor: int = 1) -> None:
-        """Pass when the cluster stays on `wanted` for `HOLD_SECONDS`, by the policy's refusal."""
-        seconds = HOLD_SECONDS * factor
+        """Pass when the cluster stays on `wanted` for `hold_seconds`, by the policy's refusal."""
+        seconds = self.hold_seconds * factor
         began = time.monotonic()
         seen = {self.state()}
         while time.monotonic() - began < seconds:
@@ -277,12 +285,10 @@ def drill(d: Drill) -> None:
     d.kubectl(
         "-n", FLUX_NAMESPACE, "delete", "configmap", MARKER
     )  # Flux must still be able to serve the bundle it kept.
-    d.kubectl(
-        "-n", FLUX_NAMESPACE, "annotate", "--overwrite", KUSTOMIZATION, MARKER,
-        f"reconcile.fluxcd.io/requestedAt={time.time_ns()}",
-    )  # fmt: skip
+    d.request(KUSTOMIZATION, MARKER)
     d.reaches("while refusing, Flux repairs from the kept bundle", State(12, 10, 12))
     d.point("prod", 11)
+    d.request(OCI, ROOT)  # The refusals above put the next poll more than a hold away.
     d.holds("a stale prod, between last-good and prod", State(12, 10, 12))
     d.point("prod", 13)
     d.reaches("the next promotion after refusals", State(13, 10, 13))

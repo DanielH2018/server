@@ -15,7 +15,7 @@ class _Cluster(guard.Drill):
     """A cluster that holds one bundle per source and logs `refusals` refused updates."""
 
     def __init__(self, tmp_path, prod: int, refusals: int) -> None:
-        super().__init__("registry", "push", tmp_path)
+        super().__init__("registry", "push", tmp_path, 0, 0)
         self.held = {"homelab": prod, "last-good": 10}
         self.log = f"{guard.REFUSAL}\n" * refusals
         self.calls: list[tuple[str, ...]] = []
@@ -29,12 +29,6 @@ class _Cluster(guard.Drill):
         name = argv[argv.index(guard.OCI) + 1]
         metadata = {guard.POSITION: str(self.held[name])}
         return json.dumps({"status": {"artifact": {"metadata": metadata}}})
-
-
-@pytest.fixture(autouse=True)
-def no_wait(monkeypatch):
-    monkeypatch.setattr(guard, "HOLD_SECONDS", 0)
-    monkeypatch.setattr(guard, "WAIT_SECONDS", 0)
 
 
 @pytest.mark.parametrize(

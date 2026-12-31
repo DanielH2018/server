@@ -37,12 +37,12 @@ def policy() -> dict:
     return _docs("admission-policy.yaml")["ValidatingAdmissionPolicy", POLICY]
 
 
-def _holding(position: int | None, *, commit: str = "", name: str = "homelab") -> dict:
+def _holding(position: int | None, *, name: str = "homelab") -> dict:
     """The rendered OCIRepository `name`, storing the bundle at `position`, or none at 0."""
     source = _docs("sync.yaml")["OCIRepository", name]
     if position == 0:
         return source
-    metadata = {REVISION: f"master@sha1:{commit or position}"}
+    metadata = {REVISION: f"master@sha1:{position}"}
     if position is not None:
         metadata[POSITION] = str(position)
     return {**source, "status": {"artifact": {"metadata": metadata}}}
@@ -54,35 +54,35 @@ def _admits(policy: dict, stored: dict, new: dict, good: dict) -> bool:
     return all(results.values())
 
 
+# Each case: the bundle the source stores, the one the registry answers with, and last-good's.
+# A bundle is its position, 0 for none, or None for one published without a position.
 ADMITTED = {
-    "a newer bundle": (_holding(10), _holding(12), _holding(10)),
-    "the same bundle": (_holding(12), _holding(12), _holding(10)),
-    "a reset to last-good": (_holding(12), _holding(10), _holding(10)),
-    "the first bundle": (_holding(0), _holding(10), _holding(0)),
-    "the first stamped one": (_holding(None), _holding(10), _holding(None)),
-    "a reset to an unstamped last-good": (
-        _holding(12),
-        _holding(None, commit="old"),
-        _holding(None, commit="old"),
-    ),
+    "a newer bundle": (10, 12, 10),
+    "the same bundle": (12, 12, 10),
+    "a reset to last-good": (12, 10, 10),
+    "the first bundle": (0, 10, 0),
+    "the first stamped one": (None, 10, None),
+    "a reset to an unstamped last-good": (12, None, None),
 }
 REFUSED = {
-    "older than last-good": (_holding(12), _holding(5), _holding(10)),
-    "between last-good and the stored one": (_holding(12), _holding(11), _holding(10)),
-    "older than last-good, with none stored": (_holding(0), _holding(5), _holding(10)),
-    "an unstamped one": (_holding(12), _holding(None, commit="old"), _holding(10)),
+    "older than last-good": (12, 5, 10),
+    "between last-good and the stored one": (12, 11, 10),
+    "older than last-good, with none stored": (0, 5, 10),
+    "an unstamped one": (12, None, 10),
 }
 
 
 @pytest.mark.parametrize("case", ADMITTED)
 def test_a_newer_bundle_and_a_reset_pass(policy, case):
-    assert _admits(policy, *ADMITTED[case])
-    assert not _admits(negated(policy), *ADMITTED[case])
+    stored, new, good = map(_holding, ADMITTED[case])
+    assert _admits(policy, stored, new, good)
+    assert not _admits(negated(policy), stored, new, good)
 
 
 @pytest.mark.parametrize("case", REFUSED)
 def test_an_older_bundle_is_refused(policy, case):
-    assert not _admits(policy, *REFUSED[case])
+    stored, new, good = map(_holding, REFUSED[case])
+    assert not _admits(policy, stored, new, good)
 
 
 def test_last_good_never_moves_back(policy):
@@ -108,11 +108,10 @@ def _break_glass() -> dict:
     return {**source, "status": _holding(5)["status"]}
 
 
-@pytest.mark.parametrize("new", [_holding(0), _other_name(), _break_glass()])
-def test_a_status_with_no_bundle_and_every_other_source_pass_unjudged(policy, new):
-    assert (
-        verdicts(policy, {"operation": "UPDATE"}, new, _holding(12), _holding(10)) == {}
-    )
+def test_a_status_with_no_bundle_and_every_other_source_pass_unjudged(policy):
+    stored, good = _holding(12), _holding(10)
+    for new in (_holding(0), _other_name(), _break_glass()):
+        assert verdicts(policy, {"operation": "UPDATE"}, new, stored, good) == {}
 
 
 def test_a_fault_in_the_policy_or_a_missing_last_good_stops_no_deploy(policy):
