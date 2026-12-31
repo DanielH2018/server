@@ -10,7 +10,7 @@ Run: uv run pytest k8s/roles/monitor-bridge/tests/check_bodies/test_domain_regis
 
 import re
 from _helpers import K8S_ROLES, REPO, load_yaml
-from lib.json_types import as_list, as_object, as_object_list
+from lib.json_types import as_object, as_object_list
 from lib.proc_testing import run
 
 OBSERVABILITY = K8S_ROLES / "observability"
@@ -20,23 +20,14 @@ EXPIRY_DAYS = 25
 
 
 def _shipped_rules() -> list[tuple[str, dict]]:
-    defaults: dict = as_object(
-        load_yaml(OBSERVABILITY / "defaults" / "main.yml"), "defaults/main.yml"
-    )
-    names: list = as_list(
-        defaults["observability_rule_groups"], "observability_rule_groups"
-    )
     shipped = []
-    for name in names:
+    for path in sorted((OBSERVABILITY / "files" / "rules").glob("*.yaml")):
         file_groups: list[dict] = as_object_list(
-            as_object(
-                load_yaml(OBSERVABILITY / "files" / "rules" / f"{name}.yaml"),
-                f"{name}.yaml",
-            )["groups"],
-            f"{name}.yaml groups",
+            as_object(load_yaml(path), path.name)["groups"],
+            f"{path.name} groups",
         )
         shipped += [
-            (name, rule)
+            (path.stem, rule)
             for group in file_groups
             for rule in group["rules"]
             if "alert" in rule

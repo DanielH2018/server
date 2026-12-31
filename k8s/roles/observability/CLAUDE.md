@@ -83,10 +83,10 @@ The entry sits in the check's component, with its timer and an `about:` line, an
 two lack, and name that rule as `own_rule` (`hosts/tests/host_checks/test_expected_checks.py`)
 (`tests/services/alertmanager/test_alertmanager_routing.py::test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole`).
 
-## An Alertmanager config edit stays in Jinja raw blocks, and a rule group ships only once named
+## An Alertmanager config edit stays in Jinja raw blocks, and a new rule file needs a promtool test
 
-A new file in `files/rules/` needs a promtool test in `tests/rules/` and an
-`observability_rule_groups` entry.
+The test goes in `tests/rules/`. The builder ships every file in `files/rules/`
+(`k8s/roles/observability/builder_lib/metrics.py:prometheus_rules`).
 
 ## Start a missing-data arm in `hosts.yaml` from `up == 1`, so a dead exporter pages once
 
