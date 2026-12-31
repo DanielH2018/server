@@ -546,6 +546,13 @@ reconciled Flux, and each step links the page that holds its procedure. Every st
        `sudo systemctl enable --now k3s-agent.service`.
     1. On daniel-box, confirm the join:
        `sudo k3s kubectl wait --for=condition=Ready node/daniel-pi5 --timeout=300s`.
+    1. Re-pin its host key, which the new SD card changed. On daniel-box, run `ssh-keygen -R` once
+       for `daniel-pi5` and once for its `server_ip`. Run
+       `ssh -o GlobalKnownHostsFile=/dev/null daniel-pi5 true`, and answer `yes` only when the
+       fingerprint equals what `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints on the
+       Pi. Then merge the new public key into `ssh_host_ed25519_key` in
+       `hosts/daniel-pi5/vars.yml`, with the fingerprint in the comment above it, as step 8 of the
+       daniel-pi0 scenario does.
 
 1. Run the post-deploy setup in
    [§9 of the bring-up runbook](host-bring-up.md#9-post-deploy-setup-that-no-package-or-render-can-do).

@@ -126,7 +126,7 @@ components:
   - gh-quota
   - host-hardening
   - rsyslog-filter
-  # `ssh daniel-pi0` for every user: the /etc/hosts line and the Pi's pinned host key.
+  # Each Pi's name for every user: the /etc/hosts line and its pinned host key.
   - pi-ssh-name
   # /tmp on the root filesystem, emptied at each boot (hosts/components/tmp-on-disk).
   - tmp-on-disk

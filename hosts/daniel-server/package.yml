@@ -52,8 +52,8 @@
 # No file needs a credential. The `unattended-upgrades` component above applies the regular
 # updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
 #
-# `pi-ssh-name` gives every user `ssh daniel-pi0`: the /etc/hosts line and the Pi's pinned host
-# key, as on daniel-box.
+# `pi-ssh-name` gives every user the names `daniel-pi0` and `daniel-pi5`: the /etc/hosts lines and
+# each Pi's pinned host key, as on daniel-box. daniel-pi5 accepts no key of this host.
 #
 # `k3s-overlay-guard` keeps the pod and Service ranges off the physical links, as
 # on every k3s node.
