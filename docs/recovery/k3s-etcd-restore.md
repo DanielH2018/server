@@ -95,8 +95,10 @@ CRs, and the PVC objects with their volume bindings. It is **not** the contents 
 | Cluster objects (a bad delete, a corrupted etcd, daniel-box's disk) | the etcd snapshot, here |
 | PVC *contents* (the data inside a volume) | the replica on a surviving node when there is one, otherwise Longhorn backups — B2 by default, R2 for the daily tier (`longhorn-disaster-recovery.md`, *Two targets*) |
 
-A full rebuild needs both, **etcd first**: restore the objects so the PVCs exist, then bring the
-volumes back into them.
+When daniel-box is dead and daniel-server survives, restore the snapshot first: it names the volume
+copies on daniel-server's disk. When both are gone, restore no snapshot. Build a new cluster from the
+repo by
+[the total-loss procedure](longhorn-disaster-recovery.md#procedure-fresh-host-total-loss).
 
 ### Since 2026-08-20, a snapshot alone cannot give you the Secrets back — the CLUSTER TOKEN is what must survive
 
@@ -162,7 +164,7 @@ still in the password manager, or still correct — a green arm is not a reason 
   writes it over the file. `--token-file` does not satisfy the check either (measured twice,
   2026-08-22; see `scripts/backup/etcd_restore_drill.sh`).
 
-This is the trade the encryption buys: the daily snapshot in R2 no longer carries every homelab
+This is the trade the encryption buys: the snapshot in R2 no longer carries every homelab
 credential in plaintext, and in exchange the token becomes a second thing that has to survive
 daniel-box. Keep it somewhere that is neither daniel-box's disk nor the R2 bucket the snapshot is
 in — putting the token next to the snapshot restores exactly the exposure the encryption removed.
@@ -177,12 +179,12 @@ none of those copies, so its volumes would come from backups up to a week old, o
 has the order: restore the snapshot, rejoin daniel-server, read its replicas, and use a backup only
 for a volume with no usable copy. Nobody has rehearsed that order on the real servers.
 
-When no volume copy survives, the repo is usually the better path, because
-the repo is the source of truth. `hosts/bootstrap-host.sh` installs the host package and k3s,
+When no volume copy survives, build a new cluster from the repo, which is the source of truth.
+`hosts/bootstrap-host.sh` installs the host package and k3s,
 then Flux applies every workload ([Bootstrapping Flux on a rebuilt
-cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)). The snapshot matters
-for what that path does *not* reproduce: objects that exist live but are not declared, and
-anything created outside the repo.
+cluster](../deploy/flux-deploy-plane.md#bootstrapping-flux-on-a-rebuilt-cluster)). That path does not
+bring back an object that the repo does not declare. To look one up, open the snapshot later in a
+throwaway guest.
 
 ## Where the snapshots are
 
@@ -203,14 +205,8 @@ anything created outside the repo.
 <!-- Generated from etcd-snapshot-retention in the k3s-server component; edit that. -->
 --8<-- "assets/generated/fragments/etcd-offbox-retention.md"
 
-Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, including the
-objects the retired 02:45 UTC upload cron wrote, and it prunes the oldest first. A read of
-production on 2026-11-13 showed this. Before the 00:00 UTC native snapshot, the bucket held 28 S3 entries,
-the oldest being the 2026-10-25 02:45 script object. After it, the bucket again held 28: that
-object was gone, and the oldest entry was the 2026-10-26 02:45 script object. The eleven script
-objects left age out as native snapshots push them off the end. The last one (2026-11-05 02:45)
-sits behind the 2026-11-05 00:00 native entry, so it goes after twelve more native snapshots,
-about 2026-11-19 00:00 UTC. No operator `k3s etcd-snapshot delete` is needed for them.
+Native retention counts every S3 entry under the `offbox-daniel-box` name prefix, and it prunes the
+oldest first.
 
 Check 12 of `longhorn-backup-health` watches the upload. It reports DOWN when the newest ready S3
 snapshot is older than the schedule's period plus two hours (14 hours), when none exists, or
@@ -438,8 +434,9 @@ same env file on daniel-pi5.
 3. Longhorn UI — volumes attached and `healthy`, or `degraded` while a replica rebuilds. A
    `faulted` volume can still have its data on daniel-server's disk, so read
    [Does daniel-server hold a usable copy?](longhorn-disaster-recovery.md#does-daniel-server-hold-a-usable-copy)
-   before you delete it. Restore from the Longhorn backup only when no usable copy is left, and
-   *after* the PVC object exists, not before.
+   before you delete it. Restore from the Longhorn backup only when no usable copy is left, by
+   [Restoring a volume under its own name](longhorn-disaster-recovery.md#restoring-a-volume-under-its-own-name).
+   The delete also removes the PV and the claim, so Flux and the app stop first.
 4. Let Flux reconcile anything the snapshot predates. The snapshot holds Flux's controllers,
    its sync objects and every Kustomization, so Flux follows `prod` again once the API
    server answers. When `flux-system` is missing or broken, install Flux by
