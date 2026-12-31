@@ -269,8 +269,10 @@ The usual rollback is a revert on master. A version counts first-parent commits,
 builder builds the reverted tree at a higher version, and each host installs it at its next
 updater fire, a held host included.
 
-To put one host on an older version at once, use the copy the pool keeps. The signer never
-deletes a published `.deb`. On the host, from a LAN session:
+To put one host on an older version at once, use the copy the pool keeps. The pool holds the
+newest three versions of each package and every version from the last 14 days
+(`hosts/lib/homelab_repo_sign.py:KEEP_VERSIONS`). For an older one, revert on master instead. On the
+host, from a LAN session:
 
 1. Stop updates, or the next fire reinstalls the newest version:
 
@@ -1286,20 +1288,24 @@ run one reconcile now, run `sudo systemctl start homelab-reconcile`.
   *Scenario: `systemctl restart k3s` never returns after an API-server flag change*.
 - **A unit that cannot start yet** joins `pending.json`. The run exits 1, so the host holds, and
   the next run tries the unit again.
-- **A legacy directory** retires only once it is empty, so a package lists the directory after
-  the files in it. A legacy entry may not name a scratch or cache directory, because a unit
-  writes files with unpredictable names there
-  (`hosts/tests/host_config/test_legacy_cache_directories.py`). List only the files with fixed
-  names.
-- **No legacy unit.** A legacy entry is a `path`. Under `/etc/systemd/system` the render accepts
-  only a drop-in. Reconcile never removes a path that a package owns, except that a legacy entry
-  can remove a conffile that `dpkg` lists as `obsolete`.
+- **A file a package leaves behind.** `dpkg` removes the files a package shipped. A file that a
+  unit or script wrote stays, so the package that drops the unit lists it under `legacy:`. Every
+  run removes each listed path that exists (`hosts/lib/homelab-reconcile:remove_leftovers`), and a
+  directory only when it is empty, so list a directory after its files. A path that cannot be
+  removed is a warning in the journal, never a failed run.
+- **What `legacy:` cannot name.** The render refuses a path the package itself installs, because
+  every run would delete it, and any path under `/etc/systemd/system`, because reconcile runs no
+  `daemon-reload` for it. Remove such a unit file or drop-in by hand, then run
+  `systemctl daemon-reload`. A release upgrade can also leave a config file that no package owns
+  any more; remove that by hand too.
 
 ## Activation, pending state and drift
 
 `dpkg` installs a packaged file and applies nothing. A file entry in a `component.yml` therefore
-carries `activate:`, and reconcile runs that action when the installed file's hash changes. The
-grammar and the validations are the docstring of `hosts/lib/reconcile_lib/activate.py`.
+carries `activate:`, and reconcile runs that action when the installed file's hash changes. It also
+runs the action once when a package drops the file, so a reverted sshd drop-in stops applying at
+once. A dropped `sysctl` or `modules-load` file waits for the next boot, because loading the files
+again does not undo a value. The grammar and the validations are the docstring of `hosts/lib/reconcile_lib/activate.py`.
 
 - **A validation failure holds the host.** The running service stays as it was, and reconcile
   writes `/run/homelab/validate-failed`. `homelab-reboot.timer` refuses to reboot while that

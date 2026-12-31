@@ -2,7 +2,7 @@
 
 `hosts/daniel-box/package.yml` lists every component the host installs. A test therefore
 renders a throwaway package that lists only the components under test, over symlinks to the real
-`hosts/components`, `hosts/lib`, `k8s`, `inventory` and `secrets` trees, so it reads the same sources the real
+`hosts/components`, `hosts/lib`, `k8s`, `estate`, `scripts` and `secrets` trees, so it reads the same sources the real
 package does.
 """
 
@@ -20,7 +20,7 @@ def render_daniel_box(tmp_path: Path, *components: str) -> host_mode.Package:
     (hosts / "daniel-box").mkdir(parents=True)
     (hosts / "components").symlink_to(REPO / "hosts" / "components")
     (hosts / "lib").symlink_to(REPO / "hosts" / "lib")
-    for name in ("k8s", "estate", "secrets"):
+    for name in ("k8s", "estate", "scripts", "secrets"):
         (tmp_path / name).symlink_to(REPO / name)
     names = ", ".join((*BASE_COMPONENTS, *components))
     (hosts / "daniel-box" / "package.yml").write_text(

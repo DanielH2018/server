@@ -2,7 +2,7 @@
 
 Used by checkout_sync.py, the builder, renovate_dashboard.py and the repo's await_ci.py and forge.
 The ``host-lib`` component installs it once per host, at /usr/lib/homelab/github_rest.py. Stdlib
-only.
+only, plus ``lib/json_types.py`` beside it.
 
 Typical usage example:
 
@@ -18,17 +18,13 @@ import types
 import urllib.request
 from collections.abc import Callable, Mapping
 
+from lib.json_types import JsonValue
+
 GITHUB_API = "https://api.github.com"
 GITHUB_TIMEOUT_S = 15
 # Loaded by path, so a run from a checkout records in the installed ledger module too.
 # `GH_QUOTA_MODULE` in the environment points elsewhere, for a test's own ledger.
 GH_QUOTA_MODULE = "/usr/lib/homelab/gh_quota.py"
-
-# A copy of scripts/lib/json_types.py's alias: a host package ships this file without scripts/lib.
-type JsonValue = (
-    None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
-)
-type JsonObject = dict[str, JsonValue]
 
 
 def github_token(source: Mapping[str, str], run: Callable) -> str | None:
@@ -81,8 +77,7 @@ def github_get(
 ) -> JsonValue:
     """GET ``https://api.github.com/<path>`` and return the parsed JSON body.
 
-    The body's shape is unchecked: narrow it, with ``as_object`` or ``as_object_list``, before
-    reading it.
+    The body's shape is unchecked: narrow it with ``lib.json_types`` before reading it.
 
     The one request shape every host GitHub reader shares, so the readers cannot drift on the
     headers, the auth or the timeout. What a failure MEANS stays with the caller:
@@ -118,32 +113,6 @@ def github_get(
     )
     with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
         return json.load(resp)
-
-
-def as_object(value: JsonValue, what: str) -> JsonObject:
-    """``value`` as a JSON object, or ``ValueError`` naming ``what`` and the type received."""
-    if not isinstance(value, dict):
-        raise ValueError(f"{what}: expected a JSON object, got {type(value).__name__}")
-    return value
-
-
-def as_object_list(value: JsonValue, what: str) -> list[JsonObject]:
-    """``value`` as a JSON array of objects, or ``ValueError`` naming ``what``."""
-    if not isinstance(value, list):
-        raise ValueError(f"{what}: expected a JSON array, got {type(value).__name__}")
-    return [as_object(entry, f"{what}[{i}]") for i, entry in enumerate(value)]
-
-
-def as_str(value: JsonValue, what: str) -> str:
-    """``value`` as a JSON string, or ``ValueError`` naming ``what`` and the type received."""
-    if not isinstance(value, str):
-        raise ValueError(f"{what}: expected a string, got {type(value).__name__}")
-    return value
-
-
-def text_or(value: JsonValue, default: str = "") -> str:
-    """``value`` when it is a JSON string, else ``default``; for a field that may be absent."""
-    return value if isinstance(value, str) else default
 
 
 def count_github_call(method: str, path: str, token: str | None) -> None:

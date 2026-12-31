@@ -1,7 +1,7 @@
 # Shipped by every host package. A postinst starts it with --no-block, and homelab-updater
 # starts it synchronously. Reconcile marks this unit `manual`, so it never restarts itself.
 [Unit]
-Description=Reconcile this host's units and legacy entries with its homelab packages
+Description=Reconcile this host's units and leftover files with its homelab packages
 # Queued behind the wait unit, so TimeoutStartSec counts only once apt releases the dpkg lock.
 Wants=homelab-reconcile-wait.service
 After=homelab-reconcile-wait.service

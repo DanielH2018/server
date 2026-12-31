@@ -54,110 +54,113 @@ def _required_check(context, pins):
     )
 
 
-def ruleset_body(
-    contexts,
-    enforcement="active",
-    bypass_actors=(),
-    approvals: int | None = 0,
-    pins=None,
-    **overrides,
-):
-    """A ruleset payload in the shape the live endpoint returns to an admin token.
-
-    `bypass_actors=None` is the anonymous shape, where GitHub returns null for the list.
-    `approvals=None` leaves out the pull_request rule. `pins` maps a context to the app it is
-    pinned to, and `None` leaves it unpinned, as GitHub returns it; every other context is pinned
-    to GitHub Actions. `overrides` replaces top-level keys.
-    """
-    rules = [
-        {"type": "deletion"},
-        {
-            "type": "required_status_checks",
-            "parameters": {
-                "required_status_checks": [
-                    _required_check(c, pins or {}) for c in contexts
-                ]
-            },
-        },
-    ]
-    if approvals is not None:
-        rules.append(
-            {
-                "type": "pull_request",
-                "parameters": {
-                    "required_approving_review_count": approvals,
-                    "dismiss_stale_reviews_on_push": False,
-                    "require_code_owner_review": False,
-                    "require_last_push_approval": False,
-                    "required_review_thread_resolution": False,
-                    "allowed_merge_methods": ["merge", "squash", "rebase"],
-                },
-            }
-        )
-    return json.dumps(
-        {
-            "id": 20912512,
-            "target": "branch",
-            "conditions": {
-                "ref_name": {"include": ["refs/heads/master"], "exclude": []}
-            },
-            "enforcement": enforcement,
-            "bypass_actors": None if bypass_actors is None else list(bypass_actors),
-            "rules": rules,
-            **overrides,
-        }
-    )
-
-
 REPO = "DanielH2018/server"
 DOTFILES = "DanielH2018/dotfiles"
-# `repos/{owner}/{repo}` as it answers a token, trimmed to the one field the script reads.
-PUBLIC_REPO = json.dumps({"full_name": REPO, "visibility": "public"})
-BRANCH_RULESET_ID = 17358590
-RENOVATE_EXCLUDE = "refs/heads/renovate/**"
+GATE = 20912512
+FENCE = 24517167
+FENCE_EXCLUDE = ["refs/heads/master", "refs/heads/worktree-claude+**"]
+# Each ruleset as GitHub holds it. A bypass actor is `<actor_type>:<actor_id>:<bypass_mode>`, as
+# the role defaults name it.
+RULESETS = {
+    GATE: {
+        "repo": REPO,
+        "target": "branch",
+        "include": ["refs/heads/master"],
+        "rules": ["required_status_checks", "required_signatures", "pull_request"],
+        "bypass": [],
+    },
+    17358590: {
+        "repo": REPO,
+        "target": "branch",
+        "include": ["~ALL"],
+        "exclude": ["refs/heads/renovate/**", "refs/heads/worktree-claude+**"],
+        "rules": ["deletion", "non_fast_forward"],
+        "bypass": ["RepositoryRole:5:always"],
+    },
+    FENCE: {
+        "repo": REPO,
+        "target": "branch",
+        "include": ["~ALL"],
+        "exclude": FENCE_EXCLUDE,
+        "rules": ["creation", "update", "deletion"],
+        "bypass": ["RepositoryRole:5:always", "Integration:2740:always"],
+    },
+    27167149: {
+        "repo": REPO,
+        "target": "branch",
+        "include": ["refs/heads/master"],
+        "rules": ["update", "deletion", "non_fast_forward"],
+        "bypass": ["RepositoryRole:5:always", "Integration:2740:always"],
+    },
+    27167230: {
+        "repo": DOTFILES,
+        "target": "branch",
+        "include": ["refs/heads/main"],
+        "rules": ["update"],
+        "bypass": ["RepositoryRole:5:always"],
+    },
+    27167303: {
+        "repo": DOTFILES,
+        "target": "tag",
+        "include": ["~ALL"],
+        "rules": ["deletion", "creation", "update"],
+        "bypass": ["RepositoryRole:5:always"],
+    },
+}
 
 
-def branch_ruleset_body(exclude=(RENOVATE_EXCLUDE,), enforcement="active"):
-    """The branch-protection ruleset, in the shape the live endpoint returns."""
-    return json.dumps(
-        {
-            "id": BRANCH_RULESET_ID,
-            "name": "Default",
-            "enforcement": enforcement,
-            "conditions": {"ref_name": {"include": ["~ALL"], "exclude": list(exclude)}},
-            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}],
-        }
+def ruleset(ruleset_id, **overrides):
+    """One ruleset in the shape the live endpoint returns to an admin token, as a dict.
+
+    `overrides` replaces top-level keys. `bypass_actors=None` is the anonymous shape.
+    """
+    live = RULESETS[ruleset_id]
+    return {
+        "id": ruleset_id,
+        "target": live["target"],
+        "source_type": "Repository",
+        "source": live["repo"],
+        "enforcement": "active",
+        "conditions": {
+            "ref_name": {
+                "include": live["include"],
+                "exclude": live.get("exclude", []),
+            }
+        },
+        "rules": [{"type": rule} for rule in live["rules"]],
+        "bypass_actors": [
+            {"actor_type": kind, "actor_id": int(actor_id), "bypass_mode": mode}
+            for kind, actor_id, mode in (actor.split(":") for actor in live["bypass"])
+        ],
+        **overrides,
+    }
+
+
+def merge_gate(contexts=DECLARED, approvals=0, pins=None):
+    """The merge gate's ruleset, with the parameters its rules carry.
+
+    `pins` maps a context to the app it is pinned to, and `None` leaves it unpinned, as GitHub
+    returns it; every other context is pinned to GitHub Actions.
+    """
+    parameters = {
+        "required_status_checks": {
+            "required_status_checks": [_required_check(c, pins or {}) for c in contexts]
+        },
+        "pull_request": {"required_approving_review_count": approvals},
+    }
+    return ruleset(
+        GATE,
+        rules=[
+            {"type": rule, "parameters": parameters[rule]}
+            if rule in parameters
+            else {"type": rule}
+            for rule in RULESETS[GATE]["rules"]
+        ],
     )
 
 
-FENCE_RULESET_ID = 24517167
-FENCE_EXCLUDE = ["refs/heads/master", "refs/heads/worktree-claude+**"]
-
-
-def fence_ruleset(**overrides):
-    """The agent branch fence as the live endpoint returns it, as a dict.
-
-    Master is among the exclusions, so that the agent's account can merge a PR.
-    """
-    body = {
-        "id": FENCE_RULESET_ID,
-        "name": "agent branch fence",
-        "target": "branch",
-        "source_type": "Repository",
-        "source": "DanielH2018/server",
-        "enforcement": "active",
-        "conditions": {"ref_name": {"exclude": FENCE_EXCLUDE, "include": ["~ALL"]}},
-        "rules": [{"type": "creation"}, {"type": "update"}, {"type": "deletion"}],
-        "bypass_actors": [
-            {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"},
-            {"actor_id": 2740, "actor_type": "Integration", "bypass_mode": "always"},
-        ],
-        "current_user_can_bypass": "always",
-    }
-    body.update(overrides)
-    return body
-
-
+# `repos/{owner}/{repo}` as it answers a token, trimmed to the one field the script reads.
+PUBLIC_REPO = json.dumps({"full_name": REPO, "visibility": "public"})
 PUBLIC_DOTFILES = json.dumps({"full_name": DOTFILES, "visibility": "public"})
 FORK_APPROVAL = "all_external_contributors"
 FORK_APPROVAL_BODY = json.dumps({"approval_policy": FORK_APPROVAL})
@@ -199,60 +202,11 @@ SETTINGS = {
 }
 
 
-# A bypass actor is `<actor_type>:<actor_id>:<bypass_mode>`, as the role defaults name it.
-RESTRICTIONS = {
-    27167149: {
-        "repo": REPO,
-        "target": "branch",
-        "include": ["refs/heads/master"],
-        "rules": ["update", "deletion", "non_fast_forward"],
-        "bypass": ["RepositoryRole:5:always", "Integration:2740:always"],
-    },
-    27167230: {
-        "repo": DOTFILES,
-        "target": "branch",
-        "include": ["refs/heads/main"],
-        "rules": ["update"],
-        "bypass": ["RepositoryRole:5:always"],
-    },
-    27167303: {
-        "repo": DOTFILES,
-        "target": "tag",
-        "include": ["~ALL"],
-        "rules": ["deletion", "creation", "update"],
-        "bypass": ["RepositoryRole:5:always"],
-    },
-}
-
-
-def restriction_ruleset(ruleset_id, **overrides):
-    """One update restriction in the live endpoint's shape, as a dict."""
-    live = RESTRICTIONS[ruleset_id]
-    body = {
-        "id": ruleset_id,
-        "target": live["target"],
-        "source_type": "Repository",
-        "source": live["repo"],
-        "enforcement": "active",
-        "conditions": {"ref_name": {"exclude": [], "include": live["include"]}},
-        "rules": [{"type": rule} for rule in live["rules"]],
-        "bypass_actors": [
-            {"actor_type": kind, "actor_id": int(actor_id), "bypass_mode": mode}
-            for kind, actor_id, mode in (actor.split(":") for actor in live["bypass"])
-        ],
-    }
-    body.update(overrides)
-    return body
-
-
 def run(
     tmp_path,
-    curl_body=None,
+    rulesets=None,
     curl_rc=0,
-    branch_body=None,
-    fence_body=None,
     repo_body=PUBLIC_REPO,
-    restriction_bodies=None,
     dotfiles_body=PUBLIC_DOTFILES,
     fork_approval_body=FORK_APPROVAL_BODY,
     fork_approval_rc=0,
@@ -263,24 +217,20 @@ def run(
     `status` and `message` come from the `status=<up|down> <message>` line the script logs, the
     last one if it logs several.
 
-    `curl_body` answers the merge-gate ruleset fetch, and `branch_body` and `fence_body` the other
-    two. `repo_body` answers the repo read that precedes them all, and `dotfiles_body` the
-    dotfiles repo's. `fork_approval_body` answers the read of the fork approval policy, and
-    `fork_approval_rc` is that one read's exit code.
-    `restriction_bodies` maps an update restriction's id to the body that replaces its clean
-    one, and `setting_bodies` does the same for a `(repo, path)` in `SETTINGS`. Each defaults to a clean body, so a case reads the verdict of the arm it is about.
+    `rulesets` maps a ruleset's id to the dict that replaces its clean one, and `setting_bodies`
+    maps a `(repo, path)` in `SETTINGS` to the body that replaces its clean one. `repo_body`
+    answers the repo read that precedes them all, and `dotfiles_body` the dotfiles repo's.
+    `fork_approval_body` answers the read of the fork approval policy, and `fork_approval_rc` is
+    that one read's exit code. Each defaults to a clean body, so a case reads the verdict of the
+    arm it is about.
     Every value the template reads comes from the inventory and
     the role's own defaults, which the shared accessor resolves.
     """
-    if branch_body is None:
-        branch_body = branch_ruleset_body()
-    if fence_body is None:
-        fence_body = json.dumps(fence_ruleset())
-    restrictions = {
-        ruleset_id: json.dumps(restriction_ruleset(ruleset_id))
-        for ruleset_id in RESTRICTIONS
+    bodies = {
+        **{ruleset_id: ruleset(ruleset_id) for ruleset_id in RULESETS},
+        GATE: merge_gate(),
+        **(rulesets or {}),
     }
-    restrictions.update(restriction_bodies or {})
     settings = {
         (repo, path): json.dumps(answer)
         for repo, answers in SETTINGS.items()
@@ -317,12 +267,10 @@ def run(
         binstub,
         curl=(
             "#!/usr/bin/env bash\n"
-            f'case "${{@: -1}}" in\n'
-            f"  */rulesets/{BRANCH_RULESET_ID}) printf '%s' {json.dumps(branch_body)} ;;\n"
-            f"  */rulesets/{FENCE_RULESET_ID}) printf '%s' {json.dumps(fence_body)} ;;\n"
+            'case "${@: -1}" in\n'
             + "".join(
-                f"  */rulesets/{ruleset_id}) printf '%s' {json.dumps(restriction)} ;;\n"
-                for ruleset_id, restriction in restrictions.items()
+                f"  */rulesets/{ruleset_id}) printf '%s' {shlex.quote(json.dumps(body))} ;;\n"
+                for ruleset_id, body in bodies.items()
             )
             + "".join(
                 f"  */repos/{repo}/{path}) printf '%s' {shlex.quote(answer)} ;;\n"
@@ -331,7 +279,6 @@ def run(
             + f"  */repos/{REPO}) printf '%s' {json.dumps(repo_body)} ;;\n"
             f"  */repos/{DOTFILES}) printf '%s' {json.dumps(dotfiles_body)} ;;\n"
             f"  */fork-pr-contributor-approval) printf '%s' {json.dumps(fork_approval_body)}; exit {fork_approval_rc} ;;\n"
-            f"  *) printf '%s' {json.dumps(curl_body or '')} ;;\n"
             "esac\n"
             f"exit {curl_rc}\n"
         ),

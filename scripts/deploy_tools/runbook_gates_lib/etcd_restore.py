@@ -194,19 +194,25 @@ class EtcdSnapshotFile:
             error=str(error.get("message") or "").strip(),
         )
 
+    def state(self) -> str:
+        """Where this copy is and whether k3s calls it usable, on one line."""
+        reason = f": {self.error}" if self.error else ""
+        return f"{self.name} reports readyToUse={self.ready} (location {self.location or '?'}){reason}"
+
 
 def snapshot_not_restorable(
     name: str, snapshots: Sequence[EtcdSnapshotFile]
 ) -> list[str]:
-    """Why the cluster's `ETCDSnapshotFile` for `name` does not clear a restore.
+    """Why no `ETCDSnapshotFile` of the cluster clears a restore of `name`.
 
-    Unknown and not-`readyToUse` are separate offenders. An unknown name lists what the
+    k3s records a snapshot once for the local disk and once for the bucket, so one usable copy
+    is enough. Unknown and not-`readyToUse` are separate offenders. An unknown name lists what the
     cluster DOES record, because the two ways to get here need different fixes: a typo, or a
     bucket whose snapshots k3s has not reconciled into CRs.
     """
-    known = {snapshot.name: snapshot for snapshot in snapshots if snapshot.name}
-    record = known.get(name)
-    if record is None:
+    copies = [snapshot for snapshot in snapshots if snapshot.name == name]
+    if not copies:
+        known = {snapshot.name for snapshot in snapshots if snapshot.name}
         recorded = ", ".join(sorted(known)) if known else "no snapshots at all"
         return [
             f"no ETCDSnapshotFile records {name} — the cluster records {recorded}. "
@@ -214,12 +220,9 @@ def snapshot_not_restorable(
             "the runbook's *Listing what is available*, run as root, reads the bucket itself: "
             "`k3s etcd-snapshot list` while k3s runs, a SigV4 ListObjectsV2 once it is stopped"
         ]
-    if record.ready is not True:
-        return [
-            f"{name} reports readyToUse={record.ready} (location {record.location or '?'})"
-            + (f": {record.error}" if record.error else "")
-        ]
-    return []
+    if any(copy.ready is True for copy in copies):
+        return []
+    return [copy.state() for copy in copies]
 
 
 def _gate_listing(
@@ -240,9 +243,14 @@ def _gate_snapshot(
     unusable = unusable_snapshot_name(snapshot)
     if unusable:
         return unusable
-    return snapshot_not_restorable(
-        snapshot, cluster_items(tools, SNAPSHOT_FILES_ARGS, EtcdSnapshotFile.from_item)
-    )
+    files = cluster_items(tools, SNAPSHOT_FILES_ARGS, EtcdSnapshotFile.from_item)
+    offenders = snapshot_not_restorable(snapshot, files)
+    if not offenders:
+        # The runner prints nothing for a pass, and the restore command differs per location.
+        for copy in files:
+            if copy.name == snapshot:
+                print(f"  {copy.state()}")
+    return offenders
 
 
 # Order is the runbook's, and the exit code is the position. Append; never reorder.

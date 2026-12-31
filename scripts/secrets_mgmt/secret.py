@@ -68,6 +68,8 @@ Run = Callable[..., subprocess.CompletedProcess]
 Clock = Callable[[], dt.date]
 
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+# What Linux keeps of one line typed or pasted at a prompt; the rest is dropped.
+TERMINAL_LINE_BYTES = 4095
 # What `secrets/` holds beside the secrets: no value, only public keys and dates.
 _REGISTERS = frozenset({".sops.yaml", "recovery_kit.yml", "secret_rotation.yml"})
 # The renderer names an unknown secret in three shapes: Jinja's strict undefined, a
@@ -397,9 +399,19 @@ def _read_value() -> str:
     """The value from a hidden prompt on a terminal, else from stdin.
 
     A value of one line loses its line ending; a value of several lines keeps its last one.
+
+    Raises:
+        Refused: The prompt returned as many bytes as a terminal line can hold, so the terminal
+            may have cut the paste.
     """
     if sys.stdin.isatty():
-        return getpass.getpass("value (hidden): ")
+        typed = getpass.getpass("value (hidden): ")
+        if len(typed.encode()) >= TERMINAL_LINE_BYTES:
+            raise Refused(
+                "the terminal keeps no more of one line; send the value from its file with "
+                "`< <file>`"
+            )
+        return typed
     given = sys.stdin.read()
     line = given.removesuffix("\n").removesuffix("\r")
     return given if "\n" in line else line

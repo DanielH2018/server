@@ -39,6 +39,13 @@ def test_a_well_formed_value_is_clean(name, value):
     assert refusals(name, value, False, _placed(name)) == []
 
 
+@pytest.mark.parametrize("whole", [True, False])
+def test_a_key_block_cut_after_its_first_line_is_refused(whole):
+    head = "-----BEGIN " + "FIXTURE KEY-----"
+    (reason,) = refusals("new_key", head, whole, _placed())
+    assert "a beginning and no end" in reason
+
+
 @pytest.mark.parametrize(
     ("name", "value", "reason"),
     [

@@ -22,8 +22,9 @@ tighter or looser allow-list than the baseline
 - **Pins no image.** The Job runs `k8s_python_image`, the image every verify Job runs.
 - **The baseline selects every pod in the namespace** EXCEPT one carrying
   `netpol-baseline-exempt` (a workload with its own, tighter policy).
-  `netpol_baseline_enforced: false` disables enforcement entirely without deleting the rendered
-  policy.
+  `netpol_baseline_enforced: false` makes the baseline admit everything. Policies add up, so that
+  opens every pod it selects, and no other function reads the lever
+  (`k8s/roles/netpol-baseline/tests/test_netpol_baseline_flux_gates.py::test_a_lever_that_is_off_opens_every_pod_this_role_fences`).
 - **Observability namespace has its own levers** (`netpol_baseline_obs_enforced`,
   own node-CIDR list) — rolled out and back independently of
   `homelab`'s.
@@ -33,11 +34,6 @@ tighter or looser allow-list than the baseline
   port 80 to a different pod port, so those rows set `service_port` for the leg to dial and
   keep `port` as the pod port the fence names. The table comment in `defaults/main.yml` has
   the columns.
-- **The observability policies are deferred.** `builder.py:deferred` writes
-  `networkpolicy-observability`, `-prometheus`, `-loki` and `-alertmanager`, which the
-  renderer emits as `netpol-baseline-deferred`. A policy for a namespace another role creates
-  belongs in `deferred`, because that Kustomization waits for the role that creates it
-  (`scripts/renderer/renderer_lib/cluster.py:NAMESPACE_ROLE_VARS`).
 
 ## Notable
 
@@ -58,19 +54,18 @@ tighter or looser allow-list than the baseline
   only their own fence protects, such as n8n and zot. Before a merge,
   `k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.py::test_every_refused_row_has_a_fence_that_refuses_the_verify_pod`
   reads the rendered fences of each row. Live, the Job runs when a policy or a row of this role
-  changes, so an edit to another role's fence is proven at its next run.
+  or the k3s version changes, so an edit to another role's fence is proven at its next run.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
   silently cancel the whole policy.
 - **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/renderer_lib/ordering.py`
   gives the role an edge onto every other k8s entry. The renderer's ordering turns that into
   a dependency of `netpol-baseline` on every other flux-owned tag and on every other tag's
-  `-deferred` Kustomization. `netpol-baseline-deferred` depends on `netpol-baseline`, and
-  `netpol-baseline-verify` on `netpol-baseline-deferred`. Flux's `wait` and that ordering
+  `-deferred` Kustomization, so the namespace of the observability policies exists before they
+  apply. `netpol-baseline-verify` depends on `netpol-baseline`. Flux's `wait` and that ordering
   hold the role until every other rollout is Ready.
 - **A failed workload change leaves these policies unapplied.** The role depends on every
   other tag, so a revision whose workload change fails its `wait` never reaches
   `netpol-baseline` or its verify Job.
-- `builder.py:deferred` holds the deferred file list.
 - **`k8s/roles/netpol-baseline/builder.py:verify` is the probe's Flux form.** The Job runs
   `files/netpol_baseline_verify.py` twice. Its `gate` initContainer reads the targets'
   EndpointSlices through the API server and runs the `exempt` check, and its main container
@@ -90,19 +85,18 @@ tighter or looser allow-list than the baseline
 A per-workload policy has three homes. What the policy reads, and what the workload's deploy
 needs, decides which one.
 
-- **In this role**, when the policy reads one of this role's variables: the
-  `netpol_baseline_enforced` lever or `netpol_baseline_node_cidrs`. Role defaults are
-  role-scoped, so neither resolves in another role. Every policy function of
-  `builder.py` reads one of them.
-  Each one but `homelab_baseline` and `callers` also carries a `# DECIDED:`
+- **In this role**, when the policy is a namespace baseline or a shape the callers model below
+  cannot express. Role defaults are role-scoped, so `netpol_baseline_node_cidrs` and the levers
+  resolve nowhere else.
+  Each policy function of `builder.py` but `homelab_baseline` and `callers` also carries a `# DECIDED:`
   marker naming the shape the callers model below cannot express: an ipBlock, a from-less
   open port, UDP, a second port, a cross-namespace peer or a non-`app:` peer.
 - **As data on the `containers_list` entry**, when the fence is one port and a list of caller
   pods: `netpol_from: [apps]`, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
-  a fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. A
-  sub-workload with no entry of its own is a `netpol_fences: [{app, port,
-  from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
+  a fence for every entry carrying the key.
+  A sub-workload with no entry of its own is a `netpol_fences: [{app, port, from}]` item on its
+  role's entry, carrying its own label and port (freshrss's feed cache).
   So is the fence of an entry with no `port` (mosquitto).
   `netpol_role_owned: true` on the entry moves the fence to the entry's own role: the renderer
   writes it to that role's `networkpolicy-fences.yaml`, and the loop here skips it

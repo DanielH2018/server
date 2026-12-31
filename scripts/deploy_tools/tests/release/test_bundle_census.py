@@ -183,7 +183,7 @@ def test_the_deferring_tags_are_the_roles_whose_builder_defers():
     """Named members, so a role that starts or stops deferring shows up here."""
     assert bundle_census.deferring_tags(
         ["bento-pdf", "flux", "netpol-baseline", "pihole", "texbrain"]
-    ) == {"flux", "netpol-baseline", "pihole"}
+    ) == {"flux", "pihole"}
 
 
 def test_every_kind_in_suffix_order_is_clean(tmp_path):
