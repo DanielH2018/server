@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 01:32 UTC
-generated_sha: 9c183d6ec1
+generated_at: 2026-12-31 02:38 UTC
+generated_sha: e573fe3a32
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 9c183d6ec1
 
 # Decision Notes in the Code
 
-701 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+694 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -106,7 +106,6 @@ generated_sha: 9c183d6ec1
 | the generic threshold stays at 20, and home-assistant stays OUT of any ignore list. That container is normally silent, so an ignore would blind the rule to a real burst. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-25 |
 | a `list` by Traefik or the MetalLB speaker pages. Each only watches, over the 7 days to 2026-12-28, which held a k3s upgrade. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-28 |
 | the offsets, not `for: 48h`. Loki 3.7.11's ruler cannot restore the `for:` state of a rule that carries labels, so every Loki restart would start the 48 hours again. | `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` | 2026-12-28 |
-| the k8s-audit stream keeps 7 days, not the default window. It is a large share of ingest on a small volume. Nothing older survives: k3s_audit_log_maxsize holds the apiserver's own files on daniel-box to about a day. | `k8s/roles/loki-homelab/templates/config/loki.yaml.j2` | 2026-12-30 |
 | groups: [default], and no recurringJobSelector on the StorageClass; Longhorn already assigns unlabelled volumes to default, and StorageClass parameters are immutable. The group labels live on Volume CRs, not PVCs. | `k8s/roles/longhorn-backup/builder.py` | 2026-12-10 |
 | groups: [] and never a `trim` group. The restore drill and the reapers read every `recurring-job-group.longhorn.io/` key on a Volume as a backup tier, so a `trim` group would put a `no-backup` volume back into the drill. | `k8s/roles/longhorn-backup/builder.py` | 2026-12-25 |
 | forward-only. A failed revision of this tag holds and leaves `prod`, because a reset to a revision before a disarm would re-arm B2. The hold clears only by hand (docs/deploy/flux-deploy-plane.md, *Forward-only tags*). | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
@@ -140,14 +139,11 @@ generated_sha: 9c183d6ec1
 | `k8s_primary_node`, not the literal `daniel-box` because the workload pins this must stay in step with read the same variable. | `k8s/roles/metallb/builder.py` | 2026-12-25 |
 | never pruned. Under prune: true, a render that dropped a CRD would make Flux delete it with every IPAddressPool or L2Advertisement, and every VIP goes down at once. An object removed here stays live until the operator deletes it (**operator-only**). | `k8s/roles/metallb/defaults/main.yml` | 2026-12-25 |
 | both outcomes cache for B2_PROBE_INTERVAL_S, and only a genuinely successful auth clears a DOWN, because this gate detects a transaction cap, which an uncached probe would itself spend. | `k8s/roles/monitor-bridge/files/bridge/config_io.py` | 2026-09-30 |
-| the gate skip stays in the bridge, ahead of the body, though Alertmanager owns the paging suppression. A rule cannot stop a call, and B2 bills each call it answers with a cap denial. | `k8s/roles/monitor-bridge/files/check.py` | 2026-10-31 |
+| the gate skip stays in the bridge, ahead of the body, because a rule cannot stop a call and B2 bills each call it answers with a cap denial. A skipped row records up, so only the gate's rule pages the outage. | `k8s/roles/monitor-bridge/files/check.py` | 2026-12-31 |
 | the bridge keeps this client rather than using scripts/lib/b2.py's `B2Session`, | `k8s/roles/monitor-bridge/files/checks/b2.py` | 2026-12-25 |
 | an undocumented console check is named but does not page. Adding a check cannot silence a documented dead-man, and this tile answers whether those are configured as the doc says; a console experiment would otherwise page until the doc caught up. | `k8s/roles/monitor-bridge/files/checks/healthchecks.py` | 2026-09-25 |
-| the verdict reads the REST API, not Prometheus, although Prometheus scrapes the same app. The scrape carries no timestamp, so the staleness arm, which alone catches a dead scheduler behind a Ready pod, could only be inferred from it. | `k8s/roles/monitor-bridge/files/checks/host_edge.py` | 2026-10-01 |
-| the check cannot tell a failing Ookla run from a stopped scheduler, and this repo accepts that, because speedtest-tracker writes no row for a failed run. | `k8s/roles/monitor-bridge/files/checks/host_edge.py` | 2026-09-10 |
 | fails OPEN on a Prometheus or Loki error. MaintainerrErrorsFound has no `for:`, so a failing read would page a Loki or Prometheus outage as a Maintainerr fault; those outages page through their own rules, and the window re-counts the missed lines once Loki answers. | `k8s/roles/monitor-bridge/files/checks/service.py` | 2026-12-04 |
 | these workflow runs stay raw objects, not `ci_verdict.WorkflowRun`. The pod ships no `ci_verdict`, and the read needs the push and green times that type lacks. | `k8s/roles/monitor-bridge/files/deploy_pipeline.py` | 2026-11-22 |
-| name both hypotheses, assert neither (#1483). A failed Ookla run writes no row and a stopped scheduler writes no row, so this arm cannot tell them apart — evidence in test_speedtest_stale_message_names_both_causes_and_asserts_neither. | `k8s/roles/monitor-bridge/files/verdicts/host.py` | 2026-09-10 |
 | two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home Assistant with every topic, because a wrong ACL silently drops every Zigbee entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh with only the topics it needs. | `k8s/roles/mosquitto/builder.py` | 2026-12-18 |
 | permanent posture (operator 2026-08-14). With ETP Local, a pod off the announcing node gets no LAN traffic, so this pin moves only with the L2Advertisement nodeSelector. | `k8s/roles/mosquitto/builder.py` | 2026-12-25 |
 | the UI keeps its public name despite near-zero traffic, by operator ruling. | `k8s/roles/n8n/builder.py` | 2026-12-25 |
@@ -183,7 +179,7 @@ generated_sha: 9c183d6ec1
 | this map has no folder-level prune, and that is deliberate. The role's Flux Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | the 30d time cap binds, and the size cap is the safety net; read (time() - prometheus_tsdb_lowest_timestamp_seconds)/86400 before any retention claim. | `k8s/roles/observability/defaults/main.yml` | 2026-12-23 |
 | `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
-| the warning fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-07 |
+| the alert fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-31 |
 | `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
 | cAdvisor metrics are never pinned to an `origin`. The kubernetes-cadvisor job sets none, so an origin-pinned query selects the empty vector and every rule built on it reads green. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-25 |
 | floor 20 pods, from measurement rather than intuition. The vector holds about 70, so a deploy draining pods cannot reach 20, while a broken selector lands at 0. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-31 |
@@ -261,7 +257,7 @@ generated_sha: 9c183d6ec1
 | a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it). Non-root mode would drop these six capabilities, but LSIO does not support it on a read-only root. | `k8s/roles/qbittorrent/builder.py` | 2026-12-17 |
 | the inputs are the ones `checksum/restart` hashes under Flux | `k8s/roles/qbittorrent/builder.py` | 2026-12-11 |
 | the pod carries `app: qbittorrent-reach-probe`, the label of a caller that | `k8s/roles/qbittorrent/builder.py` | 2026-12-25 |
-| no seeding; every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09). | `k8s/roles/qbittorrent/files/desired_prefs.py` | 2026-12-23 |
+| no seeding; almost every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09). | `k8s/roles/qbittorrent/files/desired_prefs.py` | 2026-12-31 |
 | no basic auth on the metrics port. qui takes only plaintext user:password pairs; the homelab baseline NetworkPolicy admits Prometheus, Traefik and the nodes, and no IngressRoute routes to this port. | `k8s/roles/qui/builder.py` | 2026-12-11 |
 | qui keeps its own login behind Authelia. Auth-disabled mode would admit any address in QUI__AUTH_DISABLED_ALLOWED_CIDRS, and Traefik's changing pod address means the whole pod CIDR. The password form is the way in off the LAN. | `k8s/roles/qui/builder.py` | 2026-12-25 |
 | liveness fails on a server connection held in Disconnecting, not on a logged-out one. slskd can hang mid-disconnect, and only a restart clears it, while its own reconnect handles a logged-out state. | `k8s/roles/slskd/builder.py` | 2026-12-11 |
@@ -269,8 +265,6 @@ generated_sha: 9c183d6ec1
 | the ClusterIP stays pinned, although nothing calls Sonarr by address, because a replaced Service drops every caller for a moment. Drop the pin only after the operator has shown on the live API server that an apply without it keeps the address. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | the API key comes from `sonarr-exportarr`, the Secret sonarr's own render already holds, not from a Secret in `sonarr-verify`, which would make `sonarr-verify` substitute a value `sonarr` already applies. | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
 | Maintainerr's read contract is checked here, not in a maintainerr verify Job, because | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
-| this Job owns the profile, not configarr, because configarr refuses a negative | `k8s/roles/sonarr/builder.py` | 2026-12-25 |
-| the v3 API is not used. | `k8s/roles/sonarr/files/seed_sonarr_release_profile.py` | 2026-11-26 |
 | the schedule stays INTERNAL to the app rather than becoming a k8s CronJob, which cannot write into the app's own results table without reimplementing the Ookla run. Revisit if a miss ever occurs without a pod restart beside it. | `k8s/roles/speedtest/builder.py` | 2026-12-25 |
 | daniel-pi5 is not listed. Each listed node gates promotion through its Plan and its verify Job. The `k3s-pi` role upgrades daniel-pi5, and nothing waits for it. | `k8s/roles/system-upgrade/defaults/main.yml` | 2026-12-29 |
 | this tag renders prune: false. Its render holds the Plan CRD, and deleting the CRD deletes every Plan. | `k8s/roles/system-upgrade/defaults/main.yml` | 2026-12-25 |
@@ -455,10 +449,10 @@ generated_sha: 9c183d6ec1
 | `flux`'s grace is a fixed 15 minutes, not `verify`'s timeout. | `scripts/deploy_tools/promote_lib/controller_rollout.py` | 2026-12-26 |
 | a first run has no `last-good` and no `prod` to bound the range, so it reads the same window its walk examined and takes the oldest commit in it as the lower bound. The first run predates every forward-only pin by construction. | `scripts/deploy_tools/promote_lib/forward_only.py` | 2026-10-16 |
 | every edit to the service list is serial, a field change on one service included. Every tag promotes with the bundle the list declares, and one crashlooping new service fails that whole promotion and sets `DEPLOY_HOLD`. | `scripts/deploy_tools/promote_lib/serial.py` | 2026-12-24 |
-| a serial commit costs a promotion of its own, because the operator ruled that nothing else shares its verdict. | `scripts/deploy_tools/promote_lib/serial.py` | 2026-12-24 |
+| a serial commit costs a promotion of its own, because the operator ruled that nothing else shares its verdict. The one exception is a range that holds a failed commit (approved 2026-12-31), where the newest commit is the one that can carry the fix. | `scripts/deploy_tools/promote_lib/serial.py` | 2026-12-24 |
 | every name, because the failure spreads past the claim holders: `crowdsec`'s failed | `scripts/deploy_tools/promote_lib/storage_rollout.py` | 2026-11-12 |
 | keep the full `storage_rollout_s` hold after #6009 (operator, 2026-10-29), because a hop | `scripts/deploy_tools/promote_lib/storage_rollout.py` | 2026-12-25 |
-| a verification in flight is guarded by two checks rather than by joining `verify` and `settle` to the `promote` concurrency group, because GitHub keeps one pending job per group and a newer one would cancel a `settle` with its hold unwritten. | `scripts/deploy_tools/promote_lib/verify_promotion.py` | 2026-12-25 |
+| a verification in flight is guarded by two checks rather than by joining `verify` and `settle` to the `promote` concurrency group, because GitHub by default keeps one pending job per group and a newer one would cancel a `settle` with its hold unwritten. | `scripts/deploy_tools/promote_lib/verify_promotion.py` | 2026-12-25 |
 | a hold without a reset leaves `prod` on the failed T while `last-good` stays behind, so `settle` tags T's digest `held`, and a `prod` that names it is settled, not in flight. Without the tag, every run after the clear would wait IN_FLIGHT_WAIT_S and end `current`. | `scripts/deploy_tools/promote_lib/verify_promotion.py` | 2026-10-16 |
 | the deadline moves while that verification is in flight, rather than LAND_WAIT_TIMEOUT_S rising by IN_FLIGHT_WAIT_S, because every stuck landing would then take hours longer to give up. | `scripts/deploy_tools/promote_lib/wait.py` | 2026-10-16 |
 | once per wait. A cap is hours long and windows are a week apart, so a wait never meets a second one; adding on every poll would count the window again each time. | `scripts/deploy_tools/promote_lib/wait.py` | 2026-10-22 |
@@ -485,7 +479,6 @@ generated_sha: 9c183d6ec1
 | issues held for the operator (`operator-assist`, `operator-only`) are not counted. | `scripts/dev/fanout_lib/operator_waits.py` | 2026-12-17 |
 | 2.0 GiB per agent, just over the anon memory of the largest batch measured. The query is `claude_fanout_batch_memory_bytes{kind="anon"}`; raise this if a week of it passes 2 GiB. | `scripts/dev/fanout_lib/placement.py` | 2026-12-25 |
 | daniel-box admits a batch only while 8 GiB of MemAvailable remains after it, because the fleet's cgroup caps cannot see the memory k3s needs. daniel-server runs no control plane, so the cgroup rule is enough there. | `scripts/dev/fanout_lib/placement.py` | 2026-12-25 |
-| only a daniel-server implementer skips the static tests at commit (operator, 2026-12-23). `repo_guards.py` runs them once before the PR, and a failure shows up there a few minutes later. Every other phase, host and repo keeps the hooks. | `scripts/dev/fanout_lib/review/batch_run.py` | 2026-12-23 |
 | a CI fix pushed after the batch ended gets a delta review before it lands, because | `scripts/dev/fanout_lib/review/ci_resume.py` | 2026-12-25 |
 | the conflict resume rebases, and the pipeline lands again only after a delta review, | `scripts/dev/fanout_lib/review/conflict_resume.py` | 2026-12-25 |
 | pin settings rather than snapshot and restore the config file. | `scripts/dev/fanout_lib/review/hardened_runs.py` | 2026-10-10 |

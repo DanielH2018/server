@@ -43,9 +43,10 @@ groups:
             }}, {{ end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a Discord webhook no longer
             resolves, or the SMTP backstop login failed.{{ end }}
           description: >-
-            Rotate the named Discord webhook in SOPS and redeploy its consumer, or fix the Gmail
-            SMTP backstop login. The monitor-bridge log names which: `kubectl -n homelab logs
-            deploy/monitor-bridge | grep 'DOWN discord '`.
+            Alerts may be missing in Discord. Critical ones still come by email, unless the email
+            login is what failed. Replace the named webhook in SOPS and redeploy, or fix the Gmail
+            login. The log names it: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
+            discord '`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#discorddeliveryfailing
       - alert: R2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="r2_usage"} == 0
@@ -63,7 +64,7 @@ groups:
             R2 storage or operations passed 80% of the free tier, incomplete uploads passed their
             limit, or Cloudflare gave no number. R2 has no cap. The log says which: `kubectl -n
             homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - alert: R2EtcdLockNotHolding
         expr: homelab_check_success{job="monitor-bridge", check="r2_etcd_lock"} == 0
         for: 10m
@@ -76,7 +77,7 @@ groups:
             R2 deleted a canary under etcd-snapshots/ inside the lock's 7 days, kept one past
             them, or refused the canary. The monitor-bridge log names which:
             `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_etcd_lock '`.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - alert: CloudflareIPRangesDrifted
         expr: homelab_check_success{job="monitor-bridge", check="cloudflare_ips_drift"} == 0
         for: 10m
@@ -113,7 +114,7 @@ groups:
             change the runbook's slug table and monitor_bridge_healthchecks_expected
             together and redeploy monitor-bridge.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN healthchecks_drift '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/healthchecks-io-deadman/#the-console-drifts-and-monitor-bridge-checks-it
       - alert: DotfilesMacTestOwed
         expr: homelab_check_success{job="monitor-bridge", check="dotfiles_mac_test"} == 0
         for: 10m
@@ -149,7 +150,7 @@ groups:
             The Uptime Robot console no longer runs a monitor the doc names. Restore it there,
             or change the doc and monitor-bridge's list together.
             Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN uptime_robot_monitors '`.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/uptime-robot-monitors/#when-uptimerobotmonitormissing-fires
       - alert: DomainRegistrationUnreadable
         expr: homelab_check_success{job="monitor-bridge", check="domain_registration"} == 0
         for: 10m
@@ -238,12 +239,13 @@ groups:
           severity: critical
           service: b2
         annotations:
-          summary: "b2: Backblaze refuses monitor-bridge's key, or the transaction cap is exceeded."
+          summary: 'b2: Backblaze refuses us or does not answer, so weekly backups can fail.'
           description: >-
-            A cap denial looks the same as data loss, so read the DOWN line first:
-            `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN b2_reachable '`.
-            If it says `cap_exceeded`, the cap resets by itself at 00:00 UTC.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+            Daily backups go to Cloudflare and still run. Read the cause: `kubectl -n homelab logs
+            deploy/monitor-bridge | grep 'DOWN b2_reachable '`. For `cap_exceeded`, do nothing: the
+            daily limit resets at 6 PM Central, 7 PM in summer. Otherwise Backblaze is down or our
+            key stopped working.
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - alert: B2FreeTierHeadroomLow
         expr: homelab_check_success{job="monitor-bridge", check="b2_storage"} == 0
         for: 10m
@@ -257,9 +259,10 @@ groups:
             }}{{ $s.Labels.detail }}{{ end }}.{{ else }}bucket usage is past the free-tier
             threshold.{{ end }}
           description: >-
-            A drain is nearly free, but a prune pays per deleted backup, so read
-            longhorn-backup-tiering before deleting anything.
-          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/
+            The free limit is 10 GB. Do not delete backups by hand, because each deletion can use up
+            the free calls of the day. First find out which volume's backups grew. `probe failed`
+            means the size could not be read.
+          runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       # `arr_queue` has no `for:`: a queue item needs review on sight, and the warning route's
       # 15-minute wait covers an *arr rollout. A row with no series is BridgeCheckStale's.
       - alert: ArrQueueNeedsReview
@@ -343,7 +346,7 @@ groups:
             the builder's fetch is over 30 minutes old or a commit has waited over 7200 seconds.
             docs/deploy/host-packages.md has each fix. `uv run python scripts/diagnostics/probe.py
             builder` names the reason and the commit.
-          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
+          runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/#the-builders-pages
       # `for: 10m` is the whole grace: a gauge at 0 for one 300s cycle spans 5-6 samples, so
       # `for: 5m`
       # fires on scrape alignment, while 10m needs two down cycles.
