@@ -6,7 +6,7 @@ IngressRoute, and the ClusterIP Service does not pass through Traefik, so the fe
 Traefik alone.
 """
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, rbac, workload
 from renderer.builders.role import Context, Manifest
 
 NAME = "headlamp"
@@ -43,15 +43,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "rbac.yaml": cluster_rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
     }
-
-
-def verify(_ctx: Context) -> dict[str, list[Manifest]]:
-    """`headlamp-verify` with no object, so Flux prunes the Job it held.
-
-    TODO: docs/deploy/flux-deploy-plane.md, *Retiring a flux-owned service* - delete this
-    function once `kubectl get job,sa,cm -n homelab` lists no `headlamp-verify`.
-    """
-    return {"job.yaml": [], "rbac.yaml": []}
 
 
 def _subjects(ctx: Context) -> list[Manifest]:
@@ -113,11 +104,7 @@ def cluster_rbac(ctx: Context) -> list[Manifest]:
         *((group, ["*"]) for group in ctx["headlamp_k8s_crd_api_groups"]),
     ]
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        },
+        rbac.account(NAME, ctx["k8s_namespace"]),
         _binding(ctx, "ClusterRoleBinding", "headlamp-view", "view"),
         {
             "apiVersion": f"{RBAC}/v1",

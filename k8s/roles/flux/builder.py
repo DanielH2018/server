@@ -9,13 +9,13 @@ an operator's hand suspend. To stop everything, suspend the OCIRepository `homel
 """
 
 from lib.guard_jinja_env import ansible_bool
+from renderer.builders import rbac
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.flux_components import flux_components
 from renderer.template_filters.service_tier import tier_priority_class
 
 NOTIFIER = "notification-controller"
-RBAC = "rbac.authorization.k8s.io"
 SOURCE = "source.toolkit.fluxcd.io/v1"
 NOTIFICATION = "notification.toolkit.fluxcd.io/v1"
 
@@ -61,41 +61,28 @@ def notification_rbac(ctx: Context) -> list[Manifest]:
     `--watch-all-namespaces=false` on it, and a cluster-wide list would fail without the flag. An
     Alert that selects its sources by `matchLabels` needs read on their kind added here.
     """
-    metadata = {"name": NOTIFIER, "namespace": ctx["flux_namespace"]}
+    namespace = ctx["flux_namespace"]
     write = ["get", "list", "watch", "create", "update", "patch", "delete"]
     kinds = ["alerts", "providers", "receivers"]
 
     def rule(group: str, resources: list[str], verbs: list[str]) -> Manifest:
         return {"apiGroups": [group], "resources": resources, "verbs": verbs}
 
-    return [
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "Role",
-            "metadata": metadata,
-            "rules": [
-                rule("", ["secrets", "configmaps"], ["get", "list", "watch"]),
-                rule("", ["events"], ["create", "patch"]),
-                rule("coordination.k8s.io", ["leases"], write),
-                rule(
-                    "notification.toolkit.fluxcd.io",
-                    [
-                        f"{k}{sub}"
-                        for k in kinds
-                        for sub in ("", "/status", "/finalizers")
-                    ],
-                    write,
-                ),
-            ],
-        },
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "RoleBinding",
-            "metadata": metadata,
-            "roleRef": {"apiGroup": RBAC, "kind": "Role", "name": NOTIFIER},
-            "subjects": [{"kind": "ServiceAccount", **metadata}],
-        },
-    ]
+    return rbac.grant(
+        NOTIFIER,
+        [
+            rule("", ["secrets", "configmaps"], ["get", "list", "watch"]),
+            rule("", ["events"], ["create", "patch"]),
+            rule("coordination.k8s.io", ["leases"], write),
+            rule(
+                "notification.toolkit.fluxcd.io",
+                [f"{k}{sub}" for k in kinds for sub in ("", "/status", "/finalizers")],
+                write,
+            ),
+        ],
+        (NOTIFIER, namespace),
+        namespace=namespace,
+    )
 
 
 def _secret(ctx: Context, name: str, string_data: Manifest) -> Manifest:

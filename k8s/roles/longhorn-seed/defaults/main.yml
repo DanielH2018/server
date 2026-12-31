@@ -22,12 +22,7 @@ longhorn_seed_k8s_job_ttl_seconds: 7200
 # A run missed by more than half an hour is not made up: the next one reads the same state.
 longhorn_seed_k8s_starting_deadline_seconds: 1800
 
-longhorn_seed_k8s_uid: 65534
 
-longhorn_seed_k8s_cpu_limit: 200m
-longhorn_seed_k8s_mem_limit: 128Mi
-longhorn_seed_k8s_cpu_request: 10m
-longhorn_seed_k8s_mem_request: 32Mi
 
 flux_cronjob_gates:
   longhorn-seed:

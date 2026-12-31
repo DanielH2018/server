@@ -3,7 +3,7 @@
 import json
 import re
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, rbac, workload
 from renderer.builders.payload import payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
@@ -15,7 +15,6 @@ from .common import (
     _metadata,
     _pinned_service,
     _probe,
-    _rbac,
     _workload,
 )
 
@@ -264,7 +263,16 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         "containers": [container],
     }
     return [
-        *_rbac(ctx, "kube-state-metrics", rules),
+        rbac.account(
+            "kube-state-metrics",
+            ctx["k8s_observability_namespace"],
+            automount=True,
+        ),
+        *rbac.grant(
+            "kube-state-metrics",
+            rules,
+            ("kube-state-metrics", ctx["k8s_observability_namespace"]),
+        ),
         _workload(
             ctx, "Deployment", "kube-state-metrics", pod, strategy="RollingUpdate"
         ),
@@ -439,7 +447,10 @@ def prometheus(ctx: Context) -> list[Manifest]:
     )
     return [
         _configmap(ctx, "prometheus-config", {"prometheus.yml": config}),
-        *_rbac(ctx, "prometheus", rules),
+        rbac.account("prometheus", ctx["k8s_observability_namespace"], automount=True),
+        *rbac.grant(
+            "prometheus", rules, ("prometheus", ctx["k8s_observability_namespace"])
+        ),
         # Recreate: an RWO claim on one node leaves a rolling update's new pod Pending.
         _workload(ctx, "Deployment", "prometheus", pod, strategy="Recreate"),
         service,

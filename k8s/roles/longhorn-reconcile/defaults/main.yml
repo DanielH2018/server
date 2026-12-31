@@ -20,12 +20,7 @@ longhorn_reconcile_k8s_job_ttl_seconds: 7200
 # A run missed by more than half an hour is not made up: the next one reads the same state.
 longhorn_reconcile_k8s_starting_deadline_seconds: 1800
 
-longhorn_reconcile_k8s_uid: 65534
 
-longhorn_reconcile_k8s_cpu_limit: 200m
-longhorn_reconcile_k8s_mem_limit: 128Mi
-longhorn_reconcile_k8s_cpu_request: 10m
-longhorn_reconcile_k8s_mem_request: 32Mi
 
 # No `default([])` on `services`: an empty result would return every r2 volume to B2 and every
 # weekly volume to daily, so an undefined list must fail the render.

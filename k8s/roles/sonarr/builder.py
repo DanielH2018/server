@@ -3,10 +3,7 @@
 from renderer.builders import edge, servarr, workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
-
-VERIFY_SA = "sonarr-verify"
+from renderer.renderer_lib.digest_job import digest_job, roll_digest8
 
 # The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
 # container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
@@ -25,15 +22,11 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """The Job of `sonarr-verify`, which Flux applies once `sonarr` is Ready.
 
-    The Job's spec carries a digest of sonarr's Deployment, so every revision that rolls
-    sonarr renames the Job and Flux runs it again.
+    The Job's spec carries `roll_digest8` of sonarr's Deployment, so every change that rolls
+    sonarr, a key rotation among them, renames the Job and Flux runs it again.
     """
-    digest = digest8([deployment(ctx)])
-    return {
-        "job.yaml": verify_job(ctx, digest),
-        # No Role: the Job reads sonarr's API over the pod network and execs into no pod.
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
-    }
+    digest = roll_digest8(ctx, "deployment.yaml")
+    return {"job.yaml": verify_job(ctx, digest)}
 
 
 def deployment(ctx: Context) -> Manifest:

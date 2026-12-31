@@ -1,5 +1,6 @@
 """cluster-base's manifests: the workload tiers and the read-only identity."""
 
+from renderer.builders import rbac
 from renderer.builders.role import Context, Manifest
 
 RBAC = "rbac.authorization.k8s.io"
@@ -80,11 +81,7 @@ def _identity(name: str, namespace: str) -> list[Manifest]:
     token.
     """
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": name, "namespace": namespace},
-        },
+        rbac.account(name, namespace),
         {
             "apiVersion": "v1",
             "kind": "Secret",

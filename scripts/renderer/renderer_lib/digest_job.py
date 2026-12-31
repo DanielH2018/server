@@ -1,8 +1,7 @@
-"""The plain Job that Flux applies: a script in a ConfigMap, run once under nobody.
+"""The plain Job that Flux applies: a script in a ConfigMap, run once, as nobody by default.
 
-A role's `verify(ctx)` or `precheck(ctx)` writes its Jobs with `digest_job`, and the
-token-less ServiceAccount they run as with `verify_sa`. A Job whose pod `digest_job` cannot
-shape, such as one whose `app` label is not its ServiceAccount, builds its spec from
+A role's `verify(ctx)` or `precheck(ctx)` writes its Jobs with `digest_job`. A Job whose pod
+`digest_job` cannot shape, such as one of several that share a ConfigMap, builds its spec from
 `script_container` and names it and its ConfigMap with `script_configmap` and `named_job`.
 `roll_digest8` is the digest a Job carries to run again whenever its role's pod rolls.
 
@@ -14,16 +13,21 @@ Every such Job runs `k8s_python_image`.
 """
 
 import copy
-import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from lib import secret_store
+from lib.k8s_objects import K8sObject
 from lib.role_files import secrets_dir_of
 from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import configmap_digest8, job_spec_digest8
+from renderer.renderer_lib.digest8 import (
+    configmap_digest8,
+    digest8,
+    job_spec_digest8,
+)
+from renderer.renderer_lib.restart import pod_references, pod_template
 
 VERIFY_KIND = {"homelab/job-kind": "verify"}
 NOBODY = {
@@ -39,6 +43,8 @@ JOB_RESOURCES = {
 # The cluster CA a pod's token mount carries, which a script calling the API server trusts
 # through `SSL_CERT_FILE`.
 SERVICE_ACCOUNT_CA = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+# The cluster's own ConfigMap, which no render emits.
+CLUSTER_OWNED = {("ConfigMap", "kube-root-ca.crt")}
 
 
 def digest_job(
@@ -48,7 +54,11 @@ def digest_job(
     head: Mapping[str, int],
     env: Sequence[Manifest],
     *,
-    sa: str | None = None,
+    app: str | None = None,
+    account: str | None = None,
+    namespace: str | None = None,
+    pod: Manifest | None = None,
+    script_dir: str | None = None,
     configmap: str | None = None,
     container: str = "verify",
     annotations: Mapping[str, str] | None = None,
@@ -70,25 +80,32 @@ def digest_job(
         head: The spec's keys above `template`: `backoffLimit` and
             `activeDeadlineSeconds`.
         env: The container's env entries. `PYTHONDONTWRITEBYTECODE` follows them.
-        sa: The ServiceAccount, which is also the pod's `app` label: the name a fence
-            admits or refuses the Job's pod by. None for `name`.
+        app: The pod's `app` label, the name a fence admits or refuses the Job's pod by.
+            None for `name`.
+        account: The ServiceAccount whose token the pod mounts. None names no account and
+            mounts no token.
+        namespace: Where the Job runs. None for `k8s_namespace`.
+        pod: Pod spec keys to add, such as an `affinity`.
+        script_dir: Where the script mounts. None for `/<container>`.
         configmap: The ConfigMap's name before the digest. None for `name`.
-        container: The container's name. The script mounts at `/<container>`.
+        container: The container's name.
         annotations: The Job's annotations, `homelab/job-kind` among them.
         pod_security: The pod's `securityContext`. None runs it as nobody.
         resources: The container's `resources`.
         volumes: Each further pod volume, paired with the container's mount of it.
     """
-    sa = sa or name
-    namespace = ctx["k8s_namespace"]
+    namespace = namespace or str(ctx["k8s_namespace"])
     code = script_configmap(namespace, configmap or name, scripts)
     spec = {
         **head,
         "template": {
-            "metadata": {"labels": {"app": sa}},
+            "metadata": {"labels": {"app": app or name}},
             "spec": {
-                "serviceAccountName": sa,
-                "automountServiceAccountToken": False,
+                **(
+                    {"serviceAccountName": account}
+                    if account
+                    else {"automountServiceAccountToken": False}
+                ),
                 "restartPolicy": "Never",
                 "enableServiceLinks": False,
                 "securityContext": copy.deepcopy(pod_security or NOBODY),
@@ -96,7 +113,7 @@ def digest_job(
                     script_container(
                         ctx,
                         container,
-                        f"/{container}",
+                        script_dir or f"/{container}",
                         next(iter(scripts)),
                         env,
                         resources=resources,
@@ -110,6 +127,7 @@ def digest_job(
                     },
                     *(volume for volume, _ in volumes),
                 ],
+                **(pod or {}),
             },
         },
     }
@@ -190,25 +208,40 @@ def named_job(
     }
 
 
-def roll_digest8(
-    ctx: Context, documents: Sequence[Manifest], secrets: Sequence[Manifest]
-) -> str:
-    """A digest of a pod's roll inputs, the ones `checksum/restart` hashes under Flux.
+def roll_digest8(ctx: Context, *files: str) -> str:
+    """A digest of what rolls the pods of `files`, the inputs `checksum/restart` hashes.
 
-    `documents` are the role's objects the pod reads, and `secrets` the Secrets it mounts, as
-    `ctx["manifests_documents"]` holds them: with each secret value as Flux's `${key}`. The
-    digest of each such key's ciphertext joins the hash, so a rotation renames the Job and no
+    DECIDED: the inputs are the ones `checksum/restart` hashes under Flux
+    (`scripts/renderer/renderer_lib/restart.py`), because the Deployment alone would miss an
+    edit to a ConfigMap it mounts and a key rotation, both of which roll the pod.
+
+    Those are the documents of `files`, each ConfigMap and Secret their pods name, and the
+    ciphertext digest of each secret key those hold. So a rotation renames the Job, and no
     value enters the hash.
+
+    Raises:
+        KeyError: The role renders no file, ConfigMap or Secret of that name.
     """
-    secret_text = json.dumps(secrets, sort_keys=True, separators=(",", ":"))
-    lines = [
-        f"{key} {digest}"
-        for key, digest in secret_digests(ctx).items()
-        if "${" + key + "}" in secret_text
-    ]
-    plain = json.dumps(documents, sort_keys=True, separators=(",", ":"))
-    text = plain + "".join(lines) + secret_text
-    return hashlib.sha256(text.encode()).hexdigest()[:8]
+    rendered = ctx["manifests_documents"]
+    inputs = [doc for file in files for doc in rendered[file]]
+    held = {
+        (doc["kind"], doc["metadata"]["name"]): doc
+        for docs in rendered.values()
+        for doc in docs
+    }
+    for entry in ctx.get("render_secrets") or []:
+        keys = {field: f"${{{key}}}" for field, key in entry["string_data"].items()}
+        held["Secret", entry["name"]] = keys
+    refs = {
+        ref
+        for doc in inputs
+        if (template := pod_template(K8sObject.from_item(doc)))
+        for ref in pod_references(template)
+    }
+    inputs += [held[ref] for ref in sorted(refs - CLUSTER_OWNED)]
+    text = json.dumps(inputs, sort_keys=True)
+    digests = secret_digests(ctx)
+    return digest8([inputs, {k: v for k, v in digests.items() if f"${{{k}}}" in text}])
 
 
 def key_ciphertext_digest(ctx: Context, key: str) -> str:
@@ -223,13 +256,3 @@ def key_ciphertext_digest(ctx: Context, key: str) -> str:
 def secret_digests(ctx: Context) -> dict[str, str]:
     """`secret_store.digests` of the repository holding the role being rendered."""
     return secret_store.digests(secrets_dir_of(Path(ctx["role_path"])))
-
-
-def verify_sa(ctx: Context, name: str) -> Manifest:
-    """`name`'s ServiceAccount, with no Role and no token: a Job that calls no Kubernetes API."""
-    return {
-        "apiVersion": "v1",
-        "kind": "ServiceAccount",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "automountServiceAccountToken": False,
-    }

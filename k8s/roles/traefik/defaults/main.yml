@@ -35,8 +35,8 @@ traefik_k8s_watched_namespaces:
   - "{{ k8s_observability_namespace }}"
 
 # The `traefik-precheck` Job, which refuses a bouncer key the LAPI rejects before Traefik rolls
-# (`k8s/roles/traefik/builder.py:precheck`). Off renders no Job, ConfigMap or Secret, and
-# `traefik-precheck` keeps only the ServiceAccount.
+# (`k8s/roles/traefik/builder.py:precheck`). Off renders no object, and the empty
+# `traefik-precheck` Kustomization stays, because `traefik` depends on it.
 # A change that removes the fence peer sets this false first, and re-enabling takes two steps too.
 #
 # DECIDED: the Job and its fence peer land in separate revisions, the peer first. In one revision

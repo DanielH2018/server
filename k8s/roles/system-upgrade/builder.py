@@ -4,6 +4,7 @@ The controller and the Plan CRD are vendored files under `files/upstream/`, whic
 renderer attaches to the tag as they are.
 """
 
+from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest_job import (
@@ -21,7 +22,6 @@ NAMESPACE = "system-upgrade"
 # so a change of this name re-runs the Jobs on every selected node. The Role's name and
 # rules are not hashed.
 ACCOUNT = "k3s-plan"
-RBAC = "rbac.authorization.k8s.io"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -182,20 +182,6 @@ def plan(ctx: Context, mode: str, control_plane: Manifest, deadline: int) -> Man
     }
 
 
-def _binding(kind: str, name: str, namespace: str | None) -> Manifest:
-    """The binding of `ACCOUNT` to the `kind` called `name`, which takes the same name."""
-    scope = {"namespace": namespace} if namespace else {}
-    return {
-        "apiVersion": f"{RBAC}/v1",
-        "kind": f"{kind}Binding",
-        "metadata": {"name": name, **scope},
-        "roleRef": {"apiGroup": RBAC, "kind": kind, "name": name},
-        "subjects": [
-            {"kind": "ServiceAccount", "name": ACCOUNT, "namespace": NAMESPACE}
-        ],
-    }
-
-
 def _read(group: str, resources: list[str], names: list[str] | None = None) -> Manifest:
     return {
         "apiGroups": [group],
@@ -208,32 +194,26 @@ def _read(group: str, resources: list[str], names: list[str] | None = None) -> M
 def rbac() -> list[Manifest]:
     """The gates' identity: what the `prepare` gates read and nothing more."""
     gate, kube_system = "k3s-plan-gate", "k3s-plan-kube-system"
+    holder = (ACCOUNT, NAMESPACE)
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": ACCOUNT, "namespace": NAMESPACE},
-        },
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": gate},
-            "rules": [
+        rbac_shapes.account(ACCOUNT, NAMESPACE),
+        *rbac_shapes.grant(
+            gate,
+            [
                 _read("", ["nodes"]),
                 _read("longhorn.io", ["volumes", "backups"]),
                 _read("upgrade.cattle.io", ["plans"]),
             ],
-        },
-        _binding("ClusterRole", gate, None),
-        {
-            "apiVersion": f"{RBAC}/v1",
-            "kind": "Role",
-            "metadata": {"name": kube_system, "namespace": "kube-system"},
-            "rules": [
+            holder,
+        ),
+        *rbac_shapes.grant(
+            kube_system,
+            [
                 _read("apps", ["deployments"], ["coredns"]),
                 # The kube-controller-manager Lease changes holder when the server restarts.
                 _read("coordination.k8s.io", ["leases"], ["kube-controller-manager"]),
             ],
-        },
-        _binding("Role", kube_system, "kube-system"),
+            holder,
+            namespace="kube-system",
+        ),
     ]

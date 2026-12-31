@@ -1,6 +1,7 @@
 """homepage's manifests: its config Secret, icons, RBAC, Deployment, outbound policy and routes."""
 
 from renderer.builders import edge, workload
+from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import opaque_secret, payload, role_file_base64
 from renderer.builders.role import Context, Manifest
 
@@ -88,19 +89,13 @@ def rbac(ctx: Context) -> list[Manifest]:
     """
     namespace = ctx["k8s_namespace"]
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": "homepage", "namespace": namespace},
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": "homepage-read"},
-            # No Ingress or IngressRoute read: that backs homepage's service discovery,
-            # which `ingress: false` in kubernetes.yaml.j2 turns off. Upstream defaults it
-            # on.
-            "rules": [
+        rbac_shapes.account("homepage", namespace),
+        # No Ingress or IngressRoute read: that backs homepage's service discovery,
+        # which `ingress: false` in kubernetes.yaml.j2 turns off. Upstream defaults it
+        # on.
+        *rbac_shapes.grant(
+            "homepage-read",
+            [
                 {
                     "apiGroups": [""],
                     "resources": ["namespaces", "pods", "nodes"],
@@ -112,20 +107,8 @@ def rbac(ctx: Context) -> list[Manifest]:
                     "verbs": ["get", "list"],
                 },
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": "homepage-read"},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "ClusterRole",
-                "name": "homepage-read",
-            },
-            "subjects": [
-                {"kind": "ServiceAccount", "name": "homepage", "namespace": namespace}
-            ],
-        },
+            ("homepage", namespace),
+        ),
     ]
 
 

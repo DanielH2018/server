@@ -1,4 +1,6 @@
-"""Four census rows that hold a Python builder to the shared shapes in `renderer.builders.workload`.
+"""Census rows that hold a Python builder to the shared shapes in `renderer.builders`.
+
+The shapes are `workload`, `rbac.grant` and `cron.cron_job`.
 
 Each row reads a builder's syntax tree, so a comment or an RBAC rule's `resources` list never
 matches. The rendered-fleet checks read a builder's output and catch a wrong object. These
@@ -11,12 +13,14 @@ from collections.abc import Iterator
 from _row_table import Census, Subject, tracked
 
 _WORKLOAD = "scripts/renderer/builders/workload.py"
+_RBAC = "scripts/renderer/builders/rbac.py"
+_CRON = "scripts/renderer/builders/cron.py"
 
 
 def _builders() -> list[str]:
     """Each role's builder, `digest_job.py`, and each library module but `workload.py`.
 
-    `workload.py` owns the shapes the rows hold the rest to.
+    `workload.py` owns the shapes the workload rows hold the rest to.
     """
     return [
         rel
@@ -395,4 +399,104 @@ _SHELL = Census(
     ),
 )
 
-BUILDER_SHAPE_ROWS = (_LSIO, _SECURITY_CONTEXT, _RESOURCES, _SHELL)
+
+def _rbac_writers() -> list[str]:
+    """The builders but `rbac.py`, and the two kinds outside a role that write RBAC."""
+    return [rel for rel in _builders() if rel != _RBAC] + tracked(
+        "scripts/renderer/renderer_lib/soak.py",
+        "scripts/renderer/renderer_lib/snapshot.py",
+    )
+
+
+def _rbac_literals(subject: Subject) -> list[str]:
+    return [
+        f"line {d.lineno}: a Role or binding written out instead of rbac.grant()"
+        for d in _dicts(subject)
+        if "roleRef" in (fields := _fields(d))
+        or "metadata" in fields
+        and isinstance(kind := fields.get("kind"), ast.Constant)
+        and kind.value in ("Role", "ClusterRole")
+    ]
+
+
+_RBAC_GRANTS = Census(
+    name="builder-role-and-binding-come-from-rbac-grant",
+    reason=(
+        "`rbac.grant` writes a Role or ClusterRole and the binding of the same name to one "
+        "ServiceAccount. A hand-written pair is where `roleRef` and the subject drift from "
+        "the role beside them."
+    ),
+    files=_rbac_writers,
+    offence=_rbac_literals,
+    count=lambda s: _calls(s, "grant"),
+    red=(
+        Subject(
+            "builder.py", 'r = {"kind": "ClusterRole", "metadata": m, "rules": []}\n'
+        ),
+        Subject(
+            "builder.py",
+            'b = {"kind": f"{kind}Binding", "roleRef": ref, "subjects": [s]}\n',
+        ),
+    ),
+    green=(
+        Subject("builder.py", 'docs = rbac.grant("x", rules, ("x", namespace))\n'),
+        Subject("builder.py", 'ref = {"kind": "Role", "name": "x"}\n'),
+    ),
+    allow={
+        "k8s/roles/cluster-base/builder.py": (
+            "one binding's role is the built-in `view`, which no Role here defines"
+        ),
+        "k8s/roles/coredns/builder.py": (
+            "the objects keep upstream's labels and names, which differ between the pair"
+        ),
+        "k8s/roles/headlamp/builder.py": (
+            "each binding names two subjects, the ServiceAccount and the OIDC Group"
+        ),
+        "k8s/roles/traefik/builder_lib/rbac.py": (
+            "each Role carries the prune label, and one ClusterRole serves many namespaces"
+        ),
+    },
+    min_matches=20,
+    must_find=frozenset(
+        {"k8s/roles/homepage/builder.py", "scripts/renderer/renderer_lib/soak.py"}
+    ),
+)
+
+
+def _cronjob_literals(subject: Subject) -> list[str]:
+    return [
+        f"line {d.lineno}: a CronJob written out instead of cron.cron_job()"
+        for d in _dicts(subject)
+        if "metadata" in (fields := _fields(d))
+        and isinstance(kind := fields.get("kind"), ast.Constant)
+        and kind.value == "CronJob"
+    ]
+
+
+_CRONJOBS = Census(
+    name="builder-cronjob-comes-from-cron-job",
+    reason=(
+        "`cron.cron_job` writes `concurrencyPolicy: Forbid`, the history limits, the Job's "
+        "deadline and TTL and the pod's shared fields. A hand-written CronJob is where one "
+        "of them goes missing."
+    ),
+    files=lambda: [rel for rel in _builders() if rel != _CRON],
+    offence=_cronjob_literals,
+    count=lambda s: _calls(s, "cron_job"),
+    red=(Subject("builder.py", 'c = {"kind": "CronJob", "metadata": m, "spec": s}\n'),),
+    green=(
+        Subject("builder.py", 'c = cron_job("x", ns, "@daily", pod, deadline=60)\n'),
+        Subject("builder.py", 'ref = {"kind": "CronJob", "name": "x"}\n'),
+    ),
+    min_matches=8,
+    must_find=frozenset({"k8s/roles/n8n/builder.py", "k8s/roles/zot/builder.py"}),
+)
+
+BUILDER_SHAPE_ROWS = (
+    _LSIO,
+    _SECURITY_CONTEXT,
+    _RESOURCES,
+    _SHELL,
+    _RBAC_GRANTS,
+    _CRONJOBS,
+)
