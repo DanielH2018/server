@@ -1,11 +1,27 @@
-# PINNED in lockstep with Dockerfile.j2 — see the reasoning there for why this is the channel tag
-# plus a digest rather than a version. The two must name the SAME channel: the runners are
-# version-coupled to the n8n they serve, and a split would surface as task failures rather than a
-# build error. The digests differ because these are different images, so read the version each
-# side carries from its `org.opencontainers.image.version` label rather than from the digest.
-# That version is recorded once per bump in ../base-pin-history.tsv, which is what makes a
-# downgrade visible in a diff that otherwise shows only 64 hex characters — Dockerfile.j2's
-# header has the reasoning and the ledger's own header has the commands.
+# PINNED, and it must stay pinned. A `:latest` FROM has no updater: Renovate has no version to
+# bump, so there is no PR, no commit, and no gitops tick, and the runners stay on an old release.
+# An explicit ref is what Renovate's built-in dockerfile manager reads. It raises a PR (no
+# automerge), a person merges it, and promote builds and rolls the merged commit. That is the
+# posture n8n's `k8s_autodeploy: false` asks for.
+#
+# CHANNEL + DIGEST, not a version. `:latest` is an alias for `:stable`, so pinning a bare version
+# would move n8n off the STABLE channel and hand the update stream to Renovate's docker datasource,
+# which reads every published tag and so runs AHEAD of stable.
+#
+# The tag names the channel; the digest is what Renovate bumps, so a PR arrives exactly when n8n
+# promotes a new stable, and an unpromoted release is never offered.
+#
+# LOCKSTEP with `n8n_k8s_image` in ../defaults/main.yml: n8n and its task runners are
+# version-coupled, so both pins name the SAME channel, and a split would surface as task failures
+# rather than a build error. renovate.json groups them into one PR, and
+# test_renovate_dockerfiles.py asserts the two carry the same TAG. Their digests differ by design,
+# since they are different images, so read the version each side carries from its
+# `org.opencontainers.image.version` label rather than from the digest.
+#
+# EVERY DIGEST BUMP APPENDS A ROW TO ../base-pin-history.tsv. The tag never moves, so a bump
+# changes only 64 hex characters and the diff cannot show which way the version went. That file's
+# header has the registry commands for resolving a digest to its version, and
+# test_renovate_dockerfiles.py fails until the row is appended.
 FROM n8nio/runners:stable@sha256:1f05131bfb134baeb44e393528e178e5d3e85457fa1b47312c089198035f0c44
 
 USER root
@@ -33,9 +49,9 @@ USER root
 # own dependencies from extra-js's store. extra-js is a fresh pnpm project with nothing else in
 # it, so this add has nothing to prune.
 #
-# fuzzball is PINNED, to the same version Dockerfile.j2 installs. The renovate.json fuzzball
-# manager reads both lines, so one PR bumps both, and test_n8n_build_is_pinned.py refuses a bare
-# or ranged add here.
+# fuzzball is PINNED: a bare add takes whatever npm serves on build day, and nothing records
+# which version a running pod carries. The renovate.json fuzzball manager reads this line, and
+# test_n8n_build_is_pinned.py refuses a bare or ranged add here.
 RUN mkdir /opt/runners/extra-js \
     && cd /opt/runners/extra-js \
     && echo '{}' > package.json \

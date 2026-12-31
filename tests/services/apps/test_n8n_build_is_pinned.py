@@ -1,12 +1,11 @@
-"""Guard: the npm package both n8n images install is pinned, and Renovate can read each pin.
+"""Guard: the npm package the n8n runners image installs is pinned, and Renovate can read the pin.
 
-An unpinned `npm install -g` in `k8s/roles/n8n/templates/Dockerfile.j2`, or an unpinned
-`pnpm add` in `Dockerfile-runners.j2`, takes whatever npm serves on each rebuild, and nothing
-records which version a pod carries. Two halves here: each Dockerfile carries an exact version,
-and the renovate.json regex manager over both files extracts it, so a bump arrives as a PR
-rather than as a silent change on the next rebuild. The first half
-reads the RENDERED build text; the second stays on the source, because that is the file Renovate
-itself reads.
+An unpinned `pnpm add` or `npm install -g` in `k8s/roles/n8n/templates/Dockerfile-runners.j2`
+takes whatever npm serves on each rebuild, and nothing records which version a pod carries. Two
+halves here: the Dockerfile carries an exact version, and the renovate.json regex manager over
+it extracts that version, so a bump arrives as a PR rather than as a silent change on the next
+rebuild. The first half reads the RENDERED build text; the second stays on the source, because
+that is the file Renovate itself reads.
 
 Run: uv run pytest tests/services/apps/test_n8n_build_is_pinned.py
 """
@@ -22,10 +21,7 @@ from _k8s_render import rendered_build_text
 # The source template, for the Renovate half alone: Renovate reads the file on disk, braces
 # intact, so asserting its matchString against a render would claim something false about the
 # real system. The pin halves read the rendered build text.
-DOCKERFILES = (
-    K8S_ROLES / "n8n" / "templates" / "Dockerfile.j2",
-    K8S_ROLES / "n8n" / "templates" / "Dockerfile-runners.j2",
-)
+DOCKERFILE = K8S_ROLES / "n8n" / "templates" / "Dockerfile-runners.j2"
 RENOVATE = REPO / "renovate.json"
 
 _NPM_INSTALL = re.compile(r"^\s*RUN\s+npm\s+install\s+-g\s+(.+?)\s*$", re.MULTILINE)
@@ -56,9 +52,8 @@ def _fuzzball_manager() -> dict:
     return matches[0]
 
 
-@pytest.mark.parametrize("template", ["Dockerfile.j2", "Dockerfile-runners.j2"])
-def test_every_npm_package_is_pinned_exactly(template: str) -> None:
-    packages = npm_packages(rendered_build_text("n8n", template))
+def test_every_npm_package_is_pinned_exactly() -> None:
+    packages = npm_packages(rendered_build_text("n8n", "Dockerfile-runners.j2"))
     assert any(p.startswith("fuzzball@") for p in packages), packages
     assert not [p for p in packages if not _PINNED.match(p)]
 
@@ -72,13 +67,12 @@ def test_renovate_reads_the_pin_from_the_dockerfile() -> None:
     # scripts/tests/test_renovate_managers.py applies to every manager. A non-capturing
     # `(?:` passes through unchanged.
     match_re = re.compile(match_string.replace("(?<", "(?P<"))
-    for dockerfile in DOCKERFILES:
-        assert re.search(pattern, dockerfile.relative_to(REPO).as_posix()), (
-            f"the manager's file pattern does not name {dockerfile.name}"
-        )
-        m = match_re.search(dockerfile.read_text())
-        assert m, f"the manager's matchString finds no pin in {dockerfile.name}"
-        assert re.fullmatch(r"\d+\.\d+\.\d+", m.group("currentValue"))
+    assert re.search(pattern, DOCKERFILE.relative_to(REPO).as_posix()), (
+        f"the manager's file pattern does not name {DOCKERFILE.name}"
+    )
+    m = match_re.search(DOCKERFILE.read_text())
+    assert m, f"the manager's matchString finds no pin in {DOCKERFILE.name}"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", m.group("currentValue"))
 
 
 @pytest.mark.parametrize(
