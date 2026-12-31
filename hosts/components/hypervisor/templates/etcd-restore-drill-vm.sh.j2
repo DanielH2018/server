@@ -152,7 +152,6 @@ TAG=etcd-restore-drill-vm
 # Two verdicts (drill, egress fence): the syslog tag is shared and a check file takes one verdict.
 CHECK_DRILL=etcd-restore-drill-vm
 CHECK_FENCE=etcd-restore-drill-egress-fence
-DEADLINE_S={{ checks["etcd-restore-drill-vm"].deadline_s }}
 TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 
 # DECIDED: a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer
@@ -177,7 +176,7 @@ write_verdict() {
   local check="$1" status="$2" success=0
   [[ "${REHEARSE:-0}" == 1 ]] && return 0
   [[ "$status" == "up" ]] && success=1
-  write_check_textfile "$check" "$success" "$(date +%s)" "$DEADLINE_S" \
+  write_listed_check "$check" "$success" "$(date +%s)" \
     || {
       logger -t "$TAG" "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"
       log "textfile write to ${TEXTFILE_DIR} failed (${check} status=${status})"

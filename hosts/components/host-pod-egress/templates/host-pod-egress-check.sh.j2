@@ -22,15 +22,9 @@ source "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/homelab-check-lib.sh" || {
   exit 1
 }
 
-DEADLINE_S={{ checks["host-pod-egress"].deadline_s }}
-
 SUCCESS=1
 {% if host_pod_egress_enabled %}
 "${HOMELAB_LIB_DIR:-/usr/lib/homelab}/host-pod-egress-record" || SUCCESS=0
 {% endif %}
-recheck_if_down "$SUCCESS"
 
-write_check_textfile host-pod-egress "$SUCCESS" "$(date +%s)" "$DEADLINE_S" || {
-  echo "textfile write failed" >&2
-  exit 1
-}
+finish_check host-pod-egress "$SUCCESS" || exit 1

@@ -11,6 +11,7 @@ import shlex
 import sys
 import time
 
+from _host_packages import installed_check_list
 from _aide_fake_host import ACCOUNT_FILES, DEFS, PACKAGE, TOOL_COPY, _fake_host
 from _helpers import REPO
 from _shell_render import render_shell_script
@@ -292,6 +293,7 @@ def _run_check(
             env={
                 **os.environ,
                 "TEXTFILE_DIR": str(textfile_dir),
+                "CHECK_LIST": installed_check_list(textfile_dir.parent),
                 "AIDE_RAN": str(ran),
             },
             stub_bin=fake_bin(

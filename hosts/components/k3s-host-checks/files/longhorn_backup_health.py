@@ -9,10 +9,10 @@ longhorn_backup_health_logic.py holds every threshold and decides up-or-down, an
 what makes the decisions unit-testable without a cluster.
 
 Runs on daniel-box via `uv run --no-project --python <pin>` (host_python_version in
-estate/vars.yml). The Healthchecks.io ping key stays in the templated wrapper, which
-sources it from an 0640 env file at runtime, and never appears here.
+estate/vars.yml). The Healthchecks.io ping key stays in the wrapper, which reads it from the unit's
+credential, and never appears here.
 
-Usage: longhorn_backup_health.py   (takes no arguments; -h/--help prints this text)
+Usage: longhorn_backup_health.py CAUSES METRICS   (two files to write; -h/--help prints this text)
 
 Not run by hand: /usr/lib/homelab/longhorn-backup-health.sh (rendered from
 templates/longhorn-backup-health.sh.j2, a timer every 10 minutes) exports every setting and
@@ -28,12 +28,10 @@ reports what the cluster holds, whichever tool wrote it: Flux, through the `long
 or an operator's break-glass. No baked copy of a flag or a schedule can disagree with it. A target
 that carries the reconcile-disabled annotation is a
 problem the reader reports, never a disarm.
-Prints `up<TAB>msg` or `down<TAB>msg` and exits 0. Ahead of that line it prints one
-`detail<TAB><class>` line per problem class the run found, a fixed slug naming the check
-section (`_ProblemClasses`), which the wrapper writes as a `homelab_check_detail` series, and
-one `log<TAB><message>` line per message for the wrapper to write to the unit's journal. Check 13
-also prints one `failed-restore<TAB><pvc><TAB><days>` line per volume, which the wrapper writes as
-a `homelab_restore_failed_days_left` series; -1 days are unknown.
+Prints one `up<TAB>msg` or `down<TAB>msg` line and exits 0. The full verdict goes to stderr, which
+the wrapper copies to the unit's journal. CAUSES gets one word per problem class the run found, a
+fixed slug naming the check section (`_ProblemClasses`), which the wrapper writes as a
+`homelab_check_detail` series. METRICS gets the `homelab_restore_failed_days_left` lines of check 13.
 """
 
 import json
@@ -234,15 +232,6 @@ def _fetch_drill_stamps(
     return drill_stamps.from_configmap(doc, DRILL_NAMESPACE)
 
 
-def _log(message: str) -> None:
-    """Prints one `log<TAB><message>` line, which the wrapper writes to the unit's journal.
-
-    Not stderr: the wrapper reads the reader's stderr as a failure signal. Newlines are
-    flattened, because the wrapper reads stdout line by line and drops an untagged line.
-    """
-    print("log\t" + message.replace("\n", " | "), flush=True)
-
-
 def _check_restore_drill(
     problems: list[tuple[int, str]], stamps: drill_stamps.DrillStamps, now_s: float
 ) -> None:
@@ -286,8 +275,8 @@ def _check_etcd_s3_snapshot(
     return age_s
 
 
-def main(now: float | None = None) -> int:
-    """Run the checks and print the up/down<TAB>msg verdict.
+def main(causes: Path, metrics: Path, now: float | None = None) -> int:
+    """Run the checks, fill `causes` and `metrics`, and print the up/down<TAB>msg verdict.
 
     `now` is the epoch every age is measured from; the cron leaves it None and reads the
     clock. A test hands one in so its fixtures date against a fixed epoch rather than the
@@ -385,17 +374,20 @@ def main(now: float | None = None) -> int:
         msg += f", newest S3 etcd snapshot {int(etcd_age_s / 3600)}h old"
         push_msg = msg
 
-    # Log the FULL verdict before printing the ranked one, so a DOWN leaves a journalctl trail.
-    _log(f"status={status} {msg}")
-
-    for name in classes.names:
-        print(f"detail\t{name}")
-    for volume in failed_restores:
-        days = -1 if volume.days_left is None else volume.days_left
-        print(f"failed-restore\t{volume.pvc}\t{days}")
-    print("%s\t%s" % (status, push_msg))
+    causes.write_text(" ".join(classes.names))
+    metrics.write_text(
+        "".join(f"{line}\n" for line in restores.metric_lines(failed_restores))
+    )
+    # The full verdict, because the printed one names only the first problem.
+    print(f"status={status} {_one_line(msg)}", file=sys.stderr)
+    print(f"{status}\t{_one_line(push_msg)}")
     return 0
 
 
+def _one_line(text: str) -> str:
+    """`text` with its newlines flattened: a kubectl error in a message can hold several."""
+    return text.replace("\n", " | ")
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2])))

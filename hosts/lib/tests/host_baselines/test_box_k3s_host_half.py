@@ -64,11 +64,9 @@ def test_the_b2_sweep_writes_its_verdict_only_after_a_good_run(package):
     service = text(package, f"{SYSTEM}homelab-b2-retention.service")
     assert "\nExecStart=/" in service
     assert "\nX-HomelabRerun=yes\n" in service
-    (writer,) = [
-        line for line in service.splitlines() if "write_check_textfile" in line
-    ]
+    (writer,) = [line for line in service.splitlines() if "write_listed_check" in line]
     assert writer.startswith("ExecStartPost=")
-    assert "write_check_textfile b2-retention 1 " in writer
+    assert "write_listed_check b2-retention 1 " in writer
 
 
 def test_the_restore_credentials_are_a_root_only_output_at_the_runbooks_path(package):

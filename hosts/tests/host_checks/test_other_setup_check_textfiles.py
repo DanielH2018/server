@@ -9,7 +9,7 @@ no /usr/lib/homelab/homelab-check-lib.sh, and daniel-box does, so a case that ra
 would pass here and fail there. `uv`, `upsc`, `systemctl` and `date` are stubs.
 
 Each case pins that the file carries success 1 for an up verdict and 0 for a down one, the
-stamped time and the rendered deadline.
+stamped time and the listed deadline.
 
 Run: uv run pytest hosts/tests/host_checks/test_other_setup_check_textfiles.py
 """
@@ -19,6 +19,7 @@ import shlex
 
 import pytest
 from _helpers import REPO
+from _host_packages import installed_check_list
 from _setup_render import render_component_text
 from _shell_render import render_shell_script
 from lib.proc_testing import fake_bin, path_with, run, write_exec
@@ -61,6 +62,7 @@ def _env(tmp_path, check, stubs=None):
     )
     env = {
         "TEXTFILE_DIR": str(textfile_dir),
+        "CHECK_LIST": installed_check_list(tmp_path),
         "CHECK_UNDER_TEST": check,
         "PATH": path_with(bin_dir),
     }
@@ -87,7 +89,7 @@ def _run_drill_functions(tmp_path, calls, *, writable=True):
         )
         lifted.append(match.group(0))
     constants = []
-    for name in ("CHECK_DRILL", "CHECK_FENCE", "DEADLINE_S", "TAG"):
+    for name in ("CHECK_DRILL", "CHECK_FENCE", "TAG"):
         [constant] = re.findall(rf"^{name}=.*$", body, re.M)
         constants.append(constant)
     textfile_dir, env = _env(
@@ -158,7 +160,7 @@ def _textfile_argv(unit_text) -> list[str]:
     [line] = [
         raw
         for raw in unit_text.splitlines()
-        if raw.startswith("ExecStartPost=+") and "write_check_textfile" in raw
+        if raw.startswith("ExecStartPost=+") and "write_listed_check" in raw
     ]
     return shlex.split(line.removeprefix("ExecStartPost=+").replace("%%", "%"))
 
@@ -176,6 +178,7 @@ def _run_unit_line(tmp_path, check, lib, bin_dir_env):
         *argv[:2],
         f"PATH={stubs}:/usr/bin:/bin",
         f"TEXTFILE_DIR={bin_dir_env['TEXTFILE_DIR']}",
+        f"CHECK_LIST={bin_dir_env['CHECK_LIST']}",
         *argv[3:-1],
         argv[-1].replace(CHECK_LIB_PATH, str(lib)),
     ]

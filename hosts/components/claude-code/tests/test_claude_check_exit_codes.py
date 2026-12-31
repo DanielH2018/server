@@ -8,6 +8,7 @@ import json
 import claude_dotfiles_mirror
 import claude_guardrail_ack
 import pytest
+from _host_packages import installed_check_list
 
 CHECKS = [claude_dotfiles_mirror, claude_guardrail_ack]
 
@@ -16,11 +17,10 @@ CHECKS = [claude_dotfiles_mirror, claude_guardrail_ack]
 def check(request, tmp_path, monkeypatch):
     """One check whose run fails, with its config, credential and textfile directory in place."""
     (tmp_path / "discord_webhook").write_text("https://discord.example/webhook")
-    (tmp_path / "config.json").write_text(
-        json.dumps({"state_dir": str(tmp_path), "deadline_s": 900})
-    )
+    (tmp_path / "config.json").write_text(json.dumps({"state_dir": str(tmp_path)}))
     monkeypatch.setenv("CREDENTIALS_DIRECTORY", str(tmp_path))
     monkeypatch.setenv("TEXTFILE_DIR", str(tmp_path))
+    monkeypatch.setenv("CHECK_LIST", installed_check_list(tmp_path))
     monkeypatch.setattr(request.param, "run", lambda *_: (False, "it failed"))
     return request.param
 
