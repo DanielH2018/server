@@ -84,7 +84,7 @@ def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
 
 @pytest.mark.parametrize(
     "argv",
-    [["vip-placement"], ["stray-claims"], ["readonly-rbac"], ["health", "sonarr"]],
+    [["vip-placement"], ["stray-claims"], ["health", "sonarr"]],
     ids=lambda argv: argv[0],
 )
 @pytest.mark.parametrize("lacks", ["kubectl", "kubeconfig"])

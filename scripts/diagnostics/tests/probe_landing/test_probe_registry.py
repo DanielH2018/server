@@ -26,7 +26,6 @@ EXPECTED_MODULES = frozenset(
         "push_rules",
         "qbit",
         "queue_wait",
-        "readonly_rbac",
         "stray_claims",
         "usage",
         "vip_placement",

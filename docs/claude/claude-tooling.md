@@ -53,9 +53,9 @@ only the nested subcommands `scripts/diagnostics/probe_lib/ha.py:VERDICT_HA_SUBC
 `scripts/diagnostics/tests/probe_landing/test_probe_registry.py` checks that every `probe_lib`
 module with a `run_*`/`main` entry point is registered.
 
-### Measurements and invariant checks: `usage`, `vip-placement`, `readonly-rbac`, `stray-claims`
+### Measurements and invariant checks: `usage`, `vip-placement`, `stray-claims`
 
-Four subcommands turn a fact an operator once had to remember into one they can re-derive. Each
+Three subcommands turn a fact an operator once had to remember into one they can re-derive. Each
 has its own test under `scripts/diagnostics/tests/`.
 
 - **`usage [--all]`** prints four tables from Prometheus and the live IngressRoutes
@@ -80,10 +80,6 @@ has its own test under `scripts/diagnostics/tests/`.
   that announces it (`probe_lib/vip_placement.py`). Host probes stay green through that
   blackout, which is why it exists. It also exits 1 naming any of those Services that holds a
   node port, which the render cannot show. A read that came back empty exits 75.
-- **`readonly-rbac`** asks live RBAC whether the SA plain `kubectl` runs as still refuses
-  `get`/`list` on Secrets and `create`/`delete` on pods, and exits 1 naming any verb it gained
-  (`probe_lib/readonly_rbac.py`). A refused control verb exits 75, because then the denials
-  prove nothing. A verb that got no `yes` or `no` exits 75 too.
 - **`stray-claims`** exits 1 naming each live PersistentVolumeClaim that no role renders,
   such as a claim a retired role left Bound (`probe_lib/stray_claims.py`). It renders every
   k8s tag and lists the claims with one `kubectl get pvc`. A claim a role creates at run

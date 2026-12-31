@@ -13,9 +13,11 @@ the named host and prints:
 
 systemd resets `Result` to `success` and clears the run timestamps when it reloads a unit, so an
 empty `ExecMainStartTimestamp` is no record of the last run. The result then comes from
-systemd's own line in the journal (`Failed with result`, `Deactivated successfully`). When
-neither holds it but the timer or the journal shows a run, the result reads unknown and the
-probe exits 75.
+systemd's own line in the journal (`Failed with result`, `Deactivated successfully`). The hosts
+store the line of a failure and drop the line of a success, so a line older than the unit's
+newest output or its timer's last trigger is an earlier run's. When neither source holds the last
+run's result but the timer or the journal shows a run, the result reads unknown and the probe
+exits 75.
 
 Exit 1 when the service is not loaded, its last run did not end `success`, or its timer is
 loaded but has no next trigger while the service is idle. A monotonic timer schedules its
@@ -126,11 +128,15 @@ def is_routine(entry: Entry) -> bool:
     return entry.identifier == "systemd" and bool(_ROUTINE.search(entry.message))
 
 
-def journal_result(entries: Sequence[Entry]) -> str | None:
-    """How the newest run in the journal ended, from systemd's own line; None when none says."""
+def journal_result(entries: Sequence[Entry], triggered: float) -> str | None:
+    """How the last run ended, from systemd's own line in the journal; None when none says.
+
+    `triggered` is when the unit's timer last fired, 0 for none. An outcome line older than that,
+    or than output of the unit's own, belongs to an earlier run.
+    """
     for e in reversed(entries):
-        if e.identifier != "systemd":
-            continue
+        if e.identifier != "systemd" or e.at < triggered:
+            return None
         failed = _FAILED.search(e.message)
         if failed:
             return failed.group(1)
@@ -168,7 +174,7 @@ def report(doc: dict, base: str, *, now: float, last: int) -> tuple[str, int]:
     unknown = False
     if not service.get("ExecMainStartTimestamp"):
         # systemd resets Result to success and clears the timestamps when it reloads a unit.
-        result, status = journal_result(entries), "?"
+        result, status = journal_result(entries, prev / 1e6), "?"
         if result is None:
             unknown = bool(prev or entries)
             result = "unknown (systemd holds no run)" if unknown else "none (never ran)"
