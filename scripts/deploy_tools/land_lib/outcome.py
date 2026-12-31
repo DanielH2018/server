@@ -197,22 +197,24 @@ class Ending:
     failed: tuple[str, ...] = ()
 
 
-# Each verdict's tone (`ok`, `none`, `warn` or `bad`) and the step it asks for, as the deploy UI
-# shows them beside a landing (`land.sh --status`).
+# Each verdict's tone (`ok`, `none`, `warn` or `bad`) and the step it asks for. The deploy UI shows
+# both beside a landing (`land.sh --status`), and `step` falls back to the sentence.
 HINTS: dict[Verdict, tuple[str, str]] = {
     Verdict.SETTLED: (
         "ok",
-        "Deployed and settled. Exercise the change itself: the gate sees the workload, "
-        "not your change.",
+        "Deployed and settled. Run the check the verdict names after `check owed:`, or "
+        "exercise the change itself: the gate sees the workload, not your change.",
     ),
     Verdict.NOTHING_TO_DEPLOY: (
         "none",
         "Nothing deployed: the PR changed no service and no host package. A PR that changes "
-        "a host package waits for that host to apply it and ends settled instead.",
+        "a host package waits for that host to apply it and ends settled instead. A tag the "
+        "verdict calls suspended deploys nothing until a PR removes its `flux_suspend`.",
     ),
     Verdict.UNHEALTHY: (
         "bad",
-        "Deployed, but a changed workload failed its health gate. The lines above name it.",
+        "Deployed, but a changed workload failed its health gate, and the landing's log names "
+        "it. Fix it in a new PR.",
     ),
     Verdict.DEPLOY_FAILED: (
         "bad",
@@ -221,7 +223,8 @@ HINTS: dict[Verdict, tuple[str, str]] = {
     ),
     Verdict.NEEDS_MANUAL_APPLY: (
         "warn",
-        "Landed but not live. Read every remediation line above, not only the first.",
+        "Landed but not live. Read every remediation line in the landing's log, not only the "
+        "first: one PR can need two.",
     ),
     Verdict.DEFERRED: (
         "warn",
@@ -232,14 +235,19 @@ HINTS: dict[Verdict, tuple[str, str]] = {
         "bad",
         "The PR conflicts with master. Rebase, push and re-run.",
     ),
-    Verdict.PR_CI_RED: ("bad", "The PR's own CI is red. Fix it, push and re-run."),
+    Verdict.PR_CI_RED: (
+        "bad",
+        "The PR's own CI is red. `ghread run failures --pr <n>` names what failed. Fix it, "
+        "push and re-run land.sh: the push alone starts no CI run.",
+    ),
     Verdict.MERGE_TIMEOUT: (
         "warn",
         "The merge budget ran out. Nothing deployed; re-run the same command.",
     ),
     Verdict.CI_RED: (
         "bad",
-        "Master CI is red on the merge commit. Nothing deployed; re-run once it is green.",
+        "Master CI is red on the merge commit. Nothing deployed; re-run land.sh when "
+        "`cc-wait landing-clear` ends 0.",
     ),
     Verdict.CI_TIMEOUT: (
         "warn",
@@ -247,8 +255,9 @@ HINTS: dict[Verdict, tuple[str, str]] = {
     ),
     Verdict.CI_UNPROVEN: (
         "bad",
-        "GitHub never ran CI for the merge commit, so a re-run alone never converges. "
-        "The detail names the way out.",
+        "GitHub never ran CI for the merge commit, so a re-run alone never converges. If no "
+        "commit after it has run CI, run `gh workflow run ci.yml --ref master`. Once the tip "
+        "is green, dispatch promote for it as the verdict says, then re-run land.sh.",
     ),
     Verdict.REFUSED: (
         "bad",
@@ -264,6 +273,77 @@ HINTS: dict[Verdict, tuple[str, str]] = {
         "bad",
         "No package of a host at or after the merge, and the builder reports why. Fix the "
         "builder (probe.py builder), then re-run.",
+    ),
+}
+
+# The step an ending asks for where its verdict's `HINTS` sentence is too general, keyed as
+# `NEXT` is. Every cause and exit code in `NEXT` has a row.
+STEPS: dict[tuple[str, str | int | None], str] = {
+    (Verdict.DEFERRED, None): (
+        "A host's updater applies its package on its own timer, so there is nothing to re-run."
+    ),
+    (Verdict.DEFERRED, Cause.PROMOTE_TIMEOUT): (
+        "No promotion covered the merge commit in time. Read the promote workflow's failed "
+        "`publish` jobs first, then re-run land.sh."
+    ),
+    (Verdict.DEFERRED, Cause.GATE_UNREADABLE): (
+        "The health gate could not grade a workload, and the landing's log says why. Nothing "
+        "grades it later, so re-run land.sh."
+    ),
+    (Verdict.DEFERRED, Cause.UPDATER_NOT_DUE): (
+        "The host's updater timer is not armed, and starting the updater needs root. Report "
+        "the command in the verdict to the operator and stop. Re-run land.sh once it has run."
+    ),
+    (Verdict.UNHEALTHY, Cause.OUTSIDE_DIFF): (
+        "The PR's diff reached none of the unhealthy tags. Find out whether another change or "
+        "this PR's dependency broke them, then re-run land.sh once they are healthy."
+    ),
+    (Verdict.DEPLOY_FAILED, None): (
+        "The promotion failed. Report what the verdict names to the operator and stop."
+    ),
+    (Verdict.DEPLOY_FAILED, Cause.TAG_MISS): (
+        "No k8s entry declares a tag named on `--tags`. Correct the tag and re-run land.sh."
+    ),
+    (Verdict.DEPLOY_FAILED, Cause.PROMOTE_HELD): (
+        "DEPLOY_HOLD holds promotion, and only the operator decides to clear it. Name the hold "
+        "and stop. Re-run land.sh when `cc-wait landing-clear` ends 0."
+    ),
+    (Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED): (
+        "The soak failed on the promoted revision. Report the services that the kubectl "
+        "command in the landing's log names, and stop."
+    ),
+    (Verdict.DEPLOY_FAILED, Cause.RECONCILE_HELD): (
+        "A host's failed reconcile holds its updates. If this PR's host package is at fault, "
+        "land the fix: a held host installs a newer version by itself, once per version. "
+        "Otherwise report the host and its `--clear-hold` command, which needs root, and stop."
+    ),
+    (Verdict.CI_RED, Cause.OWN_RED): (
+        "This PR turned master red, and no wait clears it. Fix master in a new PR, then re-run "
+        "land.sh."
+    ),
+    (Verdict.REFUSED, LAND_GAVE_UP): (
+        "A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run "
+        "`cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for the "
+        "hold, the operator merges it by hand."
+    ),
+    (Verdict.REFUSED, Cause.LANDING_LIVE): (
+        "Another landing of this PR is running. Wait on it with the `cc-wait land` command in "
+        "the verdict, and start no second one."
+    ),
+    (Verdict.REFUSED, Cause.MASTER_MOVED): (
+        "Master moved past what this landing had tested. The PR needs no fix: re-run the same "
+        "command."
+    ),
+    (Verdict.REFUSED, Cause.CHECKOUT_BEHIND): (
+        "The lander unit's checkout is older than master. The PR needs no fix: re-run once "
+        "homelab-checkout-sync has brought it to the commit `needs` names."
+    ),
+    (Verdict.REFUSED, Cause.READ_FAILED): (
+        "A GitHub read or a fetch still failed after its retries. The PR needs no fix: re-run "
+        "the same command."
+    ),
+    (Verdict.REFUSED, Cause.NEEDS_APPROVAL): (
+        "The PR's head waits for the operator's review. Report it and stop."
     ),
 }
 
@@ -283,8 +363,7 @@ NEXT_LABELS: dict[Next, str] = {
 
 # Each verdict's next action, keyed `(verdict, None)`, and the causes or exit codes that change
 # it, keyed `(verdict, cause)` or `(verdict, exit code)`. The cause wins, then the exit code.
-# Taken from `.claude/skills/land-after-merge/SKILL.md` (*Reading the verdict*) and
-# `docs/deploy/landing/landing.md`, which say what each verdict needs.
+# `STEPS` says the same action in a sentence.
 NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.SETTLED, None): Next.DONE,
     (Verdict.NOTHING_TO_DEPLOY, None): Next.DONE,
@@ -332,10 +411,23 @@ def next_action(verdict: str | None, cause: str, rc: int) -> Next | None:
     """
     if verdict is None:
         return None
+    return _row(NEXT, verdict, cause, rc) or Next.OPERATOR
+
+
+def step(verdict: str, cause: str, rc: int) -> str:
+    """The sentence that says what to do after a landing that ended `verdict`, or "" for an unknown one."""
+    general = HINTS[Verdict(verdict)][1] if verdict in VERDICTS else ""
+    return _row(STEPS, verdict, cause, rc) or general
+
+
+def _row[T](
+    table: dict[tuple[str, str | int | None], T], verdict: str, cause: str, rc: int
+) -> T | None:
+    """`table`'s row for an ending: the cause's, then the exit code's, then the verdict's own."""
     for key in ((verdict, cause), (verdict, rc), (verdict, None)):
-        if key in NEXT:
-            return NEXT[key]
-    return Next.OPERATOR
+        if key in table:
+            return table[key]
+    return None
 
 
 class Outcome(Exception):
