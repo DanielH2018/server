@@ -7,7 +7,7 @@ checkout of the TFT page's files around the live tft-assistant snapshots, and it
 within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use it.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=tft-dev` gates the rollout
 - **Route:** `tft-dev.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** none (no PVC)

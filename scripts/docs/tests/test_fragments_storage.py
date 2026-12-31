@@ -24,6 +24,20 @@ def test_the_volume_table_maps_each_tier_and_names_the_weekday():
     ]
 
 
+def test_a_claim_on_the_nobackup_class_is_named_once_beside_the_listed_ones():
+    assert s.nobackup_volumes(
+        ["homelab/slskd-config", "homelab/crowdsec-db"],
+        {
+            "slskd-config": "longhorn-nobackup",
+            "pihole-etc": "longhorn-nobackup",
+            "crowdsec-db": "longhorn",
+            "sonarr-config": "longhorn",
+            "media-data": "media-local",
+        },
+        "homelab",
+    ) == ["homelab/slskd-config", "homelab/crowdsec-db", "pihole-etc"]
+
+
 def test_the_grace_table_has_a_row_per_slug():
     body = s.render_deadman_graces(
         [

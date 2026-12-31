@@ -1,7 +1,7 @@
 # valheim (k8s) — Valheim dedicated server
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
 - **Images:** `ghcr.io/danielh2018/valheim` (built here),
   `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`)
@@ -38,15 +38,6 @@
   `valheim-stats` together. The PVCs stay while it is stopped. The first start after a long gap
   runs SteamCMD's update check before the port binds, and the startup probe allows 15 minutes
   for it, inside the Kustomization's `timeout`.
-- **The join-password Secret substitutes from `homelab-cluster-vars`.** `valheim_server_pass`
-  is a `${<key>}` placeholder in the published render. Flux substitutes the value from the
-  `homelab-cluster-vars` Secret. The Kustomization depends on `cluster-vars`, so a rotated
-  value is live before valheim reconciles, and the restart checksum rolls the pod.
-  `docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps.
-- **Its image build and rollout.** The `images` job builds the mods image and pushes
-  `ghcr.io/danielh2018/valheim:<content tag>`. The `mods` initContainer pulls it with `imagePullPolicy:
-  IfNotPresent`. The server image is third-party and
-  keeps its own ref. The Kustomization's `wait` holds the rollout.
 
 ## Notable
 
@@ -78,8 +69,6 @@
 - 9001 (supervisord) and 2458 (crossplay) are deliberately unpublished, and cloudflare-ddns
   publishes `valheim.<domain>` direct/unproxied — game traffic cannot ride Cloudflare's HTTP
   proxy.
-
-`docs/services/games/valheim-modding.md` has each of these in full.
 
 ## Modding
 

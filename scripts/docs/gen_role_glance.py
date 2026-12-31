@@ -82,7 +82,7 @@ from docs.catalog_lib.catalog_backup import (
 )
 from docs.catalog_lib.catalog_facts import auth_tier, k8s_route
 from docs.catalog_lib.catalog_model import K3S_DEFAULTS, K8S_ROLES
-from docs.catalog_lib.route_facts import NO_PAGE, NO_ROUTE, route_label
+from docs.catalog_lib.route_facts import NO_ROUTE
 from lib.cli_help import ArgumentParser
 from lib.estate import Estate, role_defaults
 from lib.repo_paths import REPO, builder_files, has_builder
@@ -91,22 +91,9 @@ SELF = "scripts/docs/gen_role_glance.py"
 HEADING = "## At a glance"
 SHARED_BUILDERS = REPO / "scripts" / "renderer" / "builders"
 # `generated_from:` is the literal the repo's other generated content carries; a reader
-# who greps for it finds every generated region at once. The marker names what moves the
-# block.
+# who greps for it finds every generated region at once.
 BEGIN_PREFIX = f"<!-- generated_from: {SELF} -- "
-
-
-def begin_marker(sources: str) -> str:
-    return (
-        f"{BEGIN_PREFIX}do not edit between this line and the closing marker. "
-        f"Regenerate with `uv run python {SELF}` after changing this role's {sources}. -->"
-    )
-
-
-BEGIN = begin_marker(
-    "defaults, templates or containers_list entry, or the Longhorn tier lists in "
-    "k8s/roles/longhorn-reconcile/defaults/main.yml"
-)
+BEGIN = f"{BEGIN_PREFIX}do not edit -->"
 END = "<!-- /generated_from -->"
 # Repeated from `renderer_lib/images.py`: importing it would pull the renderer into this hook's
 # `files` closure; a test holds them equal.
@@ -222,24 +209,10 @@ def glance_lines(
         writer = "its builder writes" if has_builder(role_dir) else "the role renders"
         lines.append(f"- **Route:** none ({writer} no `ingressroute.yaml`)")
     else:
-        route, lan_only = (
-            route.removesuffix(" (LAN only)"),
-            route.endswith(" (LAN only)"),
-        )
-        page = not route.startswith(NO_PAGE)
-        if not page:
-            # A glance is not linkified, and a caller of the API still needs its name.
-            label = route_label(role_dir, entry)
-            route = f"{label}.local.<domain>"
-            if not lan_only:
-                route = f"{label}.<domain> · {route}"
-        hosts = " · ".join(f"`{h.strip()}`" for h in route.split("·"))
-        reach = ", ".join(
-            ([] if page else [NO_PAGE]) + (["LAN only"] if lan_only else [])
-        )
-        reach = f" ({reach})" if reach else ""
-        # The catalogue's "none (public/no-auth)" reads wrong beside "(LAN only)".
-        auth = auth.replace("none (public/no-auth)", "no Authelia")
+        # A glance is not linkified, so every name is code text.
+        names, _, notes = route.replace("`", "").partition(" (")
+        hosts = " · ".join(f"`{name}`" for name in names.split(" · "))
+        reach = f" ({notes}" if notes else ""
         lines.append(f"- **Route:** {hosts}{reach}, {auth}")
 
     claims = claim_tiers(
@@ -268,7 +241,7 @@ def glance_lines(
     return lines
 
 
-def render_block(lines: list[str], begin: str = BEGIN) -> str:
+def render_block(lines: list[str]) -> str:
     """The markers around the bullets, each bullet wrapped the way the prose beside it is."""
     wrapped = [
         textwrap.fill(
@@ -281,7 +254,7 @@ def render_block(lines: list[str], begin: str = BEGIN) -> str:
         )
         for line in lines
     ]
-    return "\n".join([begin, *wrapped, END]) + "\n"
+    return "\n".join([BEGIN, *wrapped, END]) + "\n"
 
 
 def render_doc(text: str, block: str) -> str:

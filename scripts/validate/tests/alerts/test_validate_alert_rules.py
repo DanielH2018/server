@@ -1,6 +1,6 @@
 """`scripts/validate/alert_rules.py`'s Python phase, with the tools faked.
 
-The pytest shards install no promtool, amtool, pint, lokitool, alloy or otelcol-contrib, so
+The pytest shards install none of the tools, so
 every tool call here goes through a fake runner. CI's `alert_rules.py --prove-red` step runs the real
 binaries against the fixtures under `fixtures/alert_rules/`.
 
@@ -40,11 +40,17 @@ def test_the_render_produces_every_floor_file_is_clean():
         "alertmanager.yml",
         "homelab.tmpl",
         "config.yaml",
+        "loki.yaml",
+        "loki-homelab.yaml",
+        "traefik.yml",
     }
     assert "scrape_configs:" in found["prometheus.yml"]
     assert "receivers:" in found["alertmanager.yml"]
     assert 'define "homelab.title"' in found["homelab.tmpl"]
     assert "pipelines:" in found["config.yaml"]
+    assert "schema_config:" in found["loki.yaml"]
+    assert "schema_config:" in found["loki-homelab.yaml"]
+    assert "entryPoints:" in found["traefik.yml"]
     assert alert_rules.floor_problems(found) == []
 
 
@@ -69,12 +75,18 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
     config = tmp_path / "prometheus.yml"
     am_config = tmp_path / "alertmanager.yml"
     collector = tmp_path / "config.yaml"
+    loki = tmp_path / "loki.yaml"
+    loki_homelab = tmp_path / "loki-homelab.yaml"
+    traefik = tmp_path / "traefik.yml"
 
     checks = alert_rules.tool_checks(
         {
             "prometheus.yml": config,
             "alertmanager.yml": am_config,
             "config.yaml": collector,
+            "loki.yaml": loki,
+            "loki-homelab.yaml": loki_homelab,
+            "traefik.yml": traefik,
         },
         rules,
         tests,
@@ -85,6 +97,9 @@ def test_every_discovered_input_gets_its_tool_check(tmp_path):
         ["amtool", "check-config", str(am_config)],
         ["promtool", "check", "config", "--syntax-only", str(config)],
         ["otelcol-contrib", "validate", "--config", str(collector)],
+        ["loki", "-verify-config", "-config.file", str(loki)],
+        ["loki", "-verify-config", "-config.file", str(loki_homelab)],
+        ["traefik", "healthcheck", "--configFile", str(traefik)],
         ["promtool", "check", "rules", str(rules / "meta.yaml")],
         ["promtool", "test", "rules", str(tests / "meta.test.yaml")],
         ["pint", *alert_rules.PINT_ARGS, str(rules)],
@@ -103,6 +118,8 @@ def test_the_tree_with_tools_that_pass_is_clean():
         pytest.param("amtool check-config", id="alertmanager"),
         pytest.param("alloy run", id="alloy"),
         pytest.param("otelcol-contrib validate --config", id="collector"),
+        pytest.param("loki -verify-config", id="loki"),
+        pytest.param("traefik healthcheck --configFile", id="traefik"),
     ],
 )
 def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
@@ -113,9 +130,11 @@ def test_a_tool_rejecting_the_rendered_config_is_flagged(command):
             else _tools_pass(argv)
         )
     )
-    assert len(problems) == 1, problems
-    assert problems[0].startswith(f"`{command} "), problems
-    assert "FAILED: bad field" in problems[0], problems
+    # Two servers run Loki, so its command runs twice.
+    assert len(problems) == (2 if command.startswith("loki ") else 1), problems
+    for problem in problems:
+        assert problem.startswith(f"`{command} "), problems
+        assert "FAILED: bad field" in problem, problems
 
 
 def test_a_lokitool_rejection_of_a_loki_rule_file_is_flagged():

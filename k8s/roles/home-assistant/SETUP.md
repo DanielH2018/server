@@ -53,8 +53,8 @@ These are **not** in git — they're device/app/UI state:
 2. **Zigbee** — pair the bulbs, Tap Dial, and FP300 in the Z2M UI; name them (Lamp / Left Light /
    Right Light / Tap Dial / Aqara FP300 / Aqara T1). Put the three bulbs in a Z2M group named
    `Bedroom Bulbs`. Z2M `availability:` is enabled in the role.
-   Then re-apply the device settings in the *Zigbee device settings* table of
-   [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md).
+   Then re-apply the device settings in the tables of
+   [`docs/zigbee-device-settings.md`](docs/zigbee-device-settings.md).
 3. **Companion apps** (Manage sensors → enable, grant the prompted permission): the phone needs
    only its location (`device_tracker.pixel_9_pro`) and notifications. On the watch: `bedtime_mode`,
    `next_alarm`, `do_not_disturb_sensor`. No automation reads a phone sensor.
@@ -142,7 +142,7 @@ of use:
 |---|---|---|
 | **Routine** | silent while "quiet" (DND or sleep mode), normal otherwise; phone only | battery, humidity, moderate air quality (not CO2 or VOC, which alert only when severe), sensor-offline recovery, away |
 | **Watch** | also buzzes the Pixel Watch | sensor-offline, any air-quality bad |
-| **Critical (`pierce`)** | high-importance "Bedroom critical" channel — sounds through DND | **severe** air quality, the occupancy tripwire |
+| **Critical (`pierce`)** | high-importance "Bedroom critical" channel — sounds through DND | **severe** air quality (indoors or outdoors), the occupancy tripwire, a low UPS battery during a power cut, "Close the window" in severe smoke |
 
 All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `bedroom_notify`.
 
@@ -157,13 +157,19 @@ All set per-category in `bedroom_threshold_alert`'s `cfg` map or per-call to `be
 | FP300 correction while the AirGradient is out | `FP300_OFFSET_F` in `custom_templates/fan.jinja` |
 | Fan curve (start temp / slope / caps / sleep floor) | `fan_target_level` macro in `custom_templates/fan.jinja` (the `ideal`/`cap`/`floor` lines) |
 | Automatic light level by time of day, and how much daylight dims it | `natural_brightness` macro in `custom_templates/lighting.jinja` (the `base` / `least` pairs) |
-| Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window` |
+| Wake ramp curve (knees / final brightness) | `wake_brightness` macro in `custom_templates/lighting.jinja` (`mid`/`knee`/`full`); window length in `in_wake_window`, `wake_release_due` and `wake_absence_due` (45 and 75 follow from it) |
 | How old a fan "off" must be for Sleep to end it (30 min; 2 h after the end of a Sleep that kept it) | `FAN_OFF_HOLD_S` and `FAN_OFF_SLEPT_HOLD_S` in `custom_templates/fan.jinja` |
-| Nightlight window | `bedroom_apply_natural` first exception (`sleep_mode` or 00:00–05:00) |
+| Nightlight window (sleep mode, or 00:00–05:00) | `natural_exception` macro in `custom_templates/lighting.jinja` (`h < 5`), and the matching `now().hour >= 5` in `bedroom_color_track` (`automations/lighting.yaml`) |
+| Fan night hours (22:00–06:00) | `is_night` in `scripts/fan.yaml`; in `automations/fan-and-air.yaml`, the `22:00:00` and `06:00:00` triggers and its own `is_night` |
+| Weekday wake without a watch alarm (05:00) | the `now().hour == 5` condition of `bedroom_fallback_wake` (`automations/wake-and-sleep.yaml`) |
+| End of a night with no alarm (09:00) | two places: the `09:00:00` trigger of `bedroom_morning_reset` (`automations/wake-and-sleep.yaml`), and `hour >= 9` in `night_ends_without_a_wake` (`custom_templates/lighting.jinja`) |
+| Light level below which the lamps turn on (90 lux) | two places: `auto_light_allowed` in `custom_templates/lighting.jinja`, and `below:` in the trigger of `bedroom_presence_on` (`automations/lighting.yaml`) |
+| Open-window reminder (15 min) | `delay_on` of `Bedroom window left open` in `templates.yaml` |
+| Update list (Sunday 10:00) | the `10:00:00` trigger and the `weekday() == 6` condition in `automations/system.yaml` |
 | How long an empty room stays lit after the wake (30 min) | `wake_absence_due` macro in `custom_templates/lighting.jinja`, and `an_empty_room_goes_dark` in `simulator/bedroom/promises/lights.py` |
 | Bedtime fade length (30 min) | `transition:` on the `scene.turn_on` in `bedroom_bedtime` (`scripts/wake-and-sleep.yaml`) |
 | Away timings (10 / 30 min) | `bedroom_away` trigger `for:` |
-| FP300 presence drop-out (desk-sitting), or any FP300 / T1 / Tap Dial device setting | Z2M **device settings** (not git): the *Zigbee device settings* table in [`docs/lighting-and-presence.md`](docs/lighting-and-presence.md) lists every value; set one with the `z2m-device-setting` skill (FP300 presence: mmwave / high / 60 s) |
+| FP300 presence drop-out (desk-sitting), or any FP300 / T1 / Tap Dial device setting | Z2M **device settings** (not git): [`docs/zigbee-device-settings.md`](docs/zigbee-device-settings.md) lists every value; set one with the `z2m-device-setting` skill (FP300 presence: mmwave / high / 60 s) |
 | Which alerts are critical / watch | `cfg` map in `bedroom_threshold_alert`; flags on `bedroom_notify` calls |
 
 After any edit, redeploy (§ top). Device-level settings (Z2M names, FP300 tuning) live in Z2M's

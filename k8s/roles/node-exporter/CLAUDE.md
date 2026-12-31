@@ -4,7 +4,7 @@ Prometheus `node_exporter` as a DaemonSet
 (`k8s/roles/node-exporter/builder.py:daemonset`).
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=node-exporter` gates the rollout
 - **Image:** `prom/node-exporter` (`node_exporter_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -23,10 +23,8 @@ Prometheus `node_exporter` as a DaemonSet
   has a view of the host's processes. The `host-view-pods-run-as-their-own-uid` row of
   `tests/k8s/rendered_properties/test_rendered_properties.py` holds every rendered pod with
   `hostPID`, or a hostPath of `/proc` or `/`, to a uid of its own.
-- **Its rollout.** The Kustomization's `wait` reads the
-  DaemonSet ready only when every scheduled pod is ready, so a node that goes NotReady
-  mid-apply fails the wait. `k8s_autodeploy` gates no apply: Flux applies every merged change.
-  It still decides whether Renovate automerges the image bump.
+- **A node that goes NotReady mid-apply fails the Kustomization's wait,** because the DaemonSet is
+  ready only when every scheduled pod is.
 - **Renovate may automerge its image bump because** it is stateless with no PVC, a
   readinessProbe gates the rollout, and the image is version-pinned.
 
@@ -56,7 +54,8 @@ mounted at `/textfile` and read by `--collector.textfile.directory`. A host prod
 
 - **Two kinds of producer.** A host job writes into the hostPath, and a sidecar of this DaemonSet
   writes into its own directory.
-- **One host producer: `claude_cgroup.prom`.** The `claude-code` host component installs
+- **Many host producers.** Each host check writes one `<check>.prom` through
+  `homelab-check-lib.sh`. The `claude-code` host component also writes `claude_cgroup.prom`: it installs
   `hosts/components/claude-code/files/claude-cgroup-metrics.sh` and
   `homelab-claude-cgroup-metrics.timer`, which runs it as root every 30s on both nodes:
   daniel-box's and daniel-server's host packages both list the component. The script writes a `mktemp` file in the same directory,

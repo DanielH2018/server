@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Check the alert plane's inputs and the Alloy and collector configs with the tools that load them.
+"""Check the alert plane's inputs and five server configs with the tools that load them.
 
 A `prometheus.yml` that Prometheus rejects at startup leaves the `Recreate` Deployment with no
 running Prometheus, and monitor-bridge reads that Prometheus every cycle. Neither `check-yaml`
 nor the k8s manifest validator can see it, because the file is valid YAML inside a valid
 ConfigMap. Only Prometheus's own parser can, and promtool is that parser.
 
-THE TOOL PHASE. The script renders the observability role through the renderer in stub mode,
-so every secret is its stub. It extracts each rendered file `RENDERED` names and runs:
+THE TOOL PHASE. The script renders the observability, loki-homelab and traefik roles through the
+renderer in stub mode, so every secret is its stub. It extracts each rendered file `RENDERED`
+names and runs:
 
 - `promtool check config --syntax-only` on `prometheus.yml`. `--syntax-only` skips the files
   the config references, such as the scrape-credential and service-account paths, which do
@@ -24,6 +25,8 @@ so every secret is its stub. It extracts each rendered file `RENDERED` names and
   under the role's `tests/alertmanager/`, compared with its expected text
   (`scripts/validate/notification_renders.py`).
 - `otelcol-contrib validate` on the collector's `config.yaml` (THE COLLECTOR, below).
+- `loki -verify-config` on both Loki servers' `loki.yaml`, and `traefik healthcheck` on Traefik's
+  `traefik.yml` (LOKI AND TRAEFIK, below).
 - `pint --offline lint` on the role's `files/rules/`, with `scripts/validate/pint/offline.hcl`.
   pint checks what promtool does not, such as a required label's value. `--offline` skips every
   check that queries a Prometheus, because CI cannot reach the cluster;
@@ -95,10 +98,16 @@ refuses a key fails its PR rather than its deploy. The config reads `NODE_NAME`,
 gets from the downward API, so the run sets it: without it the `resource/node` processor fails
 to build.
 
+LOKI AND TRAEFIK. Each refuses to start on a key it does not know. Traefik's Deployment is
+`Recreate`, so a refused `traefik.yml` leaves the cluster with no ingress. `loki -verify-config`
+loads the config and exits. Traefik has no such command. Its `healthcheck` loads the config, then
+asks the ping port, where nothing listens outside the pod. So a refused connection means that the
+config loaded, and any other failure is the config's.
+
 THE TOOLS. `scripts/validate/alert_tools.sh` provisions promtool, amtool and otelcol-contrib at
-the observability role's image tags, lokitool and alloy at loki-homelab's, and pint at the
-version it pins, into `alert-tools/` under the git common dir, which every worktree of a clone
-shares. Every tool call goes through it.
+the observability role's image tags, loki, lokitool and alloy at loki-homelab's, traefik at the
+traefik role's, and pint at the version it pins, into `alert-tools/` under the git common dir,
+which every worktree of a clone shares. Every tool call goes through it.
 
 THE REMEMBERED PASSES. With `--skip-passed`, a rule-test file that passed `promtool test rules`
 is skipped until one of its inputs changes (`validate_lib/rule_test_passes.py`). The passes live
@@ -165,15 +174,31 @@ PINT_ARGS = (
     "lint",
 )
 
-# Each file the tools check, mapped to the kind and name of the object that carries it.
+LOKI_ROLE = "loki-homelab"
+
+# Each file the tools check, mapped to the role that renders it, the kind and name of the object
+# that carries it, and its key there.
 RENDERED = {
-    "prometheus.yml": ("ConfigMap", "prometheus-config"),
-    "alertmanager.yml": ("Secret", "alertmanager-config"),
-    "homelab.tmpl": ("Secret", "alertmanager-config"),
-    "config.yaml": ("ConfigMap", "otel-collector-config"),
+    "prometheus.yml": (ROLE, "ConfigMap", "prometheus-config", "prometheus.yml"),
+    "alertmanager.yml": (ROLE, "Secret", "alertmanager-config", "alertmanager.yml"),
+    "homelab.tmpl": (ROLE, "Secret", "alertmanager-config", "homelab.tmpl"),
+    "config.yaml": (ROLE, "ConfigMap", "otel-collector-config", "config.yaml"),
+    "loki.yaml": (ROLE, "ConfigMap", "loki-config", "loki.yaml"),
+    "loki-homelab.yaml": (LOKI_ROLE, "ConfigMap", "loki-homelab-config", "loki.yaml"),
+    "traefik.yml": ("traefik", "ConfigMap", "traefik-static", "traefik.yml"),
 }
 
-FLOOR = frozenset({"prometheus.yml", "alertmanager.yml", "homelab.tmpl", "config.yaml"})
+FLOOR = frozenset(
+    {
+        "prometheus.yml",
+        "alertmanager.yml",
+        "homelab.tmpl",
+        "config.yaml",
+        "loki.yaml",
+        "loki-homelab.yaml",
+        "traefik.yml",
+    }
+)
 
 # `{{ .Status }}` is the Watchdog's payload and is required whatever the source holds.
 ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "config" / "alertmanager.yml.j2"
@@ -181,7 +206,6 @@ WATCHDOG_STATUS = "{{ .Status }}"
 RAW_BLOCK = re.compile(r"\{% raw %\}(.*?)\{% endraw %\}", re.DOTALL)
 TEMPLATE_DEFINE = re.compile(r'\{\{-? define "([^"]+)" -?\}\}')
 
-LOKI_ROLE = "loki-homelab"
 LOKI_ROLE_DIR = K8S_ROLES / LOKI_ROLE
 LOKI_RULES_DIR = LOKI_ROLE_DIR / "files" / "rules"
 LOKI_RULES_CONFIGMAP = "loki-homelab-rules"
@@ -189,6 +213,13 @@ LOKI_RULE_GROUPS = "loki_homelab_rule_groups"
 LOKI_GROUP_FLOOR = frozenset({"homelab-logs"})
 # lokitool's arguments before the rule file. `--dry-run` keeps lint from rewriting the file.
 LOKITOOL_ARGS = ("rules", "lint", "--dry-run")
+LOKI_ARGS = ("-verify-config", "-config.file")
+TRAEFIK_ARGS = ("healthcheck", "--configFile")
+# `traefik healthcheck` got as far as the ping port, free or taken, so it loaded the config.
+TRAEFIK_LOADED = re.compile(
+    r"/ping\": dial tcp \S*:\d+: connect: connection refused|^Bad healthcheck status",
+    re.M,
+)
 
 ALLOY_CONFIGMAP = "loki-homelab-alloy-config"
 ALLOY_CONFIG_KEY = "config.alloy"
@@ -217,7 +248,7 @@ class Proof:
     """One tool's red proof: a fixture it must accept and one it must reject.
 
     Attributes:
-        tool: `promtool`, `amtool`, `pint`, `lokitool`, `alloy` or `otelcol-contrib`.
+        tool: A tool `alert_tools.sh` runs.
         args: The tool's arguments, ending before the fixture path.
         good: The fixture the tool must accept.
         bad: The fixture the tool must reject.
@@ -289,6 +320,20 @@ PROOFS = (
         "bad-collector.yaml",
         "use resource_constant_labels instead",
     ),
+    Proof(
+        "loki",
+        LOKI_ARGS,
+        "good-loki.yaml",
+        "bad-loki.yaml",
+        "field auth_enable not found",
+    ),
+    Proof(
+        "traefik",
+        TRAEFIK_ARGS,
+        "good-traefik.yml",
+        "bad-traefik.yml",
+        "field not found, node: graceTimeoutSeconds",
+    ),
 )
 
 
@@ -356,8 +401,9 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
 def run_tool(argv: list[str]) -> tuple[int, str]:
     """Run `alert_tools.sh <argv>` and return its exit code and combined output.
 
-    `alloy run <config>` is the exception: it goes through `run_alloy_load`, because the
-    process never ends on its own when the config loads. Every other tool gets a `TMPDIR` of
+    `alloy run <config>` goes through `run_alloy_load`, because the process never ends on its own
+    when the config loads. `traefik healthcheck` reads as 0 once it loaded its config, though
+    nothing answers its ping port. Every other tool gets a `TMPDIR` of
     its own under `SCRATCH_ROOT`, removed when it ends.
     """
     if argv[:2] == ["alloy", "run"]:
@@ -375,7 +421,10 @@ def run_tool(argv: list[str]) -> tuple[int, str]:
                 "TMPDIR": scratch,
             },
         )
-    return proc.returncode, proc.stdout + proc.stderr
+    output = proc.stdout + proc.stderr
+    if argv[0] == "traefik" and TRAEFIK_LOADED.search(output):
+        return 0, output
+    return proc.returncode, output
 
 
 @functools.cache
@@ -401,19 +450,19 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
 
 
 def rendered_files() -> dict[str, str]:
-    """The text of every file `RENDERED` names, from the observability role's render.
+    """The text of every file `RENDERED` names, from its role's render.
 
     A file whose object or key the render does not produce is left out, which `FLOOR` turns
     into a problem rather than a silent skip.
 
     Raises:
-        RuntimeError: the role failed to render.
+        RuntimeError: a role failed to render.
     """
-    objects = _rendered_objects(ROLE)
     return {
-        key: objects[obj][key]
-        for key, obj in RENDERED.items()
-        if key in objects.get(obj, {})
+        name: data[key]
+        for name, (role, kind, obj, key) in RENDERED.items()
+        for data in [_rendered_objects(role).get((kind, obj), {})]
+        if key in data
     }
 
 
@@ -544,6 +593,13 @@ def tool_checks(
         checks.append(
             ["otelcol-contrib", "validate", "--config", str(rendered["config.yaml"])]
         )
+    checks += [
+        ["loki", *LOKI_ARGS, str(rendered[name])]
+        for name in ("loki.yaml", "loki-homelab.yaml")
+        if name in rendered
+    ]
+    if "traefik.yml" in rendered:
+        checks.append(["traefik", *TRAEFIK_ARGS, str(rendered["traefik.yml"])])
     checks += [
         ["promtool", "check", "rules", str(p)] for p in sorted(rules_dir.glob("*.yaml"))
     ]

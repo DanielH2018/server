@@ -15,7 +15,7 @@ differs from this page or a check is paused (*The console drifts* below).
 
 | Check slug | Source | Pings `/fail` when |
 |---|---|---|
-| `longhorn-backup-health` | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | target unavailable, backups stale/missing/errored, the daily count exceeds the B2 budget, or k3s's newest S3 etcd snapshot is stale, missing or disarmed |
+| `longhorn-backup-health` | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | a backup target is unavailable, a backup is stale, missing or errored, a backup job failed, the restore drill is overdue or a volume failed it, the nightly trim failed, or k3s's newest S3 etcd snapshot is stale, missing or disarmed |
 | `daniel-box-disk-health` | `hosts/components/k3s-host-checks/templates/disk-health.sh.j2` | `/` over the headroom threshold, or `df` fails |
 | `etcd-snapshot-offbox` | `hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2` | the cluster token changed since the off-box copy was stamped, or the token or its stamp cannot be read |
 | `alertmanager-watchdog` | the `healthchecks` receiver in `k8s/roles/observability/templates/config/alertmanager.yml.j2`, fed by the `Watchdog` rule in `k8s/roles/observability/files/rules/alerting-meta.yaml` | never: Alertmanager sends no resolved notification, and silence is the failure (see *Alertmanager's watcher* below) |
@@ -121,15 +121,19 @@ has already lost them, so recreate any you still need in Karma.
 
 These steps write to the cluster, so they need the admin kubeconfig. The session's kubeconfig is the
 read-only `homelab-readonly` ServiceAccount, which refuses the patch and the scale.
-`/etc/rancher/k3s/k3s.yaml` is readable by root only, and `sudo flux` fails with `command not found`
-because `flux` is not on sudo's `PATH`, so call it by its full path.
+`/etc/rancher/k3s/k3s.yaml` is readable by root only, so each command runs under `sudo`.
 
-1. To stop Flux from scaling Alertmanager back up while you work, suspend its
-   Kustomization:
+1. To stop Flux from scaling Alertmanager back up while you work, set the promotion hold and suspend
+   the tag, by steps 1 and 2 of
+   [Stopping one service](../../deploy/flux-deploy-plane.md#stopping-one-service-flux_suspend):
 
     ```bash
-    sudo "$(command -v flux)" --kubeconfig /etc/rancher/k3s/k3s.yaml \
-      suspend kustomization observability
+    gh variable set DEPLOY_HOLD --body <reason> -R DanielH2018/server
+    ```
+
+    ```bash
+    sudo k3s kubectl -n flux-system patch kustomization observability --type merge \
+      --field-manager=homelab-operator -p '{"spec":{"suspend":true}}'
     ```
 
 1. Scale Alertmanager to zero:
@@ -155,8 +159,15 @@ because `flux` is not on sudo's `PATH`, so call it by its full path.
     ```
 
     ```bash
-    sudo "$(command -v flux)" --kubeconfig /etc/rancher/k3s/k3s.yaml \
-      resume kustomization observability
+    sudo k3s kubectl -n flux-system patch kustomization observability --type merge \
+      --field-manager=homelab-operator -p '{"spec":{"suspend":false}}'
+    ```
+
+1. Clear the hold, after you read
+   [Before you clear `DEPLOY_HOLD`](../../recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag):
+
+    ```bash
+    gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
     ```
 
 The pod is healthy once its log reads `Listening on` for port 9093 and it stays Running.

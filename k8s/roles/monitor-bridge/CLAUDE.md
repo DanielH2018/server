@@ -11,7 +11,7 @@ measurement behind each number, and `docs/monitoring/observability/monitor-bridg
 two exporters, prerequisites, gate-set membership and test-patching rules.
 
 ## At a glance
-<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit between this line and the closing marker. Regenerate with `uv run python scripts/docs/gen_role_glance.py` after changing this role's defaults, templates or containers_list entry, or the Longhorn tier lists in k8s/roles/longhorn-reconcile/defaults/main.yml. -->
+<!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=monitor-bridge` gates the rollout
 - **Image:** `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
@@ -23,10 +23,6 @@ drain of daniel-server never takes alerting down. The pod mounts no hostPath: a 
 source is a host file runs on that host
 (`docs/monitoring/observability/monitor-bridge-internals.md`, *Where a check runs*). Every
 source is reached by in-cluster Service name.
-
-**Flux applies it.** Its Secrets substitute from `homelab-cluster-vars`.
-`docs/deploy/secret-rotation.md`, *Rotating a value the cluster reads*, has the steps that carry
-a new credential to the pod.
 
 ## To add a module, import it; the render ships what `cli.py` imports
 
@@ -135,14 +131,8 @@ Every other row reads.
 
 ## The two exporters
 
-`files/verdict_export.py` serves the check verdicts, each down row's failing members, the
-domain registration's days left and the log alerts Loki's ruler holds firing
-(`k8s/roles/monitor-bridge/files/verdict_export.py:CheckExposition`), and
-`files/deploy_pipeline.py` serves seven `homelab_deploy_*` gauges from the `promote` workflow's
-state
-(`k8s/roles/monitor-bridge/tests/check_bodies/test_deploy_pipeline.py::test_the_endpoint_serves_the_seven_gauges_and_nothing_else`).
-Each has its own port and scrape job (`k8s/roles/monitor-bridge/files/cli.py:main`). The
-internals page has their series and wiring.
+`files/verdict_export.py` serves the check verdicts and `files/deploy_pipeline.py` the deploy
+gauges, each on its own port (`k8s/roles/monitor-bridge/files/cli.py:main`).
 
 - **The check value is the verdict, and a row its gate skips exports 1.** A body that raises exports 0
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_verdict_export.py::test_a_raising_body_exports_zero_and_the_next_row_still_runs`).
@@ -159,13 +149,8 @@ internals page has their series and wiring.
 
 ## Module layout
 
-`files/` holds flat modules and three packages: `bridge/` (shared plumbing), `checks/` (one
-module per domain of `check_*` bodies) and `verdicts/` (pure logic taking its inputs as
-arguments). `check_table.py` imports only `bridge.types` and the `checks.*` bodies; a row's
-fields but `fn` are literals, because `scripts/renderer/template_filters/py_table.py` parses the table
-without running it.
-
-The internals page says why it is one ConfigMap per module.
+A row's fields other than `fn` stay literals, because
+`scripts/renderer/template_filters/py_table.py` parses the table without running it.
 
 ## Configuration is a parameter, not a module global
 

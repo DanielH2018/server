@@ -43,9 +43,9 @@ member. This table is generated from that column.
 
 --8<-- "assets/generated/fragments/bridge-gate-sets.md"
 
-- **There is no Loki gate.** A Loki fault pages from the `loki-homelab` ruler's
-  `LokiHomelabMetricsMissing`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki
-  error.
+- **There is no Loki gate.** Prometheus watches Loki: a Loki that is down pages as
+  `ScrapeTargetDown`, and a fault in its ruler as `LokiRulerEvaluationFailing` or
+  `LokiRulerNotEvaluating`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki error.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED outcome
   cached, because the fault it detects is a transaction cap. The first refusal is probed again on the
@@ -74,8 +74,9 @@ member. This table is generated from that column.
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing
   `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`,
-  `HEALTHCHECKS_API_KEY_FILE`) are rendered 0600 and read through `bridge.config._env_file`. An empty
-  file disables the check. Ids stay inline.
+  `HEALTHCHECKS_API_KEY_FILE` and every other `*_FILE` key in `templates/config/env.yaml.j2`) are
+  mounted 0440, readable through the pod's `fsGroup`, and read through `bridge.config._env_file`. An
+  empty file disables the check. Ids stay inline.
 - **Thresholds** are env-tunable in `templates/config/env.yaml.j2`, the only place each value is
   written: `bridge/config*.py` reads a rendered key with no default. A failed query makes that check
   `down` with an explanatory message.
@@ -86,9 +87,8 @@ member. This table is generated from that column.
   suppression. It runs on the `metrics` item of the role's `containers_list` entry, and
   observability's `monitor-bridge` scrape job collects it. `homelab_check_success`,
   `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` carry
-  `check="<row>"`. `homelab_check_rows` counts the enabled rows of `CHECKS`, gate rows included, so it
-  is not the length of `registry.build_checks`, which drops every gate row. `BridgeCheckStale`
-  compares the exported row count against it.
+  `check="<row>"`. `homelab_check_rows` counts the enabled rows of `CHECKS`, gate rows included.
+  `BridgeCheckStale` compares the exported row count against it.
   `homelab_check_detail{check="<row>", detail="<member>"}` is 1 for each member a down row names in
   its `CheckResult.details` (`files/bridge/types.py:CheckResult`): an indexer, a drive, an R2 arm. A
   row's alert summary reads it with a template `query`. A detail is a member's name, never a count or
@@ -120,8 +120,7 @@ member. This table is generated from that column.
 
 - **One ConfigMap per module.** `k8s/roles/monitor-bridge/builder.py:script_configmaps` renders each
   module `cli.py` imports as its own ConfigMap, and the Deployment's projected volume mounts every one
-  back at its path under `/app`. The shared role's client-side apply caps each object near 256 KiB,
-  and the modules total about 700 KB.
+  back at its path under `/app`.
 - **A module from `scripts/` ships at its path under `scripts/`.** It mounts at the same path under
   `/app`, so `deploy_pipeline.py` imports `from deploy_tools import forge_state, promotion_window` in
   the pod as on a host. `forge_state.py` owns the names `promote` keeps its state under and the parse
@@ -146,9 +145,12 @@ member. This table is generated from that column.
    `/config/config.xml` inside the pod if needed.
 3. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics → Read**.
    Never give it write or R2 permissions, which would let the bridge hard-stop the bucket it guards:
-   the check pages and a person decides. Store it with `secret.py set`, then smoke-test with
-   `--once`: the unit tests mock the payload, so only the live run proves Cloudflare accepts the query
-   and the token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
+   the check pages and a person decides. Store it with `secret.py set` and land the PR
+   (*Rotating a value the cluster reads* in `docs/deploy/secret-rotation.md`). Then test it on
+   daniel-box (**operator-only**):
+   `sudo k3s kubectl -n homelab exec deploy/monitor-bridge -- python /app/cli.py --check r2_usage`.
+   The unit tests mock the payload, so only the live run proves Cloudflare accepts the query and the
+   token's scope. The check also reads the existing `r2_account_id` and `r2_bucket`.
     - **Break-glass stop:** a hard stop is a manual step, never routine. Revoke the key under
       R2 → Manage R2 API Tokens, and restore the path by re-minting it and updating
       `r2_access_key_id` and `r2_secret_access_key`. A token that could revoke R2 access would park a

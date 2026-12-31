@@ -4,6 +4,10 @@
 #   build-image.sh 26.04             pull this Dockerfile's published image, or build it
 #   build-image.sh 26.04 --publish   push this Dockerfile's image to GHCR unless already there
 #
+# Every build reads the layer cache of the last published image, so a changed Dockerfile reruns
+# only the steps from its first changed one. A publish writes that cache inline in the image and
+# moves the tag `<release>-<arch>-cache` to it. A cache that cannot be read builds cold.
+#
 # A plain run pulls the tag `<release>-<arch>-<inputs>`, which master publishes after a merge, so a
 # PR that changes no image input fetches nothing from snapshot.ubuntu.com. The label check refuses
 # a tag pushed from another Dockerfile. A PR that changes the Dockerfile has no such tag yet, so it
@@ -24,9 +28,12 @@ local_tag="homelab-host-test:$release"
 # the tag carries it, so an edit to the pull logic here still exercises the pull.
 inputs=$(sha256sum "$here/Dockerfile" | cut -c1-64)
 remote_tag="$repo:$release-$arch-${inputs:0:12}"
+cache_tag="$repo:$release-$arch-cache"
 
+# Arguments are passed on to `docker buildx build`.
 build() {
-  docker buildx build --load --progress=plain \
+  docker buildx build --load --progress=plain "$@" \
+    --cache-from "type=registry,ref=$cache_tag" \
     --build-arg "RELEASE=$release" \
     --label "org.homelab.dockerfile-sha256=$inputs" \
     --secret "id=runner-ca,src=/etc/ssl/certs/ca-certificates.crt" \
@@ -46,9 +53,11 @@ if [[ "$mode" == --publish ]]; then
       echo "::error::Whether $remote_tag exists is unknown, so nothing is pushed: $answer" >&2
       exit 1
     fi
-    build
+    build --cache-to type=inline
     docker tag "$local_tag" "$remote_tag"
     docker push "$remote_tag"
+    docker tag "$local_tag" "$cache_tag"
+    docker push "$cache_tag"
   fi
   exit 0
 fi

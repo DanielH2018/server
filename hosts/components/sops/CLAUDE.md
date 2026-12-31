@@ -2,7 +2,7 @@
 
 The component ships `/usr/bin/sops`, which execs the pinned binary
 `hosts/packages/homelab-tools/package.yml` installs at `/usr/lib/homelab/bin/sops`. It makes the
-package depend on `age`. All three host packages list it. `homelab-reconcile` removes any
+package depend on `age`. Every host package lists it. `homelab-reconcile` removes any
 `/usr/local/bin/sops`, because `/usr/local/bin` comes first on `PATH`.
 `hosts/bootstrap-host.sh` creates the host's own age key, `/etc/homelab/age.key`, which
 `homelab-secrets` decrypts the host's secrets with.
