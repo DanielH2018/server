@@ -1,4 +1,4 @@
-"""Roll one day of host, GPU, UPS battery and volume series up into `prom.series_daily`.
+"""Roll one day of host, GPU, UPS battery, volume and speed-test series up into `prom.series_daily`.
 
 Each `Rollup` names one warehouse metric: the PromQL that yields it, the labels that key its
 rows, and what the day's `check` holds its rows to. Every metric lands in the one long table,
@@ -119,6 +119,29 @@ ROLLUPS = (
         bounds=(0.0, 100.0),
         key_labels=("namespace", "persistentvolumeclaim"),
         min_rows=20,
+    ),
+    # The exporter serves the last test's result, so a row weighs each result by how long it
+    # stood. A day with the speed-test app down holds no row, so no row is required.
+    Rollup(
+        "speed_download_bps",
+        "max by (server_id) (speedtest_tracker_download_bits)",
+        bounds=(0.0, 1e11),
+        key_labels=("server_id",),
+        min_rows=0,
+    ),
+    Rollup(
+        "speed_upload_bps",
+        "max by (server_id) (speedtest_tracker_upload_bits)",
+        bounds=(0.0, 1e11),
+        key_labels=("server_id",),
+        min_rows=0,
+    ),
+    Rollup(
+        "speed_ping_ms",
+        "max by (server_id) (speedtest_tracker_ping_ms)",
+        bounds=(0.0, 10_000.0),
+        key_labels=("server_id",),
+        min_rows=0,
     ),
 )
 

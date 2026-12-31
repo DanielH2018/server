@@ -1,4 +1,4 @@
-"""Daily host load and memory, GPU busy, UPS battery and volume usage, from Prometheus.
+"""Daily host load and memory, GPU busy, UPS battery, volume usage and speed, from Prometheus.
 
 One run per UTC day. `load` replaces the day's rows in `prom.series_daily`, one per metric
 and key; `check` reads them back and fails the run on a missing key, an hour-long gap in an

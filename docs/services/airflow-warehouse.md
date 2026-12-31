@@ -31,6 +31,9 @@ Healthchecks.io when a DAG did not pass yesterday.
   `check` holds it to. A new Prometheus metric is a new row there and needs no DDL. An hour-long gap
   fails the day only for a key the metric's `expected` names, so a host that joins mid-day loads its
   partial row and passes. `daniel-pi5` is not expected, so its gaps show only in `max_gap_s`.
+- **The `speed_*` rows are the line's download, upload and ping**, one row per test server. The
+  speed-test app and Prometheus keep about a month of results, so these rows are the only long
+  record.
 - **The volume rows are filesystem usage of mounted claims**, from kubelet, not Longhorn's
   `actualSize` ([Longhorn for Cluster Storage](../adr/0006-longhorn-for-cluster-storage.md)).
   Kubelet reports only a claim that a running pod mounts, so a CronJob's claim has real gaps. The

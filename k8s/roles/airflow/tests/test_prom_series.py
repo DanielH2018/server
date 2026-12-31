@@ -1,9 +1,9 @@
 """The `series_daily` rollups and their check, against a recorded day.
 
-`fixtures/prom-2026-11-17-<metric>.json` are each `ROLLUPS` query's `result` list for
-2026-11-17 UTC, recorded from the live Prometheus with `prom_rollup.fetch_range`. The Pi carries
-the name it took on 2026-12-27. The two volume fixtures keep two claims of the 41 the day held,
-and the GPU one keeps daniel-box, the one host with an amdgpu card.
+`fixtures/prom-<day>-<metric>.json` are each `ROLLUPS` query's `result` list for one day UTC,
+recorded from the live Prometheus: 2026-11-17, or the day `RECORDED_ON` names for a metric
+added later. The Pi carries the name it took on 2026-12-27. The two volume fixtures keep two
+claims of the 41 the day held, and the GPU one keeps daniel-box, the one host with an amdgpu card.
 """
 
 import copy
@@ -15,20 +15,24 @@ from dags.homelab_warehouse import prom_rollup as pr
 from dags.homelab_warehouse import prom_series as ps
 
 DAY = date(2026, 11, 17)
-WINDOW = pr.DayWindow.for_day(DAY)
 FIXTURES = Path(__file__).parent / "fixtures"
 BY_METRIC = {rollup.metric: rollup for rollup in ps.ROLLUPS}
+RECORDED_ON: dict[str, date] = dict.fromkeys(
+    ("speed_download_bps", "speed_upload_bps", "speed_ping_ms"), date(2026, 12, 29)
+)
 
 
 def recorded(metric: str) -> list[dict]:
     name = metric.replace("_", "-")
-    return json.loads((FIXTURES / f"prom-2026-11-17-{name}.json").read_text())
+    day = RECORDED_ON.get(metric, DAY)
+    return json.loads((FIXTURES / f"prom-{day}-{name}.json").read_text())
 
 
 def rows_for(metric: str, result: list[dict] | None = None) -> list[dict]:
     rollup = BY_METRIC[metric]
+    window = pr.DayWindow.for_day(RECORDED_ON.get(metric, DAY))
     rows = ps.series_rows(
-        rollup, WINDOW, result if result is not None else recorded(metric)
+        rollup, window, result if result is not None else recorded(metric)
     )
     return [dict(zip(ps.SERIES_COLUMNS, row, strict=True)) for row in rows]
 
@@ -95,6 +99,10 @@ def test_a_host_that_joins_mid_day_passes_the_check():
 
     assert "daniel-pi5" in {row["key"] for row in rows}
     assert check(rows, "node_load5") == []
+
+
+def test_a_day_with_the_speed_test_app_down_passes_the_check():
+    assert check([], "speed_download_bps", "speed_upload_bps", "speed_ping_ms") == []
 
 
 def test_a_value_out_of_bounds_fails_the_check():
