@@ -1,41 +1,28 @@
-"""Pure decision core shared by the two Longhorn reapers behind `longhorn_reap.py`.
+"""Pure decision core of `longhorn_reap.py`: the strays classifier and the shared pieces.
 
-Both entry points read Longhorn objects with `kubectl get ... -o json`, parse the volume list
-into `longhorn_objects.LonghornVolume` records, and hand them and the other parsed `.items`
-lists to the classifiers below, which are plain functions over records, lists and sets — no
+The entry point reads Longhorn objects with `kubectl get ... -o json`, parses the volume list
+into `longhorn_objects.LonghornVolume` records, and hands them and the other parsed `.items`
+lists to the classifier below, which is a plain function over records, lists and sets — no
 subprocess, no kubectl, no jsonpath. That is what makes FLOOR 1 (and every other floor here)
 provable with a fixture instead of read off a dry-run line. A jsonpath read cannot replace the
 parsed one: kubectl jsonpath does not iterate a MAP-valued field, so `{range}` over the labels
 emits the whole label object as one token and the ownership map comes back empty. FLOOR 1 then
 stands down and a dry run prints `0 reapable`, which reads as "nothing to do".
 
-Stdlib only. Imported by backups.py and snapshots.py beside it, the `longhorn_reap.py backups`
-and `snapshots` subcommands, which do the kubectl reads/writes and printing.
+Stdlib only. Imported by `longhorn_reap.py`, which does the kubectl reads and writes and the
+printing, and by selection.py beside it.
 """
 
 import json
 import os
 import sys
-from pathlib import Path as _Path
 from dataclasses import dataclass, field
 from collections.abc import Mapping
 from typing import Protocol
 
-from lib.longhorn_lib.longhorn_objects import (
-    LonghornSnapshot,
-    LonghornVolume,
-    VolumeState,
-)
+from lib.longhorn_lib.longhorn_objects import LonghornVolume
 from lib.longhorn_lib import longhorn_backups
 
-
-# The one file an operator runs; both reapers name it in their `--apply` re-run hint.
-ENTRY_POINT = _Path(__file__).resolve().parents[1] / "longhorn_reap.py"
-
-# Groups that name no RecurringJob CR by design. The sentinel's angle brackets cannot collide with a
-# RecurringJob name.
-OPT_OUT_GROUPS = frozenset({longhorn_backups.NO_BACKUP_GROUP})
-OWNER_NO_JOB_BY_DESIGN = "<no job by design>"
 
 # Printed as the job of an orphaned backup that no job made.
 NO_JOB_LABEL = "<no job label>"
@@ -68,8 +55,8 @@ def parse_kubectl_json_items(text: str, what: str) -> tuple[list, str]:
 def parse_int_env(name: str, raw: str) -> tuple[int, str]:
     """Parse an environment-sourced integer knob, or a friendly error naming it.
 
-    Both entry points read integer knobs from env vars an operator may set by hand
-    (`LONGHORN_REAP_MIN_AGE_DAYS`, say). A bare `int(os.environ.get(...))` at module scope raises an uncaught `ValueError`
+    The entry point reads integer knobs from env vars an operator may set by hand
+    (`LONGHORN_REAP_DELETE_TIMEOUT_S`, say). A bare `int(os.environ.get(...))` at module scope raises an uncaught `ValueError`
     before `main()` is ever reached, so the operator sees a traceback rather than which knob was
     bad. A caller parses the raw string lazily, inside `main()`, so this can print `ABORT: ...`
     and exit like every other refusal instead. Returns (value, "") on success, (0, message) on
@@ -88,19 +75,15 @@ DELETE_TIMEOUT_MARGIN_S = 30
 
 @dataclass(frozen=True)
 class ReapConfig:
-    """The integer knobs both reapers read from the environment, parsed once in `main()`.
+    """The integer knobs the entry point reads from the environment, parsed once in `main()`.
 
     Attributes:
       kubectl_timeout_s: the subprocess cap on each kubectl read.
       delete_timeout_s: kubectl's server-side `--timeout` on each delete, in whole seconds.
-      min_age_days: how old a stranded snapshot must be before it is offered. A tier move
-        leaves a window where the new job has not run yet, so a two-day-old snapshot may
-        still be a volume's most useful local restore point; three days clears that window.
     """
 
     kubectl_timeout_s: int
     delete_timeout_s: int
-    min_age_days: int
 
     @property
     def delete_subprocess_timeout_s(self) -> int:
@@ -112,12 +95,11 @@ class ReapConfig:
 _REAP_ENV = (
     ("kubectl_timeout_s", "LONGHORN_REAP_KUBECTL_TIMEOUT_S", "30"),
     ("delete_timeout_s", "LONGHORN_REAP_DELETE_TIMEOUT_S", "120"),
-    ("min_age_days", "LONGHORN_REAP_MIN_AGE_DAYS", "3"),
 )
 
 
 def parse_reap_config(environ: Mapping[str, str] | None = None) -> ReapConfig:
-    """The reapers' env knobs, read from `environ` (default `os.environ`).
+    """The reaper's env knobs, read from `environ` (default `os.environ`).
 
     Raises:
       ValueError: a knob is not an integer; the message names the first such knob.
@@ -132,12 +114,10 @@ def parse_reap_config(environ: Mapping[str, str] | None = None) -> ReapConfig:
 
 
 def print_bucket(header: str, rows: list, none_msg: str = "(none)") -> None:
-    """Print one report section shared verbatim by both entry points.
+    """Print one report section.
 
     A `len(row) == 3` row is a kept-by-a-floor record `(name, vol, reason)`; anything else is a
-    candidate/orphaned record `(name, vol, created, job)`. Shared because the report format used
-    to be asserted separately in each entry point's own tests, so a format change to one could
-    silently diverge the other with both suites green.
+    candidate/orphaned record `(name, vol, created, job)`.
     """
     print("== %s ==" % header)
     if not rows:
@@ -154,36 +134,27 @@ def print_bucket(header: str, rows: list, none_msg: str = "(none)") -> None:
 
 
 def readonly_kubeconfig_refusal(
-    needs_admin: bool, readonly_kubeconfig: str, apply_flags_hint: str
+    needs_admin: bool, readonly_kubeconfig: str
 ) -> str | None:
-    """None when a dry run may proceed; the ABORT message otherwise.
-
-    Shared for the same reason as `print_bucket`: one refusal text for both entry points,
-    asserted once. `apply_flags_hint` names this entry
-    point's apply flag(s) in the message, since the two scripts differ (`--apply` alone vs
-    `--apply / --apply-deleted-volumes`).
-    """
+    """None when a dry run may proceed; the ABORT message otherwise."""
     if needs_admin or readonly_kubeconfig:
         return None
     return (
         "LONGHORN_REAP_READONLY_KUBECONFIG is not set, and a dry run must not silently "
         "fall through to whatever KUBECONFIG the caller's shell already has -- run as "
         "root, that would be the admin kubeconfig. Set it to your ~/.kube/config, or pass "
-        "%s to use the admin kubeconfig explicitly." % apply_flags_hint
+        "--apply / --apply-deleted-volumes to use the admin kubeconfig explicitly."
     )
 
 
-def sudo_hint(
-    entry_point: str | os.PathLike[str], subcommand: str, executable: str | None = None
-) -> str:
-    """The command that re-runs `entry_point subcommand` with --apply under sudo, on this interpreter.
+def sudo_hint(entry_point: str) -> str:
+    """The command that re-runs `entry_point` with --apply under sudo, on this interpreter.
 
     The interpreter is the one running now, not `python3` on root's PATH: under `uv run` it is
     the repo venv's pinned Python, while root's `python3` is the distro one. `-B` keeps a root
     run from writing root-owned `__pycache__` files into the checkout.
     """
-    python = executable or sys.executable
-    return f"sudo {python} -B {os.path.abspath(entry_point)} {subcommand} --apply"
+    return f"sudo {sys.executable} -B {os.path.abspath(entry_point)} --apply"
 
 
 class ReapAbort(RuntimeError):
@@ -203,11 +174,10 @@ def abort_reason(
     recurringjob_count: int | None = None,
     volumes_with_group_label: int | None = None,
     backup_count: int = 0,
-    unresolved_owner_count: int = 0,
 ) -> str | None:
     """None when the ownership lookup is usable; an ABORT message otherwise.
 
-    Four independent refusals, each keyed only on the counts its own caller supplies. Every
+    Three independent refusals, each keyed only on the counts its own caller supplies. Every
     count a caller cannot honestly produce is left out, and its rule stays inert: `owner_count`
     and `recurringjob_count` default to None rather than 0 so an omitted count never reads as
     "counted zero", and the two int counts default to 0 so an omitted one never trips a `> 0`.
@@ -227,14 +197,7 @@ def abort_reason(
        `volumes_with_group_label`). `job_owner_map` records an entry for every volume that
        carries a group label REGARDLESS of whether that group resolved to a real RecurringJob,
        so an empty RecurringJob list (owner_count == volume count, every value "") passes rule
-       1 silently while every current-tier snapshot reads as stranded.
-    4. Some volume resolved to an empty owner (`unresolved_owner_count`). Rule 3 sees only the
-       all-or-nothing case: ONE missing or renamed RecurringJob CR leaves a nonzero job count
-       and a `""` owner for every volume in that group, and `classify_snapshots`' current-tier
-       test (`owner_job and owner_job.startswith(job)`) is False against `""`, so those
-       volumes' current snapshots past the age floor all become candidates. Same disarmed
-       ownership as rule 3, at per-volume granularity. A group with no RecurringJob BY DESIGN
-       gets `OWNER_NO_JOB_BY_DESIGN` instead and never reaches this count.
+       1 silently, and FLOOR 1 then keeps every stray: `0 reapable` over a broken read.
     """
     if volume_count > 0 and owner_count == 0:
         return (
@@ -252,15 +215,9 @@ def abort_reason(
     if recurringjob_count == 0 and (volumes_with_group_label or 0) > 0:
         return (
             "ABORT: %d volume(s) carry a recurring-job group label but no RecurringJob CRs "
-            "were found. The group-to-job map is empty, so every current-tier snapshot would "
-            "misread as stranded. Refusing to continue." % volumes_with_group_label
-        )
-    if unresolved_owner_count > 0:
-        return (
-            "ABORT: %d volume(s) carry a recurring-job group label that resolves to no "
-            "RecurringJob CR. A missing or renamed job leaves those volumes with no owner, so "
-            "every current-tier snapshot on them would misread as stranded. Refusing to "
-            "continue." % unresolved_owner_count
+            "were found. The group-to-job map is empty, so no volume has a current tier and "
+            "every stray would read as kept. Refusing to continue."
+            % volumes_with_group_label
         )
     return None
 
@@ -309,7 +266,7 @@ def parse_rfc3339_epoch(stamp: str) -> float | None:
 
 
 class Dated(Protocol):
-    """A Backup or Snapshot record: what `newest_first` orders by."""
+    """A record with a volume and a creation time: what `newest_first` orders by."""
 
     @property
     def name(self) -> str: ...
@@ -360,8 +317,8 @@ def classify_backups(
 ) -> BackupClassification:
     """Sort backups into kept-by-a-floor, reapable, and orphaned (volume deleted).
 
-    `owner` is `job_owner_map`'s volume -> job. A volume whose group names no job holds `""` or
-    `OWNER_NO_JOB_BY_DESIGN`, which no backup's label equals, so FLOOR 1 keeps all its backups.
+    `owner` is `job_owner_map`'s volume -> job. A volume whose group names no job holds `""`,
+    which no backup's label equals, so FLOOR 1 keeps all its backups.
 
     A `Completed` backup whose volume is gone is orphaned, with a RecurringJob label or without
     one, because no job and no other mode deletes it.
@@ -450,33 +407,20 @@ def job_owner_map(
 ) -> dict[str, str]:
     """Volume name -> the job that owns it now, via its group label and the RecurringJob CR.
 
-    The indirection is load-bearing. A volume's label records its GROUP; a backup and a snapshot
-    record the JOB that made them, a snapshot with the name truncated by Longhorn. The `default`
+    The indirection is load-bearing. A volume's label records its GROUP; a backup
+    records the JOB that made it. The `default`
     group's job is `daily-backup`, so comparing label-suffix to job name directly would report
     every daily-tier volume's own current backups as stranded.
 
-    Three owner states, not two. A volume with no group label is ABSENT from this map. A group
-    naming no RecurringJob CR gets `""`, which `unresolved_owner_count` counts so
-    `classify_snapshots` can refuse. A group in `OPT_OUT_GROUPS` gets `OWNER_NO_JOB_BY_DESIGN`,
-    the declared state rather than a renamed job; a real RecurringJob wins over that sentinel.
+    A volume with no group label is ABSENT from this map. A group naming no RecurringJob CR,
+    such as `no-backup`, gets `""`.
     """
     owner: dict[str, str] = {}
     for v in volumes:
         if not v.name or v.group is None:
             continue
-        opt_out = OWNER_NO_JOB_BY_DESIGN if v.group in OPT_OUT_GROUPS else ""
-        owner[v.name] = group_job.get(v.group) or opt_out
+        owner[v.name] = group_job.get(v.group, "")
     return owner
-
-
-def unresolved_owner_count(owner: dict[str, str]) -> int:
-    """How many volumes in a `job_owner_map` resolved to no job.
-
-    Feeds `abort_reason`'s rule 4. Derived from the map rather than counted while building it,
-    so it stays a property of the value the classifier reads. An opt-out volume holds the
-    truthy `OWNER_NO_JOB_BY_DESIGN`, so only a renamed job's `""` is counted.
-    """
-    return sum(1 for job in owner.values() if not job)
 
 
 def volumes_with_group_label(volumes: list[LonghornVolume]) -> int:
@@ -488,90 +432,3 @@ def volumes_with_group_label(volumes: list[LonghornVolume]) -> int:
     "every group resolved fine".
     """
     return sum(1 for v in volumes if v.group is not None)
-
-
-def attached_volume_set(volumes: list[LonghornVolume]) -> set[str]:
-    return {v.name for v in volumes if v.state is VolumeState.ATTACHED}
-
-
-@dataclass
-class SnapshotClassification:
-    kept: list[tuple[str, str, str]] = field(
-        default_factory=list
-    )  # (name, volume, reason)
-    candidates: list[tuple[str, str, str, str]] = field(
-        default_factory=list
-    )  # (name, vol, created, job)
-
-
-def classify_snapshots(
-    snapshots: list[dict],
-    owner: dict[str, str],
-    attached: set[str],
-    min_age_days: int,
-    now_epoch: float,
-) -> SnapshotClassification:
-    """Sort snapshots into kept-by-a-floor and reapable.
-
-    Floor order: already-removed (skipped silently, coalescing is the engine's job) is checked
-    BEFORE newest-per-volume claims FLOOR 1 — an already-removed snapshot must not consume the
-    floor slot, or the real newest live snapshot loses its protection and becomes reapable.
-    Then newest-per-volume (never a candidate, no reason recorded — it isn't bucketed at all),
-    detached (FLOOR 0, reported), unlabelled/hand-taken (skipped silently), current-tier
-    (PREFIX match: the owning job name must start with the truncated label the snapshot
-    carries), then the age floor (FLOOR 2).
-
-    `min_age_days` is an int -- bash's arithmetic context (`$(( NOW - MIN_AGE_DAYS * 86400 ))`) only
-    ever held an integer, and "younger than 3d" (not "3.0d") is the message it printed.
-
-    A snapshot with no NAME or no `.spec.volume` is skipped before anything else, matching
-    bash's `[[ -z "$NAME" || -z "$VOL" ]] && continue` -- without it an empty volume reaches
-    `.candidates` and a later purge POSTs to `/v1/volumes/` (empty path segment) for it.
-
-    Raises:
-      ReapAbort: some volume in `owner` resolved to `""` -- `abort_reason`'s rule 4. Only that
-        rule is asked: this function is handed no volume list, so any volume or RecurringJob
-        count it supplied would be invented.
-    """
-    abort = abort_reason(unresolved_owner_count=unresolved_owner_count(owner))
-    if abort:
-        raise ReapAbort(abort)
-
-    cutoff = now_epoch - min_age_days * 86400
-    parsed = [LonghornSnapshot.from_item(s) for s in snapshots]
-
-    result = SnapshotClassification()
-    newest_seen: set[str] = set()
-    for r in newest_first([s for s in parsed if s.name and s.volume]):
-        name, vol, created, job, removed = r.name, r.volume, r.created, r.job, r.removed
-
-        if removed:
-            continue  # already marked removed; the engine coalesces it on the next purge
-
-        if vol not in newest_seen:
-            newest_seen.add(vol)
-            continue  # FLOOR 1: the volume's current local restore point, whoever made it
-
-        if vol not in attached:
-            result.kept.append((name, vol, "volume detached — no engine to purge it"))
-            continue
-
-        if not job:
-            continue  # hand-triggered or a system snapshot Longhorn made on attach
-
-        owner_job = owner.get(vol, "")
-        if owner_job and owner_job.startswith(job):
-            continue  # made by the job that still owns this volume: current, not stranded
-        # An opt-out volume reaches here for every labelled snapshot: no job, nothing current.
-
-        created_epoch = parse_rfc3339_epoch(created)
-        if created_epoch is None:
-            result.kept.append((name, vol, "unparseable creationTime: %s" % created))
-            continue
-        if created_epoch > cutoff:
-            result.kept.append((name, vol, "younger than %dd" % min_age_days))
-            continue
-
-        result.candidates.append((name, vol, created, job))
-
-    return result
