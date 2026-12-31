@@ -69,7 +69,14 @@ def _pinned_service(
     }
 
 
-def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> Manifest:
+def _lan_door(
+    ctx: Context,
+    name: str,
+    match: str,
+    service: str,
+    port: int,
+    rate_limit: str = "rate-limit",
+) -> Manifest:
     """A `.local.` route with no Authelia, which ignores `k8s_public_route`.
 
     Args:
@@ -79,6 +86,7 @@ def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> M
             multi-argument form fails rule parsing and the router vanishes.
         service: The Service the route reaches, through its alias in `k8s_namespace`.
         port: The Service port.
+        rate_limit: The profile that limits each client.
     """
     return {
         "apiVersion": "traefik.io/v1alpha1",
@@ -90,7 +98,7 @@ def _lan_door(ctx: Context, name: str, match: str, service: str, port: int) -> M
                 {
                     "kind": "Rule",
                     "match": match,
-                    "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
+                    "middlewares": [{"name": rate_limit}, {"name": "session-strip"}],
                     "services": [{"name": service, "port": port}],
                 }
             ],

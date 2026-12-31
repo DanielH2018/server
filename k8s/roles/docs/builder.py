@@ -14,7 +14,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": [configmap(ctx)],
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-many-files", public_rate_limit="rate-limit"
+        ),
         "networkpolicy.yaml": [edge.egress(ctx, "docs", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
