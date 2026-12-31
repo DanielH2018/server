@@ -66,13 +66,28 @@ def _rendered_texts(role_dir: Path) -> tuple[str, ...]:
     return built + upstream
 
 
-def _placement_patches(role_dir: Path) -> list[str]:
-    """The role's Kustomize patches that set a pod's node placement, which no cell applies."""
-    return [
-        path.name
-        for sub, path in vendored_paths(role_dir)
-        if sub == PATCHES_DIR and _PLACEMENT_KEY_RE.search(path.read_text())
-    ]
+def _placement_patches(
+    role_dir: Path,
+) -> tuple[dict[tuple[str, str], str], list[str]]:
+    """What the role's Kustomize patches do to node placement.
+
+    Returns:
+        The hostname each `(kind, name)` is pinned to by a `nodeSelector`, and the names of the
+        patches that set any other placement, which no cell applies.
+    """
+    pins: dict[tuple[str, str], str] = {}
+    unread: list[str] = []
+    for sub, path in vendored_paths(role_dir):
+        if sub != PATCHES_DIR or not _PLACEMENT_KEY_RE.search(path.read_text()):
+            continue
+        for obj, _ in parse_documents((path.read_text(),)):
+            pod = (any_pod_template(obj) or {}).get("spec") or {}
+            selector = pod.get("nodeSelector") or {}
+            if set(selector) == {HOSTNAME} and not {"affinity", "nodeName"} & set(pod):
+                pins[obj.kind, obj.name] = selector[HOSTNAME]
+            else:
+                unread.append(path.name)
+    return pins, unread
 
 
 def local_pv_nodes(role_dirs: Iterable[Path]) -> dict[str, tuple[str, ...]]:
@@ -133,21 +148,25 @@ def node_placement(role_dir: Path, pv_nodes: Mapping[str, tuple[str, ...]]) -> s
     """The node cell of a k8s role: where each pod its render and upstream files run can go.
 
     One placement shared by every pod is the cell. Mixed placements each name their pods, in
-    render order, and a role that ships no pod reads `NO_PODS`. A role with a patch that sets
-    placement reads `UNKNOWN`, because the cell is read from the unpatched documents.
+    render order, and a role that ships no pod reads `NO_PODS`. A patch's hostname
+    `nodeSelector` is applied. A patch that sets any other placement reads `UNKNOWN`.
 
     Args:
         role_dir: The role's directory.
         pv_nodes: `local_pv_nodes` over every role.
     """
-    patches = _placement_patches(role_dir)
-    if patches:
-        return f"{UNKNOWN} (placement set by the patch {', '.join(patches)})"
+    pins, unread = _placement_patches(role_dir)
+    if unread:
+        return f"{UNKNOWN} (placement set by the patch {', '.join(unread)})"
     cells: dict[str, list[str]] = {}
     for obj, _ in parse_documents(_rendered_texts(role_dir)):
         template = any_pod_template(obj)
         if template is not None:
-            cell = pod_placement(obj, template.get("spec") or {}, pv_nodes)
+            pod = template.get("spec") or {}
+            if node := pins.get((obj.kind, obj.name)):
+                selector = {**(pod.get("nodeSelector") or {}), HOSTNAME: node}
+                pod = {**pod, "nodeSelector": selector}
+            cell = pod_placement(obj, pod, pv_nodes)
             cells.setdefault(cell, []).append(obj.name)
     if not cells:
         return NO_PODS

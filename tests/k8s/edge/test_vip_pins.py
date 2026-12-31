@@ -19,6 +19,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.repo_paths import K8S_ROLES
 
 from _k8s_render import host_context, render_texts, rendered_docs, rendered_k8s_text
 
@@ -29,6 +30,7 @@ SENTINEL_NODE = "sentinel-vip-node"
 
 _HOSTNAME = "kubernetes.io/hostname"
 _WORKLOAD_KINDS = {"Deployment", "StatefulSet", "DaemonSet"}
+SPEAKER_PATCH = K8S_ROLES / "metallb" / "files" / "patches" / "speaker.yaml"
 
 # jellyfin is pinned by storage: the media-volume `local` PV declares a required nodeAffinity.
 PINNED_BY_VOLUME = {"jellyfin"}
@@ -162,6 +164,17 @@ def test_vip_backed_workloads_are_pinned_to_the_announcing_node():
         f"MetalLB announces only from {node}, so a VIP-backed pod on the other node drops "
         f"every packet while it still reports healthy: {offences}"
     )
+
+
+def test_the_speaker_runs_on_the_announcing_node_alone():
+    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
+    docs: list[dict] = [
+        as_object(d, SPEAKER_PATCH.name)
+        for d in yaml_fast.safe_load_all(SPEAKER_PATCH.read_text())
+    ]
+    [patch] = docs
+    (node,) = announcing_nodes()
+    assert patch["spec"]["template"]["spec"].get("nodeSelector") == {_HOSTNAME: node}
 
 
 def test_an_unpinned_vip_workload_is_flagged():

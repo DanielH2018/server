@@ -39,7 +39,8 @@ probes stay green.
 - **Two patches give the controller and the speaker `homelab-critical`, requests and a CPU limit,
   and no memory limit**, `files/patches/controller.yaml` and `files/patches/speaker.yaml`.
   An OOM kill would drop the load balancer, so the operator ruled that neither
-  container gets a memory limit. Each patch sets `priorityClassName` and `resources` only.
+  container gets a memory limit. Each patch sets `priorityClassName` and `resources`, and the
+  speaker's also sets the `nodeSelector` below.
   Upstream ships both with no `resources`, so their pods would run BestEffort. The kernel kills
   those before any other pod when a node runs out of memory, and a killed speaker drops the
   node's announcements. Without a class the pods sit at priority 0, so a pod of any app that has
@@ -52,7 +53,12 @@ probes stay green.
   holds a memory request and no memory limit on each, and
   `tests/k8s/edge/test_metallb_vendored_manifest.py::test_no_metallb_workload_runs_besteffort`
   fails a render that leaves either workload without a request. Changing the class, a request
-  or a limit rolls the speakers, which blips every VIP while the primary node's speaker restarts.
+  or a limit rolls the speaker, which blips every VIP while it restarts.
+- **The speaker runs on `k8s_primary_node` alone**, the node the L2Advertisement selects, so no
+  second speaker exists. `files/patches/speaker.yaml` writes the node name out, because a patch is
+  not templated.
+  `tests/k8s/edge/test_vip_pins.py::test_the_speaker_runs_on_the_announcing_node_alone` holds it
+  equal to the announcing node.
 - **The tag renders `prune: false`** (`flux_prune: false`, with the `DECIDED:` marker beside
   it in `defaults/main.yml`). A render that drops a CRD would make Flux delete every pool and
   advertisement of its kind. The cost: an object removed from the render stays live until the
