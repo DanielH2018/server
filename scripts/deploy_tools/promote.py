@@ -12,7 +12,9 @@ it (`object_loss.py`).
 
 A SERIAL COMMIT DEPLOYS ALONE. When (`prod`, tip] holds a commit that changes a forward-only
 pin's role, the flux role, a secret's file or the service list, `decide` tries the commits
-before it first, then that commit, then the ones after it (`promote_lib/serial.py`). `settle` dispatches the next run, which promotes the rest.
+before it first, then that commit, then the ones after it (`promote_lib/serial.py`). `settle`
+dispatches the next run, which promotes the rest. A range that holds a commit whose promotion
+failed keeps the plain order, newest first.
 
 THE VERDICTS.
   promote  T was found. `target` is T, and `digest` is the digest of `sha-<T>`.
@@ -232,12 +234,23 @@ def decide(
         groups = (
             (tuple(candidates[:FIRST_RUN_WALK_MAX]),)
             if prod is None
-            else serial.groups(candidates, reads.changed_paths)
+            else serial.groups(
+                candidates,
+                reads.changed_paths,
+                lambda c: (
+                    reads.statuses(c).get(verify.VERDICT_STATUS_CONTEXT) == "failure"
+                ),
+            )
         )
+        # The commits before a serial one, once the newest ready one changes no tag. An older
+        # one would deploy a change that a later commit undid.
+        undone: tuple[str, ...] | None = None
         last_good_bundle = prod_bundle = None
         skipped = 0
         unready: list[str] = []
         for group, candidate in [(g, c) for g in groups for c in g]:
+            if group is undone:
+                continue
             digest = _ready(reads, candidate, required)
             if digest is None:
                 unready.append(candidate)
@@ -297,6 +310,7 @@ def decide(
                     == frozenset()
                     and _ready(reads, groups[1][0], required)
                 ):
+                    undone = group
                     continue
                 # `last-good`'s bundle: `prod`'s while they agree.
                 if last_good is None or last_good == prod_digest:

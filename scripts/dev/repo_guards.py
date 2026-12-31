@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Run the repo-wide guards that no test beside a change reaches, once before opening a PR.
+"""Run the tests a branch can turn red, once before opening a PR.
 
-A new file trips these guards wherever it lands, and each red in CI costs a full round trip.
+Each red in CI costs a full round trip.
 A fan-out brief and a hand-run session both call this script, so the list has one home.
 
-    uv run python scripts/dev/repo_guards.py                    # takes one to two minutes
+    uv run python scripts/dev/repo_guards.py                    # takes one to three minutes
     uv run python scripts/dev/repo_guards.py --drop-candidates  # what the list could lose
     uv run python scripts/dev/repo_guards.py --drop-candidates --cited  # what tests/ could lose
 
 It runs the guards the branch can affect, by the affected-tests table a PR's CI run selects its
 modules from (`pytest_shard.affected`), so a guard left out here is left out there. With no table
 to fetch, it runs every guard.
+
+It also runs every other module CI selects that takes at most `QUICK_SECONDS` on a runner, and
+prints how many slower ones only CI runs. A fan-out batch runs the guards alone, because what a
+batch's local tests hold in memory limits how many batches a host fits.
 
 Beside the guards, two CI checks run over the whole branch. The render-diff gate judges it from
 its merge base with origin/master, so an object a role stops rendering needs a
@@ -48,7 +52,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from dev import ci_failures, pytest_shard
+from dev import ci_failures, module_weights, pytest_shard
 from dev.affected_lib.table import Selection
 from lib import suite_tables
 from lib.branch_adds import added_advice
@@ -59,6 +63,11 @@ from lib.facts.notice import branch_notice
 from lib.facts.retirements import retirement_advice
 from lib.repo_paths import REPO
 from lib.static_test_hooks import static_test_hooks
+
+# A higher limit finds little more: up to 3 s held every failing test of 47 of 68 red session runs
+# and added 33 s to a mean run, and up to 5 s held those of 55 and added 53 s.
+QUICK_SECONDS = 3.0
+BATCH_BRIEF = Path(".fanout") / "brief.md"
 
 DEFAULT_WEEKS = 8
 CITED_BRANCH = "master"
@@ -98,6 +107,10 @@ LISTED = (
     "scripts/validate/tests/renders/test_validate_render_templates.py::test_the_hook_matches_every_path_a_family_selects",
     "scripts/validate/tests/repo_checks/test_every_validator_has_a_red_proof.py",
     "tests/services/alertmanager/test_alertmanager_routing.py",
+    "tests/services/alert_rules/test_alert_runbook_urls.py",
+    "scripts/validate/tests/host_cases/test_secrets_case.py",
+    "scripts/lib/tests/script_census/test_cli_registry.py",
+    "scripts/tests/test_renovate_dockerfiles.py",
 )
 
 
@@ -204,8 +217,22 @@ def run_ci_checks(base: str, run: Run = subprocess.run) -> tuple[list[str], list
     return [text.rstrip() for text in printed if text.strip()], failed
 
 
-def affected_guards(selection: Selection) -> tuple[str, ...]:
-    """The guards that hold a module of ``selection``.
+def quick_modules(modules: Iterable[str], repo: Path = REPO) -> frozenset[str]:
+    """The ``modules`` that take at most ``QUICK_SECONDS`` on a CI runner.
+
+    None in a fan-out batch, and none in a checkout with no weights table.
+    """
+    weights = module_weights.load(suite_tables.weights_path(repo))
+    if not weights or (repo / BATCH_BRIEF).is_file():
+        return frozenset()
+    seconds = module_weights.packing_seconds(modules, weights)
+    return frozenset(m for m, cost in seconds.items() if cost <= QUICK_SECONDS)
+
+
+def affected_guards(
+    selection: Selection, quick: frozenset[str] = frozenset()
+) -> tuple[str, ...]:
+    """The guards that hold a module of ``selection``, then its ``quick`` modules.
 
     A listed directory gives its selected modules, and a file or a node gives itself.
     """
@@ -213,11 +240,20 @@ def affected_guards(selection: Selection) -> tuple[str, ...]:
         return GUARDS
     kept: list[str] = []
     for guard in GUARDS:
+        if guard.split("::", 1)[0] in quick:
+            continue  # the whole module runs below
         if (REPO / guard).is_dir():
             kept += [module for module in selection.modules if covers(guard, module)]
         elif guard.split("::", 1)[0] in selection.modules:
             kept.append(guard)
-    return tuple(kept)
+    return (*kept, *(m for m in selection.modules if m in quick and m not in kept))
+
+
+def left_to_ci(selection: Selection, guards: Iterable[str]) -> str:
+    """One line that counts the modules CI selects and ``guards`` does not hold."""
+    here = {guard.split("::", 1)[0] for guard in guards}
+    left = [module for module in selection.modules if module not in here]
+    return f"{len(left)} of {len(selection.modules)} selected modules run only in CI"
 
 
 def _select(base: str) -> Selection:
@@ -232,6 +268,7 @@ def run_guards(
     run: Run = subprocess.run,
     advice: Callable[[], str] = advice,
     select: Callable[[str], Selection] = _select,
+    quick: Callable[[Iterable[str]], frozenset[str]] = quick_modules,
 ) -> int:
     """Run the affected guards beside the CI checks, and return the first failure's code.
 
@@ -245,7 +282,12 @@ def run_guards(
         text=True,
     )
     base = found.stdout.strip() if found.returncode == 0 else None
-    guards = affected_guards(select(base)) if base else GUARDS
+    guards = GUARDS
+    if base:
+        selection = select(base)
+        guards = affected_guards(selection, quick(selection.modules))
+        if not selection.full:
+            print(left_to_ci(selection, guards), flush=True)
     pytest = [sys.executable, "-m", "pytest", "-q", "-n", "auto", *guards]
     with ThreadPoolExecutor(1) as pool:
         checks = pool.submit(run_ci_checks, base, run) if base else None
