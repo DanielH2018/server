@@ -1430,12 +1430,11 @@ root at the host's console or in recovery mode, then run
 
 `k3s_server_config` (`hosts/components/k3s-server/component.yml`) holds the server's flags,
 `kube-apiserver-arg` among them. daniel-box's host package renders it into
-`/etc/rancher/k3s/config.yaml.d/50-homelab.yaml`, and `homelab-k3s-restart` restarts k3s once
-inside its window when it changes. An argument the API server does not recognise makes it
+`/etc/rancher/k3s/config.yaml.d/50-homelab.yaml`, and a change goes live at the Sunday
+reboot, about 07:30 UTC. An argument the API server does not recognise makes it
 refuse to start, and the k3s unit is `Type=notify` with `TimeoutStartSec=0` — so the restart
 **hangs indefinitely** instead of failing, which is the same symptom the `node-ip` note in the
-component describes for a different cause. The restart unit cannot recover it, because its
-gates read the API that daniel-box alone serves.
+component describes for a different cause.
 
 1. Read `tail -n 200 /var/log/k3s.log` on daniel-box. A rejected flag names itself. (Not
    `journalctl -u k3s`: k3s's own lines are priority info, which the journald cap drops;
@@ -1453,11 +1452,10 @@ gates read the API that daniel-box alone serves.
 
     Pick a version built before the setting changed. Each version ends in `+g` and the commit it
     was built from. The version just below the installed one can still hold the bad setting,
-    because k3s restarts only in a weekday window. `dpkg` puts that version's `50-homelab.yaml`
+    because k3s restarts only at the Sunday reboot. `dpkg` puts that version's `50-homelab.yaml`
     back, or removes the file when the version shipped none.
 
-3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says, then
-   `sudo rm /var/lib/homelab-k3s-restart/failed.sha256`, which the failed restart left behind.
+3. Verify as `docs/recovery/upgrades/k3s-upgrade.md`'s *Verify the change, not just the workload* says.
 4. **Operator-only:** revert the bad change on master. When the builder has published the
    revert, turn updates back on. Not before, because the updater would reinstall the bad setting.
 

@@ -316,13 +316,12 @@ Examples:
   - n8n holds no copy of a SOPS key: its Google Calendar and Gmail credentials are OAuth2
     grants. A credential added to n8n that copies a SOPS key gets an `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token`: the token of the cluster's read-only ServiceAccount
-  (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
-  `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
+  (`homelab-readonly` in `kube-system`), which `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
   daniel-server. It is non-expiring, so rotating it means deleting the ServiceAccount's token
   Secret and reading the
   recreated value with `sudo k3s kubectl -n kube-system get secret homelab-readonly-token -o
   jsonpath='{.data.token}' | base64 -d`, which is **operator-only**. Then store the new value
-  with `secret.py set k3s_readonly_token` and commit it with the registry. `homelab-k3s-restart` reads the credential at its next window. On each node,
+  with `secret.py set k3s_readonly_token` and commit it with the registry. On each node,
   reconcile restarts `homelab-k3s-kubeconfig` when the package lands, because the unit is a
   dependent of the `k3s/readonly-token` output. Plain `kubectl` and the backup-health reader
   get 401 between the deletion and that restart.

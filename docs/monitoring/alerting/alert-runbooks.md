@@ -555,21 +555,10 @@ therefore means the incident is over, not that memory came back for a moment.
   is files on a tmpfs, such as `/dev/shm`, which `MemAvailable` does not count. Read
   `df -h -t tmpfs` for the mount that holds them.
 
-### `K3sConfigRestartFailed`
-
-The last windowed restart of `k3s.service` on daniel-box did not end with the unit active,
-under a new MainPID, with the node Ready past its restart. A run killed after it restarted k3s
-ends here too.
-
-- Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Recover the node by hand if it is down.
-- The unit makes one attempt per config hash. To allow another attempt, run `sudo rm
-  /var/lib/homelab-k3s-restart/failed.sha256`. `docs/recovery/upgrades/k3s-upgrade.md` describes the unit.
-
 ### `K3sUnplannedRestart`
 
-k3s.service on daniel-box started in the last hour, and no homelab-k3s-restart success, host
-boot or k3s version change explains the start. The rule reads the start from the kubelet
+k3s.service on daniel-box started in the last hour, and no host boot or k3s version change
+explains the start. The rule reads the start from the kubelet
 scrape's `process_start_time_seconds`, because k3s serves the kubelet from its own process.
 The alert stays firing for 20 minutes past that hour, and through a second restart.
 
@@ -581,17 +570,6 @@ The alert stays firing for 20 minutes past that hour, and through a second resta
   `MemorySwapMax=0` in force reopens the systemd-oomd question that the operator closed on
   2026-12-03 ([#10000](https://github.com/DanielH2018/server/issues/10000)).
 - A restart by hand also fires this alert. It resolves one hour after the start.
-
-### `K3sConfigRestartMetricsAbsent`
-
-No `homelab_k3s_restart_failed{host="daniel-box"}` series reaches Prometheus. The restart unit
-writes it on every run, so either its textfile never arrived or the timer stopped.
-
-- `K3sConfigRestartFailed` and `K3sConfigRestartPending` read empty while this fires, so a
-  failed or refused restart pages nothing.
-- Read `systemctl list-timers homelab-k3s-restart.timer` and
-  `journalctl -u homelab-k3s-restart -p notice` on daniel-box.
-- Then check the textfile directory for `homelab-k3s-restart.prom`.
 
 ### `SystemdUnitsFailed`
 

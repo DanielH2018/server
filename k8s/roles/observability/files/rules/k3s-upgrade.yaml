@@ -105,63 +105,22 @@ groups:
             from being off. Read `kubectl get nodes`, then the Job and its pod with
             `kubectl -n system-upgrade get jobs,pods -o wide`.
           runbook_url: https://docs.daniel-hunter.com/recovery/upgrades/k3s-upgrade/#when-daniel-pi5-stays-on-the-old-version
-      # homelab-k3s-restart writes these series every run, so a clean host reads 0 and an absent
-      # series is not a pass.
-      # `failed` is 1 after an attempt that did not bring k3s back or was killed; the unit makes one
-      # attempt per hash, so the page stands until the operator recovers the node and removes
-      # failed.sha256.
-      - alert: K3sConfigRestartFailed
-        expr: homelab_k3s_restart_failed{host="daniel-box"} == 1
-        for: 0m
-        labels:
-          severity: critical
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: homelab-k3s-restart failed to restart k3s.'
-          description: >-
-            Read `journalctl -u homelab-k3s-restart -p notice` on daniel-box and recover the node by
-            hand if it is down. The last windowed restart of k3s.service did not end active, under a
-            new MainPID, with the node Ready. The runbook says how to allow another attempt.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartfailed
-      # `pending` is 1 while the shipped config differs from the applied hash and a gate refused
-      # the window's restart. 72 hours spans a weekend plus a refused Monday, and still pages a
-      # gate that refuses every window.
-      - alert: K3sConfigRestartPending
-        expr: homelab_k3s_restart_pending{host="daniel-box"} == 1
-        for: 72h
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: a k3s config change has waited 72 hours for a restart.'
-          description: >-
-            homelab-k3s-restart has refused to restart k3s.service on daniel-box at every window
-            for 72 hours. Read `journalctl -u homelab-k3s-restart -p notice` for the refusing
-            gate, which is a Longhorn volume, a node, CoreDNS, a SUC run, a Flux promotion, or an
-            unreadable API.
       # k3s serves the kubelet from its own process, so the kubelet job's process_start_time_seconds
       # is k3s.service's start (test_metric_drop_regexes.py keeps it on the server node). A unit
       # restart under Restart=always never reads failed, so the start time is the only signal.
       # `max by (instance)` strips the node labels, whose SUC plan hash changes at each upgrade.
-      # Three `unless` arms remove the planned starts:
-      # - homelab-k3s-restart records last_success after k3s is back, within the unit's
-      #   TimeoutStartSec of 420 s.
+      # Two `unless` arms remove the planned starts:
       # - A boot starts k3s within 300 s: daniel-box's slowest start in 21 days read 126 s. A wider
       #   window would hide a crash in the minutes after a boot.
       # - A SUC upgrade changes git_version, so a version absent an hour ago is an upgrade.
-      # `for: 7m` outlasts the planned restart's lag: the unit's 300 s poll plus one 60 s node
-      # scrape. An unplanned start still fires within 10 minutes, after one kubelet scrape and
+      # `for: 7m` outlasts the gap between the kubelet's and the node exporter's first scrape after a
+      # boot. An unplanned start still fires within 10 minutes, after one kubelet scrape and
       # the hold. The hour window keeps it firing long enough to be read. A second restart drops
       # the series and restarts the hold, so `keep_firing_for` carries a fired alert across it and
       # past a warning's `group_wait`.
       - alert: K3sUnplannedRestart
         expr: >-
           time() - max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"}) < 3600
-          unless on (instance)
-            (
-              max by (instance) (homelab_k3s_restart_last_success_timestamp_seconds{host="daniel-box"})
-              - on (instance) max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"})
-            ) >= 0 <= 420
           unless on (instance)
             (
               max by (instance) (process_start_time_seconds{job="kubernetes-kubelet", instance="daniel-box"})
@@ -179,26 +138,9 @@ groups:
           severity: warning
           service: daniel-box
         annotations:
-          summary: 'daniel-box: k3s restarted outside homelab-k3s-restart, a boot and an upgrade.'
+          summary: 'daniel-box: k3s restarted outside a boot and an upgrade.'
           description: >-
-            k3s.service on daniel-box started {{ $value | humanizeDuration }} ago, and no
-            homelab-k3s-restart run, boot or upgrade explains it. Read `journalctl -u k3s -p
+            k3s.service on daniel-box started {{ $value | humanizeDuration }} ago, and no boot or
+            upgrade explains it. A restart by hand fires this too. Read `journalctl -u k3s -p
             warning` on daniel-box for the exit.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sunplannedrestart
-      # daniel-box alone has a term: daniel-server ships no k3s-restart component, and a term for it
-      # would fire at once.
-      # `absent()` keeps the equality matcher's label, so the alert carries `host`.
-      - alert: K3sConfigRestartMetricsAbsent
-        expr: absent(homelab_k3s_restart_failed{host="daniel-box"})
-        for: 1h
-        labels:
-          severity: warning
-          service: daniel-box
-        annotations:
-          summary: 'daniel-box: homelab-k3s-restart has written no metrics in an hour.'
-          description: >-
-            No homelab_k3s_restart_failed series carries host="daniel-box", so either the unit's
-            textfile never reached Prometheus or the timer stopped. Read `systemctl list-timers
-            homelab-k3s-restart.timer` and `journalctl -u homelab-k3s-restart -p notice` on
-            daniel-box.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#k3sconfigrestartmetricsabsent

@@ -7,8 +7,9 @@ Three callers share this stdlib-only script, shipped as `/usr/lib/homelab/k3s_ga
   server  a system-upgrade-controller (SUC) Plan's `prepare` container on daniel-box. It polls
           until every check passes, then exits 0 and the upgrade container runs.
   agent   the agent Plan's `prepare` on daniel-server. It first waits for the server Plan.
-  host    `homelab-k3s-restart`, which runs the same storage, node and CoreDNS checks once,
-          plus two checks of its own: no SUC run in progress and no Flux promotion in flight.
+  host    the operator, before restarting k3s or upgrading a node by hand. It runs the same
+          storage, node and CoreDNS checks once, plus two checks of its own: no SUC run in
+          progress and no Flux promotion in flight.
 
 Every check refuses. A read error, a missing member, an empty list and a malformed document each
 read as a refusal, never as a pass (failure class 3, an empty read taken as clean). The only
@@ -22,8 +23,8 @@ Exit codes: 0 every check passed; 1 a check refused (single pass) or refused unt
 elapsed; 2 a usage error.
 
 Usage:
-    k3s_gates.py server --host-root /host
-    k3s_gates.py agent  --host-root /host
+    k3s_gates.py server
+    k3s_gates.py agent
     k3s_gates.py host   --server https://127.0.0.1:6443 --token-file F --ca-file F
 """
 
@@ -91,9 +92,6 @@ _SOURCE_PATHS = {
     "OCIRepository": "/apis/source.toolkit.fluxcd.io/v1/namespaces/{ns}/ocirepositories/{name}",
     "GitRepository": "/apis/source.toolkit.fluxcd.io/v1/namespaces/{ns}/gitrepositories/{name}",
 }
-
-# ── host files, read under `--host-root` ─────────────────────────────────────────────────────
-RESTART_MARKER = "/run/homelab-k3s-restart"
 
 _SA_DIR = "/var/run/secrets/kubernetes.io/serviceaccount"
 
@@ -389,21 +387,6 @@ def check_flux_settled(get: Getter, notes: list[str]) -> list[str]:
     return refusals
 
 
-# ── host checks, read under --host-root ──────────────────────────────────────────────────────
-
-
-def check_restart_marker(root: str) -> list[str]:
-    """Refuse while `homelab-k3s-restart` runs: systemd creates its RuntimeDirectory first."""
-    marker = os.path.join(root, RESTART_MARKER.lstrip("/"))
-    try:
-        os.stat(marker)
-    except FileNotFoundError:
-        return []
-    except OSError as exc:
-        return [f"cannot look for {RESTART_MARKER}: {exc}"]
-    return [f"{RESTART_MARKER} exists: homelab-k3s-restart is running"]
-
-
 # ── the modes ────────────────────────────────────────────────────────────────────────────────
 
 Check = tuple[str, Callable[[], list[str]]]
@@ -412,12 +395,11 @@ Check = tuple[str, Callable[[], list[str]]]
 def checks_for(
     mode: str,
     get: Getter,
-    root: str,
     version: str | None,
     now: Callable[[], datetime],
     notes: list[str],
 ) -> list[Check]:
-    """The ordered checks of one mode. Host mode skips the marker."""
+    """The ordered checks of one mode."""
     storage: list[Check] = [
         ("volumes", lambda: check_volumes(get)),
         ("backups", lambda: check_backups(get)),
@@ -425,18 +407,12 @@ def checks_for(
         ("coredns", lambda: check_coredns(get)),
     ]
     guard: Check = ("server restart", lambda: check_server_restart(get, now()))
-    marker: Check = ("restart marker", lambda: check_restart_marker(root))
     if mode == "server":
-        return [
-            *storage,
-            marker,
-            guard,
-        ]
+        return [*storage, guard]
     if mode == "agent":
         return [
             ("server plan", lambda: check_server_plan_done(get, version)),
             *storage,
-            marker,
             guard,
         ]
     if mode == "host":
@@ -503,9 +479,6 @@ def _default_server() -> str:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("mode", choices=("server", "agent", "host"))
-    parser.add_argument(
-        "--host-root", default="/host", help="where the node's / is mounted"
-    )
     parser.add_argument("--server", default=_default_server(), help="API server URL")
     parser.add_argument("--token-file", default=f"{_SA_DIR}/token")
     parser.add_argument("--ca-file", default=f"{_SA_DIR}/ca.crt")
@@ -536,7 +509,6 @@ def main(argv: list[str] | None = None) -> int:
     checks = checks_for(
         args.mode,
         api,
-        args.host_root,
         os.environ.get("SYSTEM_UPGRADE_PLAN_LATEST_VERSION"),
         lambda: datetime.now(timezone.utc),
         notes,
