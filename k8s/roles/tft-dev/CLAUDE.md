@@ -23,6 +23,3 @@ within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use 
   same icons as the live one, and the edge's default burst refuses some of them on a first visit.
 - `probe.py health tft-dev` finds no workload and skips. The verification is the page loading
   at `tft-dev.local.<domain>`.
-- The route works only while ufw on daniel-box admits the port from the cluster (the `ufw:`
-  rules in `hosts/components/tft-dev/component.yml`). A 504 from Traefik with the unit active
-  is that rule, not the page.

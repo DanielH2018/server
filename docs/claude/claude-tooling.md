@@ -356,10 +356,9 @@ rather than a repo file. `scripts/diagnostics/ui_mcp.sh` launches it.
 
 The wrapper supplies all three.
 
-- **DNS.** This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve to
-  the cluster edge from a shell. The wrapper passes Chrome `--host-resolver-rules` pinned to
-  the MetalLB ingress VIP — the browser equivalent of the `curl --resolve` pin
-  `lib/observability.py`'s `k8s_endpoint` documents.
+- **The address.** The wrapper passes Chrome `--host-resolver-rules` pinned to the MetalLB
+  ingress VIP, so a page load needs no DNS. It is the browser equivalent of the `curl --resolve`
+  pin `lib/observability.py`'s `k8s_endpoint` documents.
 - **Auth.** Every `*.local.<domain>` route is Authelia `one_factor`, so the context loads a
   session cookie minted by `uv run python scripts/diagnostics/ui_login.py`. That login sets
   `keepMeLoggedIn`. Without it the session config's `inactivity: '5m'`

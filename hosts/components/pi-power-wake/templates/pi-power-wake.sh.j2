@@ -53,7 +53,7 @@ FAILED=0
 
 usage() { awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; }
 
-# The `<4>` marks a journal warning, which homelab-pi-journal-warnings copies to Loki.
+# The `<4>` marks a journal warning, which homelab-log-forwarder sends to Loki.
 warn() { echo "<4>$*" >&2; }
 
 # Warns once per new message about a subject, not once per tick.

@@ -2,7 +2,7 @@
 #
 # /etc/resolv.conf names 127.0.0.1 and nothing else, so a dead forwarder takes the node's DNS with
 # it, and the seconds of a restart are seconds with no DNS. The file is pi-resolver's template,
-# loaded through `component: pi-resolver` so the two hosts cannot fork it.
+# loaded through `component: pi-resolver` so no host forks it.
 #
 # A rebuilt host starts with the systemd-resolved stub symlink. dpkg replaces the link with the file
 # in step 5 of hosts/bootstrap-host.sh, the unit starts in the same step, and step 6 refuses to stop
@@ -31,9 +31,3 @@ defaults:
   common_resolver_nameservers: "{{ k3s_node_dns_upstreams }}"
   common_resolver_options: "{{ k3s_node_dns_options }}"
   common_resolver_timeout: "{{ k3s_node_dns_timeout }}"
-# Pod-to-host traffic meets UFW's default-deny INPUT. The second rule admits the other node's
-# scrape, because flannel masquerades pod traffic outside the pod CIDR.
-ufw:
-  rules:
-    - {id: coredns-host-metrics-pods, spec: "allow from {{ k3s_pod_cidr }} to any port {{ k8s_node_dns_metrics_port }} proto tcp"}
-    - {id: coredns-host-metrics-agent, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port {{ k8s_node_dns_metrics_port }} proto tcp"}

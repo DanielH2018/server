@@ -1,6 +1,6 @@
 """`reconcile`'s hold for a lost run that left no verdict status naming its form (#7876).
 
-`settle` holds a T that changes a snapshot role or a forward-only tag without a reset, and
+`settle` holds a T that gives a snapshot role a new version or changes a forward-only tag without a reset, and
 `reconcile` must write the same hold when the lost run's `homelab/promote-verdict` status is
 missing or names another digest. Each test runs `promote.decide` on the #7863 lost-settle tags
 over the fake forge, carries its step outputs through `promote.yml`'s job outputs into the

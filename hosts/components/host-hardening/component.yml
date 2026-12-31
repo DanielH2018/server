@@ -32,8 +32,7 @@
 # component's. 53homelab-keep-conffiles sets `--force-confold` for every apt run on the host.
 # Without a force-conf option, unattended-upgrade skips any package whose conffile would prompt,
 # which includes base-files and kmod once the line arm edits theirs. The option keeps the edited
-# file. A caller's own `--force-confnew`, such as bootstrap's log2ram install, is still answered
-# without a prompt.
+# file. A caller's own `--force-confnew` is still answered without a prompt.
 depends:
   - auditd
   - debsums

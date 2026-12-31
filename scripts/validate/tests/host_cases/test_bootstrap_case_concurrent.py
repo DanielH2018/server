@@ -25,9 +25,8 @@ def _green_output(item: case.Planned) -> tuple[str, str]:
     packages = ("homelab-tools", "homelab-updater", f"homelab-{item.host}")
     debs = " ".join(f"/tmp/w/debs/{p}_0.1+gabc_all.deb" for p in packages)
     calls = f"install -y {debs}\n"
-    simulated = (*packages, "log2ram") if item.host == "daniel-pi0" else packages
     stdout = f"{item.marker}\n" + "".join(
-        f"Inst {p} (0.1+gabc local-deb [all])\n" for p in simulated
+        f"Inst {p} (0.1+gabc local-deb [all])\n" for p in packages
     )
     return stdout, calls
 
