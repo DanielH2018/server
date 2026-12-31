@@ -1,4 +1,4 @@
-"""karakeep's manifests: the app, its headless Chrome, its search index, the time-tagger and the archive pruner."""
+"""karakeep's manifests: the app, its headless Chrome, its search index and two CronJobs."""
 
 from renderer.builders import edge, workload
 from renderer.builders.payload import role_scripts
@@ -39,9 +39,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "configmap.yaml": configmaps(ctx),
         "cronjob-archive-pruner.yaml": [archive_pruner_cronjob(ctx)],
+        "cronjob-time-tagger.yaml": [time_tagger_cronjob(ctx)],
         "deployment-chrome.yaml": [chrome_deployment(ctx)],
         "deployment-meilisearch.yaml": [meilisearch_deployment(ctx)],
-        "deployment-time-tagger.yaml": [time_tagger_deployment(ctx)],
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": [
             *edge.default_ingressroutes(ctx, extra_middlewares=["csp-karakeep"]),
@@ -219,7 +219,7 @@ def _deployment(
     volumes: list[Manifest],
     init: Manifest | None = None,
 ) -> Manifest:
-    """One of the role's four Deployments, each a single container on daniel-server."""
+    """One of the role's three Deployments, each a single container on daniel-server."""
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -243,19 +243,25 @@ def _deployment(
     }
 
 
-def archive_pruner_cronjob(ctx: Context) -> Manifest:
-    command = [
-        "python3",
-        "/script/karakeep_archive_pruner.py",
-        f"--delete-days={ctx['karakeep_k8s_pruner_delete_days']}",
-        f"--max-deletes={ctx['karakeep_k8s_pruner_max_deletes']}",
-        f"--connect-budget-seconds={ctx['karakeep_k8s_pruner_connect_budget_seconds']}",
-        *(f"--auto-tag={tag}" for tag in ctx["karakeep_k8s_pruner_auto_tags"]),
-        # Without --apply a run only logs, so each gate run is a dry-run report.
-        *(["--apply"] if ctx["karakeep_k8s_pruner_apply"] else []),
-    ]
+def _cronjob(
+    ctx: Context,
+    name: str,
+    configmap: str,
+    command: list[str],
+    resources: Manifest,
+    schedule: str,
+    deadline_seconds: int,
+    ttl_seconds: int,
+) -> Manifest:
+    """A CronJob that runs a script of the role's `configmap` against the app's REST API.
+
+    The container is `name` without its `karakeep-` prefix, and `command` reads the script
+    under `/script`.
+    """
+    container_name = name.removeprefix("karakeep-")
+    volume = f"{container_name}-script"
     container = {
-        "name": "archive-pruner",
+        "name": container_name,
         # A stdlib-only script: nothing installs at start, so the root filesystem stays
         # read-only.
         "image": ctx["k8s_python_image"],
@@ -272,49 +278,33 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(
             non_root=True, run_as_user=1000, run_as_group=1000
         ),
-        "volumeMounts": [
-            {"name": "archive-pruner-script", "mountPath": "/script", "readOnly": True}
-        ],
-        "resources": workload.container_resources(
-            cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
-        ),
+        "volumeMounts": [{"name": volume, "mountPath": "/script", "readOnly": True}],
+        "resources": resources,
     }
     pod = {
         "restartPolicy": "Never",
         **workload.pod_shell("homelab-best-effort"),
         "containers": [container],
-        "volumes": [
-            {
-                "name": "archive-pruner-script",
-                "configMap": {"name": "karakeep-archive-pruner"},
-            }
-        ],
+        "volumes": [{"name": volume, "configMap": {"name": configmap}}],
     }
-    labels = {"app": "karakeep-archive-pruner", "netpol-baseline": "enforced"}
+    labels = {"app": name, "netpol-baseline": "enforced"}
     return {
         "apiVersion": "batch/v1",
         "kind": "CronJob",
-        "metadata": {
-            "name": "karakeep-archive-pruner",
-            "namespace": ctx["k8s_namespace"],
-        },
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
         "spec": {
-            "schedule": ctx["karakeep_k8s_pruner_schedule"],
+            "schedule": schedule,
             "timeZone": ctx["tz"],
-            # Forbid stops a scheduled run starting under the deploy gate's
-            # out-of-schedule Job.
+            # Forbid starts no run while the last one runs, the deploy gate's
+            # out-of-schedule Job included.
             "concurrencyPolicy": "Forbid",
             "startingDeadlineSeconds": 600,
             "successfulJobsHistoryLimit": 3,
             "failedJobsHistoryLimit": 3,
             "jobTemplate": {
                 "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "karakeep_k8s_pruner_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "karakeep_k8s_pruner_job_ttl_seconds"
-                    ],
+                    "activeDeadlineSeconds": deadline_seconds,
+                    "ttlSecondsAfterFinished": ttl_seconds,
                     # A run recomputes its list, so the second one only finishes the first.
                     "backoffLimit": 1,
                     "template": {"metadata": {"labels": labels}, "spec": pod},
@@ -322,6 +312,44 @@ def archive_pruner_cronjob(ctx: Context) -> Manifest:
             },
         },
     }
+
+
+def archive_pruner_cronjob(ctx: Context) -> Manifest:
+    return _cronjob(
+        ctx,
+        "karakeep-archive-pruner",
+        configmap="karakeep-archive-pruner",
+        command=[
+            "python3",
+            "/script/karakeep_archive_pruner.py",
+            f"--delete-days={ctx['karakeep_k8s_pruner_delete_days']}",
+            f"--max-deletes={ctx['karakeep_k8s_pruner_max_deletes']}",
+            f"--connect-budget-seconds={ctx['karakeep_k8s_pruner_connect_budget_seconds']}",
+            *(f"--auto-tag={tag}" for tag in ctx["karakeep_k8s_pruner_auto_tags"]),
+            # Without --apply a run only logs, so each gate run is a dry-run report.
+            *(["--apply"] if ctx["karakeep_k8s_pruner_apply"] else []),
+        ],
+        resources=workload.container_resources(
+            cpu_limit="250m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
+        ),
+        schedule=ctx["karakeep_k8s_pruner_schedule"],
+        deadline_seconds=ctx["karakeep_k8s_pruner_deadline_seconds"],
+        ttl_seconds=ctx["karakeep_k8s_pruner_job_ttl_seconds"],
+    )
+
+
+def time_tagger_cronjob(ctx: Context) -> Manifest:
+    # The name ends in `-tagger`, which `homelab:cronjob_service:info` strips to the role.
+    return _cronjob(
+        ctx,
+        "karakeep-tagger",
+        configmap="karakeep-time-tagger",
+        command=["python3", "/script/karakeep_time_tagger.py"],
+        resources=_resources(ctx, "tagger_"),
+        schedule=ctx["karakeep_k8s_tagger_schedule"],
+        deadline_seconds=ctx["karakeep_k8s_tagger_deadline_seconds"],
+        ttl_seconds=ctx["karakeep_k8s_tagger_job_ttl_seconds"],
+    )
 
 
 def chrome_deployment(ctx: Context) -> Manifest:
@@ -413,84 +441,6 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             # memory limit.
             {"name": "meilisearch-tmp", "emptyDir": {}},
         ],
-    )
-
-
-def time_tagger_deployment(ctx: Context) -> Manifest:
-    port = ctx["container_item"]["port"]
-    # DECIDED: a plain (non-subPath) ConfigMap mount under a re-exec loop, so an edited script
-    # takes effect after kubelet syncs, with no rollout.
-    run = (
-        # `fatal:` is a pattern the WorkloadLogErrors alert counts. At one run per 120s a
-        # dead key passes its hourly threshold, and a short karakeep outage does not.
-        "while true; do "
-        "if python /script/karakeep_time_tagger.py; "
-        "then touch /tmp/healthy; sleep 3600; "
-        "else echo 'fatal: reading-time run failed, retrying in 2 minutes' >&2; "
-        "touch /tmp/healthy; sleep 120; fi; done"
-    )
-    # /tmp/healthy is touched after every attempt, failed or not, so only a hung run restarts
-    # the container. The longest sleep is 3600s, so <4500 leaves a run 900s.
-    healthy = (
-        "import os,sys,time; "
-        "sys.exit(0 if time.time()-os.stat('/tmp/healthy').st_mtime<4500 else 1)"
-    )
-    container = {
-        "name": "time-tagger",
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["sh", "-c", run],
-        # The loop writes /tmp/healthy and nothing else.
-        "securityContext": workload.hardened_security_context(
-            non_root=True,
-            run_as_user=1000,
-            run_as_group=1000,
-        ),
-        "env": [
-            {"name": "TZ", "value": ctx["tz"]},
-            {
-                "name": "KARAKEEP_API_URL",
-                "value": f"http://karakeep:{port}/api/v1",
-            },
-            _secret_env("KARAKEEP_API_KEY", "KARAKEEP_PYTHON_API_KEY"),
-        ],
-        "volumeMounts": [
-            {"name": "time-tagger-script", "mountPath": "/script", "readOnly": True},
-            {"name": "time-tagger-tmp", "mountPath": "/tmp"},
-        ],
-        "livenessProbe": {
-            "exec": {"command": ["python3", "-c", healthy]},
-            "initialDelaySeconds": 600,
-            "periodSeconds": 60,
-        },
-        "resources": _resources(ctx, "tagger_"),
-    }
-    return _deployment(
-        ctx,
-        "karakeep-time-tagger",
-        "RollingUpdate",
-        {"netpol-baseline": "enforced"},
-        container,
-        [
-            {
-                "name": "time-tagger-script",
-                "configMap": {"name": "karakeep-time-tagger"},
-            },
-            {"name": "time-tagger-tmp", "emptyDir": {}},
-        ],
-        # A start gate: a run that starts before karakeep answers fails and logs a `fatal:`
-        # line.
-        init=_wait_container(
-            ctx,
-            "wait-for-karakeep",
-            "import socket, time\n"
-            "while True:\n"
-            "    try:\n"
-            f'        socket.create_connection(("karakeep", {port}), 5).close()\n'
-            "        break\n"
-            "    except OSError:\n"
-            "        time.sleep(5)\n",
-        ),
     )
 
 

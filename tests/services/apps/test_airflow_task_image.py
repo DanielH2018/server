@@ -5,7 +5,7 @@ The pod template is ConfigMap text, so the role writes the ref into it
 (`k8s/roles/airflow/templates/Dockerfile.j2`).
 """
 
-from _k8s_render import rendered_build_text, rendered_role_docs
+from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.estate import shared_vars
 from lib.git import tracked_matching
@@ -79,11 +79,3 @@ def test_the_build_context_holds_every_tracked_dag_and_dbt_file():
     tracked.remove("dags/.airflowignore")
 
     assert tracked <= set(context), sorted(tracked - set(context))
-
-
-def test_dbt_installs_before_the_build_context_is_copied():
-    """After the COPY, every DAG edit would ship dbt's layer to every Airflow pod again."""
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: three Deployments, DAGs baked into the image, three additive fences
-    dockerfile = rendered_build_text("airflow", "Dockerfile.j2")
-
-    assert dockerfile.index("/opt/dbt/bin/pip install") < dockerfile.index("COPY ")

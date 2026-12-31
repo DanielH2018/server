@@ -2,9 +2,6 @@
 # 5 minutes as sys_user and reads the root filesystem's ext4 errors_count from sysfs. A card has no
 # SMART, so that count is its first sign of failure. It persists until fsck clears it.
 #
-# daniel-pi0 does not list this component: its pi-heartbeats check reads the same counter beside
-# log2ram's mount and its rotated logs, which no other host has.
-#
 # The script sources the library `check-lib` ships, so a host lists both.
 files:
   - {src: templates/sd-card-health.sh.j2, dst: /usr/lib/homelab/sd-card-health, mode: "0755"}

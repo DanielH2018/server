@@ -107,14 +107,12 @@ def read_jellyfin_plugins(d: dict) -> list[dict[str, str]]:
     return plugins
 
 
-def render_jellyfin_plugins(image: str, plugins: list[dict[str, str]]) -> str:
-    """The Jellyfin image tag and the plugin pins.
+def render_jellyfin_plugins(plugins: list[dict[str, str]]) -> str:
+    """The plugin pins.
 
     Args:
-        image: `jellyfin_k8s_image`, a tag with an optional `@sha256:` digest.
         plugins: `read_jellyfin_plugins` output.
     """
-    tag = image.split("@")[0]
     rows = [
         [
             p["name"],
@@ -123,14 +121,12 @@ def render_jellyfin_plugins(image: str, plugins: list[dict[str, str]]) -> str:
         ]
         for p in plugins
     ]
-    return f"Jellyfin image (`jellyfin_k8s_image`): `{tag}`.\n\n" + _table(
-        ["Plugin", "Pinned version", "`targetAbi`"], rows
-    )
+    return _table(["Plugin", "Pinned version", "`targetAbi`"], rows)
 
 
 def _jellyfin_plugin_pins() -> tuple[str, list[str]]:
     d = Estate().role_vars(JELLYFIN_ROLE)
-    return render_jellyfin_plugins(d["jellyfin_k8s_image"], read_jellyfin_plugins(d)), [
+    return render_jellyfin_plugins(read_jellyfin_plugins(d)), [
         _rel(JELLYFIN_ROLE / "defaults" / "main.yml")
     ]
 

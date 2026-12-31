@@ -7,7 +7,7 @@ picks the nodes itself.
 
 import ast
 import sys
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from pathlib import Path
 
 
@@ -15,7 +15,9 @@ class UnresolvedImport(ValueError):
     """A shipped script imports a name no shipped file and no standard-library module holds."""
 
 
-def closure(script: Path, roots: Sequence[Path] = ()) -> dict[str, Path]:
+def closure(
+    script: Path, roots: Sequence[Path] = (), installed: Collection[str] = ()
+) -> dict[str, Path]:
     """`script` and every file a run of it imports, each under the path it must sit at beside it.
 
     `script` comes first, under its own name. An import resolves in `script`'s directory, then
@@ -25,12 +27,14 @@ def closure(script: Path, roots: Sequence[Path] = ()) -> dict[str, Path]:
     Args:
         script: The script to follow.
         roots: Further directories to resolve imports in, in order.
+        installed: The top-level packages the script finds installed where it runs.
 
     Raises:
-        UnresolvedImport: An import names neither the standard library nor a file under the
-            directories, or is relative.
+        UnresolvedImport: An import names neither the standard library, an installed package nor
+            a file under the directories, or is relative.
     """
     dirs = [script.parent, *roots]
+    supplied = {*sys.stdlib_module_names, *installed}
     found = {script.name: script}
     todo = [script]
     while todo:
@@ -39,7 +43,7 @@ def closure(script: Path, roots: Sequence[Path] = ()) -> dict[str, Path]:
             for name in names or [""]:
                 root, files = files_run(module, [name], dirs) or (path, [])
                 if module.startswith("\0") or not (
-                    files or module.partition(".")[0] in sys.stdlib_module_names
+                    files or module.partition(".")[0] in supplied
                 ):
                     dotted = f"{module}.{name}".strip(".").rpartition("\0")[2]
                     raise UnresolvedImport(

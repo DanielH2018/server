@@ -21,14 +21,6 @@ homelab_mcp_source_dirs:
 image_builder_builds:
   - image_builder_name: homelab-mcp
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
-    # Raw files, not templates: app.py embeds PromQL whose {{...}} braces Jinja would eat.
-    image_builder_context_files:
-      "{{ role_file('files/app.py') }}": app.py
-      "{{ role_file('files/safe_reads.py') }}": safe_reads.py
-      "{{ role_file('files/k8s_reads.py') }}": k8s_reads.py
-      "{{ role_file('files/refusing_server.py') }}": refusing_server.py
-      # Outside this role: an edit moves the content tag, so promote rebuilds the image.
-      "{{ repo_file('scripts/lib/obs_api.py') }}": obs_api.py
 
 render_secrets:
   - name: homelab-mcp-secrets

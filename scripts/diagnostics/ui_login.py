@@ -7,9 +7,9 @@ for two reasons this script exists to solve:
   1. Every `*.local.<domain>` route sits behind Authelia's `one_factor` policy
      (`k8s/roles/authelia/templates/config/configuration.yml.j2`), so an unauthenticated
      browser sees the login portal instead of the app.
-  2. This host's resolver bypasses the LAN DNS, so `.local.<domain>` does not resolve
-     to the cluster edge from a shell here. Same trap `observability.k8s_endpoint` documents;
-     the browser needs Chromium's `--host-resolver-rules`, which `ui_mcp.sh` supplies.
+  2. The browser pins `.local.<domain>` to the cluster edge, so a page load needs no DNS, as
+     `observability.k8s_endpoint` does for curl. The pin is Chromium's
+     `--host-resolver-rules`, which `ui_mcp.sh` supplies.
 
 Rather than drive the login form in a browser, this posts straight to Authelia's
 first-factor API and converts the returned session cookie into the JSON shape
