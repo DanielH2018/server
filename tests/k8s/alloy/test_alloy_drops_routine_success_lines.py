@@ -64,7 +64,7 @@ def _lapi(request: str, status: int) -> str:
 def _waf_skip(level: str = "info") -> str:
     return (
         f'time="2026-11-19T07:58:46-06:00" level={level} msg="203.0.113.7 is allowlisted by '
-        "203.0.113.7 from home-ips (home), skipping WAF "
+        "203.0.113.7 from remote-ips (authenticated session seen 2026-11-16), skipping WAF "
         'processing" module=acquisition.appsec name=k8s-traefik-appsec '
         "request_uuid=2a17cbdb-d681-445f-8b10-bb2c709d3d88 type=appsec"
     )

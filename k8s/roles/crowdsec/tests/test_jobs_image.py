@@ -3,7 +3,8 @@
 The other tests run the modules under the repo's interpreter. These run them where the pod
 does: in `k8s_python_image`, with the rendered `/jobs` volume mounted read-only,
 the root filesystem read-only, and every capability dropped, as `builder_lib/engine.py:deployment`
-runs the sidecar. Every module answers `--help`. The real `cscli`,
+runs the sidecar. The AppSec verify runs end to end against a stub `cscli`, and every other
+module answers `--help`. The real `cscli`,
 copied out of the CrowdSec image as the `jobs-cscli` initContainer copies it, must run in the
 python image too, which is the linkage this test checks.
 
@@ -39,6 +40,7 @@ import subprocess
 import time
 
 import pytest
+from lib.proc_testing import write_exec
 from lib.estate import shared_vars
 from _jobs_layout import crowdsec_pod, write_jobs_dir
 from _k8s_render import render_role_template, rendered_role_docs
@@ -51,6 +53,14 @@ from renderer.template_filters.secret_stubs import stub_vars
 JOB_LOG_PROPERTY = "job_log"
 
 _DOCKER_TIMEOUT_S = 300
+_STUB_CSCLI = """#!/bin/sh
+case "$1" in
+  lapi) exit 0 ;;
+  appsec-configs) echo '{"appsec-configs": [{"name": "c", "status": "enabled"}]}' ;;
+  appsec-rules) echo '{"appsec-rules": [{"name": "r", "status": "enabled"}, {"name": "s", "status": "enabled"}]}' ;;
+  *) exit 2 ;;
+esac
+"""
 
 
 @pytest.fixture(scope="module")
@@ -124,11 +134,20 @@ def jobs(tmp_path):
 
 
 @pytest.mark.image
-def test_every_module_answers_help_in_the_jobs_image(docker, jobs, tmp_path):
+def test_the_appsec_verify_runs_in_the_jobs_image_against_a_stub_cscli(
+    docker, jobs, tmp_path
+):
     tools = tmp_path / "tools"
     tools.mkdir()
+    write_exec(tools / "cscli", _STUB_CSCLI)
+    proc = _run_in_jobs_image(docker, jobs, tools, "python3", "/jobs/appsec_verify.py")
+    assert (proc.returncode, proc.stdout) == (
+        0,
+        "1 appsec-configs enabled, 2 enabled rules loaded\n",
+    ), proc.stderr
     for script in (
         "crowdsec_jobs.py",
+        "remote_allowlist.py",
         "bouncer_prune.py",
         "home_allowlist.py",
         "home_ips_discover.py",
@@ -192,12 +211,19 @@ def _seed_etc(etc) -> None:
         for doc in docs
         if doc["metadata"]["name"] == "crowdsec-config"
     ]
+    enrich = etc / "parsers" / "s02-enrich"
+    enrich.mkdir(parents=True)
     # Modes set rather than left to the umask: root with every capability dropped reads these
     # through `other` bits.
-    etc.chmod(0o755)
-    for name in ("acquis.yaml", "profiles.yaml"):
-        (etc / name).write_text(seed[name])
-        (etc / name).chmod(0o644)
+    for directory in (etc, etc / "parsers", enrich):
+        directory.chmod(0o755)
+    for name, directory in (
+        ("acquis.yaml", etc),
+        ("profiles.yaml", etc),
+        ("whitelist.yaml", enrich),
+    ):
+        (directory / name).write_text(seed[name])
+        (directory / name).chmod(0o644)
 
 
 def _lapi_machines() -> set[str]:
@@ -295,7 +321,7 @@ def test_the_lapi_register_init_runs_against_a_fresh_database_with_no_lapi(
         allowlists = {name for (name,) in db.execute("select name from allow_lists")}
     finally:
         db.close()
-    assert allowlists == {"home-ips"}
+    assert allowlists == {"home-ips", "remote-ips"}
     record_property(
         JOB_LOG_PROPERTY,
         f"image: {CROWDSEC_IMAGE}\n"

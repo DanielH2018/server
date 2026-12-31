@@ -27,6 +27,8 @@ _NEEDED: dict[str, tuple[int | None, dict[str, str]]] = {
     "crowdsec": (
         8080,
         {
+            "authelia": "authelia's crowdsec-agent sidecar carries its pod's label. Refused, it "
+            "crash-loops, authelia goes unready and every single sign-on route goes down",
             "traefik-precheck": "the precheck Job holds `traefik` until it reaches the LAPI",
         },
     ),
@@ -113,9 +115,17 @@ FENCE_PROPERTIES = (
         ),
         select=_fences,
         offence=_missing_callers,
-        red=("netpol-baseline", _fence("crowdsec", 8080, "traefik")),
-        green=("netpol-baseline", _fence("crowdsec", 8080, "traefik-precheck")),
-        more_red=(("netpol-baseline", _fence("crowdsec", 7422, "traefik-precheck")),),
+        red=("netpol-baseline", _fence("crowdsec", 8080, "traefik-precheck")),
+        green=(
+            "netpol-baseline",
+            _fence("crowdsec", 8080, "authelia", "traefik-precheck"),
+        ),
+        more_red=(
+            (
+                "netpol-baseline",
+                _fence("crowdsec", 7422, "authelia", "traefik-precheck"),
+            ),
+        ),
         min_matches=len(_NEEDED),
         must_find=frozenset(_NEEDED),
     ),

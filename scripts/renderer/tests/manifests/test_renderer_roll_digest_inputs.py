@@ -27,7 +27,7 @@ def _append(name: str):
 # A moved key in each role's Secrets, and an edited ConfigMap where its pod mounts one.
 CHANGES = {
     "crowdsec-key": ("crowdsec", _rotate("crowdsec_k8s_agent_password")),
-    "crowdsec-configmap": ("crowdsec", _append("files/home_allowlist.py")),
+    "crowdsec-configmap": ("crowdsec", _append("files/remote_allowlist.py")),
     "pihole-key": ("pihole", _rotate("pihole_password")),
     "pihole-configmap": ("pihole", _append("templates/config/pihole-dnsmasq.conf.j2")),
     "qbittorrent-key": ("qbittorrent", _rotate("wireguard_interface_private_key")),

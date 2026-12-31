@@ -46,8 +46,8 @@ auto-deploy path rather than by adding a bypass.
 not fail loudly against the gate: it gets a redirect and keeps reporting success. Each such route is
 on an allow-list with a written reason.
 
-**A sidecar inherits its pod's network identity.** A container added to the Authelia pod arrives
-at other services as `app=authelia`.
+**A sidecar inherits its pod's network identity.** The CrowdSec agent inside the Authelia pod
+arrives at other services as `app=authelia`.
 
 **Its storage encryption key is a pinned secret.** Rotating it is a documented DANGER procedure, not
 part of the automatic rotation tier.

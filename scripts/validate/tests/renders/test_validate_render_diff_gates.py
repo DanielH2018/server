@@ -115,15 +115,8 @@ def test_an_inventory_edit_counts_both_roles_it_moves(
     match = re.search(r"  - name: bento-pdf\n(?:    .*\n|\s*#.*\n)+", text)
     assert match, "the inventory has no bento-pdf entry"
     entry = match.group(0)
-    # The hostname moves the app's route, and the tier moves Authelia's two_factor rule.
-    edits = {
-        'hostname: "bento-pdf"': 'hostname: "pdf"',
-        "auth_tier: one_factor": "auth_tier: two_factor",
-    }
-    edited = entry
-    for old, new in edits.items():
-        assert old in entry
-        edited = edited.replace(old, new)
+    assert 'hostname: "bento-pdf"' in entry
+    edited = entry.replace('hostname: "bento-pdf"', 'hostname: "pdf"')
     (tmp_path / SERVICES).write_text(text.replace(entry, edited, 1))
     head = gate.snapshot(tmp_path, tmp_path / "out", ROLES)
     assert gate.counted(head_snapshot, head) == {"bento-pdf", "authelia"}

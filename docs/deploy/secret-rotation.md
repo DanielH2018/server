@@ -286,7 +286,7 @@ A dated secret is one on a tier with a reminder. `internal` and `ignore` have no
 |---|---|
 | `authelia_password`, `authelia_claude_password`, `authelia_agent_password`, `authelia_claude_unix_password` | [Authelia user passwords](#authelia-user-passwords-mint-the-digest-then-store-both) |
 | `authelia_claude_totp_secret` | The last paragraph of [Authelia user passwords](#authelia-user-passwords-mint-the-digest-then-store-both) |
-| `grafana_oidc_client_secret`, `headlamp_oidc_client_secret` | [OIDC client secrets](#oidc-client-secrets-mint-the-digest-then-store-both) |
+| `grafana_oidc_client_secret`, `headlamp_oidc_client_secret`, `qui_oidc_client_secret` | [OIDC client secrets](#oidc-client-secrets-mint-the-digest-then-store-both) |
 | `authelia_secret`, `authelia_oidc_hmac_secret`, `authelia_oidc_rsa_key_content`, `calendar_1`, `calendar_2` | [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) |
 | `homelab_mcp_token`, `livesync_db_password`, `livesync_sync_token` | A new random value, land it, then set it on every client that [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) names |
 | `calendar_4` | The address of the gist that holds the Obsidian calendar. Store the new address and land it |
@@ -379,42 +379,47 @@ Examples:
   `/etc/homelab/mqtt-agent.json` on both hosts, so set it in the same PR as its hash.
 - **CrowdSec bouncer keys** (`crowdsec_k8s_bouncer_api_key`, the cluster edge's — the only
   bouncer) and the agent password
-  (`crowdsec_k8s_agent_password`, shared by the traefik sidecar agent and the `crowdsec-verify` machine).
+  (`crowdsec_k8s_agent_password`, shared by the traefik and authelia sidecar agents and the `crowdsec-verify` machine).
   The single LAPI lives in the cluster. Bouncer registration is DECLARATIVE —
   the engine reads `BOUNCER_KEY_*` from its env rather than running `cscli`. Agent
   registration is not: the LAPI pod's `lapi-register` initContainer runs `cscli machines add`
   on every pod start, and adds a machine only when it is absent. It passes no
   `--force` and has no update path. A deleted machine comes back only when the engine pod next
   starts.
-  Flux owns the `crowdsec` and `traefik` roles, and no local script applies them.
+  Flux owns the `crowdsec`, `traefik` and `authelia` roles, and no local script applies them.
   For either value, take the steps of *Rotating a value the cluster reads*, above, up to the open
   PR. Then follow the value's own steps below, and land the PR with `land.sh`, without `--tags`.
-  Flux applies both roles, and the `checksum/restart` annotation the renderer stamps
-  rolls each pod that reads the key, the sidecar included (`docs/deploy/flux-deploy-plane.md`, *Restart
+  Flux applies all three roles, and the `checksum/restart` annotation the renderer stamps
+  rolls each pod that reads the key, the sidecars included (`docs/deploy/flux-deploy-plane.md`, *Restart
   triggers*).
 
-    - **The bouncer key: land it.** The registered name is `k8straefik_<digest>`, where the digest
-      is of the key's ciphertext, so a rotated key takes a new name and the image entrypoint
-      registers it at the new engine pod's start. The serving Traefik pod's own row keeps the old
-      key valid until Traefik rolls.
-        1. Land the PR.
+    - **The bouncer key: wait, then land.** At each engine start the image entrypoint registers
+      the key under the name `k8straefik`, and only when no row has that exact name. It never
+      updates a row that exists.
+        1. Once the PR is open, list the rows:
+           `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`.
+           While a row is named exactly `k8straefik`, wait. The hourly bouncer prune removes it
+           within two hours of an engine start.
+        1. Land the PR. The new engine pod registers the new key as `k8straefik`. The serving
+           Traefik pod's own row, `k8straefik@<pod IP>`, keeps the old key valid until Traefik
+           rolls.
         1. Check that Traefik rolls within 60 minutes of that engine start. After that, the prune
-           can remove the new key's row, because the key has never pulled. If the roll stalls,
-           restart the CrowdSec pod before Traefik rolls, so that the engine registers the key
-           again.
+           can remove the new `k8straefik` row, because the new key has never pulled. If the
+           roll stalls, restart the CrowdSec pod before Traefik rolls, so that the engine
+           registers the new key again.
 
-      The old key stays valid until the prune removes its rows, within two hours of the Traefik
-      roll. To revoke a leaked old key at once, list the rows after Traefik has rolled, and delete
-      the old name:
-      `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli bouncers list`, then
-      `cscli bouncers delete <old name>`. The bouncer-prune section of
+      **Do not delete the row to save the wait.** `cscli bouncers delete k8straefik` also deletes
+      the `k8straefik@<pod IP>` row of the serving Traefik pod, so every route answers 403 until
+      Traefik rolls. The one reason to accept that outage is to revoke a leaked old key at once.
+      Without the delete, the old key stays valid until the prune removes the old pods' rows,
+      within two hours of the Traefik roll. The bouncer-prune section of
       `k8s/roles/crowdsec/CLAUDE.md` has the mechanism.
 
     - **The agent password: delete the machines, then land.** `lapi-register` never updates a
       machine that exists, so a rotation that skips the deletes leaves every machine on the old
       password. Once the PR is open, run one `cscli machines delete <name>` per machine. There are
-      two: `k8s-traefik-agent` and `crowdsec-verify`. The landing restarts
-      the traefik pod, because the renderer stamps a restart checksum on each
+      three: `k8s-traefik-agent`, `k8s-authelia-agent` and `crowdsec-verify`. The landing restarts
+      the traefik and authelia pods, because the renderer stamps a restart checksum on each
       workload that reads a Secret of its own render. That restart is what rotates them:
       `AGENT_PASSWORD` arrives through a `secretKeyRef`, and env resolves once at pod start, so
       only a new pod reads the new value. Expect the agents to fail their LAPI login from the
@@ -423,9 +428,9 @@ Examples:
       engine pod. The agents converge without help: each sidecar restarts its agent inside the
       container until registration lands.
 
-  **What a rejected bouncer key does.** While no bouncer row holds the new key, the LAPI rejects
-  it. The bouncer sends its LAPI key to AppSec too,
-  because `traefik_k8s_bouncer_settings` sets no `crowdsecAppsecKey`.
+  **What a rejected bouncer key does.** While a row named `k8straefik` holds the old key, the LAPI
+  rejects the new one. The bouncer sends its LAPI key to AppSec too,
+  because `k8s/roles/traefik/builder_lib/middlewares.py` sets no `crowdsecAppsecKey`.
   AppSec checks that key against the LAPI and answers 401, and the bouncer turns any AppSec
   answer other than 200 or 500 into a 403. The plugin's `bouncer.go` at
   `traefik_k8s_bouncer_plugin_version` has this, and so does CrowdSec's AppSec
@@ -444,6 +449,7 @@ Examples:
     1. Confirm both. `gh variable get DEPLOY_HOLD -R DanielH2018/server` names the failed commit,
        and `uv run python scripts/diagnostics/probe.py flux` ends `PROBE-VERDICT: ok`, so
        `traefik` is Ready at the commit `prod` serves.
+    1. List the rows as above, and wait until none is named exactly `k8straefik`.
     1. If the failed `traefik-precheck-*` Job still exists after the reset, delete it. Flux never
        re-runs a failed Job under the same name.
     1. Clear the hold, then dispatch the promote workflow for the master tip:
@@ -565,9 +571,9 @@ changed.
 
 ### OIDC client secrets — mint the digest, then store both
 
-The `grafana` and `headlamp` clients each have two SOPS keys: the plaintext, which the app
+The `grafana`, `headlamp` and `qui` clients each have two SOPS keys: the plaintext, which the app
 reads, and `<key>_hash`, the pbkdf2 digest Authelia reads. The keys are
-`grafana_oidc_client_secret` and `headlamp_oidc_client_secret`. The
+`grafana_oidc_client_secret`, `headlamp_oidc_client_secret` and `qui_oidc_client_secret`. The
 procedure is **operator-only**, because it decrypts. Below, `KEY` stands for one of those names.
 
 1. Set a new plaintext:

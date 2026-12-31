@@ -10,7 +10,7 @@ the secrets' ciphertext finds it with `secrets_dir_of`.
 Typical usage example, in a template or a role default:
 
     {{ role_file('files/app.py') }}
-    {{ role_file('files/crowdsec-profiles.yaml', role='crowdsec') }}
+    {{ role_file('files/crowdsec-whitelist.yaml', role='crowdsec') }}
     {{ repo_file('hosts/lib/host_lib.py') }}
 """
 

@@ -434,7 +434,7 @@ EDGE_PROPERTIES = (
                 },
             ),
             (
-                "traefik",
+                "jupyterlab",
                 {"spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}}},
             ),
             (
@@ -569,7 +569,7 @@ EDGE_PROPERTIES = (
         reason=(
             "The plugin's default is 600, so an unset key starts the ticker too. The "
             "`DECIDED: no usage-metrics ticker` comment in traefik's "
-            "defaults/main.yml has the ruling."
+            "builder_lib/middlewares.py has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_metrics_ticker_offence,
@@ -582,7 +582,7 @@ EDGE_PROPERTIES = (
         name="a-crowdsec-outage-pages-before-the-edge-closes",
         reason=(
             "The bouncer answers 403 on every route after updateMaxFailure missed polls, one a "
-            "minute. The `DECIDED:` comment in traefik's defaults/main.yml has the ruling."
+            "minute. The `DECIDED:` comment in traefik's builder_lib/middlewares.py has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_outage_wait_offence,
