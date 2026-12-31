@@ -1,0 +1,79 @@
+# The Pi's four heartbeats. Each script runs as a oneshot service on a timer, as sys_user. No unit
+# loads a credential.
+#
+# - homelab-pi-sd-health, every 5 minutes: the root filesystem's ext4 errors_count, the
+#   rotated-log integrity verdict and the log2ram mount, written to pi-sd-health.prom in
+#   node_exporter's textfile directory, where CheckFailed reads it.
+# - homelab-pi-gz-integrity, daily at 01:40: `gzip -t` over every rotated log, written as the
+#   verdict the SD-health heartbeat reads. It alerts nothing itself.
+# - homelab-pi-watchdog-health, every 5 minutes: watchdog.service's state, written to
+#   pi-watchdog-health.prom, where PiWatchdogFailed reads it. It reports a stopped daemon and never
+#   starts one. For a day after the daemon reboots the board it reports the daemon's reason, which
+#   homelab-pi-watchdog-log keeps on the SD card.
+# - homelab-pi-audit-health, every 5 minutes: auditd.service's state and the time of the last
+#   write to audit.log, written to pi-audit-health.prom, where PiAuditFailed reads it. Its unit
+#   takes the `adm` group to read the log. It reports a suspended auditd and never restarts one.
+#
+# Beside them, one log copier: homelab-pi-journal-warnings, every minute, appends the journal's
+# new warning-and-above lines to /var/log/pi-health/journal.log, which homelab-log-forwarder
+# ships to Loki. The journal sits on log2ram's tmpfs, so a hard reboot erases it and Loki keeps the copy.
+# The copier's ExecStartPost= runs pi-journal-warnings-health, which writes
+# pi-journal-warnings-health.prom every 5 minutes, where CheckNotReporting reads it.
+defaults:
+  # Both roots: log2ram sync corruption shows in /var/hdd.log (SD copy), not /var/log (RAM tmpfs).
+  optimize_pi_gz_integrity_roots:
+    - /var/log
+    - /var/hdd.log
+  # A glob matching nothing passes gzip -t, so the sweep needs a minimum file count.
+  optimize_pi_gz_integrity_min_files: 40
+  # Under /var/lib, not /var/log: log2ram's tmpfs loses the verdict on reboot.
+  optimize_pi_gz_integrity_state_file: /var/lib/pi-health/gz-integrity.state
+  # Longer than the daily period (tolerates one missed run), shorter than two.
+  optimize_pi_gz_integrity_max_age_h: 26
+files:
+  - {src: templates/pi-sd-health.sh.j2, dst: /usr/lib/homelab/pi-sd-health, mode: "0755"}
+  - {src: templates/pi-gz-integrity.sh.j2, dst: /usr/lib/homelab/pi-gz-integrity, mode: "0755"}
+  - {src: templates/pi-watchdog-health.sh.j2, dst: /usr/lib/homelab/pi-watchdog-health, mode: "0755"}
+  - {src: templates/pi-audit-health.sh.j2, dst: /usr/lib/homelab/pi-audit-health, mode: "0755"}
+  - {src: templates/pi-journal-warnings-health.sh.j2, dst: /usr/lib/homelab/pi-journal-warnings-health, mode: "0755"}
+  - {shared: homelab-check-lib.sh, dst: /usr/lib/homelab/homelab-check-lib.sh}
+  # A plain file at the path optimize_pi wrote, so dpkg takes it over on unpack.
+  - {src: templates/pi-health.logrotate.j2, dst: /etc/logrotate.d/pi-health}
+  - {src: units/homelab-pi-sd-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-sd-health.service}
+  - {src: units/homelab-pi-gz-integrity.service.j2, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.service}
+  - {src: units/homelab-pi-gz-integrity.timer, dst: /usr/lib/systemd/system/homelab-pi-gz-integrity.timer}
+  - {src: units/homelab-pi-watchdog-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-health.service}
+  - {src: units/homelab-pi-watchdog-log.service.j2, dst: /usr/lib/systemd/system/homelab-pi-watchdog-log.service}
+  - {src: units/homelab-pi-audit-health.service.j2, dst: /usr/lib/systemd/system/homelab-pi-audit-health.service}
+  - {src: units/homelab-pi-journal-warnings.service.j2, dst: /usr/lib/systemd/system/homelab-pi-journal-warnings.service}
+enable:
+  homelab-pi-sd-health.timer: timers.target
+  homelab-pi-gz-integrity.timer: timers.target
+  homelab-pi-watchdog-health.timer: timers.target
+  homelab-pi-watchdog-log.service: multi-user.target
+  homelab-pi-audit-health.timer: timers.target
+  homelab-pi-journal-warnings.timer: timers.target
+checks:
+  pi-sd-health:
+    timer: homelab-pi-sd-health.timer
+    on_calendar: "*:0/5"
+    severity: critical
+    about: Watches the SD card. Down means ext4 errors, a bad log rotation or /var/log off its tmpfs. /var/log/pi-health/health.log names which.
+  pi-watchdog-health:
+    timer: homelab-pi-watchdog-health.timer
+    on_calendar: "*:0/5"
+    own_rule: PiWatchdogFailed
+    about: Watches the watchdog daemon. Down means it is stopped, or it rebooted the board in the last day.
+  pi-audit-health:
+    timer: homelab-pi-audit-health.timer
+    on_calendar: "*:0/5"
+    own_rule: PiAuditFailed
+    about: Watches auditd and its log.
+  # The copier runs every minute, so a hard reboot loses at most the last minute of warnings plus
+  # homelab-log-forwarder's 15s batch wait. The verdict is written every 5 minutes, so the deadline
+  # is two of those writes plus 300s.
+  pi-journal-warnings-health:
+    timer: homelab-pi-journal-warnings.timer
+    on_calendar: "*:*:00"
+    deadline_s: 900
+    about: Copies the journal's warnings to Loki, where a hard reboot cannot erase them.

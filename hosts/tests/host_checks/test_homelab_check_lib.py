@@ -2,7 +2,7 @@
 
 ADR-0026 records the decision. The
 library carries `write_check_textfile` (M3's atomic write) and the three helpers moved from
-kuma-push-lib.sh. The check-lib component ships it, and every consumer sources
+kuma-push-lib.sh. The check-lib and pi-heartbeats components ship it, and every consumer sources
 it with a failing guard instead of skipping silently.
 """
 

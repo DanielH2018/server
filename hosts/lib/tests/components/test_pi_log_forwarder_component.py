@@ -1,8 +1,7 @@
 """The rendered `pi-log-forwarder` component: the Pi's rsyslogd that pushes its logs to Loki.
 
 The behaviour cases run the rendered configuration and the shipped helper in a real rsyslogd, with
-the Pi's paths moved under a scratch directory, an HTTP server standing in for Loki and files
-standing in for the journal. They skip
+the Pi's paths moved under a scratch directory and an HTTP server standing in for Loki. They skip
 where rsyslogd is not installed. rsyslogd runs from a copy, because Ubuntu's AppArmor profile
 attaches to /usr/sbin/rsyslogd and refuses a configuration under a scratch directory.
 
@@ -26,10 +25,7 @@ import _host_packages
 import leakguard
 import pytest
 
-from lib import yaml_fast
-from lib.json_types import as_object, as_object_list
 from lib.proc_testing import write_exec
-from lib.repo_paths import REPO
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
@@ -37,7 +33,6 @@ CONFIG = "/usr/lib/homelab/homelab-log-forwarder.conf"
 PUSH = "/usr/lib/homelab/log-forwarder-push"
 HOST_LOGS = "/var/log/pi-health"
 AUDIT_LOGS = "/var/log/audit"
-RULES = REPO / "k8s/roles/loki-homelab/files/rules/homelab-logs.yaml"
 RSYSLOGD = shutil.which("rsyslogd", path="/usr/sbin:/sbin:/usr/bin")
 needs_rsyslogd = pytest.mark.skipif(
     RSYSLOGD is None, reason="rsyslogd is not installed"
@@ -104,11 +99,10 @@ class Pi:
     def __init__(self, root: Path, package: host_mode.Package):
         self.root = root
         self.loki = Loki([])
-        for name in ("state", "health", "audit", "journal"):
+        for name in ("state", "health", "audit"):
             (root / name).mkdir(parents=True)
         self.health = root / "health/health.log"
         self.audit = root / "audit/audit.log"
-        self.journal = root / "journal"
         write_exec(root / "push", _text(package, PUSH))
         # A bare `logger` would write to this host's journal.
         (root / "bin").mkdir()
@@ -122,7 +116,7 @@ class Pi:
         self.config = _text(package, CONFIG)
         self.daemon: subprocess.Popen | None = None
 
-    def start(self, statuses: list[int] | None = None, mark_every: int = 1800) -> None:
+    def start(self, statuses: list[int] | None = None) -> None:
         assert RSYSLOGD
         self.loki = Loki(statuses or [])
         text = re.sub(
@@ -141,20 +135,6 @@ class Pi:
             r'(minDequeueBatchSize\.timeout)="\d+"', r'\1="200"', text
         )
         assert batched == 1
-        text, marks = re.subn(r'interval="\d+"', f'interval="{mark_every}"', text)
-        assert marks == 1
-        # imjournal reads only this host's journal. It hands rsyslog a message with its tag, which
-        # ends in a colon, and its severity apart, as imfile does.
-        text, journals = re.subn(
-            r'module\(load="imjournal"[^)]*\)',
-            "\n".join(
-                f'input(type="imfile" file="{self.journal / severity}" tag="kernel:"'
-                f' severity="{severity}")'
-                for severity in ("err", "notice")
-            ),
-            text,
-        )
-        assert journals == 1
         assert re.findall(r"https?://[^/]+", text) == [
             self.loki.url.partition("/loki")[0]
         ]
@@ -191,7 +171,7 @@ def pi(tmp_path, package) -> Iterator[Pi]:
 @needs_rsyslogd
 def test_a_host_log_line_takes_the_time_it_starts_with_and_its_file_as_a_label(pi):
     now = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
-    line = f'{now.isoformat()} daniel-pi0 homelab-updater: status=up a "quoted" back\\slash\ttab'
+    line = f'{now.isoformat()} daniel-pi0 pi-sd-health: status=up a "quoted" back\\slash\ttab'
     before = time.time()
     pi.health.write_text(f"{line}\nno time on this one\n")
     pi.start()
@@ -270,44 +250,6 @@ def test_a_restart_resumes_where_the_last_run_stopped(pi):
     pi.start()
     _wait_for(lambda: bool(pi.loki.entries), "the second line")
     assert [line.split()[-1] for line in pi.loki.lines()] == ["second"]
-
-
-def oom_search() -> str:
-    """The text HostOutOfMemoryKill looks for in daniel-pi0's journal lines."""
-    doc = as_object(yaml_fast.safe_load(RULES.read_text()), RULES.name)
-    [expr] = [
-        rule["expr"]
-        for group in as_object_list(doc["groups"], "groups")
-        for rule in as_object_list(group["rules"], "rules")
-        if rule.get("alert") == "HostOutOfMemoryKill"
-    ]
-    [text] = re.findall(r'machine="daniel-pi0"[^}]*} \|= "([^"]+)"', str(expr))
-    return text
-
-
-@needs_rsyslogd
-def test_a_kernel_oom_kill_in_the_journal_reads_as_the_alert_searches_for_it(pi):
-    (pi.journal / "notice").write_text("a notice stays on the Pi\n")
-    (pi.journal / "err").write_text(
-        "Out of memory: Killed process 812 (python3) total-vm:96kB\n"
-    )
-    pi.start()
-    _wait_for(lambda: bool(pi.loki.entries), "the kill")
-    [(labels, _, line)] = pi.loki.entries
-    assert labels == {
-        "job": "syslog",
-        "machine": "daniel-pi0",
-        "filename": f"{pi.health.parent}/journal.log",
-    }
-    assert oom_search() in line
-
-
-@needs_rsyslogd
-def test_a_quiet_pi_still_sends_a_line(pi):
-    """LokiPiLogsSilent fires after 3 hours with no line."""
-    pi.start(mark_every=1)
-    _wait_for(lambda: bool(pi.loki.entries), "the forwarder's own line")
-    assert pi.loki.lines()[0].endswith("rsyslogd: homelab-log-forwarder is running")
 
 
 def test_the_unit_runs_without_root_or_a_capability_and_ships_enabled(package):

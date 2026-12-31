@@ -1,9 +1,10 @@
-# Shipped by homelab-daniel-pi0 (hosts/components/pi-log-forwarder); edits here are overwritten.
+# Shipped by homelab-daniel-pi0 (hosts/components/pi-heartbeats); edits here are overwritten.
 #
 # `create`, NOT `copytruncate`. The log shipper holds the file open and tracks a byte offset;
 # truncating in place leaves that offset past the new end, so it silently ships nothing until
 # the offset happens to be passed again. Renaming and creating a fresh inode is the rotation a
-# glob-based tailer handles correctly.
+# glob-based tailer handles correctly. /var/log is log2ram's tmpfs, and these logs grow slowly, so
+# the cap is precautionary, not load-bearing.
 /var/log/pi-health/*.log {
   daily
   rotate 1

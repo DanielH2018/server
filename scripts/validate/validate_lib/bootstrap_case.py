@@ -141,9 +141,12 @@ PHASE = re.compile(r"^bootstrap-host: .+ took \d+s$", re.MULTILINE)
 def simulation_problems(host: str, stdout: str) -> list[str]:
     """Each package step 5 must install that apt's simulation in `stdout` does not.
 
-    The three homelab packages, on every host.
+    The three homelab packages on every host, and on the Pi the log2ram its package depends on,
+    which apt resolves from Ubuntu's archive.
     """
     want = ["homelab-tools", "homelab-updater", f"homelab-{host}"]
+    if host == "daniel-pi0":
+        want.append("log2ram")
     return [
         f"apt's simulation installs no {package}"
         for package in want

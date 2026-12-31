@@ -2,7 +2,7 @@
 """The container case for disarming a timer (H3.8b), which stops it with no reboot.
 
 `scripts/validate/host_package_cases.py` runs it after the by-hand case. It installs the real Pi
-package by hand, then upgrades to one that drops one timer's enable link, and reconcile
+package by hand, then upgrades to one that drops one heartbeat timer's enable link, and reconcile
 step 1 stops a timer whose link the new manifest dropped.
 """
 

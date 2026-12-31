@@ -193,7 +193,7 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=290,
+        min_matches=303,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -233,13 +233,13 @@ ROWS = (
         ),
         red=(
             Subject(
-                "sd-card-health.timer", "hosts/components/sd-card-health/component.yml"
+                "pi-sd-health.timer", "hosts/components/pi-heartbeats/component.yml"
             ),
         ),
         green=(
             Subject(
-                "homelab-sd-card-health.timer",
-                "hosts/components/sd-card-health/component.yml",
+                "homelab-pi-sd-health.timer",
+                "hosts/components/pi-heartbeats/component.yml",
             ),
         ),
         must_find=frozenset(
@@ -247,8 +247,10 @@ ROWS = (
                 "homelab-updater.service",
                 "homelab-updater.timer",
                 "homelab-reconcile.service",
-                "homelab-sd-card-health.timer",
-                "homelab-crowdsec-probe.timer",
+                "homelab-pi-sd-health.timer",
+                "homelab-pi-gz-integrity.timer",
+                "homelab-pi-watchdog-health.timer",
+                "homelab-pi-audit-health.timer",
             }
         ),
     ),

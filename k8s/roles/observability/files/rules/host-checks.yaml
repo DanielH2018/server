@@ -599,6 +599,37 @@ groups:
             up and serves no success timestamp. The runbook lists what leaves it stale.
           runbook_url: https://docs.daniel-hunter.com/deploy/host-packages/
       # The daniel-pi0 verdicts that need a hold, each the `own_rule` of its check.
+      # `for` outlasts the stop an initial_setup apply holds on purpose; wd_keepalive keeps the
+      # watchdog meanwhile.
+      - alert: PiWatchdogFailed
+        expr: homelab_check_success{check="pi-watchdog-health",origin="daniel-pi0"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi0
+        annotations:
+          summary: 'daniel-pi0: the watchdog daemon is stopped, or it rebooted the board.'
+          description: >-
+            Either watchdog.service on daniel-pi0 has not been active for 30 minutes, or the daemon
+            rebooted the board in the last day. Run `grep watchdog-health
+            /var/log/pi-health/health.log | tail -1` on daniel-pi0 to read which, and the reason.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piwatchdogfailed
+      # A suspended auditd keeps its unit active, so the producer reads audit.log's age. `for`
+      # outlasts a boot:
+      # log2ram restores the log with its old mtime and the Pi has no clock until NTP answers.
+      - alert: PiAuditFailed
+        expr: homelab_check_success{check="pi-audit-health",origin="daniel-pi0"} == 0
+        for: 30m
+        labels:
+          severity: warning
+          service: daniel-pi0
+        annotations:
+          summary: 'daniel-pi0: auditd is not writing its log.'
+          description: >-
+            pi-audit-health on daniel-pi0 has read status=down for 30 minutes: auditd.service is not
+            active, or /var/log/audit/audit.log has had no write for an hour. Read
+            `df -m /var/log` on daniel-pi0, then run `sudo systemctl restart auditd`.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#piauditfailed
       # `for` spans two runs of the check, so a restart of the VPN between them pages nobody.
       - alert: PiWireguardFailed
         expr: homelab_check_success{check="pi-wireguard",origin="daniel-pi0"} == 0

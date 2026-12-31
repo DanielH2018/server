@@ -1,0 +1,19 @@
+# Shipped by homelab-daniel-pi0. Started by homelab-pi-gz-integrity.timer.
+[Unit]
+Description=Check every rotated log on the Pi with gzip -t
+# A second failure inside the interval is the last try, and leaves the unit failed.
+StartLimitIntervalSec=10min
+StartLimitBurst=2
+
+[Service]
+Restart=on-failure
+RestartSec=1min
+Type=oneshot
+# This host's journald stores notice and above (MaxLevelStore=notice), so stdout logs at notice.
+SyslogLevel=notice
+User={{ sys_user }}
+ExecStart=/usr/lib/homelab/pi-gz-integrity
+# The sweep prints its verdict line on every run, and the cron piped it to this tag.
+SyslogIdentifier=pi-gz-integrity
+LogsDirectory=pi-health
+StateDirectory=pi-health

@@ -4,7 +4,7 @@
 # powers them on again when mains returns before their UPS is empty. The Pi and the router are on
 # another UPS, so the Pi stays up and watches a device that has no battery.
 #
-# The script sources the homelab-check-lib.sh that check-lib ships in this package. It reads
+# The script sources the homelab-check-lib.sh that pi-heartbeats ships in this package. It reads
 # no secret. The Pi learns the nodes' hardware addresses itself, and they never enter this repo.
 defaults:
   # The bedroom Nest Hub Max, on a wall socket with no battery. Its lease is reserved

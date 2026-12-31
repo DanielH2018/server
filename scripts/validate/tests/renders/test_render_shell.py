@@ -50,7 +50,7 @@ def test_discover_templates_finds_the_known_set():
     names = {str(p.relative_to(v.REPO)) for p in v.discover_templates()}
     assert {
         "k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2",
-        "hosts/components/pi-power-wake/templates/pi-power-wake.sh.j2",
+        "hosts/components/pi-heartbeats/templates/pi-sd-health.sh.j2",
     } <= names
 
 
@@ -85,9 +85,9 @@ def test_role_defaults_reach_the_render_context():
 def test_component_defaults_and_host_reach_the_render_context():
     # A component has no role defaults file: its defaults are component.yml's `defaults:` map, and
     # its host is the one whose package lists it.
-    path = v.COMPONENTS / "pi-power-wake" / "templates" / "pi-power-wake.sh.j2"
+    path = v.COMPONENTS / "pi-heartbeats" / "templates" / "pi-sd-health.sh.j2"
     ctx = v.template_context(path)
-    assert ctx["pi_power_wake_signal_ip"]
+    assert ctx["optimize_pi_gz_integrity_state_file"].startswith("/var/lib/")
     assert ctx["server_ip"] == host_vars("daniel-pi0")["server_ip"]
 
 

@@ -1,7 +1,0 @@
-# systemd feeds the Pi's hardware watchdog, a chip that resets a hung board. A hung kernel or a hung
-# systemd stops the feed, and the chip resets the board. There is no daemon and no load test.
-#
-# systemd reads the setting at boot and on each daemon-reload. To check it on a Pi, read
-# /sys/class/watchdog/watchdog0/state, which prints `active`, and `timeout`, which prints `300`.
-files:
-  - {src: templates/60-homelab-watchdog.conf, dst: /usr/lib/systemd/system.conf.d/60-homelab-watchdog.conf}
