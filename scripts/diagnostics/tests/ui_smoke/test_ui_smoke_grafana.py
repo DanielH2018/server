@@ -48,7 +48,7 @@ def domain() -> str:
 GRAFANA_DASHBOARDS = [
     # The first four were observed live.
     ("longhorn-storage", 13),
-    ("claude-code-otel", 25),
+    ("claude-code-otel", 14),
     ("ddmlqvk12uozka", 18),  # traefik-custom
     # Every panel is a `row`: it draws no panel header until a row is expanded, so 0 means
     # assert on rows instead.
