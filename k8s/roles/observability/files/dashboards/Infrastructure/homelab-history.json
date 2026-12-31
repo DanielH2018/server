@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Daily rollups from the Warehouse datasource, which Airflow loads each night from Prometheus, Home Assistant and Claude Code's telemetry (k8s/roles/airflow/CLAUDE.md). Prometheus keeps about three weeks and Home Assistant one; these panels keep every day since each DAG began. Volume figures are filesystem usage of mounted claims, from kubelet, not Longhorn's actual size. A day runs from 6 PM to 6 PM Central (7 PM in summer).",
+  "description": "Daily rollups from the Warehouse datasource, which Airflow loads each night from Prometheus, the edge's logs, GitHub and Claude Code's telemetry (k8s/roles/airflow/CLAUDE.md). Prometheus keeps about three weeks; these panels keep every day since each DAG began. Volume figures are filesystem usage of mounted claims, from kubelet, not Longhorn's actual size. A day runs from 6 PM to 6 PM Central (7 PM in summer).",
   "editable": true,
   "id": null,
   "panels": [
@@ -101,7 +101,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "WITH d AS (\n  SELECT 1 AS n, day, value AS v FROM claude.usage_daily WHERE metric = 'cost_usd'\n  UNION ALL SELECT 2, day, kwh FROM prom.ups_energy_daily\n  UNION ALL SELECT 3, day, (lead(value) OVER (PARTITION BY wwn ORDER BY day) - value) * 512000 / 1e12\n    FROM smart.attribute_daily WHERE attribute = 'data_units_written'\n  UNION ALL SELECT 4, day, value FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 5, day, CASE WHEN detail LIKE '5%' THEN value ELSE 0 END FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 6, day, value FROM edge.counts_daily WHERE metric IN ('crowdsec_overflows', 'appsec_blocks')\n  UNION ALL SELECT 7, day, n FROM dns.counts_daily WHERE kind = 'total' AND key = 'queries'\n  UNION ALL SELECT 8, day, n FROM github.counts_daily WHERE metric = 'prs_merged'\n  UNION ALL SELECT 9, day, seconds / 3600.0 FROM github.counts_daily WHERE metric = 'ci_runs' AND detail <> 'cancelled'\n  UNION ALL SELECT 10, day, avg FROM ha.sensor_daily\n    WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND coalesce(unavailable_s, 0) <= 14400\n), newest AS (\n  SELECT n, max(day) AS day FROM d WHERE v IS NOT NULL AND day < current_date GROUP BY n\n), weeks AS (\n  SELECT d.n, (newest.day - d.day) / 7 AS back,\n    CASE WHEN d.n = 10 THEN avg(d.v) ELSE sum(d.v) END AS v\n  FROM d JOIN newest USING (n)\n  WHERE newest.day >= current_date - 3 AND newest.day - d.day BETWEEN 0 AND 34\n  GROUP BY 1, 2\n), topics (n, topic) AS (\n  VALUES (1, 'Claude spend, list price (USD)'), (2, 'UPS energy (kWh)'),\n    (3, 'Disk writes, both servers (TB)'), (4, 'Web requests'),\n    (5, 'Server errors, by route and before the app'), (6, 'CrowdSec rule hits'),\n    (7, 'DNS queries'), (8, 'PRs merged'), (9, 'Actions run time (hours)'),\n    (10, 'Bedroom CO2, mean (ppm)')\n), t AS (\n  SELECT topics.n, topics.topic,\n    max(weeks.v) FILTER (WHERE weeks.back = 0) AS last7,\n    percentile_cont(0.5) WITHIN GROUP (ORDER BY weeks.v) FILTER (WHERE weeks.back BETWEEN 1 AND 4) AS usual\n  FROM topics LEFT JOIN weeks USING (n)\n  GROUP BY 1, 2\n)\nSELECT topic AS \"Topic\", round(last7::numeric, 1) AS \"Last 7 days\", round(usual::numeric, 1) AS \"Usual week\",\n  round((100 * (last7 - usual) / nullif(usual, 0))::numeric, 0) AS \"Change\"\nFROM t ORDER BY n",
+          "rawSql": "WITH d AS (\n  SELECT 1 AS n, day, value AS v FROM claude.usage_daily WHERE metric = 'cost_usd'\n  UNION ALL SELECT 2, day, avg * 24 / 1000 FROM prom.series_daily WHERE metric = 'ups_load_w'\n  UNION ALL SELECT 3, day, (lead(value) OVER (PARTITION BY wwn ORDER BY day) - value) * 512000 / 1e12\n    FROM smart.attribute_daily WHERE attribute = 'data_units_written'\n  UNION ALL SELECT 4, day, value FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 5, day, CASE WHEN detail LIKE '5%' THEN value ELSE 0 END FROM edge.counts_daily WHERE metric = 'entrypoint_requests'\n  UNION ALL SELECT 6, day, value FROM edge.counts_daily WHERE metric IN ('crowdsec_overflows', 'appsec_blocks')\n  UNION ALL SELECT 7, day, n FROM dns.counts_daily WHERE kind = 'total' AND key = 'queries'\n  UNION ALL SELECT 8, day, n FROM github.counts_daily WHERE metric = 'prs_merged'\n  UNION ALL SELECT 9, day, seconds / 3600.0 FROM github.counts_daily WHERE metric = 'ci_runs' AND detail <> 'cancelled'\n  UNION ALL SELECT 10, day, avg FROM prom.series_daily\n    WHERE metric = 'co2_ppm' AND key = 'sensor.bedroom_airgradient_one_carbon_dioxide'\n      AND coalesce(unavailable_s, 0) <= 14400 AND coalesce(max_gap_s, 0) <= 14400\n), newest AS (\n  SELECT n, max(day) AS day FROM d WHERE v IS NOT NULL AND day < current_date GROUP BY n\n), weeks AS (\n  SELECT d.n, (newest.day - d.day) / 7 AS back,\n    CASE WHEN d.n = 10 THEN avg(d.v) ELSE sum(d.v) END AS v\n  FROM d JOIN newest USING (n)\n  WHERE newest.day >= current_date - 3 AND newest.day - d.day BETWEEN 0 AND 34\n  GROUP BY 1, 2\n), topics (n, topic) AS (\n  VALUES (1, 'Claude spend, list price (USD)'), (2, 'UPS energy (kWh)'),\n    (3, 'Disk writes, both servers (TB)'), (4, 'Web requests'),\n    (5, 'Server errors, by route and before the app'), (6, 'CrowdSec rule hits'),\n    (7, 'DNS queries'), (8, 'PRs merged'), (9, 'Actions run time (hours)'),\n    (10, 'Bedroom CO2, mean (ppm)')\n), t AS (\n  SELECT topics.n, topics.topic,\n    max(weeks.v) FILTER (WHERE weeks.back = 0) AS last7,\n    percentile_cont(0.5) WITHIN GROUP (ORDER BY weeks.v) FILTER (WHERE weeks.back BETWEEN 1 AND 4) AS usual\n  FROM topics LEFT JOIN weeks USING (n)\n  GROUP BY 1, 2\n)\nSELECT topic AS \"Topic\", round(last7::numeric, 1) AS \"Last 7 days\", round(usual::numeric, 1) AS \"Usual week\",\n  round((100 * (last7 - usual) / nullif(usual, 0))::numeric, 0) AS \"Change\"\nFROM t ORDER BY n",
           "refId": "A"
         }
       ],
@@ -251,7 +251,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, host || ' p95' AS metric, p95_c AS value FROM prom.cpu_temp_daily WHERE $__timeFilter(day) UNION ALL SELECT day::timestamptz, host || ' peak', max_c FROM prom.cpu_temp_daily WHERE $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, key || ' p95' AS metric, p95 AS value FROM prom.series_daily WHERE metric = 'cpu_temp_c' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, key || ' peak', \"max\" FROM prom.series_daily WHERE metric = 'cpu_temp_c' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -365,7 +365,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'UPS' AS metric, kwh AS value FROM prom.ups_energy_daily WHERE $__timeFilter(day) UNION ALL SELECT day::timestamptz, replace(replace(entity_id, 'sensor.', ''), '_energy', ''), increase FROM ha.sensor_daily WHERE kind = 'total' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, 'UPS' AS metric, avg * 24 / 1000 AS value FROM prom.series_daily WHERE metric = 'ups_load_w' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, replace(replace(key, 'sensor.', ''), '_energy', ''), value FROM (SELECT day, key, CASE WHEN lag(\"max\") OVER w IS NULL THEN \"max\" - \"min\" WHEN \"max\" < lag(\"max\") OVER w / 2 THEN \"max\" ELSE greatest(\"max\" - lag(\"max\") OVER w, 0) END AS value FROM prom.series_daily WHERE metric = 'energy_kwh' AND \"max\" IS NOT NULL WINDOW w AS (PARTITION BY key ORDER BY day)) e WHERE $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -377,7 +377,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Each room sensor's time-weighted daily mean, from Home Assistant. A day with over four hours missing is left out.",
+      "description": "Each room sensor's daily mean of the minute readings from Home Assistant. A day with over four hours missing is left out.",
       "fieldConfig": {
         "defaults": {
           "unit": "fahrenheit"
@@ -410,7 +410,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, replace(replace(entity_id, 'sensor.', ''), '_temperature', '') AS metric, CASE WHEN unavailable_s > 14400 THEN NULL ELSE avg END AS value FROM ha.sensor_daily WHERE entity_id LIKE '%\\_temperature' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, replace(replace(key, 'sensor.', ''), '_temperature', '') AS metric, CASE WHEN unavailable_s > 14400 OR max_gap_s > 14400 THEN NULL ELSE avg END AS value FROM prom.series_daily WHERE metric = 'temperature_f' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -422,7 +422,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "The bedroom AirGradient's time-weighted daily mean and peak CO2. A day with over four hours missing is left out.",
+      "description": "The bedroom AirGradient's daily mean and peak CO2, from the minute readings in Home Assistant. A day with over four hours missing is left out.",
       "fieldConfig": {
         "defaults": {
           "unit": "ppm"
@@ -455,7 +455,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "SELECT day::timestamptz AS time, 'mean' AS metric, CASE WHEN unavailable_s > 14400 THEN NULL ELSE avg END AS value FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, 'peak', CASE WHEN unavailable_s > 14400 THEN NULL ELSE \"max\" END FROM ha.sensor_daily WHERE entity_id = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) ORDER BY 1",
+          "rawSql": "SELECT day::timestamptz AS time, 'mean' AS metric, CASE WHEN unavailable_s > 14400 OR max_gap_s > 14400 THEN NULL ELSE avg END AS value FROM prom.series_daily WHERE metric = 'co2_ppm' AND key = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) UNION ALL SELECT day::timestamptz, 'peak', CASE WHEN unavailable_s > 14400 OR max_gap_s > 14400 THEN NULL ELSE \"max\" END FROM prom.series_daily WHERE metric = 'co2_ppm' AND key = 'sensor.bedroom_airgradient_one_carbon_dioxide' AND $__timeFilter(day) ORDER BY 1",
           "refId": "A"
         }
       ],
@@ -700,12 +700,86 @@
       "type": "barchart"
     },
     {
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "warehouse"
+      },
+      "description": "Each day's mean download and upload speed on the left axis and ping on the right, from the four speed tests a day. A day with no test is left out.",
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "Mbits"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ping"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 60
+      },
+      "id": 35,
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamptz AS time, CASE metric WHEN 'speed_download_bps' THEN 'download' ELSE 'upload' END AS metric, avg(avg) / 1e6 AS value FROM prom.series_daily WHERE metric IN ('speed_download_bps', 'speed_upload_bps') AND $__timeFilter(day) GROUP BY 1, 2 ORDER BY 1",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "warehouse"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT day::timestamptz AS time, 'ping' AS metric, avg(avg) AS value FROM prom.series_daily WHERE metric = 'speed_ping_ms' AND $__timeFilter(day) GROUP BY 1 ORDER BY 1",
+          "refId": "B"
+        }
+      ],
+      "title": "Internet speed per day",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 60
+        "y": 68
       },
       "id": 34,
       "panels": [],
@@ -734,7 +808,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 61
+        "y": 69
       },
       "id": 12,
       "options": {
@@ -790,7 +864,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 61
+        "y": 69
       },
       "id": 27,
       "options": {
@@ -846,7 +920,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 61
+        "y": 69
       },
       "id": 28,
       "options": {
