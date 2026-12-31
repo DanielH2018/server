@@ -33,7 +33,7 @@ PrivateTmp=yes
 SuccessExitStatus=75
 # The directories, the session's toolchain and its clone, before the lock inside them is taken.
 ExecStartPre=+/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/lib/homelab/claude-triage-setup
-ExecStartPre=/usr/lib/homelab/bin/uv python install --no-bin {{ host_python_version }}
+ExecStartPre=/usr/lib/homelab/bin/uv python install -q --no-bin {{ host_python_version }}
 ExecStart=/usr/bin/flock -n -E 75 {{ pins.state_dir }}/run.lock \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads \
   --python {{ host_python_version }} /opt/claude-triage/claude_triage_run.py %i

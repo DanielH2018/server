@@ -51,16 +51,16 @@ def test_a_loaded_homelab_unit_whose_file_has_gone_is_stopped(node):
 
 
 def test_a_dropped_template_is_not_stopped_and_later_runs_succeed(node):
-    node.unit("homelab-rootq@.service")
+    node.unit("homelab-claude-land@.service")
     settled(node)
-    node.drop("homelab-rootq@.service")
+    node.drop("homelab-claude-land@.service")
 
     for _ in range(2):
         result = node.run()
 
         assert result.returncode == 0, result.stderr
         assert node.actions() == []
-        assert "homelab-rootq@.service" not in node.applied()["units"]
+        assert "homelab-claude-land@.service" not in node.applied()["units"]
 
 
 def test_a_dropped_foreign_unit_whose_file_has_gone_is_stopped_and_not_restarted(node):

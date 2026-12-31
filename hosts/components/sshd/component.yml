@@ -11,6 +11,14 @@
 #
 # Step 4 of hosts/bootstrap-host.sh creates the `ssh-users` group and adds the sys user, because
 # AllowGroups admits only that group and a rebuilt host needs both before sshd reloads.
+#
+# pam_motd builds a welcome text from /etc/update-motd.d at every sign-in, also for
+# `ssh <host> <command>`, which never shows it. The line edit comments that module line out of
+# /etc/pam.d/sshd, a conffile of openssh-server. The `noupdate` line below it stays and shows a
+# static /etc/motd. The line arm never restores a line, so removing the entry leaves the comment
+# sign on each host until someone takes it out by hand.
 files:
   - {src: templates/10-homelab.conf, dst: /etc/ssh/sshd_config.d/10-homelab.conf, activate: "reload:ssh.service"}
   - {src: templates/90-homelab-match.conf.j2, dst: /etc/ssh/sshd_config.d/90-homelab-match.conf, activate: "reload:ssh.service"}
+lines:
+  - {path: /etc/pam.d/sshd, line: "#session    optional     pam_motd.so  motd=/run/motd.dynamic", regexp: '^#?\s*session\s+optional\s+pam_motd\.so\s+motd='}
