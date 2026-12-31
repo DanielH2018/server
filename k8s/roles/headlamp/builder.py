@@ -178,16 +178,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": TMP, "mountPath": "/tmp"},
             {"name": PLUGINS, "mountPath": "/headlamp/plugins", "readOnly": True},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/", "port": port},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),

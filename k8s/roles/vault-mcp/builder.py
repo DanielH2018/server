@@ -198,16 +198,10 @@ def deployment(ctx: Context) -> Manifest:
             vault_mount,
             {"name": "vault-mcp-server-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/health", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 20,
-            "periodSeconds": 30,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/health", "port": port}},
+            live={"tcpSocket": {"port": port}},
+        ),
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),
@@ -242,5 +236,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": SCRIPT, "configMap": {"name": SCRIPT}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

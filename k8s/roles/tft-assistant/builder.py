@@ -57,16 +57,10 @@ def deployment(ctx: Context) -> Manifest:
         # Not the page: it is megabytes, and the kubelet hangs up after 10 KB of an answer,
         # which the server logs as an error each time. /api/health is a few bytes and 503
         # until a page exists.
-        "readinessProbe": {
-            "httpGet": {"path": "/api/health", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/api/health", "port": port}},
+            live={"tcpSocket": {"port": port}},
+        ),
         "volumeMounts": [
             {"name": "tft-assistant-data", "mountPath": "/data", "readOnly": True},
             {"name": "tft-assistant-keep", "mountPath": "/state/keep"},
@@ -123,5 +117,4 @@ def deployment(ctx: Context) -> Manifest:
                 {"name": "tft-assistant-tmp", "emptyDir": {}},
             ],
         },
-        labels={"netpol-baseline": "enforced"},
     )

@@ -196,6 +196,46 @@ def go_heap_cap(mem_limit_mib: int) -> Manifest:
     return {"name": "GOMEMLIMIT", "value": f"{mem_limit_mib * 3 // 4}MiB"}
 
 
+def probes(
+    ready: Manifest,
+    live: Manifest | None = None,
+    startup: Manifest | None = None,
+    start_seconds: int = 300,
+    timeout: int = 5,
+    live_timing: Mapping[str, int] | None = None,
+) -> Manifest:
+    """A container's three health checks, which make it Ready seconds after it first answers.
+
+    The startup check asks every 2 seconds and holds the other two back until it passes, so no
+    check needs a delay that guesses how long the app takes.
+
+    Args:
+        ready: What admits traffic: a probe handler, such as `{"httpGet": {...}}`.
+        live: What a restart would fix, `ready` when None.
+        startup: What tells that the process is up, `ready` when None. A `ready` that waits on
+            another service needs one, because a startup check that fails for `start_seconds`
+            restarts the container.
+        start_seconds: How long the app may take to start.
+        timeout: The seconds each answer may take.
+        live_timing: Liveness fields that differ, such as `{"failureThreshold": 10}`.
+    """
+    return {
+        "startupProbe": {
+            **(startup or ready),
+            "periodSeconds": 2,
+            "timeoutSeconds": timeout,
+            "failureThreshold": start_seconds // 2,
+        },
+        "readinessProbe": {**ready, "periodSeconds": 10, "timeoutSeconds": timeout},
+        "livenessProbe": {
+            **(live or ready),
+            "periodSeconds": 30,
+            "timeoutSeconds": timeout,
+            **(live_timing or {}),
+        },
+    }
+
+
 def container_resources(
     cpu_limit: object,
     mem_limit: object,

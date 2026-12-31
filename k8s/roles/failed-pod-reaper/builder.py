@@ -37,7 +37,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 NAME,
                 namespace,
                 {"REAPER_NAMESPACES": namespace},
-                {"netpol-baseline": "enforced"},
             ),
             *reaper(
                 ctx,
@@ -47,7 +46,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                     "REAPER_JOB_NAMESPACES": " ".join(job_namespaces),
                     "REAPER_NAMESPACES": " ".join(tombstone_namespaces),
                 },
-                {},
             ),
         ],
         "rbac.yaml": [
@@ -64,7 +62,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def reaper(
-    ctx: Context, name: str, namespace: str, env: dict[str, str], labels: dict[str, str]
+    ctx: Context, name: str, namespace: str, env: dict[str, str]
 ) -> list[Manifest]:
     """The ConfigMap that carries the script and the API client, then the CronJob `name` that runs it.
 
@@ -73,7 +71,6 @@ def reaper(
         name: The CronJob's name, and its ConfigMap's, ServiceAccount's and `app` label.
         namespace: The namespace the CronJob runs in.
         env: The namespaces the run reaps, as the script's `REAPER_*` variables.
-        labels: The pod's labels beside `app`.
     """
     return [
         {
@@ -97,7 +94,6 @@ def reaper(
             ttl=ctx["failed_pod_reaper_job_ttl_seconds"],
             # A missed run is not made up: the next one lists the Failed pods again.
             starting_deadline=300,
-            labels=labels,
         ),
     ]
 
