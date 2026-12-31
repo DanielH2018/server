@@ -12,9 +12,10 @@ before it are promoted first. Two things can prevent that:
     and then promotes the serial commit with it.
 `decide` prints which commits a promotion carries in either case.
 
-Once a waiting commit has failed a promotion, no commit deploys alone until `prod` passes it. The
-failed commit's fix merged after it, so an order that tries the failed one first deploys the fault
-again and never reaches the fix.
+Once a waiting commit, or the one `prod` names, has failed a promotion, no commit deploys alone
+until `prod` passes it. The failed commit's fix merged after it, so an order that tries a commit
+between the two first deploys the fault again and never reaches the fix. A failed commit stays on
+`prod` when a reset could lose data (`forward_only.py`).
 
 Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_promote_serial.py`
 """
@@ -49,24 +50,25 @@ def is_serial(paths: Iterable[str]) -> bool:
 
 
 def groups(
+    prod: str,
     newest_first: Sequence[str],
     changed_paths: Callable[[str], list[str]],
     failed: Callable[[str], bool],
 ) -> tuple[tuple[str, ...], ...]:
     """The unpromoted commits in the order `decide` tries them, split around the oldest serial one.
 
-    With no serial commit, or with a commit whose promotion `failed`, there is one group, newest
-    first. Otherwise there are three: the commits before the serial one, newest first, then the
-    serial commit, then the commits after it, oldest first, so a promotion that must carry the
-    serial commit carries the fewest others.
+    With no serial commit, or with a commit whose promotion `failed` among them or on `prod`,
+    there is one group, newest first. Otherwise there are three: the commits before the serial
+    one, newest first, then the serial commit, then the commits after it, oldest first, so a
+    promotion that must carry the serial commit carries the fewest others.
     """
     # DECIDED: a serial commit costs a promotion of its own, because the operator ruled that
-    # nothing else shares its verdict. The one exception is a range that holds a failed commit
-    # (approved 2026-12-31), where the newest commit is the one that can carry the fix.
+    # nothing else shares its verdict. The one exception is a failed commit in the range or on
+    # `prod` (approved 2026-12-31): only the newest commit is sure to carry its fix.
     oldest_first = tuple(reversed(newest_first))
     for at, sha in enumerate(oldest_first):
         if is_serial(changed_paths(sha)):
-            if any(failed(c) for c in newest_first):
+            if any(failed(c) for c in (prod, *newest_first)):
                 break
             return oldest_first[:at][::-1], (sha,), oldest_first[at + 1 :]
     return (tuple(newest_first),)

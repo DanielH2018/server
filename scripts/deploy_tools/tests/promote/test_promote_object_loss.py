@@ -193,7 +193,7 @@ def test_decide_and_the_pr_gate_agree_on_a_dropped_prune_disabled_claim(where):
     target_dirs = {"bento-pdf": WITH_ROUTE}
 
     def side(dirs):
-        objects, unpruned = _objects(dirs)
+        objects, unpruned, _ = _objects(dirs)
         return Snapshot(
             renders={"bento-pdf": str(sorted(objects["bento-pdf"]))},
             deps={"bento-pdf": []},
