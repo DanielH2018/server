@@ -79,9 +79,8 @@ class Fakes:
     gate_snapshot: Path | None = Path("/snap")
     plane: str = ""
     derived: tuple[list[str], str] = field(default_factory=lambda: (["sonarr"], "pr"))
-    # None is the read having failed, which every land_lib reader answers by falling back to its own
-    # tree.
-    declared_at: set[str] | None = None
+    # None is the read having failed.
+    declared_at: set[str] | None = field(default_factory=set)
     is_ancestor_of: dict[str, int] = field(default_factory=dict)
     merge_applied_rc: int = 1
     # `tools.stale_code`: the landing's own modules that lag master; None is git failing.
@@ -224,11 +223,12 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     head = polls[0].get("headRefOid", "") if polls else ""
     views.setdefault("files,headRefOid", [{"files": [], "headRefOid": head}])
     views.setdefault(
-        "files,changedFiles",
+        "files,changedFiles,headRefOid",
         [
             {
                 "files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}],
                 "changedFiles": 1,
+                "headRefOid": "prhead",
             }
         ],
     )
@@ -305,8 +305,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             return _cp(fetch_rc())
         if args == ("rev-parse", "--verify", f"{MERGE_SHA}^1"):
             return _cp(0, FIRST_PARENT + "\n")
-        if args == ("rev-parse", "FETCH_HEAD"):
-            return _cp(0, "prhead\n")
         if args[0] == "ls-tree":
             tree = f.head_tree
             if tree is None:

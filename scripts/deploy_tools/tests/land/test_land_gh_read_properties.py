@@ -21,6 +21,9 @@ UNANSWERED = st.sampled_from(
         "i/o timeout",
         "operation timed out",
         "HTTP 502: Bad Gateway",
+        "dial tcp 140.82.112.6:443: connect: no route to host",
+        "dial tcp: lookup api.github.com: no such host",
+        "unexpected end of JSON input",
     ]
 )
 URLS = st.builds(

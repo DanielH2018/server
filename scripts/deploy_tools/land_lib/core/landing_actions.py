@@ -68,7 +68,6 @@ class RejoinLine:
     """`stale_base.rejoin_line`, before the landing asks for the turn. -> `Answer`."""
 
     head: str
-    conflicting: bool
 
 
 @dataclass(frozen=True)

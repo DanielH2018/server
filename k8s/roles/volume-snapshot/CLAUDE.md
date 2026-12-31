@@ -122,6 +122,9 @@ the Job skips it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_new_claim_absent_live_and_from_the_inventory_is_skipped_and_logged`).
 A PVC the inventory lists and the cluster lacks fails the Job, naming it
 (`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_claim_the_inventory_lists_and_the_cluster_lacks_fails_naming_the_pvc`).
+A read the API server answers with 429 or 5xx, or does not answer, is repeated for up to two
+minutes before it fails the Job. A create is sent once
+(`scripts/renderer/tests/flux_jobs/test_flux_snapshot.py::test_a_read_that_fails_once_is_asked_again`).
 
 Longhorn snapshots a detached volume with healthy replicas, so a detached claim takes the
 ordinary path.
