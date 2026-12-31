@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 14:06 UTC
-generated_sha: c2d0b3fa29
+generated_at: 2026-12-31 14:31 UTC
+generated_sha: 1044865cc8
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: c2d0b3fa29
 
 # Decision Notes in the Code
 
-680 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+689 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -110,7 +110,7 @@ generated_sha: c2d0b3fa29
 | forward-only. A failed revision of this tag holds and leaves `prod`, because a reset to a revision before a disarm would re-arm B2. The hold clears only by hand (docs/deploy/flux-deploy-plane.md, *Forward-only tags*). | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
 | never pruned. Under prune: true, a render that dropped a BackupTarget would make Flux delete it. An object removed here stays live until the operator deletes it (**operator-only**): a lingering RecurringJob keeps running with its own `retain`. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-10-22 |
 | two weekly copies (operator ruling, 2026-12-30). B2 held 5.97 GB of its free 10 with two. The estimate is 6.7 to 7.3 GB with three and 8.0 to 8.6 GB with four, where the 8 GB alert fires. The operator accepts a reach of about two weeks. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-12-30 |
-| `true`, as configarr's CronJob does. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-10-22 |
+| `true`. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-31 |
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
 | refuse, rather than pick. A claim on two lists has no single desired tier, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-31 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
@@ -172,6 +172,10 @@ generated_sha: c2d0b3fa29
 | a failed reset blocks Grafana's start, with no `\|\| true`. Swallowing the exit would let Grafana serve with a stale admin password and say nothing. | `k8s/roles/observability/builder_lib/grafana.py` | 2026-12-11 |
 | Grafana runs only the plugins its image carries (operator, 2026-12-27), so a plugin changes only with a reviewed image bump. The Drilldown, Advisor and Assistant pages are not in the image and are gone. | `k8s/roles/observability/builder_lib/grafana.py` | 2026-12-27 |
 | the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
+| the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
+| the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
+| Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
+| Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
 | Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
 | grafana-data stays on longhorn-nobackup (operator declined a backup); dashboards and datasources are provisioned from git. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | this map has no folder-level prune, and that is deliberate. The role's Flux Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
@@ -234,7 +238,13 @@ generated_sha: c2d0b3fa29
 | 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
+| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
+| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
 | 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
+| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
+| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
+| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
+| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this role stays, because Homepage's Pi-hole tile reads its series through Prometheus. No alert or dashboard names a `pihole_*` metric, so a search of those alone finds no reader. | `k8s/roles/pihole-exporter/builder.py` | 2026-12-24 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin moves only together with the L2Advertisement nodeSelector. | `k8s/roles/pihole/builder.py` | 2026-12-12 |
@@ -249,7 +259,6 @@ generated_sha: c2d0b3fa29
 | the keys come from the `<app>-exportarr` Secrets, which each app's own render | `k8s/roles/prowlarr/builder.py` | 2026-12-11 |
 | the jobTemplate embeds the ciphertext digest of the three app keys. | `k8s/roles/prowlarr/builder.py` | 2026-12-25 |
 | a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it). Non-root mode would drop these six capabilities, but LSIO does not support it on a read-only root. | `k8s/roles/qbittorrent/builder.py` | 2026-12-17 |
-| the inputs are the ones `checksum/restart` hashes under Flux | `k8s/roles/qbittorrent/builder.py` | 2026-12-11 |
 | the pod carries `app: qbittorrent-reach-probe`, the label of a caller that | `k8s/roles/qbittorrent/builder.py` | 2026-12-25 |
 | no seeding; almost every indexer is public, so a torrent stops at ratio 0 (operator, 2026-12-09). | `k8s/roles/qbittorrent/files/desired_prefs.py` | 2026-12-31 |
 | no basic auth on the metrics port. qui takes only plaintext user:password pairs; the homelab baseline NetworkPolicy admits Prometheus, Traefik and the nodes, and no IngressRoute routes to this port. | `k8s/roles/qui/builder.py` | 2026-12-11 |
@@ -528,7 +537,6 @@ generated_sha: c2d0b3fa29
 | content counts as a substring, not a whole word, because docs name a family by | `scripts/lib/facts/removed.py` | 2026-12-25 |
 | the budget lives in the wrappers that already run gh, not in a shim ahead of gh on PATH: GitHub has one shim, ghread, and a second is a second thing to understand. ([A GitHub API Budget per Session](../adr/0034-github-quota-is-budgeted-per-session-in-the-wrappers.md)) | `scripts/lib/gh.py` | 2026-11-14 |
 | lazy, not registered with `register_ansible_filters` at the top of this module, because the heavy tier imports every template filter, and this module stays light for `probe.py monitors`. | `scripts/lib/k8s_context.py` | 2026-12-25 |
-| a lookup into a DECLARED role is an edge too (authelia and traefik -> crowdsec), because filtering it out would need the walked tree's host_vars, which the throwaway tree a test walks does not have. | `scripts/lib/k8s_role_callers.py` | 2026-12-25 |
 | secret values render as stubs, so a rendered-manifest guard must key on field names and assert a non-empty denominator, never on credential-shaped values. | `scripts/lib/render_guard.py` | 2026-09-30 |
 | two slots, the second only at 8 GiB of MemAvailable (operator ruling, 2026-12-22). Two unconditional slots admit about 6 GiB of runs, and one slot queues 27-42% of them. A memory check with no count admits every run that starts together. | `scripts/lib/run_slots.py` | 2026-12-22 |
 | the digest is of the ciphertext, not a keyed hash of the value. A new recipient key therefore restarts every reader and re-runs every verify Job. | `scripts/lib/secret_store.py` | 2026-12-25 |
@@ -554,6 +562,7 @@ generated_sha: c2d0b3fa29
 | `-verify` renders for every tag, as `-deferred` does, and only a published tag gets the Kustomization that applies it. `-precheck` follows the same rule. | `scripts/renderer/renderer_lib/cluster.py` | 2026-11-21 |
 | attached last, after the restart stamp, the prune label and the SOPS copies, | `scripts/renderer/renderer_lib/cluster.py` | 2026-10-16 |
 | a closed list, read by the refusal and the census, because nothing compares the render with Ansible's any more. ([A Limited Jinja for Templates](../adr/0028-the-renderer-supports-a-closed-jinja-subset.md)) | `scripts/renderer/renderer_lib/dialect.py` | 2026-11-06 |
+| the inputs are the ones `checksum/restart` hashes under Flux | `scripts/renderer/renderer_lib/digest_job.py` | 2026-12-31 |
 | reimplemented, not copied. | `scripts/renderer/renderer_lib/jinja_filters.py` | 2026-12-25 |
 | an applies-last tag waits on no other tag's `-snapshot` or `-verify`, because a verify Job probes through netpol-baseline's fences, so it would run before the fences it dials are applied. | `scripts/renderer/renderer_lib/ordering.py` | 2026-12-25 |
 | the tag itself is not subtracted, as `-deferred` subtracts it, because the cycle that forms makes `bundle_files` refuse the render, where dropping the edge would leave the Job failing on a fresh cluster with no namespace. | `scripts/renderer/renderer_lib/ordering.py` | 2026-12-25 |

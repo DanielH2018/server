@@ -18,7 +18,7 @@ import pytest
 from _authelia_render import authelia_doc, config, pod_spec
 from lib.k8s_objects import K8sObject
 from lib.proc_testing import fake_bin, run
-from renderer.renderer_lib.restart import pod_references, pod_template
+from renderer.renderer_lib.pod_names import pod_references, pod_template
 
 REDIS_PORT = 6379
 REDIS_SERVICE = "authelia-redis"

@@ -1,6 +1,6 @@
 """prowlarr's manifests, and flaresolverr beside it."""
 
-from renderer.builders import edge, servarr, workload
+from renderer.builders import cron, edge, servarr, workload
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
@@ -325,54 +325,32 @@ def app_keys(ctx: Context) -> list[Manifest]:
             cpu_limit="100m", mem_limit="64Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
-    cronjob = {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "prowlarr-app-keys", "namespace": namespace},
-        "spec": {
-            "schedule": ctx["prowlarr_k8s_app_keys_schedule"],
-            "timeZone": "Etc/UTC",
-            # The gate Job runs outside this policy. Two runs at once each PUT the same key.
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "spec": {
-                    # Under the 600s every verify Kustomization waits.
-                    "activeDeadlineSeconds": 300,
-                    "ttlSecondsAfterFinished": ctx[
-                        "prowlarr_k8s_app_keys_job_ttl_seconds"
-                    ],
-                    # A rerun tests each entry again and writes only a key Prowlarr still
-                    # rejects.
-                    "backoffLimit": 1,
-                    "template": {
-                        "metadata": {
-                            "labels": {
-                                "app": "prowlarr-verify",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            # The seed reads Prowlarr's API, not the Kubernetes API.
-                            "automountServiceAccountToken": False,
-                            "priorityClassName": "homelab-best-effort",
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "prowlarr-app-keys",
-                                    "configMap": {"name": "prowlarr-app-keys"},
-                                }
-                            ],
-                        },
-                    },
+    # `Forbid` does not cover the deploy gate's Job, which the CronJob does not own. Two
+    # runs at once each PUT the same key.
+    cronjob = cron.cron_job(
+        "prowlarr-app-keys",
+        namespace,
+        ctx["prowlarr_k8s_app_keys_schedule"],
+        {
+            # The seed reads Prowlarr's API, not the Kubernetes API.
+            "automountServiceAccountToken": False,
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "prowlarr-app-keys",
+                    "configMap": {"name": "prowlarr-app-keys"},
                 }
-            },
+            ],
         },
-    }
+        # Under the 600s every verify Kustomization waits.
+        deadline=300,
+        ttl=ctx["prowlarr_k8s_app_keys_job_ttl_seconds"],
+        starting_deadline=600,
+        labels={"app": "prowlarr-verify", "netpol-baseline": "enforced"},
+        job_labels=False,
+        # A rerun tests each entry again and writes only a key Prowlarr still rejects.
+        retries=1,
+    )
     return [configmap, cronjob]
 
 

@@ -437,5 +437,5 @@ groups:
             workload-service.
           description: >-
             {{ with $labels.deployment }}Deployment {{ . }}{{ end }}{{ with $labels.daemonset }}DaemonSet {{ . }}{{ end }}{{ with $labels.pod }}Pod {{ . }}{{ end }}
-            has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add
-            it to the override table in workload-service.yaml, or label it.
+            has had no deploy tag for 30 minutes, so its alerts carry service="unmapped".
+            Apply it through Flux, or add a step to workload-service.yaml.

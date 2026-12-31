@@ -85,7 +85,7 @@ age of the PR.** A stale branch can write the version master already holds, or a
 the live pin, behind a green CI.
 
 A `manual —` PR is the exception, because a stale base is expected there. Renovate pushes to it only
-in its rule's weekly window, which the rule's `schedule` in `renovate.json` names. Do not tick its
+in its rule's window, which the rule's `schedule` in `renovate.json` names. Do not tick its
 box during triage. A PR with a half to finish gets its refresh from §4, whose finisher rebases the
 branch onto master first. A manual PR with nothing to finish (an image pin, k3s) gets §5's tick
 right before it lands.

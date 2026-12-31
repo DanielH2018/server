@@ -1,10 +1,6 @@
 ---
 zigbee2mqtt_k8s_image: ghcr.io/koenkk/zigbee2mqtt:2.14.4@sha256:c8148d9f81561af71078b4d74515911748366c32ca6e8a722923b6d2e53ec76a
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# DENIED for state coupling: the SLZB-06MU coordinator's own NVRAM keeps the network key and frame
-# counters. A volume revert leaves the coordinator counting from where it got to, so paired
-# devices can go silent and recovery is re-pairing each one by hand.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — the SLZB-06MU coordinator's NVRAM holds the network key and frame counters, so reverting zigbee2mqtt-data to a snapshot desynchronises it from the coordinator and can silence paired devices; the snapshot Job and the operator revert work fine and are not the blocker"
 # The claim snapshotted before each revision applies. Under Flux the renderer turns this
@@ -20,15 +16,13 @@ zigbee2mqtt_k8s_mem_request: 144Mi
 # In-cluster the broker is the Service `mosquitto`; the shared config defaults to the LAN VIP.
 zigbee2mqtt_k8s_mqtt_broker: mosquitto
 
-# 63 M: database.db, devices.yaml, coordinator_backup.json — the device pairings.
+# database.db, devices.yaml, coordinator_backup.json — the device pairings.
 # `longhorn` (backed up), not nobackup: this is the least regenerable smart-home state short
 # of re-pairing every device by hand.
 zigbee2mqtt_k8s_claim: zigbee2mqtt-data
 zigbee2mqtt_k8s_storage_class: longhorn
 zigbee2mqtt_k8s_size: 2Gi
 
-# The claim the renderer emits for this role. The zigbee2mqtt Kustomization applies it after the
-# zigbee2mqtt-snapshot Job.
 k8s_claims:
   - name: "{{ zigbee2mqtt_k8s_claim }}"
     storage_class: "{{ zigbee2mqtt_k8s_storage_class }}"

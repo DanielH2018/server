@@ -1202,9 +1202,10 @@ and uploads it.
 - The per-tag Kustomizations follow `<tag>` in that file, in the order
   `scripts/lib/tag_kinds.py:TAG_KINDS` gives: `-deferred`, `-snapshot`, `-prepull`, `-precheck`
   and `-verify`.
-- `<tag>`, `-snapshot` and `-prepull` take the default deletion policy, so removing one deletes
-  its objects. Every other Kustomization sets `deletionPolicy: Orphan`, `flux` included, so
-  deleting `flux` never deletes the Flux CRDs.
+- `<tag>`, `-snapshot`, `-prepull`, `-precheck` and `-verify` take the default deletion policy
+  (`scripts/lib/tag_kinds.py:TagKind`), so removing one deletes its objects. Every other
+  Kustomization sets `deletionPolicy: Orphan`, `flux` included, so deleting `flux` never deletes
+  the Flux CRDs.
 - `digests.json`, `images/digests.json` and the shared kinds, such as `cluster-vars` and `soak`,
   complete it.
 
@@ -1471,30 +1472,21 @@ checks strip the suffix and read the prune exemption through `stem` and `prune_d
 
 A flux-owned service retires through its own render, in this order:
 
-1. **If the tag renders `<tag>-deferred`, `<tag>-verify` or `<tag>-precheck`, a first PR empties
-   that kind's files.** These kinds keep `deletionPolicy: Orphan`, so their objects outlive a
-   Kustomization that leaves the bundle. The builder's `deferred(ctx)`, `verify(ctx)` or
-   `precheck(ctx)` writes the kind's files. Keep the function and each file name it returns,
-   and map each name to an empty list, such as `return {"networkpolicy-observability.yaml": []}`. The
-   renderer writes a directory, and so a Kustomization, only for a kind that still has a file.
-   The Kustomization then holds no object, and its inventory prune deletes the old ones.
-   Deleting the function instead removes the Kustomization and leaves its objects behind, and
-   so does a `verify` or `precheck` that returns `{}`. The renderer adds a gate Job to
-   `<tag>-verify` for each `flux_cronjob_gates` entry. To remove a gate Job, the PR removes
-   the entry and the CronJob it names together, because
-   `tests/deploy/test_cronjob_only_roles_include_the_gate.py` and
-   `tests/deploy/test_k8s_autodeploy_batch_gates.py` refuse a CronJob that renders with no
-   gate. The CronJob's schedule therefore stops at this PR, before the rest of the service. A
-   role whose only verify Jobs are gates gains a `verify(ctx)` that returns
-   `{"job.yaml": []}`, which keeps the Kustomization. The PR also
-   removes each alert rule, `netpol_from` peer and test entry that names a workload it stops
-   rendering. An alert rule left behind can page once a CronJob's runs stop. The PR carries a `Removes-Object:` line
-   for each object (*Removing an object on purpose*). A `NO_RESTART` entry that
-   names an emptied workload goes too, because the renderer refuses a name with no workload in
-   the render. `promote` must move `prod` to a commit
-   that holds this PR, and the objects must read `NotFound`, before the next step.
+1. **If the tag renders `<tag>-deferred`, a first PR empties its files.** This kind keeps
+   `deletionPolicy: Orphan`, so its objects outlive a Kustomization that leaves the bundle.
+   The builder's `deferred(ctx)` writes the kind's files. Keep the function and each file name
+   it returns, and map each name to an empty list, such as
+   `return {"networkpolicy-observability.yaml": []}`. The renderer writes a directory, and so
+   a Kustomization, only for a kind that still has a file. The Kustomization then holds no
+   object, and its inventory prune deletes the old ones. Deleting the function instead removes
+   the Kustomization and leaves its objects behind. The PR also removes each alert rule,
+   `netpol_from` peer and test entry that names a workload it stops rendering. The PR carries a
+   `Removes-Object:` line for each object (*Removing an object on purpose*). A `NO_RESTART`
+   entry that names an emptied workload goes too, because the renderer refuses a name with no
+   workload in the render. `promote` must move `prod` to a commit that holds this PR, and the
+   objects must read `NotFound`, before the next step.
    `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
-   emptied form and the deleted function.
+   emptied form.
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for
@@ -1502,9 +1494,9 @@ A flux-owned service retires through its own render, in this order:
    root prunes `<tag>`, whose finalizer deletes the objects of `cluster/<tag>/`. The Kustomization still exists
    when this PR merges, and the merge is what makes the root prune it. `land.sh` does not read
    the Kustomization before the merge.
-   `<tag>-snapshot` and `<tag>-prepull` need no first PR. The renderer derives them from
-   the role's claims and defaults, and both take the default deletion policy, so the root's
-   prune of each deletes its objects with it. A `-snapshot` directory holds a
+   `<tag>-snapshot`, `<tag>-prepull`, `<tag>-precheck` and `<tag>-verify` need no first PR.
+   All four take the default deletion policy, so the root's prune of each deletes its objects
+   with it. The renderer derives the first two from the role's claims and defaults. A `-snapshot` directory holds a
    ServiceAccount, Roles, RoleBindings, a ClusterRole, a ClusterRoleBinding, a ConfigMap and
    a Job, and a `-prepull` directory holds a ConfigMap and Jobs. Each is named
    `snapshot-<tag>` or `prepull-<tag>`.

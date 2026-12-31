@@ -99,8 +99,8 @@ An entry opts out with `probe: false` (`tests/services/scraping/test_blackbox_in
 
 ## A per-workload alert takes its `service` label from a recording rule, and Jobs run `restartPolicy: Never`
 
-Its overrides live in `files/rules/workload-service.yaml`
-(`tests/k8s/workloads/test_workload_service_overrides.py`).
+The rule is `files/rules/workload-service.yaml`. A Deployment's or a DaemonSet's tag is the
+name of the Flux Kustomization that applies it.
 
 ## Prometheus keeps only the `claude_code_*` names from the collector, so a forged series fires no alert
 

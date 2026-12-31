@@ -3,9 +3,6 @@
 # which owns the server's code and tests.
 artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.32@sha256:f61d3eded3bc05153127ad65e37f601f20e98912da55025e670363881e1f95e8
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Deliberately unprefixed: one constant key name every role uses, so the completeness guard
-# can check for it without knowing the role's own prefix.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "the image is built from the dotfiles repo, whose merge rules are weaker than this repo's, so a person reviews each bump before it reaches an internet-facing pod"
 
@@ -71,7 +68,6 @@ artifacts_retired_services:
   - uptime-kuma
   - wallabag
   - watchtower
-  - wg-easy
 
 # The index is built per request from ~50 files; the pod is idle between page loads.
 artifacts_k8s_cpu_limit: "500m"

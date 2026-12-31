@@ -3,6 +3,7 @@
 from collections.abc import Mapping, Sequence
 
 from renderer.builders import edge, postgres, workload
+from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import role_file
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.manifest_yaml import dump_manifests
@@ -523,52 +524,21 @@ def _postgres(ctx: Context) -> list[Manifest]:
     )
 
 
-def _account(ctx: Context, name: str, automount: bool | None = None) -> Manifest:
-    """The ServiceAccount `name`. `automount` False mounts its token in no pod."""
-    token = {} if automount is None else {"automountServiceAccountToken": automount}
-    return {
-        "apiVersion": "v1",
-        "kind": "ServiceAccount",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        **token,
-    }
-
-
-def _grant(ctx: Context, name: str, rules: list[Manifest]) -> list[Manifest]:
-    """A Role `name` holding `rules`, bound to the ServiceAccount `name`."""
-    group = "rbac.authorization.k8s.io"
-    metadata = {"name": name, "namespace": ctx["k8s_namespace"]}
-    subject = {
-        "kind": "ServiceAccount",
-        "name": name,
-        "namespace": ctx["k8s_namespace"],
-    }
-    return [
-        {
-            "apiVersion": f"{group}/v1",
-            "kind": "Role",
-            "metadata": metadata,
-            "rules": rules,
-        },
-        {
-            "apiVersion": f"{group}/v1",
-            "kind": "RoleBinding",
-            "metadata": metadata,
-            "roleRef": {"apiGroup": group, "kind": "Role", "name": name},
-            "subjects": [subject],
-        },
-    ]
-
-
 def _rule(group: str, resource: str, *verbs: str) -> Manifest:
     return {"apiGroups": [group], "resources": [resource], "verbs": list(verbs)}
 
 
 def rbac(ctx: Context) -> list[Manifest]:
+    namespace = ctx["k8s_namespace"]
     launch = _rule("", "pods", "create", "get", "list", "watch", "patch", "delete")
     return [
-        _account(ctx, "airflow-scheduler"),
-        *_grant(ctx, "airflow-scheduler", [launch]),
+        rbac_shapes.account("airflow-scheduler", namespace),
+        *rbac_shapes.grant(
+            "airflow-scheduler",
+            [launch],
+            ("airflow-scheduler", namespace),
+            namespace=namespace,
+        ),
         # Task pods: no Kubernetes grant, and the pod template mounts no token.
-        _account(ctx, "airflow-task", automount=False),
+        rbac_shapes.account("airflow-task", namespace, automount=False),
     ]

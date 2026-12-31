@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 13:38 UTC
-generated_sha: 63888867b4
+generated_at: 2026-12-31 14:31 UTC
+generated_sha: 1044865cc8
 ---
 
 ??? note "Generated page: how to change it"
@@ -14,7 +14,7 @@ generated_sha: 63888867b4
 
 90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-469 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+471 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
