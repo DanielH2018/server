@@ -35,7 +35,7 @@ ENV container=docker
 # downloaded the same way. It
 # also Depends on acct and rkhunter (H7.30), and the nodes' on aide and aide-common. The Pi cases unmount /etc/resolv.conf before the
 # install (`pi_host_seed`), so the container has no DNS and an apt that needs a fetch retries
-# until the case's 900 second timeout (run 41153975441). It also Depends on auditd, debsums, jq,
+# until the case's 900 second timeout (run 41153975441). It also Depends on apparmor, auditd, debsums, jq,
 # libpam-tmpdir, unattended-upgrades, unzip and update-notifier-common (H7.58), and daniel-server's
 # on rsyslog (H7.59). The nodes' `apt-github-cli` component Depends on `gh`.
 # `validate_lib/node_units_case.py` installs nut-client and netplan.io to run the files that override them.
@@ -69,7 +69,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
         gcc libc6-dev libyaml-dev; \
     apt-get install -y --download-only tree zram-tools watchdog earlyoom locales log2ram \
         acct rkhunter aide aide-common qrencode \
-        auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
+        apparmor auditd debsums jq libpam-tmpdir unattended-upgrades unzip update-notifier-common rsyslog \
         gh; \
     apt-get install -y --download-only nut-client netplan.io; \
     if [ "$(dpkg --print-architecture)" = amd64 ]; then \

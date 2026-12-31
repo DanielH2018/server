@@ -1361,9 +1361,10 @@ Ubuntu tracks the kernel side as [Launchpad bug 2172640], which had no fix on 20
 **The `who` profile.** 26.04's `/etc/apparmor.d/who` confines the host's own `who` and
 includes no name-service abstraction. Each `who` run therefore logged a denial for
 `/etc/passwd` and `/etc/nsswitch.conf`, about once a minute on both nodes (issue [9835]).
-The `apparmor-who` component ships `/etc/apparmor.d/local/who` with
-`include <abstractions/nameservice>` and reloads `apparmor.service` when the file changes.
-Those lines would otherwise inflate the denial count the upgrade procedure reads.
+The `host-hardening` component ships `/etc/apparmor.d/local/who` with
+`include <abstractions/nameservice>` on every host and reloads `apparmor.service` when the file
+changes. Those lines would otherwise inflate the denial count the upgrade procedure reads.
+`needrestart` runs `who` at package installs.
 
 [9833]: https://github.com/DanielH2018/server/issues/9833
 [9835]: https://github.com/DanielH2018/server/issues/9835

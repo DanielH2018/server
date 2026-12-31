@@ -22,6 +22,19 @@
 # runs before the `sshd` component's AllowGroups line lands. A `.ssh` owner drifted to root returns
 # at the next boot, through the tmpfiles.d line.
 #
+# fwupd-refresh.timer downloads the firmware list every hour. homelab-firmware-update refreshes
+# that list itself before it installs, so the timer's drop-in gives it the same never-true
+# condition. A host without fwupd has no such timer, and the drop-in does nothing there.
+#
+# motd-news.timer's script fetches Canonical's news item for the welcome text. ENABLED=0 in
+# /etc/default/motd-news, a conffile of motd-news-config, stops the fetch.
+#
+# /etc/apparmor.d/who confines /usr/bin/who, which is uutils on Ubuntu 26.04. The profile includes
+# no name-service abstraction, so each `who` run logs a denial for /etc/nsswitch.conf and
+# /etc/passwd in /var/log/audit/audit.log, and needrestart runs `who` at package installs. The
+# profile ends with `include if exists <local/who>`, and /etc/apparmor.d/local/who is unowned, so
+# it ships as a file. `reload:apparmor.service` loads the widened profile.
+#
 # lxd-installer.socket installs the LXD snap as root for any member of the lxd group, which the
 # sys user is. LXD is not installed, so its drop-in, like apport's, keeps the socket from starting.
 #
@@ -37,6 +50,7 @@
 # file. A caller's own `--force-confnew`, such as bootstrap's log2ram install, is still answered
 # without a prompt.
 depends:
+  - apparmor
   - auditd
   - debsums
   - jq
@@ -50,11 +64,14 @@ files:
   - {src: templates/wireguard.conf, dst: /etc/modules-load.d/wireguard.conf, activate: modules-load}
   - {src: templates/coredump-disable.conf, dst: /etc/systemd/coredump.conf.d/disable.conf}
   - {src: templates/apport-dropin.conf, dst: /usr/lib/systemd/system/apport.service.d/50-homelab.conf}
+  - {src: templates/fwupd-refresh-dropin.conf, dst: /usr/lib/systemd/system/fwupd-refresh.timer.d/50-homelab.conf}
+  - {src: templates/who, dst: /etc/apparmor.d/local/who, activate: "reload:apparmor.service"}
   - {src: templates/lxd-installer-dropin.conf, dst: /usr/lib/systemd/system/lxd-installer.socket.d/50-homelab.conf}
   - {src: tmpfiles.d/homelab-hardening.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-hardening.conf}
   - {src: templates/53homelab-keep-conffiles, dst: /etc/apt/apt.conf.d/53homelab-keep-conffiles}
   - {src: templates/cloud-init.disabled, dst: /etc/cloud/cloud-init.disabled}
 lines:
+  - {path: /etc/default/motd-news, line: "ENABLED=0", regexp: '^ENABLED='}
   - {path: /etc/issue, line: "WARNING: Unauthorized access to this system is prohibited.", regexp: '^(Ubuntu |WARNING: Unauthorized access)'}
   - {path: /etc/issue, line: "All connections are monitored and recorded.", regexp: '^All connections are monitored'}
   - {path: /etc/issue, line: "Disconnect immediately if you are not an authorized user.", regexp: '^Disconnect immediately'}

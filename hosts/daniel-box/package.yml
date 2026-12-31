@@ -103,7 +103,6 @@ components:
   # Records host connections to pod and Service addresses (hosts/components/host-pod-egress).
   - host-pod-egress
   - k3s-apparmor
-  - apparmor-who
   - k3s-host-dns
   - k3s-host-checks
   - claude-code
