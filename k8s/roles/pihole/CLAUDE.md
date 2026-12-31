@@ -67,9 +67,10 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `k8s/roles/pihole/files/unbound/root-trust-anchor.ds` in from `pihole-dns-config`. Refresh
   the hints when internic publishes a new `named.root`, and the anchor when IANA's
   `root-anchors.xml` adds or retires a root KSK: a pod start seeds from these copies, not from
-  the image, so an image bump never refreshes them. The
+  the image, so an image bump never refreshes them. The copy is `cp -f`, because a node crash
+  makes the same pod seed again, over an anchor that unbound's uid owns. The
   `unbound-run-dir-is-a-seeded-emptydir` row of
-  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts.
+  `tests/k8s/rendered_properties/_volume_property_rows.py` holds both mounts and the `-f`.
 - **`pihole_k8s_dns_cluster_ip` is a pinned ClusterIP**, immutable once bound — cluster DNS
   forwards there rather than to the LAN VIP, since the VIP is subject to
   `externalTrafficPolicy: Local`. Recreating the Service needs a new address chosen deliberately.
