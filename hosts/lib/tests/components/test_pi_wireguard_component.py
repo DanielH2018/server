@@ -6,6 +6,7 @@ The two scripts run against stub commands in
 Run: uv run pytest hosts/lib/tests/components/test_pi_wireguard_component.py
 """
 
+import _host_packages
 import pytest
 
 from renderer.renderer_lib import host as host_mode
@@ -16,7 +17,7 @@ OVERRIDE = "/etc/apparmor.d/local/wg-quick"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 def test_wg_quicks_apparmor_profile_reads_the_file_the_config_link_resolves_to(package):

@@ -12,17 +12,17 @@ Run: uv run pytest hosts/tests/claude_code/test_agent_user.py
 
 import re
 
+import _host_packages
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from deploy_tools.land_lib.options import HANDOFF_ENV
 from dev.fanout_lib.account import AGENT, PROFILE_ENV
-from renderer.renderer_lib import host as host_mode
 
 
 def test_the_packaged_claude_agent_joins_only_the_holder_journal_ssh_and_socket_groups() -> (
     None
 ):
     """`usermod --groups` sets the whole list, so an added group has to be written into this one."""
-    setup = host_mode.render_host("daniel-box").files[
+    setup = _host_packages.package("daniel-box").files[
         "/usr/lib/homelab/claude-agent-setup"
     ][0]
     found = re.findall(rb"^groups=\((.*)\)$", setup, re.M)

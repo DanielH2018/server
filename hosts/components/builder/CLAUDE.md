@@ -7,8 +7,8 @@ page that a failed run opens. This file holds the rules and the design for the c
 
 ## Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
 
-Every 2 minutes, `homelab-builder.timer` may build the host packages from a master commit and
-replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`,
+Every minute, `homelab-builder.timer` may build the host packages from a master commit and
+replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_minute_and_is_enabled`,
 `hosts/lib/tests/package_builder/test_host_package_builder.py::test_an_unconsumed_staged_set_is_replaced_at_the_new_commit`). After each such run,
 `homelab-repo-sign.service` may sign and publish what was staged
 (`hosts/lib/tests/package_builder/test_builder_component.py::test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_one`), so every host's updater installs it at its next fire.
@@ -24,7 +24,7 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
   (`hosts/lib/tests/package_builder/test_builder_component.py::test_a_signer_with_a_network_or_a_second_writable_path_is_flagged`). It **never**
   publishes a package outside the refusal rule, and never runs code from the builder's clone.
 - **Mode (explicit + reversible):** the timer's enable link arms the builder
-  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_two_minutes_and_is_enabled`). `sudo systemctl mask
+  (`hosts/lib/tests/package_builder/test_builder_component.py::test_the_timer_fires_every_minute_and_is_enabled`). `sudo systemctl mask
   --now homelab-builder.timer` pauses it, and `unmask` then `start` resumes it
   (**operator-only**). Dropping the link
   from a package version stops the timer on the install that drops it.
@@ -78,7 +78,7 @@ replace the contents of `staged/` (`hosts/lib/tests/package_builder/test_builder
   rewrite the code the next run executes. `builder.conf` holds the CI contexts the builder grades a
   commit on, its walk bound, the repo and the Prometheus URLs, and no secret.
 - `/usr/lib/homelab/publish-textfile` and `/usr/lib/homelab/builder-fingerprint`, both root-owned.
-- `homelab-builder.service` and `homelab-builder.timer` (every 2 minutes),
+- `homelab-builder.service` and `homelab-builder.timer` (every minute),
   `homelab-repo-sign.service` and `homelab-apt-repo.service`. The package's own enable links live under `/usr/lib/systemd/system`.
 - Three ufw rules, one each for the `server_ip` of daniel-server, daniel-pi0 and daniel-pi5, on port
   8791. They admit the three peer hosts and every pod on daniel-server and daniel-pi5, because
@@ -188,6 +188,11 @@ override's runbook step.
 builder run that exits 0, a held run included. The builder unit also carries
 `After=homelab-repo-sign.service`, so a builder start never rewrites `staged/` under a running
 signer.
+
+The signer's own `OnSuccess=` starts `homelab-updater-poll.service`, so daniel-box checks for the
+package it just published without waiting for the poll's timer
+(`hosts/lib/tests/package_builder/test_builder_component.py::test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_one`).
+The poll does nothing when no published version is newer (`hosts/components/updater-poll/`).
 
 - **The refusal rule.** The signer reads every `staged/` entry without following a symlink,
   and checks all of them before it copies anything. It accepts `chosen`, holding a 12-hex SHA,

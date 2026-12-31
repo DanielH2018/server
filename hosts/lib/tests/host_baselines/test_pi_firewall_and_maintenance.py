@@ -16,6 +16,7 @@ import os
 import re
 from pathlib import Path
 
+import _host_packages
 import pytest
 from test_pi_sshd_apt_and_tuning import seeded_pi
 
@@ -29,7 +30,7 @@ LAN = "allow from {lan} to any port 22 proto tcp"
 
 @pytest.fixture(scope="module")
 def package() -> host_mode.Package:
-    return host_mode.render_host("daniel-pi0")
+    return _host_packages.package("daniel-pi0")
 
 
 @pytest.fixture(scope="module")

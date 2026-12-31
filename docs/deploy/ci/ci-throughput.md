@@ -170,35 +170,9 @@ and `tests/xdist_width.py` sizes `-n auto` by.
 - **The stored form.** The affected-tests table holds `missing`, the import probes a module did
   not find, factored into import roots and dotted names
   (`scripts/dev/affected_lib/table.py:Missing`).
-- **Age.** `scheduled_report.py watch`, which every scheduled workflow's report job runs, opens
-  `The nightly test tables are older than three days` when the newest stored pair is older than
-  `suite_tables.MAX_AGE`.
 - **A dev checkout holds no table** until something fetches one:
   `uv run python scripts/dev/pytest_shard.py --fetch`. Without it `-n auto` takes one worker per
   selected module, up to the ceiling.
-
-## pytest-testmon selects local reruns only
-
-To rerun only the tests a local edit can affect, install the `local` dependency group and run
-testmon:
-
-```bash
-TESTMON_DATAFILE=/tmp/testmondata-<worktree-name> uv run --group local pytest tests --testmon --testmon-forceselect
-```
-
-CI never loads testmon, because `local` is not in `default-groups` and the recorded table above
-stays the CI selector. Never pass `--tmnet`.
-
-- **Why not CI.** Testmon traces Python only. It misses shell and YAML inputs.
-- **Cost.** The first run records and takes about twice as long as a plain run. An unchanged rerun
-  takes seconds.
-- **The pin.** `pyproject.toml` holds testmon at `>=2.4,<2.5`.
-- **Why `--testmon-forceselect`.** `addopts` carries `-m 'not ui and not image'`, and a `-m`
-  expression disables testmon's selection unless this flag is set.
-- **One data file per worktree, outside the checkout.** Write the worktree's directory name in
-  place of `<worktree-name>`, as a literal: a worktree session's Bash tool refuses a command with
-  a shell expansion. The recording is not committed, and a session in another worktree never
-  selects against it.
 
 ## A nightly sweep runs every module
 
@@ -243,8 +217,8 @@ the module gained, which no selected run is told to run. It has a 90-minute `tim
   test group only the rules it can observe. A second step of the `checks` job runs
   `scripts/validate/alert_rules.py --every-rule`, which also finds a rule that fails to evaluate
   on another alert's input.
-- **It runs the suite in random order.** `uv run --with pytest-randomly` adds the plugin to this
-  run only, so a test that depends on an earlier test's state fails here and in no leg. The log's
+- **It runs the suite in random order.** The job installs `pytest-randomly` into its own
+  environment, so a test that depends on an earlier test's state fails here and in no leg. The log's
   header prints `Using --randomly-seed=N`. The seed fixes the collection order, but
   `--dist loadscope` hands modules to workers as each one frees up, so a rerun can put a polluting
   module on a different worker. To replay one order for the seed, run the whole suite serially
@@ -286,7 +260,9 @@ builds more than three. A bootstrap leg ends well before the last `host_packages
 if a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
 
 A pull request that edits the test image's Dockerfile builds the image in each bootstrap leg.
-That build takes about 120 s.
+The build takes the steps before its first changed one from the last published image's cache
+(`hosts/lib/tests/container/build-image.sh`), and downloads the rest from snapshot.ubuntu.com, so
+its time follows that mirror's speed.
 
 ## The `hooks` and `host_packages` jobs run several legs each
 
@@ -322,8 +298,9 @@ legs read nothing from either step, and they start only after the build job.
 - Every apt call in the node case skips Recommends, as `hosts/lib/homelab-updater` does with
   `--no-install-recommends`.
 - The 30 s settle, `SETTLE_SECONDS` in `node_package_case.py`, stays (operator ruling 2026-12-24).
-- The test image's large layer stays whole. A change to the image costs a cold build of up to 40
-  minutes on the first pull request.
+- Each apt download group of the test image is a layer of its own, so a changed package list reruns
+  only its own group and the groups after it. A change to the first step costs a cold build of up to
+  40 minutes on the first pull request.
 - A stalled cache segment ends as a miss after 2 minutes. The hand-off action's restore sets
   `SEGMENT_DOWNLOAD_TIMEOUT_MINS` to 2, and the bootstrap cases then download each pin.
 

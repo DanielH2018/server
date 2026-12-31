@@ -54,7 +54,7 @@ was, and each one leaves a different state:
 `land.sh` completes it: no promotion covered the merge commit in time (cause `promote-timeout`),
 a host's package is not yet applied, or the health gate could not read its store (cause
 `gate-unreadable`) or found its tree older than `origin/master` (cause `gate-stale`; see *The
-health gate*). A host deferral whose updater timer is not armed, or not due inside the wait,
+health gate*). A host deferral whose updater timer is not armed
 carries cause `updater-not-due`. `cc-wait land` ends the wait as `gave-up`, exit 3, for each
 of those four causes, read from the `LAND-RESULT:` line rather than the note beside it. It ends
 the wait as `deferred`, exit 4, for any other.
@@ -482,11 +482,11 @@ the merge reaches only through a shared package settles on `homelab_package_inst
 - **`homelab_host_reconcile_ok` 0** ends the landing `deploy-failed`, cause `reconcile-held`,
   and names the host's `homelab-updater --clear-hold` command. A host held on an older version
   of its package tries this merge once (`docs/deploy/host-packages.md`, *What a held host still
-  installs*), so the landing waits for that try up to the host's deadline.
-- **`deferred`** covers three cases: the host's package at the first parent ships no enable link
-  for `homelab-updater.timer`, the host's deadline is more than 45 minutes away, or the host is
-  unsettled past it (`land_lib/host_schedule.py`). The deadline is about 21 minutes on every
-  host.
+  installs*), so the landing waits for that try up to the wait's limit.
+- **`deferred`** covers two cases: the host's package at the first parent ships no enable link for
+  `homelab-updater.timer`, or the host is still unsettled 21 minutes after the wait's first query
+  (`land_lib/host_wait.py:HOST_LIMIT_S`). When a failed reconcile on the builder's trial host holds
+  the other hosts' packages back, the line names that host.
 - **`unbuilt`**, exit 75: no published `homelab-<host>` version covers the merge, and the builder
   reports a reason other than `ok`, `canary` or `no-green`. Read `probe.py builder`, fix the
   builder, then re-run.
@@ -628,8 +628,8 @@ A field the landing never reached reads `-`.
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
-    - `updater-not-due` beside `deferred`: a host's updater timer is not armed, or its next
-      fire is more than 45 minutes away, so the detail names the updater's start command.
+    - `updater-not-due` beside `deferred`: a host's updater timer is not armed, so the detail
+      names the updater's start command.
     - `own-red` beside `ci-red`: master CI is red on the merge commit itself and green on
       its first parent, so this PR's change turned master red.
     - `master-moved` beside `refused` and exit 1: master moved past something the landing

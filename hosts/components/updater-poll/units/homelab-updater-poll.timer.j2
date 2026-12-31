@@ -1,6 +1,7 @@
 # Shipped by homelab-{{ inventory_hostname }} with its enable link. A published package installs
 # within about one `updater_poll_interval` plus one updater run. homelab-updater.timer stays the
-# fallback, and is the only trigger in the first 15 minutes after a boot.
+# fallback, and is the only timer in the first 15 minutes after a boot. On daniel-box the
+# repository signer also starts the poll after each publish run.
 [Unit]
 Description=Check every {{ updater_poll_interval }} whether the builder published a newer homelab package
 

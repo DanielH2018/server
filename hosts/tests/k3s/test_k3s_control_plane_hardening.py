@@ -17,6 +17,7 @@ Run: uv run pytest hosts/tests/k3s/test_k3s_control_plane_hardening.py
 
 import functools
 
+import _host_packages
 import pytest
 from _k8s_render import render_role_template, rendered_k8s_text
 from _setup_render import role_context
@@ -24,7 +25,6 @@ from lib import yaml_fast
 from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
-from renderer.renderer_lib import host as host_mode
 
 AUDIT_POLICY = "/var/lib/rancher/k3s/server/audit.yaml"
 SERVER_CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
@@ -32,7 +32,7 @@ SERVER_CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
 
 @functools.cache
 def _package():
-    return host_mode.render_host("daniel-box")
+    return _host_packages.package("daniel-box")
 
 
 def _server_config() -> dict:
