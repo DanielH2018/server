@@ -3,7 +3,8 @@
 import json
 
 from lib.repo_paths import JOB_FILES, SCRIPTS
-from renderer.builders import workload
+from renderer.builders import rbac as rbac_shapes
+from renderer.builders import cron
 from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
@@ -62,95 +63,26 @@ def cronjob(ctx: Context) -> Manifest:
     The pod carries no `netpol-baseline` label: `longhorn-system` is outside the default-deny
     rollout. It opens no inbound connection and reaches only the API server.
     """
-    uid = ctx["longhorn_reconcile_k8s_uid"]
-    container = {
-        "name": NAME,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/config/longhorn_reconcile.py"],
-        "env": [
-            {"name": "RECONCILE_NAMESPACE", "value": ctx["k8s_longhorn_namespace"]},
-            {"name": "RECONCILE_TIERS_FILE", "value": "/config/tiers.json"},
-            # The API server's CA, which the automounted token volume carries.
-            {
-                "name": "SSL_CERT_FILE",
-                "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-            },
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {
-                "name": "longhorn-reconcile-code",
-                "mountPath": "/config",
-                "readOnly": True,
-            }
-        ],
-        "resources": workload.container_resources(
-            cpu_limit=ctx["longhorn_reconcile_k8s_cpu_limit"],
-            mem_limit=ctx["longhorn_reconcile_k8s_mem_limit"],
-            cpu_request=ctx["longhorn_reconcile_k8s_cpu_request"],
-            mem_request=ctx["longhorn_reconcile_k8s_mem_request"],
-        ),
-    }
-    labels = {"labels": {"app": NAME}}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": _metadata(ctx),
-        "spec": {
-            "schedule": ctx["longhorn_reconcile_k8s_schedule"],
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": ctx[
-                "longhorn_reconcile_k8s_starting_deadline_seconds"
+    return cron.cron_job(
+        NAME,
+        ctx["k8s_longhorn_namespace"],
+        ctx["longhorn_reconcile_k8s_schedule"],
+        cron.script_pod(
+            ctx,
+            NAME,
+            "/config/longhorn_reconcile.py",
+            [
+                {"name": "RECONCILE_NAMESPACE", "value": ctx["k8s_longhorn_namespace"]},
+                {"name": "RECONCILE_TIERS_FILE", "value": "/config/tiers.json"},
             ],
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "metadata": labels,
-                "spec": {
-                    "activeDeadlineSeconds": ctx[
-                        "longhorn_reconcile_k8s_deadline_seconds"
-                    ],
-                    "ttlSecondsAfterFinished": ctx[
-                        "longhorn_reconcile_k8s_job_ttl_seconds"
-                    ],
-                    # No retry: the next run is an hour away and reads the same state.
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": labels,
-                        # Its ServiceAccount holds the job's verbs and no others, so the
-                        # pod mounts its token.
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "serviceAccountName": NAME,
-                            "automountServiceAccountToken": True,
-                            "priorityClassName": "homelab-best-effort",
-                            "securityContext": {
-                                "runAsNonRoot": True,
-                                "runAsUser": uid,
-                                "runAsGroup": uid,
-                                "seccompProfile": {"type": "RuntimeDefault"},
-                            },
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "longhorn-reconcile-code",
-                                    "configMap": {
-                                        "name": NAME,
-                                        "items": key_items(_code(ctx)),
-                                    },
-                                }
-                            ],
-                        },
-                    },
-                },
-            },
-        },
-    }
+            {"name": NAME, "items": key_items(_code(ctx))},
+            cpu_limit="200m",
+            mem_limit="128Mi",
+        ),
+        deadline=ctx["longhorn_reconcile_k8s_deadline_seconds"],
+        ttl=ctx["longhorn_reconcile_k8s_job_ttl_seconds"],
+        starting_deadline=ctx["longhorn_reconcile_k8s_starting_deadline_seconds"],
+    )
 
 
 def rbac(ctx: Context) -> list[Manifest]:
@@ -162,54 +94,33 @@ def rbac(ctx: Context) -> list[Manifest]:
     ClusterRole. `tests/k8s/rbac/test_rbac_against_rest_script.py` holds the rules to the
     calls a recording client sees.
     """
-    api = "rbac.authorization.k8s.io"
-    subjects = [
-        {
-            "kind": "ServiceAccount",
-            "name": NAME,
-            "namespace": ctx["k8s_longhorn_namespace"],
-        }
-    ]
+    namespace = ctx["k8s_longhorn_namespace"]
+    holder = (NAME, namespace)
     return [
-        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": _metadata(ctx)},
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "Role",
-            "metadata": _metadata(ctx),
-            "rules": [
+        rbac_shapes.account(NAME, namespace),
+        *rbac_shapes.grant(
+            NAME,
+            [
                 {
                     "apiGroups": ["longhorn.io"],
                     "resources": ["volumes"],
                     "verbs": ["list", "patch"],
                 }
             ],
-        },
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "RoleBinding",
-            "metadata": _metadata(ctx),
-            "roleRef": {"apiGroup": api, "kind": "Role", "name": NAME},
-            "subjects": subjects,
-        },
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": NAME},
-            "rules": [
+            holder,
+            namespace=namespace,
+        ),
+        *rbac_shapes.grant(
+            NAME,
+            [
                 {
                     "apiGroups": [""],
                     "resources": ["persistentvolumeclaims"],
                     "verbs": ["list"],
                 }
             ],
-        },
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": NAME},
-            "roleRef": {"apiGroup": api, "kind": "ClusterRole", "name": NAME},
-            "subjects": subjects,
-        },
+            holder,
+        ),
     ]
 
 

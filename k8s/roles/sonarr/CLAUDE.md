@@ -31,8 +31,7 @@ conventions.
   v4 tag is never offered, and a bump waits for a tick on the dependency dashboard.
   `k8s_autodeploy: true` lets Renovate automerge the exportarr pin, which the \*arr roles share.
   *Rolling back Sonarr* below has the way back to v4, which needs the volume as well as the image.
-- **`media-data` is neither snapshotted nor reverted** (`k8s_autodeploy_unreverted_claims`). A
-  revert can desync import/rename history from files left in place, recoverable by a library
+- **`media-data` is neither snapshotted nor reverted.** A revert of the config volume can desync import/rename history from files left in place, recoverable by a library
   rescan.
 - **Its snapshot and checks.** The `sonarr-snapshot` Job takes the pre-apply snapshot, and
   the Kustomization's `wait` holds the rollout. The `sonarr-verify` Job runs the library

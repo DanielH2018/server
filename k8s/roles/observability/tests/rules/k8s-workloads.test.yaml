@@ -266,7 +266,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
-              description: "Deployment valheim has had no deploy tag for 30 minutes, so its alerts carry service=\"unmapped\". Add it to the override table in workload-service.yaml, or label it."
+              description: "Deployment valheim has had no deploy tag for 30 minutes, so its alerts carry service=\"unmapped\". Apply it through Flux, or add a step to workload-service.yaml."
 
   # The same fallback for the other join rules: no mapping series exists for any of these, and
   # each still fires, with service="unmapped".
@@ -607,7 +607,7 @@ tests:
           - labels: 'homelab:scheduler_cache_pod_gap'
             value: 1
 
-  # An unlabelled Deployment outside the override table: workload-service maps it to
+  # A Deployment with no Flux label outside the add-on namespaces: workload-service maps it to
   # service="unmapped", and the first clause fires. Its replicas are all available, so no
   # per-workload alert fires beside it.
   - interval: 1m
@@ -630,7 +630,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
-              description: "Deployment stray has had no deploy tag for 30 minutes, so its alerts carry service=\"unmapped\". Add it to the override table in workload-service.yaml, or label it."
+              description: "Deployment stray has had no deploy tag for 30 minutes, so its alerts carry service=\"unmapped\". Apply it through Flux, or add a step to workload-service.yaml."
       - alertname: K8sDeploymentReplicasUnavailable
         eval_time: 31m
         exp_alerts: []
@@ -662,7 +662,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
-              description: DaemonSet node-exporter has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add it to the override table in workload-service.yaml, or label it.
+              description: DaemonSet node-exporter has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Apply it through Flux, or add a step to workload-service.yaml.
           - exp_labels:
               namespace: homelab
               pod: valheim-7c9d-k2m4q
@@ -670,7 +670,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'observability: a workload in homelab has no deploy tag in workload-service.'
-              description: Pod valheim-7c9d-k2m4q has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Add it to the override table in workload-service.yaml, or label it.
+              description: Pod valheim-7c9d-k2m4q has had no deploy tag for 30 minutes, so its alerts carry service="unmapped". Apply it through Flux, or add a step to workload-service.yaml.
 
   # K8sNodeNotReady. daniel-server's Ready turns Unknown at minute 3 and fires 2 minutes later.
   # Its series vanish at minute 8, and the alert keeps firing through the change.
@@ -924,10 +924,10 @@ tests:
         series: 'kube_replicaset_owner{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", replicaset="valheim-7c9d", uid="u3", owner_kind="Deployment", owner_name="valheim", owner_is_controller="true"}'
         values: '1x10'
       - &deployment_labels
-        series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_homelab_role="valheim"}'
+        series: 'kube_deployment_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", deployment="valheim", label_kustomize_toolkit_fluxcd_io_name="valheim"}'
         values: '1x10'
       - &daemonset_labels
-        series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter", label_homelab_role="node-exporter"}'
+        series: 'kube_daemonset_labels{job="kube-state-metrics", instance="kube-state-metrics:8080", namespace="homelab", daemonset="node-exporter", label_kustomize_toolkit_fluxcd_io_name="node-exporter"}'
         values: '1x10'
     alert_rule_test:
       - alertname: K8sStateSeriesMissing

@@ -1,12 +1,12 @@
 """headlamp's manifests: the Deployment, its policies, its identity, and its entry's Service and routes.
 
-A browser signs in through OIDC, and each API call carries its identity. The pod still mounts
-its ServiceAccount's token, so the account's grants are read-only. Authelia guards the
-IngressRoute, and the ClusterIP Service does not pass through Traefik, so the fence admits
-Traefik alone.
+A browser signs in through OIDC, and each API call carries its identity. The read-only grants
+are bound to the OIDC Group alone. The pod mounts its ServiceAccount's token because
+`-in-cluster` needs the mount. Authelia guards the IngressRoute, and the ClusterIP Service does
+not pass through Traefik, so the fence admits Traefik alone.
 """
 
-from renderer.builders import edge, workload
+from renderer.builders import edge, rbac, workload
 from renderer.builders.role import Context, Manifest
 
 NAME = "headlamp"
@@ -45,33 +45,15 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     }
 
 
-def verify(_ctx: Context) -> dict[str, list[Manifest]]:
-    """`headlamp-verify` with no object, so Flux prunes the Job it held.
+def _binding(ctx: Context, kind: str, name: str, role: str) -> Manifest:
+    """The `kind` binding `name` of the OIDC Group to `role`, a Role or ClusterRole to match.
 
-    TODO: docs/deploy/flux-deploy-plane.md, *Retiring a flux-owned service* - delete this
-    function once `kubectl get job,sa,cm -n homelab` lists no `headlamp-verify`.
-    """
-    return {"job.yaml": [], "rbac.yaml": []}
-
-
-def _subjects(ctx: Context) -> list[Manifest]:
-    """The two identities every binding names: the ServiceAccount, then the OIDC Group.
-
-    Under OIDC Headlamp forwards the browser's `id_token` and the API server decides, so a
-    login carries none of the ServiceAccount's RBAC. A binding without the Group renders an
-    empty cluster: the login succeeds and every list call is Forbidden.
-    `headlamp_k8s_oidc_group` is the Authelia group with the API server's groups prefix, which
+    Under OIDC Headlamp forwards the browser's `id_token` and the API server decides, so the
+    Group is the identity that reads the cluster. `headlamp_k8s_oidc_group` is the Authelia
+    group with the API server's groups prefix, which
     `hosts/tests/k3s/test_k3s_oidc_trusts_authelia.py` holds equal to the k3s-server host
     component's `claimMappings.groups`.
     """
-    return [
-        {"kind": "ServiceAccount", "name": NAME, "namespace": ctx["k8s_namespace"]},
-        {"kind": "Group", "name": ctx["headlamp_k8s_oidc_group"], "apiGroup": RBAC},
-    ]
-
-
-def _binding(ctx: Context, kind: str, name: str, role: str) -> Manifest:
-    """The `kind` binding `name` of both subjects to `role`, a Role or ClusterRole to match."""
     return {
         "apiVersion": f"{RBAC}/v1",
         "kind": kind,
@@ -81,7 +63,9 @@ def _binding(ctx: Context, kind: str, name: str, role: str) -> Manifest:
             "kind": kind.removesuffix("Binding"),
             "name": role,
         },
-        "subjects": _subjects(ctx),
+        "subjects": [
+            {"kind": "Group", "name": ctx["headlamp_k8s_oidc_group"], "apiGroup": RBAC}
+        ],
     }
 
 
@@ -105,7 +89,7 @@ def cluster_rbac(ctx: Context) -> list[Manifest]:
         ("scheduling.k8s.io", ["priorityclasses"]),
         ("node.k8s.io", ["runtimeclasses"]),
         ("networking.k8s.io", ["ingressclasses"]),
-        # Readable so the "who can do what" views work and the account's own ceiling can be
+        # Readable so the "who can do what" views work and the dashboard's own ceiling can be
         # inspected. Reading a binding grants nothing.
         (RBAC, ["clusterroles", "clusterrolebindings", "roles", "rolebindings"]),
         # Without this every CPU and memory column in the UI is blank.
@@ -113,11 +97,7 @@ def cluster_rbac(ctx: Context) -> list[Manifest]:
         *((group, ["*"]) for group in ctx["headlamp_k8s_crd_api_groups"]),
     ]
     return [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        },
+        rbac.account(NAME, ctx["k8s_namespace"]),
         _binding(ctx, "ClusterRoleBinding", "headlamp-view", "view"),
         {
             "apiVersion": f"{RBAC}/v1",
@@ -173,8 +153,8 @@ def deployment(ctx: Context) -> Manifest:
             cpu_limit="250m", mem_limit="64Mi", cpu_request="10m", mem_request="16Mi"
         ),
     }
-    # An env var, not an arg: args are part of the pod spec, which the read-only
-    # ServiceAccount can read.
+    # An env var, not an arg: args are part of the pod spec, which every read-only login can
+    # read.
     client_secret = {
         "name": "HEADLAMP_CONFIG_OIDC_CLIENT_SECRET",
         "valueFrom": {

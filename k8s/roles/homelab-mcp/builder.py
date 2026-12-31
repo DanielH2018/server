@@ -2,6 +2,7 @@
 
 from lib.repo_paths import SCRIPTS
 from renderer.builders import edge, workload
+from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
@@ -161,15 +162,13 @@ def rbac(ctx: Context) -> list[Manifest]:
     exec. It grants get and list on the workload shapes plus `pods/log`, which is exactly
     the tool surface (`list_pods`, `workload_status`, `list_nodes`, `pod_logs`).
     """
-    account = {"name": NAME, "namespace": ctx["k8s_namespace"]}
+    namespace = ctx["k8s_namespace"]
     grant = "homelab-mcp-read"
     return [
-        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": account},
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRole",
-            "metadata": {"name": grant},
-            "rules": [
+        rbac_shapes.account(NAME, namespace),
+        *rbac_shapes.grant(
+            grant,
+            [
                 {
                     "apiGroups": [""],
                     "resources": ["pods", "pods/log", "nodes"],
@@ -181,16 +180,6 @@ def rbac(ctx: Context) -> list[Manifest]:
                     "verbs": ["get", "list"],
                 },
             ],
-        },
-        {
-            "apiVersion": "rbac.authorization.k8s.io/v1",
-            "kind": "ClusterRoleBinding",
-            "metadata": {"name": grant},
-            "roleRef": {
-                "apiGroup": "rbac.authorization.k8s.io",
-                "kind": "ClusterRole",
-                "name": grant,
-            },
-            "subjects": [{"kind": "ServiceAccount", **account}],
-        },
+            (NAME, namespace),
+        ),
     ]

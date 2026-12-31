@@ -4,7 +4,7 @@
 # A k3s bump refreshes them by hand; hosts/tests/k3s/test_coredns_image_follows_bundled_manifest.py ties
 # them to the version.
 
-# The CoreDNS image k3s v1.37.2+k3s1 bundles, with `%{SYSTEM_DEFAULT_REGISTRY}%` replaced by the
+# The CoreDNS image k3s bundles at k3s_version, with `%{SYSTEM_DEFAULT_REGISTRY}%` replaced by the
 # empty string as k3s stages it. The k3s addon does not reconcile it (the `.skip` marker), so
 # this pin is the only thing that moves the image: a k3s bump changes k3s_version, the test's
 # excerpt, this pin and any template change in one PR.
@@ -45,6 +45,5 @@ flux_prune: false
 # docs/deploy/flux-deploy-plane.md, *Forward-only tags*.
 flux_forward_only: true
 
-# Flux applies the tag, so this gates no apply.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — cluster DNS for every pod and for Flux's own controllers; a bad Corefile or a pod that fails to start stops name resolution, and Flux resolves GHCR through the DNS it owns"

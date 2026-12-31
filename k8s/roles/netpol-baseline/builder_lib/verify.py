@@ -1,5 +1,6 @@
 """What `netpol-baseline-verify` reads: its exempt-set rows, its probe rows and its RBAC."""
 
+from renderer.builders import rbac
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
@@ -85,13 +86,7 @@ def verify_rbac(ctx: Context) -> list[Manifest]:
     namespaces = sorted(
         {*ctx["netpol_baseline_probe_namespaces"].values(), *pod_readers}
     )
-    docs: list[Manifest] = [
-        {
-            "apiVersion": "v1",
-            "kind": "ServiceAccount",
-            "metadata": {"name": name, "namespace": home},
-        }
-    ]
+    docs: list[Manifest] = [rbac.account(name, home)]
     for namespace in namespaces:
         rules = [
             {
@@ -102,26 +97,5 @@ def verify_rbac(ctx: Context) -> list[Manifest]:
         ]
         if namespace in pod_readers:
             rules.append({"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]})
-        meta = {"name": name, "namespace": namespace}
-        docs += [
-            {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "Role",
-                "metadata": meta,
-                "rules": rules,
-            },
-            {
-                "apiVersion": "rbac.authorization.k8s.io/v1",
-                "kind": "RoleBinding",
-                "metadata": dict(meta),
-                "roleRef": {
-                    "apiGroup": "rbac.authorization.k8s.io",
-                    "kind": "Role",
-                    "name": name,
-                },
-                "subjects": [
-                    {"kind": "ServiceAccount", "name": name, "namespace": home}
-                ],
-            },
-        ]
+        docs += rbac.grant(name, rules, (name, home), namespace=namespace)
     return docs

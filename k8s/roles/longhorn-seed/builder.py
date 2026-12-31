@@ -1,7 +1,8 @@
 """longhorn-seed's manifests: the hourly job, its code and its identity."""
 
 from lib.repo_paths import JOB_FILES, SCRIPTS
-from renderer.builders import workload
+from renderer.builders import rbac as rbac_shapes
+from renderer.builders import cron
 from renderer.builders.payload import flat_key, key_items, role_scripts
 from renderer.builders.role import Context, Manifest
 
@@ -45,86 +46,24 @@ def cronjob(ctx: Context) -> Manifest:
     The pod carries no `netpol-baseline` label: `longhorn-system` is outside the default-deny
     rollout. It opens no inbound connection and reaches only the API server.
     """
-    uid = ctx["longhorn_seed_k8s_uid"]
-    container = {
-        "name": NAME,
-        "image": ctx["k8s_python_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "command": ["python3", "/config/longhorn_seed.py"],
-        "env": [
-            # The API server's CA, which the automounted token volume carries.
-            {
-                "name": "SSL_CERT_FILE",
-                "value": "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt",
-            },
-            # The ConfigMap mount is read-only, so Python cannot write __pycache__ there.
-            {"name": "PYTHONDONTWRITEBYTECODE", "value": "1"},
-        ],
-        "securityContext": workload.hardened_security_context(),
-        "volumeMounts": [
-            {"name": "longhorn-seed-code", "mountPath": "/config", "readOnly": True}
-        ],
-        "resources": workload.container_resources(
-            cpu_limit=ctx["longhorn_seed_k8s_cpu_limit"],
-            mem_limit=ctx["longhorn_seed_k8s_mem_limit"],
-            cpu_request=ctx["longhorn_seed_k8s_cpu_request"],
-            mem_request=ctx["longhorn_seed_k8s_mem_request"],
+    return cron.cron_job(
+        NAME,
+        ctx["k8s_longhorn_namespace"],
+        ctx["longhorn_seed_k8s_schedule"],
+        cron.script_pod(
+            ctx,
+            NAME,
+            "/config/longhorn_seed.py",
+            [],
+            {"name": NAME, "items": key_items(_code(ctx))},
+            cpu_limit="200m",
+            mem_limit="128Mi",
         ),
-    }
-    labels = {"labels": {"app": NAME}}
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": _metadata(ctx),
-        "spec": {
-            "schedule": ctx["longhorn_seed_k8s_schedule"],
-            "timeZone": "Etc/UTC",
-            "suspend": ctx["longhorn_seed_k8s_suspend"],
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": ctx[
-                "longhorn_seed_k8s_starting_deadline_seconds"
-            ],
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "metadata": labels,
-                "spec": {
-                    "activeDeadlineSeconds": ctx["longhorn_seed_k8s_deadline_seconds"],
-                    "ttlSecondsAfterFinished": ctx["longhorn_seed_k8s_job_ttl_seconds"],
-                    # No retry: the next run is an hour away and reads the same state.
-                    "backoffLimit": 0,
-                    "template": {
-                        "metadata": labels,
-                        # Its ServiceAccount holds the job's verbs and no others, so the
-                        # pod mounts its token.
-                        "spec": {
-                            "restartPolicy": "Never",
-                            "enableServiceLinks": False,
-                            "serviceAccountName": NAME,
-                            "automountServiceAccountToken": True,
-                            "priorityClassName": "homelab-best-effort",
-                            "securityContext": {
-                                "runAsNonRoot": True,
-                                "runAsUser": uid,
-                                "runAsGroup": uid,
-                                "seccompProfile": {"type": "RuntimeDefault"},
-                            },
-                            "containers": [container],
-                            "volumes": [
-                                {
-                                    "name": "longhorn-seed-code",
-                                    "configMap": {
-                                        "name": NAME,
-                                        "items": key_items(_code(ctx)),
-                                    },
-                                }
-                            ],
-                        },
-                    },
-                },
-            },
-        },
-    }
+        deadline=ctx["longhorn_seed_k8s_deadline_seconds"],
+        ttl=ctx["longhorn_seed_k8s_job_ttl_seconds"],
+        starting_deadline=ctx["longhorn_seed_k8s_starting_deadline_seconds"],
+        suspend=ctx["longhorn_seed_k8s_suspend"],
+    )
 
 
 def rbac(ctx: Context) -> list[Manifest]:
@@ -135,14 +74,12 @@ def rbac(ctx: Context) -> list[Manifest]:
     `tests/k8s/rbac/test_rbac_against_longhorn_seed_script.py` holds the rules to the calls a recording
     client sees.
     """
-    api = "rbac.authorization.k8s.io"
+    namespace = ctx["k8s_longhorn_namespace"]
     return [
-        {"apiVersion": "v1", "kind": "ServiceAccount", "metadata": _metadata(ctx)},
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "Role",
-            "metadata": _metadata(ctx),
-            "rules": [
+        rbac_shapes.account(NAME, namespace),
+        *rbac_shapes.grant(
+            NAME,
+            [
                 {
                     "apiGroups": ["longhorn.io"],
                     "resources": ["volumes", "backuptargets", "recurringjobs"],
@@ -159,18 +96,7 @@ def rbac(ctx: Context) -> list[Manifest]:
                     "verbs": ["list", "get", "create"],
                 },
             ],
-        },
-        {
-            "apiVersion": f"{api}/v1",
-            "kind": "RoleBinding",
-            "metadata": _metadata(ctx),
-            "roleRef": {"apiGroup": api, "kind": "Role", "name": NAME},
-            "subjects": [
-                {
-                    "kind": "ServiceAccount",
-                    "name": NAME,
-                    "namespace": ctx["k8s_longhorn_namespace"],
-                }
-            ],
-        },
+            (NAME, namespace),
+            namespace=namespace,
+        ),
     ]

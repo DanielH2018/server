@@ -118,20 +118,35 @@ def image_repository(ref: str) -> str:
     return ref
 
 
+def _function_words(tree: ast.Module) -> dict[str, set[str]]:
+    """The words each top-level function of a module holds, by the function's name."""
+    return {
+        node.name: set(re.findall(r"\w+", ast.unparse(node)))
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+    }
+
+
 @cache
 def shared_builder_images() -> dict[str, set[str]]:
     """Each shared builder function, as `module.function`, and the `*_image` keys it reads.
 
-    A function's keys include those of the functions of its own module that it names.
+    A function's keys include those of the functions it names, whether its own module defines
+    them or a `from renderer.renderer_lib.<module> import` brings them in.
     """
     reads = {}
     for path in sorted(SHARED_BUILDERS.glob("*.py")):
-        words = {
-            node.name: set(re.findall(r"\w+", ast.unparse(node)))
-            for node in ast.parse(path.read_text()).body
-            if isinstance(node, ast.FunctionDef)
-        }
-        for name in words:
+        tree = ast.parse(path.read_text())
+        own = _function_words(tree)
+        words = dict(own)
+        for node in tree.body:
+            if isinstance(node, ast.ImportFrom) and str(node.module).startswith(
+                "renderer.renderer_lib."
+            ):
+                source = REPO / "scripts" / f"{str(node.module).replace('.', '/')}.py"
+                imported = _function_words(ast.parse(source.read_text()))
+                words = {**imported, **words}
+        for name in own:
             called, new = set(), {name}
             while new:
                 called |= new

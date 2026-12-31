@@ -8,15 +8,11 @@
 # lost join, leaves the workload to a later step that ends in service="unmapped", never drops it.
 #
 # The steps for a Deployment or a DaemonSet:
-#   1. label_homelab_role, which scripts/renderer/template_filters/role_label.py stamps on
-#      every object an armed role renders.
-#   2. label_kustomize_toolkit_fluxcd_io_name, with a trailing `-deferred` removed: a deferred
-#      apply's Kustomization is named `<tag>-deferred`.
-#   3. The override table, one label_replace per rendered workload that carries no label.
-#      tests/k8s/workloads/test_workload_service_overrides.py derives that set from the rendered
-#      manifests and fails when the table and the render disagree.
-#   4. `k3s` for anything else in the add-on namespaces.
-#   5. `unmapped`.
+#   1. label_kustomize_toolkit_fluxcd_io_name, which Flux stamps on every object it applies,
+#      with a trailing `-deferred` removed: a deferred apply's Kustomization is named
+#      `<tag>-deferred`.
+#   2. `k3s` for anything else in the add-on namespaces.
+#   3. `unmapped`.
 #
 # Rules in one group evaluate in order, so the pod rule reads this cycle's Deployment and
 # DaemonSet series.
@@ -26,17 +22,7 @@ groups:
       - record: homelab:deployment_service:info
         expr: |
           group by (namespace, deployment, service) (
-              label_replace(kube_deployment_labels{label_homelab_role!=""}, "service", "$1", "label_homelab_role", "(.+)")
-            or on(namespace, deployment)
               label_replace(kube_deployment_labels{label_kustomize_toolkit_fluxcd_io_name!=""}, "service", "$1", "label_kustomize_toolkit_fluxcd_io_name", "(.+?)(?:-deferred)?")
-            or on(namespace, deployment)
-              label_replace(kube_deployment_status_replicas_unavailable{namespace="homelab", deployment="authelia"}, "service", "authelia", "", "")
-            or on(namespace, deployment)
-              label_replace(kube_deployment_status_replicas_unavailable{namespace="homelab", deployment="authelia-redis"}, "service", "authelia", "", "")
-            or on(namespace, deployment)
-              label_replace(kube_deployment_status_replicas_unavailable{namespace="homelab", deployment="nut"}, "service", "nut", "", "")
-            or on(namespace, deployment)
-              label_replace(kube_deployment_status_replicas_unavailable{namespace="homelab", deployment="pihole-2"}, "service", "pihole", "", "")
             or on(namespace, deployment)
               label_replace(kube_deployment_status_replicas_unavailable{namespace=~"kube-system|longhorn-system|metallb-system"}, "service", "k3s", "", "")
             or on(namespace, deployment)
@@ -46,8 +32,6 @@ groups:
       - record: homelab:daemonset_service:info
         expr: |
           group by (namespace, daemonset, service) (
-              label_replace(kube_daemonset_labels{label_homelab_role!=""}, "service", "$1", "label_homelab_role", "(.+)")
-            or on(namespace, daemonset)
               label_replace(kube_daemonset_labels{label_kustomize_toolkit_fluxcd_io_name!=""}, "service", "$1", "label_kustomize_toolkit_fluxcd_io_name", "(.+?)(?:-deferred)?")
             or on(namespace, daemonset)
               label_replace(kube_daemonset_status_number_unavailable{namespace=~"kube-system|longhorn-system|metallb-system"}, "service", "k3s", "", "")
