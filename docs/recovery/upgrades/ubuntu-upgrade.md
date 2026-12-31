@@ -51,8 +51,7 @@ Every `k3s` subcommand needs root.
 
 1. On a cluster node, pause system-upgrade-controller and check the cluster, both from daniel-box.
    The label stops a promoted k3s bump from starting a Job on the node. Go on only when the gate
-   exits 0. daniel-box's restart runs at `k3s_restart_window` in
-   `hosts/daniel-box/vars.yml`, so pick a quiet slot outside that window.
+   exits 0.
 
     ```bash
     sudo k3s kubectl label node <node> homelab/k3s-upgrade-paused=true

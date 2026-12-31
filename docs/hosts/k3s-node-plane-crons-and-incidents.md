@@ -328,7 +328,7 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 - `hosts/bootstrap-host.sh` runs the k3s installer only when the host has no k3s binary. A moved
   `k3s_version` does not reinstall it, because the system-upgrade controller upgrades the server.
 - The server's flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml`. When
-  they change, `homelab-k3s-restart` restarts k3s once, inside its window.
+  they change, the Sunday reboot brings them live.
 - A backup-target change is a pull request to the `longhorn-backup` role, which Flux applies. The
   BackupTarget break-glass in `docs/recovery/break-glass.md` covers what a pull request cannot
   reach.

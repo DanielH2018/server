@@ -14,16 +14,15 @@
 # source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
 # scans and the reboot read one more credential, `healthchecks_ping_key`.
 #
-# `k3s-gates` ships alone from the k3s-restart pair: the k3s-agent Plan's `prepare` runs
-# /usr/lib/homelab/k3s_gates.py from the host's root. The windowed restart, `k3s-restart`, stays
-# off this package.
+# `k3s-gates` is here because the k3s-agent Plan's `prepare` runs /usr/lib/homelab/k3s_gates.py
+# from the host's root.
 #
 # `k3s-agent` carries the agent's same-path files: registries.yaml, the logging drop-in, its
 # logrotate file and the log file's tmpfiles.d entry, the join rules declared `keep`, the
 # multipath drop-in, the inotify key and the address pin, whose wifi half reads `wifi_ssid` and
 # `wifi_password`, and the read-only kubeconfig, which reads `k3s_readonly_token`. It ships the
 # first k3s-agent.service drop-in, so the package marks k3s-agent.service `windowed` and
-# reconcile never restarts it. With no `k3s-restart` here, a change to those files goes live at
+# reconcile never restarts it. A change to those files goes live at
 # the agent's next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart. The
 # component is forward-only. The `hypervisor` component carries the monthly etcd restore drill and
 # its libvirt state, and reads the `r2_*` keys.

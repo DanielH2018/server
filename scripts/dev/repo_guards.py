@@ -87,7 +87,6 @@ GUARDS = (
     "scripts/lib/tests/script_census/test_script_classify_package_imports.py",
     "scripts/validate/tests/pins",
     "scripts/validate/tests/renders/test_render_shell.py",
-    "hosts/lib/tests/k3s/test_k3s_restart_window.py",
     "scripts/renderer/tests/manifests/test_renderer_task_inputs.py",
     "scripts/deploy_tools/tests/land/test_land_imports.py",
     "scripts/tests/test_mkdocs_config.py",

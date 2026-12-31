@@ -1,5 +1,5 @@
 # daniel-box's host package. The secrets unit decrypts `k3s_readonly_token` into /run/credstore,
-# and homelab-k3s-restart loads it to read the API. Each secret this tree names is in its own file
+# where `k3s_gates.py host` reads it when the operator checks the cluster by hand. Each secret this tree names is in its own file
 # under secrets/values/, which `secret.py set` writes.
 #
 # The UPS secondary (hosts/components/nut-secondary): its upsmon.conf output reads
@@ -38,12 +38,8 @@
 #
 # The k3s-server component's first k3s.service drop-in lets the package mark k3s.service
 # `windowed` (the renderer refuses a unit policy that no package installs or drops in on).
-# Reconcile therefore never restarts k3s, and homelab-k3s-restart does it once per changed hash of
-# the files the component marks `manual:k3s.service`. The component is forward-only.
-#
-# The restart window is `k3s_restart_window` in hosts/daniel-box/vars.yml, which
-# sits above the component's defaults. A package-level `defaults:` map reaches only the package's
-# own files, never a component's.
+# Reconcile therefore never restarts k3s, and a changed setting goes live at its next start. The
+# component is forward-only.
 description: daniel-box's homelab host package
 # The agent's uid differs per host, so its users entry and login-slice cap sit here.
 component: claude-code
@@ -70,7 +66,6 @@ components:
   - updater-poll
   - secrets-unit
   - k3s-gates
-  - k3s-restart
   - nut-secondary
   - check-lib
   # The shared Python modules at /usr/lib/homelab, which the components below import.

@@ -56,12 +56,8 @@ lists.
   (`hosts/components/hypervisor/`). The `k3s-agent` component also writes the read-only
   `~/.kube/config` there, from `k3s_readonly_token` and the CA the agent fetched at its
   join, so `kubectl`, `probe.py` and a landing read the cluster from a session on that node.
-- `homelab-daniel-box` ships reconcile, the secrets unit and the
-  `k3s-restart` component, with the `k3s-gates` component that ships the script the restart
-  imports. Its one credential is `k3s_readonly_token`. The package owns files that `k3s.service`'s
-  `ExecStart` names, and removing it deletes them.
-  daniel-server's package leaves `k3s-restart` off, so a k3s-agent restart there stays a
-  hand step.
+- `homelab-daniel-box` ships reconcile, the secrets unit and the `k3s-gates` component. The package
+  owns files that `k3s.service`'s `ExecStart` names, and removing it deletes them.
 - `homelab-daniel-pi5` ships reconcile, the secrets unit, the k3s agent's host half
   (`hosts/components/k3s-agent/`) and its own node exporter
   (`hosts/components/pi-node-exporter/`). It ships no `k3s-gates`, because the Plan that
@@ -80,23 +76,10 @@ systemd's own `Restart=` policy and an operator's hand command stay outside the 
   restarts them.
 - **`windowed` units.** Reconcile neither starts nor restarts a unit the manifest marks
   `windowed` (`k3s.service` and `k3s-agent.service`). Its queue entry is
-  dropped. Two other processes restart such a unit, each under its own condition:
-    - **SUC's upgrade container** restarts it after replacing the binary. It runs when `promote`
-      applies a changed Plan, behind the Plan's `prepare` gates, outside any window.
-    - **`homelab-k3s-restart.service`** (the `k3s-restart` component) restarts it inside
-      the host's `k3s_restart_window`, once per changed hash of the files the package ships for
-      the unit. It runs behind `k3s_gates.py host` and makes one attempt per hash. A package
-      that lists the component declares the credential `k3s_readonly_token`.
-    - **The two exclude each other on a node.** `prepare` refuses while
-      `/run/homelab-k3s-restart/` exists, which the unit's `RuntimeDirectory=` creates. The unit
-      refuses while a Plan is applying or a SUC Job in `system-upgrade` has no `Complete` or
-      `Failed` condition. daniel-pi5's Plan and Job do not count.
-    - **To pause the window**, run `sudo systemctl mask --now homelab-k3s-restart.timer`. To
-      resume, `unmask` it and `start` it. **To retry a failed attempt**, remove
-      `/var/lib/homelab-k3s-restart/failed.sha256`. A k3s that a failed restart left down is
-      restarted by hand, because the unit's gates need the API.
-      `docs/recovery/break-glass.md`, *Scenario: `systemctl restart k3s` never returns after an
-      API-server flag change*, has the steps.
+  dropped. SUC's upgrade container restarts such a unit after replacing the binary. It runs when
+  `promote` applies a changed Plan, behind the Plan's `prepare` gates. A changed setting goes live
+  at the unit's next start, which the Sunday reboot brings at the latest. To apply one sooner, see
+  [Apply a k3s setting before Sunday](../recovery/upgrades/k3s-upgrade.md#apply-a-k3s-setting-before-sunday).
 - **The restart set.** Before step 2, reconcile builds one set from the units whose file or
   drop-in changed and the units in `pending.json`. A unit enters it only when it is enabled or
   active. Step 2 starts every other enabled unit that is not active. Step 3 restarts the set.
@@ -886,8 +869,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
       steps.
     - **Then, on a new cluster only, refresh `k3s_readonly_token`.** A new cluster issues a new token
       for the read-only ServiceAccount, so the SOPS value belongs to the old cluster. Until this step
-      lands, `kubectl` and the backup-health reader get 401, and `homelab-k3s-restart` cannot read the
-      API. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
+      lands, `kubectl` and the backup-health reader get 401. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
       reading the recreated value onward, skipping the deletion (**operator-only**). Reconcile then
       rewrites `~/.kube/config`.
     - **On a cluster restored from etcd**, the snapshot already holds `sops-age` and the Flux
