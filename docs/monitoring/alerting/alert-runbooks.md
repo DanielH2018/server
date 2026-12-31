@@ -156,8 +156,10 @@ Renovate digests.
 
 ### `DomainRegistrationExpiring`
 
-The registry's RDAP record dates the domain's expiry within the alert's threshold.
+The registry's RDAP record dates the domain's expiry 25 days out or less. Cloudflare's auto-renew
+first runs about 30 days out, so it has not renewed the domain.
 
+- Check the payment method and the auto-renew switch in the Cloudflare Registrar dashboard.
 - Renew the domain at the registrar.
 - A lapse takes down ACME renewal, every public route, the WireGuard endpoint name and the
   alert plane's own notifications.

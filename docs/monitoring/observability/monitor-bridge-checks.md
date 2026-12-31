@@ -162,9 +162,9 @@ internals page lists which checks each gate suppresses.
   `DOMAIN_RDAP_URL`.
   - **Down** only when the read fails or the record has no `expiration`. It is retried every cycle,
     and the cached date survives.
-  - **The expiry date pages from two rules**, on `homelab_domain_registration_expiry_days`:
-    `DomainRegistrationExpiringSoon` warns at 25 days, when Cloudflare's auto-renew at about 30 days
-    is overdue, and `DomainRegistrationExpiring` pages at 14.
+  - **The expiry date pages from one rule**, `DomainRegistrationExpiring`, on
+    `homelab_domain_registration_expiry_days`. It is critical at 25 days, when Cloudflare's
+    auto-renew at about 30 days is overdue.
   - A success is cached for a day. Behind `wan_reachable`. An empty URL disables it.
 - **`wan_reachable`** is the gate for the internet checks. It fetches the two URLs of
   `estate/vars.yml:wan_probe_urls` by hostname, stopping at the first answer.
