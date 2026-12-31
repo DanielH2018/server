@@ -2,6 +2,7 @@
 
 The whole rendered script runs under bash with a stub `virsh` that reports every guest as running,
 so any teardown shows up as a `destroy`, tagged with whether the lock was held at that moment.
+The stub refuses a guest while the staging network is down, as libvirt does.
 
 Run: uv run pytest tests/staging/test_etcd_drill_lock.py
 """
@@ -19,6 +20,10 @@ VIRSH = """\
 #!/bin/bash
 case "$3" in
   domstate) echo running ;;
+  net-info) [[ -e "$T/network" ]] && echo "Active:         yes" || echo "Active:         no" ;;
+  net-start) [[ ! -e "$T/network" ]] || exit 1; touch "$T/network" ;;
+  net-destroy) rm -f "$T/network" ;;
+  create) [[ -e "$T/network" ]] ;;
   destroy)
     if flock -n "$T/lock" true; then held=unlocked; else held=locked; fi
     echo "destroy $4 $held" >>"$T/destroys" ;;
@@ -85,11 +90,13 @@ def run_drill(tmp_path, *args):
 def test_a_run_that_cannot_take_the_lock_leaves_the_holders_guests_alone(
     tmp_path, args
 ):
+    (tmp_path / "network").touch()
     with (tmp_path / "lock").open("w") as holder:
         fcntl.flock(holder, fcntl.LOCK_EX)
         done, destroys = run_drill(tmp_path, *args)
     assert "another run holds" in done.stdout, done.stderr
     assert destroys == []
+    assert (tmp_path / "network").exists()
     assert (tmp_path / "disk").exists()
 
 
@@ -111,6 +118,8 @@ def test_the_drills_exit_code_decides_its_verdict_and_its_success_stamp(
     for name in INPUTS:
         write_exec(tmp_path / name.lower(), "K3S_TOKEN=token\nPORT=6443\n")
     (tmp_path / "rc").write_text(rc)
+    # A run that died leaves the network up, and libvirt refuses to start it twice.
+    (tmp_path / "network").touch()
     done, _ = run_drill(tmp_path)
     prom = (tmp_path / "etcd-restore-drill-vm.prom").read_text()
     log = next((tmp_path / "log_root").glob("*/orchestrator.log")).read_text()
@@ -118,3 +127,4 @@ def test_the_drills_exit_code_decides_its_verdict_and_its_success_stamp(
     assert verdict and verdict[1] == success, done.stderr + log
     assert (tmp_path / "stamp_dir" / "last-success-full").exists() is (rc == "0"), log
     assert ("FAILED (exit 1)" in log) is (rc == "1"), log
+    assert not (tmp_path / "network").exists(), "the staging network was left running"

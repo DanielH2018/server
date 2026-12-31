@@ -11,7 +11,7 @@ A host package installs `/usr/lib/homelab/manifest.json`, in the schema
 - `reconcilers` lists each arm the package declares state for (H7.2b to H7.2d);
 - `activations` maps each file with an `activate:` field to its action (H7.2a), and the
   updater's files join the host package's;
-- `ufw`, `libvirt`, `users` and `lines` hold the declarations of those arms (`host_arms.py`),
+- `ufw`, `users` and `lines` hold the declarations of those arms (`host_arms.py`),
   each present only with its arm listed;
 - `secrets_inputs_sha256` is present only for a package that ships the `secrets-unit` component.
 
@@ -72,7 +72,6 @@ class Package(Protocol):
     secrets_inputs_sha256: str | None
     activations: dict[str, str]
     ufw_rules: list[dict]
-    libvirt: dict[str, list[dict]]
     users: list[dict]
     lines: list[dict]
 

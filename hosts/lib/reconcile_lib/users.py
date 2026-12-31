@@ -1,6 +1,6 @@
 """The users arm: the system users a host package declares, each with a fixed uid and gid.
 
-The runbook is docs/deploy/host-packages.md, *The users, libvirt and line arms*.
+The runbook is docs/deploy/host-packages.md, *The users and line arms*.
 A host package's manifest lists "users" in `reconcilers` and carries:
 
     "users": {"users": [{"name": "claude", "uid": 1001, "gid": 1001, "home": "/home/claude",

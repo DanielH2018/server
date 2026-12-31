@@ -26,8 +26,9 @@
 #
 # LIFECYCLE, and why every step is where it is:
 #   1. lock, prune old evidence, preflight      — fail fast, and never two runs
-#   2. destroy any guest a previous run left    — an aborted run must not block the next
-#   3. fresh disks from the base image, `virsh create` both guests (transient: never defined)
+#   2. destroy what a previous run left         — an aborted run must not block the next
+#   3. start the staging network, then fresh disks from the base image and `virsh create` both
+#      guests (transient: never defined)
 #   4. wait for ssh against the PINNED host key — the agent guest's address comes from its lease
 #   5. probe the egress fence FROM each guest   — before either is handed any credential, and write
 #                                                  that verdict to its OWN check
@@ -35,8 +36,8 @@
 #      dir; the agent guest gets no R2 credential
 #   7. start the agent, run the guest-side script; pull restore.log, server.log and the agent's
 #      journal out as evidence
-#   8. destroy the guests and delete their disks — also from the EXIT trap, pass or fail,
-#      which only a run that holds the lock sets
+#   8. destroy the guests, delete their disks and stop the network — also from the EXIT trap,
+#      pass or fail, which only a run that holds the lock sets
 #   9. stamp on success, write the verdict, log it unconditionally
 # Evidence (the drill's stdout, k3s's logs and the fence leg's report) is the only thing that
 # outlives a run, under LOG_ROOT/<utc-run-id>/, and it is pruned at LOG_RETENTION_DAYS. The
@@ -135,6 +136,7 @@ BD_STEP_DEADLINE="{{ hypervisor_bootstrap_drill_step_deadline }}"
 BD_READY_DEADLINE="{{ hypervisor_bootstrap_drill_ready_deadline }}"
 # Where the guest sees the orchestrator's ssh come from: the staging bridge.
 STAGING_GATEWAY="{{ hypervisor_staging_net_gateway }}"
+NETWORK="{{ hypervisor_staging_net_name }}"
 STAMP_DIR="{{ hypervisor_etcd_drill_stamp_dir }}"
 LOG_ROOT="{{ hypervisor_etcd_drill_log_dir }}"
 LOG_RETENTION_DAYS="{{ hypervisor_etcd_drill_log_retention_days }}"
@@ -215,6 +217,10 @@ guest_running() {
   grep -q running < <("${VIRSH[@]}" domstate "${1:-$NAME}" 2>/dev/null)
 }
 
+network_active() {
+  grep -qE 'Active:\s+yes' < <("${VIRSH[@]}" net-info "$NETWORK" 2>/dev/null)
+}
+
 # Idempotent, also called from the EXIT trap. Destroy before deleting the disk, or qemu keeps the
 # deleted inode open and the space is not returned.
 teardown() {
@@ -225,6 +231,9 @@ teardown() {
       "${VIRSH[@]}" destroy "$guest" >/dev/null 2>&1 || true
     fi
   done
+  if network_active; then
+    "${VIRSH[@]}" net-destroy "$NETWORK" >/dev/null 2>&1 || log "could not stop network $NETWORK"
+  fi
   for disk in "$DISK" "$AGENT_DISK"; do
     if [[ -e "$disk" ]]; then rm -f "$disk"; log "deleted $disk"; fi
   done
@@ -496,6 +505,8 @@ agent_address() {
 boot_guests() {
   local -a ips=("$GUEST_IP")
   KNOWN_HOSTS="$(mktemp)"
+  "${VIRSH[@]}" net-start "$NETWORK" >/dev/null \
+    || fail "network $NETWORK did not start — run /usr/lib/homelab/etcd-drill-prepare to define it"
   start_guest "$NAME" "$XML" "$DISK"
   [[ "${1:-}" == --with-agent ]] && start_guest "$AGENT_NAME" "$AGENT_XML" "$AGENT_DISK"
   await_ssh "$NAME" "$GUEST_IP"

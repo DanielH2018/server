@@ -55,9 +55,9 @@ builds it. The LAN builder on daniel-box builds a commit on `origin/master`'s fi
 with a green CI verdict ([What the Host Package Builder
 Trusts](0021-the-host-package-builder-trusts-master-plus-green-ci.md)), signs the apt repository and
 publishes it. Each host's `homelab-updater` timer installs its own package, so a host pulls only
-what is addressed to it. `dpkg` removes a file the package stops shipping. Four reconcilers in
-`homelab-reconcile` own the state `dpkg` cannot: `ufw`, libvirt, users, and the line arm for a file
-that a maintainer script generates or that another package owns as a conffile.
+what is addressed to it. `dpkg` removes a file the package stops shipping. Three reconcilers in
+`homelab-reconcile` own the state `dpkg` cannot: `ufw`, users, and the line arm for a file that a
+maintainer script generates or that another package owns as a conffile.
 
 `hosts/bootstrap-host.sh` replaces the three bring-up playbooks, so a first install and every later
 update share one code path. system-upgrade-controller upgrades k3s ([How k3s Is Upgraded and
@@ -69,9 +69,10 @@ are deleted, and the GitOps deployer is retired.
 
 These narrower decisions belong to this record.
 
-### The design counts four reconcilers, not three
+### The line arm is a reconciler the design did not name
 
-The design named `ufw`, libvirt and users. This record adds the line arm, because it is the only
+The design named `ufw`, libvirt and users. The libvirt arm went on 2026-12-31, because the etcd
+restore drill was its only user and defines its own network. This record adds the line arm, because it is the only
 mechanism that fits a file a maintainer script generates, or a conffile another package owns. A
 divert was the alternative. It does not stop a maintainer script from rewriting an unowned file, and
 on a conffile a divert broke upgrades and rollback, so no package ships one.
