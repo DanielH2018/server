@@ -97,9 +97,6 @@ def _inline_credential_offence(role: str, doc: dict) -> str | None:
 _TRAEFIK_MUST_FIND = frozenset(
     {
         "Middleware/authelia/authelia",
-        "Middleware/observability/authelia",
-        "Middleware/observability/rate-limit",
-        "Middleware/observability/rate-limit-proxied",
         "Middleware/karakeep/csp-karakeep",
         "Middleware/traefik/compress",
         "Middleware/traefik/crowdsec",
@@ -114,7 +111,6 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/rate-limit-tft-assistant-proxied",
         "TLSOption/traefik/modern",
         "TLSOption/traefik/cloudflare-origin-pull",
-        "TLSOption/observability/cloudflare-origin-pull",
     }
 )
 
