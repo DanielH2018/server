@@ -183,8 +183,6 @@ changes. The grammar and the validations are the docstring of
   reconcile only when a package changes, so `homelab-reconcile-metrics.service` runs
   `homelab-reconcile --metrics` once per boot. It rewrites the file from `applied.json`, and
   the reboot-pending series reads 0 after the reboot that cleared the flag.
-  `HostRebootOverdue` pages a flag older than 8 days, which means the weekly reboot did not
-  run or was refused: read `journalctl -t weekly-restart` on the host, then reboot it.
 - **Start times.** Each time reconcile starts or restarts a unit in steps 2 or 3, it
   records the time of the call and writes it as
   `homelab_host_unit_started_seconds{host,unit}`.
@@ -195,6 +193,15 @@ changes. The grammar and the validations are the docstring of
   and no alert fires on it. To retry the items before the host's next
   package version, run `sudo systemctl start homelab-reconcile.service` on the host
   (**operator-only**).
+
+### `HostRebootOverdue`
+
+A package change has waited more than 8 days for a reboot, so the weekly reboot did not run or was
+refused. Nothing is broken. The change takes effect at the next boot.
+
+1. To see why the reboot did not run, read `journalctl -t weekly-restart` on the host.
+1. When the cause is gone, reboot the host with `sudo reboot` (**operator-only**). The alert clears
+   after the boot.
 
 ## The UFW arm
 
@@ -572,6 +579,7 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
     ```
 
     `HostUpdateStale` fires for each masked host once its limit passes, which is expected.
+
 1. On daniel-box, set the builder hold (`sudo touch /etc/homelab-builder/hold`). Then generate
    the replacement key in the signer's GnuPG home:
 
@@ -595,6 +603,7 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
     `tests/repo/docs/test_lan_facts_have_one_source.py::test_the_bootstrap_pin_is_the_committed_keyrings_key`
     fails until the two match. Copy the new private key into the break-glass kit, as
     [the break-glass doc](../recovery/break-glass.md) describes.
+
 1. Delete the old key from the signer's home, because `builder-fingerprint` refuses a home that
    holds more than one key. Then stop the agent the commands started:
 
@@ -606,6 +615,7 @@ key. Every step is **operator-only**, and each host step runs from a LAN session
 
     Until the builder's next run rewrites `archive-key.fpr`, the signer has no key to sign with.
     A re-sign that falls due before then fails, and pages once with `sign`.
+
 1. Merge the PR. A merge applies nothing under `hosts/`: the builder and the updater do.
 1. Let the builder rewrite `/etc/homelab-builder/archive-key.fpr`. Its `ExecStartPre=+` script
    `builder-fingerprint` writes the file from the signer's GnuPG home on every run, so no
@@ -704,6 +714,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```
 
     These must change together:
+
     - `k3s_node_static_link` in `hosts/daniel-box/vars.yml`;
     - the name in two tests that fail otherwise,
       `hosts/lib/tests/host_baselines/test_box_k3s_host_half.py` and
@@ -726,7 +737,8 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```
 
 1. On a new cluster, skip this step, because k3s mints its own token at the first start and
-   writes it over this file. **To restore etcd**, put the server token in place, from
+   writes it over this file. **To restore etcd**, which only a surviving daniel-server calls for, put
+   the server token in place, from
    [the break-glass doc](../recovery/break-glass.md), item 2. Package files do not hold it.
    [The etcd restore doc](../recovery/k3s-etcd-restore.md) says why it must survive, and its
    restore commands hand the value to k3s:
@@ -764,6 +776,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ```
 
     Reconnect at `server_ip` from `hosts/daniel-box/vars.yml`, then check two things:
+
     - the first read shows `server_ip` on the wired port. If it does not, do not start k3s.
       Compare the port's name with `k3s_node_static_link` again;
     - the second prints `rendered`. The reboot empties `/run`, where `homelab-secrets` writes the
@@ -775,10 +788,10 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     sudo test -s /etc/rancher/k3s/etcd-s3.env && echo rendered
     ```
 
-1. To restore etcd as well, do it now, while k3s is still stopped. Always restore it when
-   daniel-server survives, because the snapshot names the volume copies on its disk
+1. When daniel-server survives, restore etcd now, while k3s is still stopped, because the snapshot
+   names the volume copies on its disk
    ([the break-glass scenario](../recovery/break-glass.md#scenario-daniel-box-is-dead-daniel-server-survives)
-   has the order). A new disk holds no local
+   has the order). When both nodes are gone, skip this step. A new disk holds no local
    snapshot, so the restore reads R2. `homelab-secrets` renders
    `/etc/rancher/k3s/etcd-s3.env` from the host's secrets, and the package links it there. Follow
    *Restoring* in [the etcd restore doc](../recovery/k3s-etcd-restore.md), which also reads the config the
@@ -936,6 +949,7 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     The port must have the name `k3s_node_static_link` holds in the same file. If it differs,
     change every place that names the old port in one PR, which `git grep -nw enp88s0 -- hosts k8s`
     lists:
+
     - `k3s_node_static_link` in `hosts/daniel-server/vars.yml`;
     - `hosts/daniel-server/network/50-homelab-enp88s0.link`, its name and its entry in
       `hosts/daniel-server/package.yml`. The file matches the card by PCI path, so compare that
@@ -1191,9 +1205,11 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
 
     In the same step, name the host in two more places. The renderer reads the inventory, and
     `bootstrap-host.sh` refuses a host that `HOSTS` does not list:
+
     - copy `hosts/_example/vars.yml` to `hosts/<host>/vars.yml`, which makes it an
       inventory host;
     - add the host to `HOSTS` in `hosts/bootstrap-host.sh`.
+
 1. **Operator-only:** create the age key and read its public key. Run the script from the PR
    branch's copy, with the keyring beside it, as *Preparing the installer on either node* describes:
 
@@ -1229,6 +1245,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
 
     A host outside the cluster also needs its metrics to reach Prometheus, because the updater's
     series are textfile metrics:
+
     - ship a node exporter, as `hosts/components/pi-node-exporter/` does for daniel-pi0;
     - add a scrape job like `node-pi` to
       `k8s/roles/observability/templates/config/prometheus.yml.j2`, with `origin: <host>`;
@@ -1242,6 +1259,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     `NODES` in `hosts/lib/k3s_gates.py` unless it holds Longhorn replicas or runs the control
     plane, because a listed node that is down holds back every k3s upgrade and restart.
     `K8sOtherNodeNotReady` reports the node instead. A second or later agent also needs:
+
     - its `server_ip` appended to `k3s_agent_node_ips` in `k8s/vars.yml`, and a pair of
       `k3s-join-*` rules in `hosts/components/k3s-server/component.yml` that read it;
     - an `8472/udp` rule in its own package and in every other agent's, because flannel sends pod
@@ -1259,6 +1277,7 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     job `node`: every host
     whose package enables `homelab-updater.timer` needs an `observability_expected_hosts` entry,
     and the `validate-alert-rules` hook fails a host that has none.
+
 1. **Operator-only**, after the merge: once the builder has published `homelab-<host>` and
    `homelab_host_applied_info{host="daniel-box"}` names the merge commit or a descendant, run
    the script to the end. daniel-box's firewall then holds the rule. To confirm the rule, check

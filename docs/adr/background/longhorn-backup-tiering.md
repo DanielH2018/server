@@ -20,7 +20,7 @@ A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs a
 A volume's `spec.backupTargetName` says which store its backups land in. Restoring an R2 volume
 means selecting the `r2` target, not `default`
 ([Longhorn disaster recovery](../../recovery/longhorn-disaster-recovery.md)). R2 holds the TLS
-material, the SSO store, the password vault, the two home-automation stores, n8n's workflow export
+material, the SSO store, the leftover volume of the retired Vaultwarden app, the two home-automation stores, n8n's workflow export
 and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
 fault or a revoked key. The warehouse holds
 daily history that its sources discard within a week
@@ -65,7 +65,8 @@ volume that holds only unwanted data goes to `no-backup`.
   restoring it took 147% of B2's daily download-request allowance.
 - `jellyfin-config`: `transcodes/` is an emptyDir, and `metadata/People/` is on `media-data`.
   Metadata, attachments and subtitles stay, because fetching a whole library's metadata again
-  hammers the providers. The claim uploads 0.74 to 0.84 GB a week from scattered database writes.
+  hammers the providers. The claim uploaded 0.74 to 0.84 GB a week from scattered database writes before
+  its clean-up, and 0.12 GB on 2026-12-28.
   The operator keeps it on backup so users, watch history and plugin settings survive a lost
   volume (2026-12-24).
 - `sonarr-config`, `radarr-config`, `prowlarr-config`, `qbittorrent-config`: MediaCover, logs and
@@ -154,9 +155,10 @@ findmnt -rn -o TARGET,SOURCE | grep <pvc-name>          # find the globalmount h
 sudo fstrim -v /var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io/<handle>/globalmount
 ```
 
-- **A trim empties a 16 MiB backup block only when nothing in it is in use.** A volume whose data is
-  spread over its blocks keeps nearly all of them. On 2026-12-30 a trim had taken Karakeep's disk
-  from 2.65 GB to 0.50 GB, and its next backup still held 171 blocks against 175.
+- **A trim's saving shows in the uploaded bytes, not in the size Longhorn shows.** Longhorn counts
+  whole 16 MiB blocks and stores each one compressed, so an emptied part of a block costs almost
+  nothing. A trim took Karakeep's disk from 2.65 GB to 0.50 GB. Its next backup, on 2026-12-30,
+  still held 171 blocks against 175, but its restore shrank from 0.97 GB to under 0.4 GB.
 - **Snapshots pin the old blocks.** Rotation does not release them, because the snapshot under a
   pruned backup stays as the base of the next one. Delete the snapshots, remount, then trim, in that
   order. Under Flux, follow the five steps below, because Flux undoes a plain scale-down. ext4 skips block groups it has trimmed since the mount. A `rollout restart` is not a
@@ -223,7 +225,7 @@ it. Every step is operator-only, because each one writes to the cluster or needs
 
 On `lidarr-config` the purge alone took `actualSize` from 3.09 GB to 1.69 GB. The trim then
 freed 1.6 GiB and left 0.42 GB, against a 0.25 GB filesystem. Deleting the snapshots also
-deletes the role's local revert points, while its B2 backups stay as they are.
+deletes the role's local revert points. A volume's backups stay as they are.
 
 ### Reading the bill
 
@@ -517,6 +519,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     ```
 
     `<pv>` is the name the second command prints. Use it in every later step.
+
 1. Keep the old volume when its claim goes. Set the PV's reclaim policy to `Retain`, delete
    the claim, then clear the PV's claim reference so a new claim can bind it:
 
@@ -530,6 +533,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
 
     The old volume is the fallback until the last step. It survives every step before that,
     so no separate snapshot is needed.
+
 1. Create two claims. `livesync-data-old` binds the old volume, and `livesync-data` is a new,
    empty volume on `longhorn` with the spec the resume PR renders. Do not create it between
    03:17 and 03:30 UTC. A new `longhorn` volume sits in the daily group until the hourly
@@ -573,6 +577,7 @@ cutover inside the Sunday no-promotion window, because the last step lands a PR.
     ```
 
     The two `du` totals should match, and the files should keep the CouchDB uid.
+
 1. Check the new volume. Its `spec.backupBlockSize` reads `16777216`. Within the hour,
    longhorn-reconcile labels it `recurring-job-group.longhorn.io/weekly-backup-d0`:
 
