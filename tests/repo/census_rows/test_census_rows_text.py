@@ -26,6 +26,7 @@ from _comment_provenance_rows import (
 from _etcd_snapshot_flags_row import ETCD_SNAPSHOT_LONG_FLAGS
 from _runbook_exec_arguments_row import RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL
 from _runbook_k3s_sudo_row import RUNBOOK_K3S_COMMANDS_CARRY_SUDO
+from _runbook_kubectl_sudo_row import KUBECTL_WRITES_RUN_AS_ADMIN
 from _sshd_signin_journal_row import DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS
 from _runbook_rows import (
     BREAK_GLASS_LISTS_EVERY_SCENARIO,
@@ -36,6 +37,7 @@ from _instruction_ticket_row import INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET
 from _prek_files_paths_row import PREK_FILES_PATHS_RESOLVE
 from _role_python_paths_row import ROLE_FILES_CITE_REAL_PYTHON_PATHS
 from _unit_kubeconfig_row import UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG
+from _unit_prefix_row import DOCS_NAME_UNITS_AS_THEY_SHIP
 from _vocabulary_row import VOCABULARY_COPIES_IMPORT_THEIR_OWNER
 from _old_pi_name_row import THE_PI_IS_NAMED_DANIEL_PI0
 from _read_only_skill_writes_row import READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE
@@ -349,6 +351,7 @@ ROWS += (
     ETCD_SNAPSHOT_LONG_FLAGS,
     RUNBOOK_EXEC_ARGUMENTS_ARE_LITERAL,
     RUNBOOK_K3S_COMMANDS_CARRY_SUDO,
+    KUBECTL_WRITES_RUN_AS_ADMIN,
     AGENTS_LIMIT_TOOLS_WITH_THE_TOOLS_KEY,
     COMPONENT_TIMERS_CARRY_A_CONTRACT,
     A_CHECKS_SCHEDULE_LIVES_IN_ITS_ENTRY,
@@ -374,6 +377,7 @@ ROWS += (
     DOCS_SEARCH_AUTH_LOG_FOR_SIGN_INS,
     BREAK_GLASS_LISTS_EVERY_SCENARIO,
     RUNBOOKS_UNMASK_WHAT_THEY_MASK,
+    DOCS_NAME_UNITS_AS_THEY_SHIP,
 )
 
 _IDS = [row.name for row in ROWS]

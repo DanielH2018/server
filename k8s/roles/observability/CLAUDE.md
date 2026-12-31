@@ -142,12 +142,6 @@ Prometheus' config and rules and the dashboard ConfigMaps reload in place and ro
 the deploy when Prometheus refuses a config. A rule file that does not load shows only as
 `PrometheusRuleReloadFailed`.
 
-**Widen the hash when you add a `data:` key.** Every `_checksum` call but Grafana's hashes ONE
-key's body, so a second key in the `loki-config` ConfigMap lands outside the hash and the
-pod never rolls.
-`tests/services/scraping/test_observability_config_rolls_one_workload.py` guards the three ways
-this goes QUIET.
-
 ## Loki, Prometheus and Tempo bind loopback hostPorts, and Tempo's 4317 skips the pin
 
 Claude Code and `otelq` run on the host, so keep every `hostIP` pin at `127.0.0.1`. Then the

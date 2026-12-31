@@ -22,9 +22,7 @@ file and commit again. When CI says a fragment is stale, run
 around a rewritten number, because the hook corrects a count and never the list beside it.
 
 **To state a number inside a sentence, add a row** to `scripts/docs/doc_values_lib/rows_hosts.py`
-or `scripts/docs/doc_values_lib/rows_roles.py`, and add its doc and source to the
-`regen-doc-values` hook's `files` pattern, one path per line. No test holds the pattern against the
-rows, so a path it misses is checked only in CI. A value Renovate bumps gets no row, and neither
+or `scripts/docs/doc_values_lib/rows_roles.py`. A value Renovate bumps gets no row, and neither
 does a path the docs-refresh cron stages.
 
 **What the docs-refresh cron stages is a closed list, and a write outside it degrades the run.**

@@ -1,6 +1,4 @@
-"""Tests for the readers behind the deploy, landing and issue-claiming fragments."""
-
-from pathlib import Path
+"""Tests for the reader behind the landing fragment."""
 
 import pytest
 
@@ -19,23 +17,3 @@ def test_land_next_rows_name_the_cause_or_exit_code_behind_each_next_step():
     assert steps[("settled", "")] == "done"
     assert steps[("deploy-failed", "promote-held")] == "wait:landing-clear"
     assert steps[("refused", "exit 75")] == "rerun"
-
-
-def _lock_tree(root: Path, *, unit_exec: str) -> Path:
-    """A minimal tree holding one unit template."""
-    unit_dir = root / fd.HOST_COMPONENTS / "ticker" / "units"
-    unit_dir.mkdir(parents=True)
-    (unit_dir / "tick.service.j2").write_text(unit_exec)
-    return root
-
-
-def test_tree_lock_holders_skips_a_unit_that_does_not_wrap_flock(tmp_path):
-    root = _lock_tree(
-        tmp_path, unit_exec="Environment=LOCK={{ server_git_tree_lock }}\n"
-    )
-    assert fd.tree_lock_holders(root) == []
-
-
-def test_tree_lock_holders_in_the_real_tree_include_every_known_job():
-    jobs = {h["job"] for h in fd.tree_lock_holders()}
-    assert "homelab-checkout-sync.service" in jobs

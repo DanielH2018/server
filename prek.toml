@@ -319,7 +319,7 @@ name = "Docs fragments match their sources"
 entry = "uv run --frozen python scripts/docs/gen_doc_fragments.py --fix"
 language = "system"
 pass_filenames = false
-files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|hosts/components/.*|hosts/[^/]+/(package|vars)\\.yml|secrets/secret_rotation\\.yml|scripts/.*\\.py|docs/assets/generated/fragments/.*)$"
+files = "^(hosts/lib/host_lib\\.py|scripts/lib/longhorn_lib/longhorn_backups\\.py|k8s/services\\.yml|(k8s|estate)/.*|hosts/([^/]+/)?vars\\.yml|scripts/renderer/template_filters/.*|hosts/components/.*|hosts/[^/]+/(package|vars)\\.yml|scripts/.*\\.py|docs/assets/generated/fragments/.*)$"
 
 # Its own hook, not a mode of `regen-doc-fragments`, so the cron cannot rewrite a doc by mistake.
 [[repos.hooks]]
@@ -328,69 +328,8 @@ name = "Stated values in docs match the tree"
 entry = "uv run --frozen python scripts/docs/doc_values.py"
 language = "system"
 pass_filenames = false
-files = '''(?x)^(
-  \.claude/rules/generated-docs\.md
-  | \.claude/skills/renovate-prs/SKILL\.md
-  | \.claude/skills/worktree-cleanup/SKILL\.md
-  | k8s/services\.yml
-  | docs/claude/claude-tooling\.md
-  | docs/claude/sessions/claude-code-host-units\.md
-  | docs/deploy/deploying\.md
-  | docs/deploy/landing/deploy-page\.md
-  | docs/deploy/landing/landing\.md
-  | k8s/roles/configarr/docs/configarr-anime-profile\.md
-  | hosts/components/claude-code/component\.yml
-  | hosts/components/claude-code/defaults/main\.yml
-  | hosts/components/claude-code/templates/claude-triage-pins\.j2
-  | hosts/components/claude-code/templates/sync-artifacts\.sh\.j2
-  | hosts/components/deploy-ui/files/deploy_ui\.html
-  | hosts/components/docs-refresh/templates/docs-refresh\.sh\.j2
-  | hosts/components/worktree-sweep/units/homelab-worktree-sweep\.timer
-  | hosts/daniel-box/vars\.yml
-  | k8s/roles/autofix-bridge/CLAUDE\.md
-  | k8s/roles/autofix-bridge/builder\.py
-  | k8s/roles/bento-pdf/CLAUDE\.md
-  | k8s/roles/bento-pdf/defaults/main\.yml
-  | k8s/roles/cloudflare-ddns/CLAUDE\.md
-  | k8s/roles/cluster-base/CLAUDE\.md
-  | k8s/roles/cluster-base/builder\.py
-  | k8s/roles/configarr/CLAUDE\.md
-  | k8s/roles/configarr/templates/config/config\.yml\.j2
-  | k8s/roles/crowdsec/CLAUDE\.md
-  | k8s/roles/crowdsec/defaults/main\.yml
-  | k8s/roles/docs/CLAUDE\.md
-  | k8s/roles/flux/CLAUDE\.md
-  | k8s/roles/flux/builder\.py
-  | k8s/roles/game-stats/CLAUDE\.md
-  | k8s/roles/ical-proxy/CLAUDE\.md
-  | k8s/roles/ical-proxy/builder\.py
-  | k8s/roles/loki-homelab/CLAUDE\.md
-  | k8s/roles/loki-homelab/defaults/main\.yml
-  | k8s/roles/loki-homelab/files/rules/homelab-logs\.yaml
-  | k8s/roles/loki-homelab/templates/config/loki\.yaml\.j2
-  | k8s/roles/longhorn-backup/CLAUDE\.md
-  | k8s/roles/media-volume/CLAUDE\.md
-  | k8s/roles/metallb/CLAUDE\.md
-  | k8s/roles/metallb/builder\.py
-  | k8s/roles/netpol-baseline/builder\.py
-  | k8s/roles/node-exporter/CLAUDE\.md
-  | k8s/roles/node-exporter/builder\.py
-  | k8s/roles/nut-exporter/CLAUDE\.md
-  | k8s/roles/peanut/CLAUDE\.md
-  | k8s/roles/peanut/builder\.py
-  | k8s/roles/pihole-exporter/CLAUDE\.md
-  | k8s/roles/pihole/CLAUDE\.md
-  | k8s/roles/qbittorrent/CLAUDE\.md
-  | k8s/roles/qbittorrent/files/qbittorrent_job\.py
-  | k8s/roles/slskd/CLAUDE\.md
-  | k8s/roles/slskd/defaults/main\.yml
-  | scripts/deploy_tools/land_lib/options\.py
-  | scripts/diagnostics/probe_lib/health_rollout\.py
-  | scripts/renderer/builders/wireguard\.py
-  | scripts/renderer/job_files/flux_job_connect\.py
-  | secrets/secret_rotation\.yml
-  | scripts/(docs|lib)/.*\.py
-)$'''
+# Every row's doc and source runs it. The docs-refresh cron's two staged directories do not.
+exclude = "^docs/(reference|assets/generated)/"
 
 # Lower each ratchet allowlist entry to what its file is today, so a PR that sheds a patch or a
 # copy from a listed file needs no hand edit. An entry has to MATCH its file (the `DECIDED:` marker in

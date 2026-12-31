@@ -240,7 +240,7 @@ recovery key. `docs/recovery/break-glass.md` lists the key in its recovery kit.
 
 ## Tiers
 
-<!-- Cadences and counts are generated from DEFAULT_TIER_DAYS and the registry; edit those. -->
+<!-- Cadences are generated from DEFAULT_TIER_DAYS; edit that. -->
 --8<-- "assets/generated/fragments/secret-tiers.md"
 
 - `assisted` — app passwords, API keys and OIDC secrets. An app-side step, below.

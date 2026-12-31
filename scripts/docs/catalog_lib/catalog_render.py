@@ -32,10 +32,10 @@ def render_markdown(rows: list[ServiceRow]) -> str:
         f"{len(rows)} service(s), each a k3s role that Flux applies, through `promote`, after "
         "its change merges. The Node column says where its pods "
         "can run. `pinned` names the only node they schedule on, so they stop when it goes "
-        "down. `prefers` names the node they run on while it is up; they move to another "
-        "node when it is down. `free` lets the scheduler pick. A role with no pods in its "
-        "render configures something installed elsewhere, or routes to a backend outside "
-        "the cluster.\n"
+        "down. `prefers` names the node the scheduler tries first. A pod that moved to "
+        "another node stays there until it is recreated. `free` lets the scheduler pick. A "
+        "role with no pods in its render configures something installed elsewhere, or routes "
+        "to a backend outside the cluster.\n"
     )
     parts.append("| Service | Node | Route | Auth | Backup tier |")
     parts.append("|---|---|---|---|---|")

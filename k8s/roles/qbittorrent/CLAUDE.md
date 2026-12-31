@@ -138,11 +138,11 @@ and reads back to prove the write, so a second run reports "nothing to do".
 qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
 `k8s/roles/qbittorrent/files/desired_prefs.py:EXCLUDED_FILE_NAMES` "do not
 download" when a torrent is added. A fake episode that is only such a file then
-downloads and seeds nothing. Sonarr refuses an archive as a user-rejected extension
-(`userRejectedExtensions` in `k8s/roles/configarr/templates/config/config.yml.j2`), and
-autofix-bridge blocklists the release and searches again. A fake that no program removes pages
-as `ArrQueueNeedsReview`. RAR volumes are on the list too, because nothing in this
-stack unpacks them, so a RAR release cannot be imported anyway
+downloads and seeds nothing. Sonarr still flags the empty download, so
+`ArrQueueNeedsReview` still pages and a human still removes it. Sonarr's own list of rejected
+extensions is no way round that: it refuses `.zip`, `.7z`, `.rar` and `.iso` as entries. RAR
+volumes are on the list too, because nothing in this stack unpacks them, so a RAR release
+cannot be imported anyway
 (`k8s/roles/qbittorrent/tests/test_desired_prefs.py::test_excluded_file_names_skip_fakes_and_keep_real_releases`). The comment above the keys in
 `desired_prefs.py` has the observed fake shapes.
 

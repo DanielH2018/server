@@ -464,13 +464,9 @@ code ever ran.
 
 ## What bounds the run
 
-The user boundary above bounds what a run can reach. These vars in `defaults/main.yml` bound
-what it costs:
-
---8<-- "assets/generated/fragments/pr-agent-bounds.md"
-
-Each pin is in `hosts/components/renovate-agent/templates/renovate-agent-pins.j2`. Why each bound
-is the one it is:
+The user boundary above bounds what a run can reach. Four pins in
+`hosts/components/renovate-agent/templates/renovate-agent-pins.j2` bound what it costs. Why each
+bound is the one it is:
 
 - **`max_prs`:** each landing is a CI wait plus a tick plus a deploy plus a
   health gate. The cap fits the wall clock, and the rest wait for tomorrow.

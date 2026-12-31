@@ -7,6 +7,17 @@ The code lives in its own repository, the fork <https://github.com/DanielH2018/E
 `yl8976/Email-to-RSS`, so local patches have somewhere to land. This repo holds only this page and
 the probe that watches the Worker.
 
+## A newsletter stopped
+
+1. Open the [admin page](https://email-rss.daniel-hunter.com/admin) and look at the feed's *Emails*.
+1. If the mail is there, the fault is in FreshRSS. Compare the feed's address in FreshRSS with the one
+   the admin page shows, because *Make a New Address* replaces it.
+1. If the mail is not there, check that the newsletter still sends to the address the feed shows, then
+   the feed's *Allowed senders*.
+1. If both are right, read ForwardEmail's log, or run `npx wrangler tail --env production` in a clone
+   of the fork while a mail arrives. A refused mail answers 404 when no feed has that address, and 403
+   when the sender is not allowed.
+
 ## Change and deploy the Worker
 
 **The fork's CI deploys the Worker.** `.github/workflows/ci.yml` in the fork runs the `vitest` suite

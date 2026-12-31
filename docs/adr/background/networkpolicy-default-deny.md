@@ -4,10 +4,7 @@ Every pod in the `homelab` and `observability` namespaces refuses incoming conne
 NetworkPolicy admits the caller. One baseline policy per namespace admits the callers that reach
 almost everything: Traefik, Prometheus and the nodes. A workload with other callers has its own
 allow list on top. The baseline covers incoming
-traffic only. Some apps also have an outgoing rule, which admits DNS, the targets it names and,
-for most, the internet. A call to any other private address times out
-(`scripts/renderer/builders/edge.py:egress`; `tests/k8s/edge/test_app_egress.py` lists each app's
-targets).
+traffic only, and some apps also have an [outgoing rule](#outgoing-rules).
 
 `k8s/roles/netpol-baseline/CLAUDE.md` holds the rules for editing the role, and says where a
 per-workload policy lives. [Lessons from Fencing the Pods](networkpolicy-slice-answers.md) holds the
@@ -19,6 +16,16 @@ Kubernetes admits every pod-to-pod connection by default, and a NetworkPolicy co
 pods it selects. Traefik, Authelia and CrowdSec check traffic that arrives from outside. They do
 nothing between pods. Without the baseline, a compromised workload could dial Pi-hole, mosquitto,
 Longhorn's API or any app's port directly.
+
+## Outgoing rules
+
+An outgoing rule limits what one app can dial. It admits DNS, the targets it names and, for most
+apps, the internet. `scripts/renderer/builders/edge.py:egress` writes it, and
+`tests/k8s/edge/test_app_egress.py` lists the apps that have one, with each app's targets.
+
+- **A missing target shows as a timeout** in the app, not as a refusal.
+- **A rule names pods and pod ports**, never a Service or its port, because kube-router matches a
+  packet after it has translated the Service address.
 
 ## Who gets in
 
@@ -37,15 +44,11 @@ Longhorn's API or any app's port directly.
   namespace.** A second role's pods would reach every fenced pod there with no policy change.
   `tests/k8s/rendered_properties/test_rendered_properties.py` enforces that.
 
-The nodes' `cni0` bridge addresses (`k3s_cni0_gateways`), checked with
-`ip -4 -o addr show cni0` on each node:
+`k3s_cni0_gateways` in `k8s/vars.yml` lists the nodes' `cni0` bridge addresses, and
+`ip -4 -o addr show cni0` on a node shows its own.
 
---8<-- "assets/generated/fragments/cluster-addresses.md"
-
-The LoadBalancer Services, read from the role templates. Each is `externalTrafficPolicy: Local`, so
-an outside client keeps its own address:
-
---8<-- "assets/generated/fragments/loadbalancer-services.md"
+Each LoadBalancer Service is `externalTrafficPolicy: Local`, so an outside client keeps its own
+address. `kubectl get services -A` shows which Services have that type.
 
 ## Which pods are fenced
 

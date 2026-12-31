@@ -5,6 +5,8 @@ you give a device by default. The backup VPN on daniel-pi0 is for when the clust
 [The Pi's backup VPN](#the-pis-backup-vpn)). This page sets up a client that keeps Mullvad as the
 everyday VPN and sends only homelab traffic through WireGuard, to the `.local` names.
 
+For a phone, go to [Part B](#part-b-mobile-one-vpn-at-a-time).
+
 ## Why use the private path
 
 - **The public path** is Mullvad exit, Cloudflare, Traefik, CrowdSec. CrowdSec judges the Mullvad

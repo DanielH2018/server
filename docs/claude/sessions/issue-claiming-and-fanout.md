@@ -20,12 +20,9 @@ session-level identity itself.
 
 ## Vocabulary
 
-`LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. The table
-below is generated from it. A claim carries no
-label: the Claim comment is the record, and the Project board's Status shows it (see *The
-Project board follows the issue*).
-
---8<-- "assets/generated/fragments/findings-labels.md"
+`LABELS` in `findings_lib/issue_model.py` holds every label that `sync-labels` creates. A claim
+carries no label: the Claim comment is the record, and the Project board's Status shows it (see
+*The Project board follows the issue*).
 
 Two labels hold an issue for the operator, and `next` withholds and `claim` refuses both.
 
@@ -209,10 +206,7 @@ name a branch nothing here has checked out, so each would read as stale.
 
 `findings.py --help` lists the subcommands, and `findings.py <cmd> --help` owns each one's
 flags. This page does not restate the flags, because a third copy drifts whenever a flag changes.
-The table of subcommands is generated from `findings_lib/command_table.py:SUBCOMMANDS`, which lists
-each subcommand's declaration beside its handler.
-
---8<-- "assets/generated/fragments/findings-subcommands.md"
+`findings_lib/command_table.py:SUBCOMMANDS` lists each subcommand's declaration beside its handler.
 
 Each module behind the CLI says what it holds in its docstring. The argv goes in
 `findings_lib/plans.py`, the parsing in `findings_lib/issue_model.py`, and the `gh` calls in

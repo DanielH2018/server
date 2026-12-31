@@ -30,9 +30,7 @@ Each k8s role declares its own `k8s_autodeploy` stance
 image bump. `scripts/lib/k8s_roles.py` collects the ones declaring `false` into the denylist that
 `renovate.json`'s no-automerge rule and the Renovate lander read.
 
-<!-- Generated from k8s_autodeploy_counts.py, which reads every role's own declaration; edit
-     the role's defaults/main.yml, not this table. -->
---8<-- "assets/generated/fragments/autodeploy-coverage.md"
+`uv run python scripts/dev/k8s_autodeploy_counts.py --denylist` prints the denylist.
 
 ## A change under `hosts/` is the builder's
 
