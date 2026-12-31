@@ -749,8 +749,8 @@ def lost_settle(
     The run that moved `prod` ended without a `settle` that moved `last-good` or wrote a hold,
     as when GitHub never created the job. This run's `reconcile` job acts on the
     `homelab/promote-verdict` status, and the operator's two ways out cover a `reconcile`
-    that fails. `no_reset_hold` is `settle`'s hold for a `prod` that changes a snapshot role
-    or a forward-only tag; the second way out then writes it and tags `prod` held, never a
+    that fails. `no_reset_hold` is `settle`'s hold for a `prod` that gives a snapshot role a new
+    version or changes a forward-only tag; the second way out then writes it and tags `prod` held, never a
     reset.
     """
     commit = commit or "<prod's commit>"
@@ -763,8 +763,8 @@ def lost_settle(
     )
     if no_reset_hold:
         otherwise = (
-            f"without a reset (operator-only), because {commit} changes a snapshot role or "
-            f"a forward-only tag: gh variable set {forge_state.HOLD_VARIABLE} --body "
+            f"without a reset (operator-only), because {commit} changes a snapshot role's "
+            f"version or a forward-only tag: gh variable set {forge_state.HOLD_VARIABLE} --body "
             f"'{no_reset_hold}' -R {repo}, then flux tag artifact {artifact} --tag held. "
             "Do not reset prod"
         )

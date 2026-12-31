@@ -19,7 +19,7 @@ from renderer.renderer_lib.digest_job import (
     script_configmap,
     script_container,
 )
-from renderer.template_filters.homepage_tiles import netpol_caller_fences
+from renderer.template_filters.homepage_tiles import caller_fences
 
 from .builder_lib.verify import exempt_sets, probe_rows, verify_rbac
 
@@ -213,20 +213,20 @@ def callers(ctx: Context) -> list[Manifest]:
     that has no entry of its own (freshrss's feed cache), or for an entry with no `port`
     (mosquitto). Each item carries its own pod label and port, because the entry's `port` describes the entry's workload, not the
     sub-workload. An item whose role renders it sets `role_owned: true`, and
-    `netpol_caller_fences` skips it (authelia's session store, karakeep's backends).
+    `caller_fences` skips it (authelia's session store, karakeep's backends).
 
     With `netpol_baseline_enforced` off, each fence admits everything.
     """
-    # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because its own role
-    # renders the policy.
-    fences = []
-    for entry in netpol_caller_fences(ctx["services"]):
-        caller_fence = edge.networkpolicy(
-            ctx, entry["app"], entry["port"], entry["callers"]
-        )
-        if not enabled(ctx, HOMELAB_LEVER):
-            caller_fence["spec"]["ingress"] = [{}]
-        fences.append(caller_fence)
+    # DECIDED: an entry with `netpol_role_owned: true` is skipped here, because the renderer
+    # ships that policy with the entry's own role.
+    fences = [
+        edge.networkpolicy(ctx, *fence)
+        for entry in ctx["services"]
+        for fence in caller_fences(entry, role_owned=False)
+    ]
+    if not enabled(ctx, HOMELAB_LEVER):
+        for fence in fences:
+            fence["spec"]["ingress"] = allow_all()
     return fences
 
 

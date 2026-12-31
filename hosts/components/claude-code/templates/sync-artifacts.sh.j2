@@ -25,7 +25,7 @@ done
 
 # Destination paths are written out per host below rather than through a shared variable:
 # the peer list can be empty, and an unused variable is a shellcheck failure in the rendered
-# script (validate/render_lib/shell.py renders with the loop unrolled to nothing).
+# script.
 
 # The override lets tests run the rendered script against a temporary directory.
 # The unit uses /tmp, where a reboot clears every counter: the right reset, as a reboot ends any

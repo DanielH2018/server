@@ -132,12 +132,6 @@
   the last fetched keys and never waits on Authelia, so an outage leaves `/health` and request
   latency alone. A failed fetch keeps the old keys. The log names an unknown `kid` by length
   and hash only, because a caller writes it.
-- **An authenticated request answered 400 logs one warning.** The warning names whether the
-  request sent `Mcp-Session-Id`, its `Accept`, `Content-Type` and `MCP-Protocol-Version`, its
-  JSON-RPC method and the first line of the MCP SDK's reason. It never logs the body or the
-  token (`k8s/roles/vault-mcp/files/vault_server.py:_LogBadRequests`). The SDK answers a
-  non-`initialize` POST without `Mcp-Session-Id` with 400 "Missing session ID"
-  (`k8s/roles/vault-mcp/tests/test_vault_server.py::test_a_400_logs_the_transport_headers_and_method_but_not_the_token`).
 - **The server refuses to start without `VAULT_MCP_RESOURCE_URL`, `VAULT_MCP_ISSUER`,
   `VAULT_MCP_JWKS_URL` or `VAULT_MCP_OPERATOR_SUB`**, because no token could pass.
 - **A daemon that keeps exiting takes the MCP server out of its Service, on purpose.** A pod is

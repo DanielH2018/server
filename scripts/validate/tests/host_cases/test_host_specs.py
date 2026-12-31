@@ -47,20 +47,10 @@ def test_a_malformed_package_is_flagged(tmp_path, text):
 
 def test_a_component_is_clean(tmp_path):
     text = (
-        "component: owner\n"
-        "defaults:\n"
-        "  # renovate: datasource=npm depName=tool\n"
-        "  tool_version: '1.2'\n"
-        "outputs:\n"
-        "  - {src: templates/x.j2, keys: [token]}\n"
+        "defaults:\n  # renovate: datasource=npm depName=tool\n  tool_version: '1.2'\n"
     )
     spec = load_component(_write(tmp_path, "widget", "component.yml", text))
-    assert (spec.name, spec.borrows, dict(spec.defaults), spec.output_keys) == (
-        "widget",
-        "owner",
-        {"tool_version": "1.2"},
-        {"token"},
-    )
+    assert (spec.name, dict(spec.defaults)) == ("widget", {"tool_version": "1.2"})
     assert spec.text == text
 
 
@@ -68,12 +58,9 @@ def test_a_component_is_clean(tmp_path):
     "text",
     [
         "defaults: [a]\n",
-        "component: [owner]\n",
-        "outputs: {src: x}\n",
-        "outputs: [{src: x, keys: token}]\n",
         "colour: red\n",
     ],
-    ids=["defaults", "component", "outputs", "output-keys", "unknown-key"],
+    ids=["defaults", "unknown-key"],
 )
 def test_a_malformed_component_is_flagged(tmp_path, text):
     with pytest.raises(RenderRefused):

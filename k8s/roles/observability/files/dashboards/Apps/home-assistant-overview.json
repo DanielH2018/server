@@ -21,61 +21,11 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "text",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
+      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them. Only something that had a value in the last 27 days is listed, so an empty table means nothing has dropped out.",
       "gridPos": {
         "h": 8,
-        "w": 6,
+        "w": 12,
         "x": 0,
-        "y": 1
-      },
-      "id": 2,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(hass_entity_available == 1)",
-          "legendFormat": "with a value",
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0) or 0 * count(hass_entity_available)",
-          "legendFormat": "no value",
-          "refId": "B"
-        }
-      ],
-      "title": "Entities with and without a value",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Home Assistant's exporter reports an unavailable entity and an unknown one alike, so no value can mean a device that is offline or a sensor that has not reported yet. Buttons, scenes, events and write-only settings are left out, because they have no value until someone uses them.",
-      "gridPos": {
-        "h": 8,
-        "w": 9,
-        "x": 6,
         "y": 1
       },
       "id": 3,
@@ -85,7 +35,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0",
+          "expr": "hass_entity_available{domain!~\"button|conversation|event|number|scene|select|text\"} == 0 and on(entity) max_over_time(hass_entity_available[27d]) == 1",
           "format": "table",
           "instant": true,
           "refId": "A"
@@ -100,6 +50,7 @@
               "Time": true,
               "Value": true,
               "__name__": true,
+              "domain": true,
               "instance": true,
               "job": true
             }
@@ -163,8 +114,8 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 9,
-        "x": 15,
+        "w": 12,
+        "x": 12,
         "y": 1
       },
       "id": 4,
@@ -223,53 +174,64 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "Home Assistant's exporter adds one to this counter each time an automation's state is written, which is once when a run starts and once when it ends, so the query halves the increase.",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
       "gridPos": {
-        "h": 8,
-        "w": 12,
+        "h": 10,
+        "w": 24,
         "x": 0,
         "y": 9
       },
-      "id": 5,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(rate(hass_state_change_total[$__rate_interval]))",
-          "legendFormat": "state changes/s",
-          "refId": "A"
-        }
-      ],
-      "title": "HA activity (state changes/sec)",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Home Assistant's exporter adds one to this counter each time an automation's state is written, which is once when a run starts and once when it ends, so the query halves the rate.",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 9
-      },
       "id": 6,
+      "options": {
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Runs"
+          }
+        ]
+      },
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "topk(10, rate(hass_automation_triggered_count_total[$__rate_interval]) / 2)",
-          "legendFormat": "{{friendly_name}}",
+          "expr": "sum by (friendly_name) (increase(hass_automation_triggered_count_total[$__range]) / 2) > 0",
+          "format": "table",
+          "instant": true,
           "refId": "A"
         }
       ],
-      "title": "Busiest automations (runs/sec)",
-      "type": "timeseries"
+      "title": "Automation runs in the time range",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "Runs",
+              "friendly_name": "Automation"
+            }
+          }
+        }
+      ],
+      "type": "table"
     },
     {
       "collapsed": false,
@@ -277,7 +239,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 17
+        "y": 19
       },
       "id": 10,
       "title": "Climate & Air Quality",
@@ -290,7 +252,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "celsius"
+          "unit": "fahrenheit"
         },
         "overrides": []
       },
@@ -298,7 +260,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 18
+        "y": 20
       },
       "id": 11,
       "targets": [
@@ -307,7 +269,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "hass_sensor_temperature_celsius",
+          "expr": "hass_sensor_temperature_celsius * 9 / 5 + 32",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         }
@@ -330,7 +292,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 18
+        "y": 20
       },
       "id": 12,
       "targets": [
@@ -379,7 +341,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 26
+        "y": 28
       },
       "id": 13,
       "targets": [
@@ -411,7 +373,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 26
+        "y": 28
       },
       "id": 14,
       "targets": [
@@ -437,7 +399,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 34
+        "y": 36
       },
       "id": 15,
       "targets": [
@@ -514,7 +476,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 34
+        "y": 36
       },
       "id": 16,
       "targets": [
@@ -537,7 +499,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 44
       },
       "id": 20,
       "title": "Room Control",
@@ -560,7 +522,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 43
+        "y": 45
       },
       "id": 21,
       "targets": [
@@ -604,7 +566,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 43
+        "y": 45
       },
       "id": 22,
       "targets": [
@@ -626,6 +588,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
+      "description": "The switches that moved in the dashboard's time range, and the fan.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -656,7 +619,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 51
+        "y": 53
       },
       "id": 23,
       "targets": [
@@ -665,7 +628,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "hass_switch_state",
+          "expr": "hass_switch_state and on(entity) (changes(hass_switch_state[$__range] @ end()) > 0)",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
         },
@@ -688,7 +651,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 59
+        "y": 61
       },
       "id": 30,
       "title": "Power & Energy",
@@ -707,9 +670,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 16,
         "x": 0,
-        "y": 60
+        "y": 62
       },
       "id": 31,
       "targets": [
@@ -750,9 +713,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 6,
-        "x": 12,
-        "y": 60
+        "w": 8,
+        "x": 16,
+        "y": 62
       },
       "id": 32,
       "targets": [
@@ -772,44 +735,12 @@
       "type": "stat"
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "volt"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 60
-      },
-      "id": 33,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "hass_sensor_voltage_v",
-          "legendFormat": "{{friendly_name}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Voltage",
-      "type": "timeseries"
-    },
-    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 68
+        "y": 70
       },
       "id": 40,
       "title": "Presence",
@@ -822,9 +753,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 18,
+        "w": 24,
         "x": 0,
-        "y": 69
+        "y": 71
       },
       "id": 41,
       "targets": [
@@ -836,45 +767,10 @@
           "expr": "hass_person_state",
           "legendFormat": "{{friendly_name}}",
           "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "hass_device_tracker_state",
-          "legendFormat": "{{friendly_name}}",
-          "refId": "B"
         }
       ],
       "title": "Presence",
       "type": "state-timeline"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 6,
-        "x": 18,
-        "y": 69
-      },
-      "id": 42,
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "count(hass_person_state == 1) or 0 * count(hass_person_state)",
-          "legendFormat": "home",
-          "refId": "A"
-        }
-      ],
-      "title": "People home",
-      "type": "stat"
     }
   ],
   "refresh": "1m",

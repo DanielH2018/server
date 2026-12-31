@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 03:03 UTC
-generated_sha: 51b13b1fd1
+generated_at: 2026-12-31 07:03 UTC
+generated_sha: d4e0732225
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 51b13b1fd1
 
 # Scheduled Jobs
 
-70 job(s) scheduled by the host packages' timers, and 20 in the cluster.
+64 job(s) scheduled by the host packages' timers, and 20 in the cluster.
 
 ## Host timers
 
@@ -59,14 +59,8 @@ generated_sha: 51b13b1fd1
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/components/k3s-server/component.yml` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-pi5 | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/daniel-pi5/package.yml` |
 | homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-server | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/daniel-server/package.yml` |
-| homelab-log2ram-hold.timer | `OnCalendar=*-*-* 05:05:00` | daniel-pi0 | `root` | Hold the log2ram package until a planned upgrade | `hosts/components/pi-tuning/units/homelab-log2ram-hold.timer` |
 | homelab-longhorn-backup-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | Read the Longhorn backup plane and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
-| homelab-pi-audit-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | Write whether the Pi's auditd is writing its log for Prometheus | `hosts/components/pi-heartbeats/component.yml` |
-| homelab-pi-gz-integrity.timer | `OnCalendar=*-*-* 01:40:00, OnActiveSec=1min` | daniel-pi0 | `ubuntu` | Check every rotated log on the Pi with gzip -t | `hosts/components/pi-heartbeats/units/homelab-pi-gz-integrity.timer` |
-| homelab-pi-journal-warnings.timer | `OnCalendar=*:*:00` | daniel-pi0 | `ubuntu` | Copy the Pi journal's warning-and-above lines to the log homelab-log-forwarder ships | `hosts/components/pi-heartbeats/component.yml` |
 | homelab-pi-power-wake.timer | `OnCalendar=*:*:30` | daniel-pi0 | `ubuntu` | Wake the k3s nodes once mains is back after a power-loss shutdown | `hosts/components/pi-power-wake/component.yml` |
-| homelab-pi-sd-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | Write the Pi's SD-card health verdict for Prometheus | `hosts/components/pi-heartbeats/component.yml` |
-| homelab-pi-watchdog-health.timer | `OnCalendar=*:0/5` | daniel-pi0 | `ubuntu` | Write the state of the Pi's watchdog daemon for Prometheus | `hosts/components/pi-heartbeats/component.yml` |
 | homelab-pi-wireguard-check.timer | `OnCalendar=*:2/5` | daniel-pi0 | `root` | Compare the backup VPN's config with the running interface | `hosts/components/pi-wireguard/component.yml` |
 | homelab-promote-window-end.timer | `OnCalendar=Sun *-*-* 08:15:00 UTC` | daniel-box | `ubuntu` | Dispatch promote for master's newest green commit when the no-promotion window ends | `hosts/components/promote-window-end/units/homelab-promote-window-end.timer.j2` |
 | homelab-reboot.timer | `OnCalendar=Sun *-*-* 07:30:00 UTC` | daniel-box, daniel-pi0, daniel-server | `root` | Ping the weekly-reboot check and reboot this host, inside its weekly slot | `hosts/components/host-maintenance/units/homelab-reboot.timer.j2` |
@@ -74,7 +68,7 @@ generated_sha: 51b13b1fd1
 | homelab-renovate-agent.timer | `OnCalendar=*-*-* 08:30:00 UTC` | daniel-box | `renovate-agent-ctl` | Unattended Renovate agent (one headless Claude session over the open Renovate PRs) | `hosts/components/renovate-agent/templates/homelab-renovate-agent.timer.j2` |
 | homelab-renovate-dashboard.timer | `OnCalendar=*-*-* *:52:00` | daniel-box | `ubuntu` | Judge Renovate from its Dependency Dashboard (textfile verdicts) | `hosts/components/github-checks/units/homelab-renovate-dashboard.timer.j2` |
 | homelab-rkhunter-check.timer | `OnCalendar=Wed *-*-* 02:00:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Run the weekly rkhunter scan and write its verdict | `hosts/components/integrity-scans/units/homelab-rkhunter-check.timer.j2` |
-| homelab-sd-card-health.timer | `OnCalendar=*:0/5` | daniel-pi5 | `ubuntu` | Read the SD card's filesystem error count for Prometheus | `hosts/components/sd-card-health/component.yml` |
+| homelab-sd-card-health.timer | `OnCalendar=*:0/5` | daniel-pi0, daniel-pi5 | `ubuntu` | Read the SD card's filesystem error count for Prometheus | `hosts/components/sd-card-health/component.yml` |
 | homelab-secret-rotation-audit.timer | `OnCalendar=*-*-* 08:30:00` | daniel-box | `ubuntu` | Daily secret rotation audit | `hosts/components/secret-rotation/units/homelab-secret-rotation-audit.timer.j2` |
 | homelab-sync-artifacts.timer | `OnCalendar=*-*-* *:00/5:00` | daniel-box | `ubuntu` | Pull every peer's Claude artifacts onto this host and push the star list back | `hosts/components/claude-code/component.yml` |
 | homelab-systemd-units.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Count failed system units and write the systemd-units textfile verdict | `hosts/components/host-maintenance/component.yml` |

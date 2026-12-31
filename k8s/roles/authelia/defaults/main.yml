@@ -7,6 +7,8 @@ authelia_k8s_image: authelia/authelia:4.39.28@sha256:bd97cff4fcbf715b5ff1f9ae286
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — SSO/OIDC gate; a failed deploy locks out access to everything behind it, including the tools to fix it"
 
+k8s_autodeploy_snapshot_pvcs: [authelia-config]
+
 # The `vault-mcp` OIDC client, its authorization policy and its lifespan. False cuts claude.ai's
 # vault connector off: no new sign-in and no refresh. An access token already issued stays valid
 # for up to its 1h lifespan, because the vault-mcp server checks tokens offline against the JWKS.

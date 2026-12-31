@@ -52,6 +52,9 @@
 # No file needs a credential. The `unattended-upgrades` component above applies the regular
 # updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
 #
+# `pi-resolver` ships /etc/resolv.conf, Pi-hole first and a public resolver behind it, and the
+# host's own line in /etc/hosts, as on daniel-pi0.
+#
 # `pi-ssh-name` gives every user `ssh daniel-pi0`: the /etc/hosts line and the Pi's pinned host
 # key, as on daniel-box.
 #
@@ -74,7 +77,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
+components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, pi-resolver, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, k3s-apparmor, apparmor-who, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
 # `keep`, like the k3s-agent component's rules: no revert deletes it. The peer sends no kubelet
 # scrape, because its taint keeps metrics-server and Prometheus off it.

@@ -67,7 +67,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
   stale key the snapshot restored.
 - **flaresolverr admits ingress from prowlarr alone**
   (`k8s/roles/prowlarr/builder.py:flaresolverr_fence`). A pod that must reach prowlarr but not
-  flaresolverr, such as `prowlarr-verify`, never joins the fence's allow list.
+  flaresolverr, such as the key repair's `prowlarr-verify`, never joins the fence's allow list.
 - **Prowlarr reaches Sonarr, Radarr, Lidarr, flaresolverr, DNS and the internet, and no other
   private address**, through the `prowlarr-egress` policy
   (`tests/k8s/edge/test_app_egress.py::test_the_named_pods_are_dns_and_the_apps_it_dials`).

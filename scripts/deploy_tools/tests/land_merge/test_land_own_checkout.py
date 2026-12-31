@@ -259,7 +259,7 @@ def test_a_comparison_git_could_not_make_refuses_before_it_merges(land_run):
     assert not _merges(calls)
 
 
-_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--subject", "Kept"]
+_BEFORE_MERGE = ["--arm-merge", "--await-merge", "--ci-timeout", "600"]
 _STALE = "scripts/deploy_tools/land_lib/classify.py"
 
 

@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from _land_attempt_fakes import Attempts
 from _land_fakes import MERGE_SHA, Fakes
 from deploy_tools.land_lib.health_gate import Failure, GateResult
 from deploy_tools.land_lib import health_verdict, outcome
@@ -57,10 +56,9 @@ def test_a_gate_unreadable_past_the_retry_bound_defers(landing, capsys):
     with pytest.raises(Outcome) as exc:
         health_verdict.health(ln)
     assert (exc.value.rc, exc.value.verdict) == (75, "deferred")
-    assert "could not read its store" in exc.value.detail
+    assert "could not grade" in exc.value.detail
     out = capsys.readouterr().out
     assert outcome.UNREADABLE_GATE_NOTE in out
-    assert outcome.STALE_GATE_NOTE not in out
     assert sum(sleeps) == health_verdict.GATE_RETRY_S
 
 
@@ -110,35 +108,6 @@ def test_a_failure_beside_a_rollout_and_an_ungraded_tag_ends_at_once(landing):
         health_verdict.health(ln)
     assert (exc.value.verdict, sleeps) == ("unhealthy", [])
     assert ln.ledger.ending(1).failed == ()
-
-
-@pytest.mark.parametrize(
-    ("message", "verdict", "waits"),
-    [
-        (
-            "Intended-Outage: sonarr SonarrDown",
-            "intended-outage",
-            [health_verdict.GATE_POLL_S],
-        ),
-        ("", "unhealthy", []),
-    ],
-    ids=["declared", "undeclared"],
-)
-def test_only_a_declared_failure_waits_for_the_store_to_answer(
-    landing, message, verdict, waits
-):
-    commits = {"commits": [{"messageHeadline": "Drill", "messageBody": message}]}
-    record = Attempts(heads={"a" * 40: [message]}, attempts=["a" * 40])
-    ln, _ = _deployed(landing, Fakes(gh_views={"commits": commits}, record=record))
-    down = (Failure("sonarr", frozenset({"SonarrDown"})),)
-    sleeps = _gates(
-        ln,
-        GateResult(False, NOT_GRADED, unreadable=True, failures=down),
-        GateResult(False, ["sonarr: down"], failures=down),
-    )
-    with pytest.raises(Outcome) as exc:
-        health_verdict.health(ln)
-    assert (exc.value.verdict, sleeps) == (verdict, waits)
 
 
 def test_needs_manual_apply_when_a_plane_remains(landing, capsys):

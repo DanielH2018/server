@@ -203,9 +203,9 @@ def _limit(limit: int) -> int:
 class Vault:
     """The vault at `root`, with the folders `exclude_paths` names hidden from every read.
 
-    An exclude path matches by whole path segments, case-insensitively, so `94 Docs/superpowers/`
-    hides that folder and everything under it but not a sibling `94 Docs/superpowers-x/`.
-    Hidden segments (a leading `.`) are hidden at any depth whatever the list says.
+    An exclude path matches by whole path segments from the vault's root, case-insensitively,
+    so `90 Meta/94 Docs/superpowers/` hides that folder and everything under it but not a sibling
+    `90 Meta/94 Docs/superpowers-x/`. Hidden segments (a leading `.`) are hidden at any depth whatever the list says.
     """
 
     root: Path

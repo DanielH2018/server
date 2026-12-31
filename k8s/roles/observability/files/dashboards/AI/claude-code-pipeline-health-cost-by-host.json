@@ -19,47 +19,10 @@
     },
     {
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Prometheus self-scrape of the collector DaemonSet. up=1 means that node's loopback OTLP listener is reachable to be scraped — it says nothing about whether Claude Code on that host is actually sending anything (see the two panels below).",
-      "gridPos": {
-        "h": 6,
-        "w": 8,
-        "x": 0,
-        "y": 1
-      },
-      "id": 2,
-      "targets": [
-        {
-          "expr": "up{job=\"otel-collector\"}",
-          "format": "table",
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "title": "otel-collector up, by node",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "instance": true,
-              "job": true
-            }
-          }
-        }
-      ],
-      "type": "table"
-    },
-    {
-      "datasource": {
         "type": "loki",
         "uid": "loki"
       },
-      "description": "The collector stamps node on each log record. A host with a flat zero line here while its collector shows up=1 above means Claude Code itself is not exporting on that host, not that the pipeline is broken. Two causes, cheapest check first: the host cannot authenticate (daniel-server hit this on 2026-08-22 — `claude -p` exited 'OAuth session expired and could not be refreshed', so no session started and nothing was exported; re-auth restored both signals within minutes), or a session started before the telemetry config landed and is reading the old one (config is read once, at process start — restart it).",
+      "description": "The collector stamps node on each log record. No line means no Claude session sent anything from that computer; one that should be sending may need a new login.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -74,8 +37,8 @@
       },
       "gridPos": {
         "h": 6,
-        "w": 16,
-        "x": 8,
+        "w": 24,
+        "x": 0,
         "y": 1
       },
       "id": 3,
@@ -91,88 +54,17 @@
       "type": "timeseries"
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "The metrics pipeline's own per-node coverage — both nodes should appear once each has run a session. daniel-server was absent from this series entirely until 2026-08-22, and from the logs too, while its collector was up and its settings.json was correct. The cause was never the pipeline: Claude Code on that host could not start a session at all, exiting 'Failed to authenticate: OAuth session expired and could not be refreshed'. Re-auth fixed it the same day and both signals arrived within minutes. Keep the lesson, not the incident: a node flat at zero here is unauthenticated or idle before it is broken — run `claude -p` on it before investigating its collector. Confirm with: otelq metric 'sum by (node) (claude_code_session_count_total)' --rows",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 10
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 7,
-        "w": 24,
-        "x": 0,
-        "y": 7
-      },
-      "id": 4,
-      "targets": [
-        {
-          "editorMode": "code",
-          "expr": "sum by (node) ({__name__=~\"claude_code_session_count.*\"})",
-          "legendFormat": "{{node}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "claude_code_session_count_total by node",
-      "type": "timeseries"
-    },
-    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 7
       },
       "id": 5,
       "panels": [],
-      "title": "Tokens & cost by host",
+      "title": "Cost by host",
       "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "description": "Same claude_code_token_usage series as the main Claude Code board, broken down by node instead of model/type — the dimension that board doesn't carry. A node missing here has run no session in the window, not necessarily nothing at all — see the coverage panel above.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 15,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 15
-      },
-      "id": 6,
-      "targets": [
-        {
-          "editorMode": "code",
-          "expr": "sum by (node) (rate({__name__=~\"claude_code_token_usage.*\"}[$__rate_interval]))",
-          "legendFormat": "{{node}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Token usage rate by node",
-      "type": "timeseries"
     },
     {
       "datasource": {
@@ -192,10 +84,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 15
+        "h": 5,
+        "w": 24,
+        "x": 0,
+        "y": 8
       },
       "id": 7,
       "options": {
@@ -235,10 +127,10 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 8,
+        "h": 9,
         "w": 24,
         "x": 0,
-        "y": 23
+        "y": 13
       },
       "id": 8,
       "targets": [
@@ -277,7 +169,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 31
+        "y": 22
       },
       "id": 9,
       "panels": [],
@@ -307,18 +199,18 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 23
       },
       "id": 10,
       "targets": [
         {
-          "expr": "sum by (status_code) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`api_error` [$__auto]))",
-          "legendFormat": "{{status_code}}",
+          "expr": "sum by (model, status_code) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`api_error` [$__auto]))",
+          "legendFormat": "{{model}} {{status_code}}",
           "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "api_error rate by status_code",
+      "title": "api_error rate by model and status_code",
       "type": "timeseries"
     },
     {
@@ -326,73 +218,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          },
-          "noValue": "No API errors in this range"
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 32
-      },
-      "id": 11,
-      "targets": [
-        {
-          "expr": "sum by (model) (count_over_time({service_name=~\"claude-code.*\"} | event_name=`api_error` [$__auto]))",
-          "legendFormat": "{{model}}",
-          "queryType": "range",
-          "refId": "A"
-        }
-      ],
-      "title": "api_error rate by model",
-      "type": "timeseries"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "description": "error, status_code, model, session_id fields — verbatim from the hook_execution_complete/api_error event.",
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 40
-      },
-      "id": 12,
-      "options": {
-        "dedupStrategy": "none",
-        "enableLogDetails": true,
-        "showTime": true,
-        "sortOrder": "Descending",
-        "wrapLogMessage": true
-      },
-      "targets": [
-        {
-          "expr": "{service_name=~\"claude-code.*\"} | event_name=`api_error`",
-          "queryType": "range",
-          "refId": "A"
-        }
-      ],
-      "title": "Recent api_error detail",
-      "type": "logs"
-    },
-    {
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "description": "num_non_blocking_error summed from hook_execution_complete — a genuine hook failure. Distinct from num_blocking below, which is a deny rule doing its job, not an error.",
+      "description": "num_non_blocking_error summed from hook_execution_complete — a genuine hook failure. A deny rule that blocks a call is not counted here.",
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -408,8 +234,8 @@
       "gridPos": {
         "h": 8,
         "w": 12,
-        "x": 0,
-        "y": 48
+        "x": 12,
+        "y": 23
       },
       "id": 13,
       "targets": [
@@ -428,39 +254,33 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "num_blocking summed from hook_execution_complete. A rising count here is a deny rule (e.g. block-protected-edits) working as intended — read alongside the panel above, not as an error rate on its own.",
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "drawStyle": "bars",
-            "fillOpacity": 60,
-            "stacking": {
-              "mode": "normal"
-            }
-          }
-        },
-        "overrides": []
-      },
+      "description": "error, status_code, model, session_id fields — verbatim from the hook_execution_complete/api_error event.",
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 48
+        "w": 24,
+        "x": 0,
+        "y": 31
       },
-      "id": 14,
+      "id": 12,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
       "targets": [
         {
-          "expr": "sum by (hook_event) (sum_over_time({service_name=~\"claude-code.*\"} | event_name=`hook_execution_complete` | unwrap num_blocking [$__auto]))",
-          "legendFormat": "{{hook_event}}",
+          "expr": "{service_name=~\"claude-code.*\"} | event_name=`api_error`",
           "queryType": "range",
           "refId": "A"
         }
       ],
-      "title": "Hook blocking count by event",
-      "type": "timeseries"
+      "title": "Recent api_error detail",
+      "type": "logs"
     }
   ],
-  "refresh": "30s",
+  "refresh": "5m",
   "schemaVersion": 39,
   "tags": [
     "claude-code",

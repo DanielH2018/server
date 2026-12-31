@@ -14,17 +14,17 @@ NOTES = {
     ),
     "Projects/Beta.md": "Beta mentions the kettle twice: kettle. Back to [[Alpha|the alpha note]].\n",
     "Reference/Gamma.md": "Gamma is reference material about teapots.\n",
-    "94 Docs/Visible.md": "A visible kettle note beside the hidden folder. [[Alpha]]\n",
-    "94 Docs/superpowers-x/Kept.md": "A kettle note in a sibling folder. [[Alpha]]\n",
+    "90 Meta/94 Docs/Visible.md": "A visible kettle note beside the hidden folder. [[Alpha]]\n",
+    "90 Meta/94 Docs/superpowers-x/Kept.md": "A kettle note in a sibling folder. [[Alpha]]\n",
 }
 HIDDEN = {
     ".obsidian/workspace.md": "kettle [[Alpha]]\n",
     "Projects/.trash/Old.md": "kettle [[Alpha]]\n",
     "Projects/.draft.md": "kettle [[Alpha]]\n",
-    "94 Docs/superpowers/Secret.md": "kettle [[Alpha]]\n",
-    "94 Docs/superpowers/deep/Deeper.md": "kettle [[Alpha]]\n",
+    "90 Meta/94 Docs/superpowers/Secret.md": "kettle [[Alpha]]\n",
+    "90 Meta/94 Docs/superpowers/deep/Deeper.md": "kettle [[Alpha]]\n",
 }
-EXCLUDE = ["94 Docs/superpowers/"]
+EXCLUDE = ["90 Meta/94 Docs/superpowers/"]
 
 
 @pytest.fixture
@@ -44,8 +44,8 @@ def test_search_finds_notes_holding_every_term_best_match_first(vault):
     assert {h["path"] for h in hits} == {
         "Projects/Alpha.md",
         "Projects/Beta.md",
-        "94 Docs/Visible.md",
-        "94 Docs/superpowers-x/Kept.md",
+        "90 Meta/94 Docs/Visible.md",
+        "90 Meta/94 Docs/superpowers-x/Kept.md",
     }
     assert [h["path"] for h in vault.search("kettle tea")] == ["Projects/Alpha.md"]
     assert "kettle" in hits[0]["snippet"]
@@ -71,7 +71,7 @@ def test_read_note_refuses_a_hidden_or_escaping_path(vault, path):
 
 def test_read_note_refuses_a_symlink_into_a_hidden_folder(vault):
     link = vault.root / "Projects" / "Alias.md"
-    link.symlink_to(vault.root / "94 Docs" / "superpowers" / "Secret.md")
+    link.symlink_to(vault.root / "90 Meta/94 Docs" / "superpowers" / "Secret.md")
     with pytest.raises(NoteNotFound):
         vault.read_note("Projects/Alias.md")
 
@@ -85,7 +85,7 @@ def test_read_note_refuses_a_symlink_out_of_the_vault(tmp_path):
 
 
 def test_no_walk_returns_a_symlinked_note_or_its_text(vault):
-    target = vault.root / "94 Docs" / "superpowers" / "Plan.md"
+    target = vault.root / "90 Meta/94 Docs" / "superpowers" / "Plan.md"
     target.write_text("zephyr [[Alpha]]\n")
     (vault.root / "Projects" / "Alias.md").symlink_to(target)
     assert vault.search("zephyr") == []
@@ -97,20 +97,20 @@ def test_no_walk_returns_a_symlinked_note_or_its_text(vault):
 
 def test_list_folder_lists_visible_entries_folders_first(vault):
     assert vault.list_folder() == [
-        {"name": "94 Docs", "path": "94 Docs", "type": "folder"},
+        {"name": "90 Meta", "path": "90 Meta", "type": "folder"},
         {"name": "Projects", "path": "Projects", "type": "folder"},
         {"name": "Reference", "path": "Reference", "type": "folder"},
     ]
-    assert [e["path"] for e in vault.list_folder("94 Docs")] == [
-        "94 Docs/superpowers-x",
-        "94 Docs/Visible.md",
+    assert [e["path"] for e in vault.list_folder("90 Meta/94 Docs")] == [
+        "90 Meta/94 Docs/superpowers-x",
+        "90 Meta/94 Docs/Visible.md",
     ]
 
 
 def test_backlinks_names_only_visible_linking_notes(vault):
     assert [b["path"] for b in vault.backlinks("Projects/Alpha.md")] == [
-        "94 Docs/Visible.md",
-        "94 Docs/superpowers-x/Kept.md",
+        "90 Meta/94 Docs/Visible.md",
+        "90 Meta/94 Docs/superpowers-x/Kept.md",
         "Projects/Beta.md",
     ]
 
@@ -152,12 +152,12 @@ def test_the_rendered_exclude_list_hides_the_operators_folder(vault):
     (server,) = [c for c in pod["spec"]["containers"] if c["name"] == "vault-mcp"]
     env = {e["name"]: e.get("value") for e in server["env"]}
     rendered = Vault(vault.root, exclude_paths_from_env(env))
-    assert {h["path"] for h in rendered.search("kettle", path="94 Docs")} == {
-        "94 Docs/Visible.md",
-        "94 Docs/superpowers-x/Kept.md",
+    assert {h["path"] for h in rendered.search("kettle", path="90 Meta/94 Docs")} == {
+        "90 Meta/94 Docs/Visible.md",
+        "90 Meta/94 Docs/superpowers-x/Kept.md",
     }
     with pytest.raises(NoteNotFound):
-        rendered.read_note("94 Docs/superpowers/Secret.md")
+        rendered.read_note("90 Meta/94 Docs/superpowers/Secret.md")
 
 
 def test_create_note_writes_a_new_note_and_its_folders(vault):
@@ -180,8 +180,8 @@ def test_create_note_refuses_to_overwrite_a_note(vault):
     [
         ".obsidian/New.md",
         "Projects/.trash/New.md",
-        "94 Docs/superpowers/New.md",
-        "94 docs/SUPERPOWERS/deep/New.md",
+        "90 Meta/94 Docs/superpowers/New.md",
+        "90 meta/94 docs/SUPERPOWERS/deep/New.md",
         "../outside.md",
         "Projects/New\0.md",
     ],
@@ -291,7 +291,8 @@ def test_replace_section_refuses_an_ambiguous_heading_or_a_note_it_cannot_decode
 
 
 @pytest.mark.parametrize(
-    "path", ["94 Docs/superpowers/Secret.md", "Projects/Missing.md", "../outside.md"]
+    "path",
+    ["90 Meta/94 Docs/superpowers/Secret.md", "Projects/Missing.md", "../outside.md"],
 )
 def test_replace_section_refuses_a_missing_hidden_or_escaping_note(vault, path):
     (vault.root.parent / "outside.md").write_text("# A\nx\n")
@@ -309,8 +310,8 @@ def test_move_note_relinks_every_note_that_linked_to_it(vault):
         "path": "Archive/2026/Alpha Old.md",
         "previous_path": "Projects/Alpha.md",
         "relinked": [
-            "94 Docs/Visible.md",
-            "94 Docs/superpowers-x/Kept.md",
+            "90 Meta/94 Docs/Visible.md",
+            "90 Meta/94 Docs/superpowers-x/Kept.md",
             "Archive/2026/Alpha Old.md",
             "Projects/Beta.md",
             "Reference/Gamma.md",
@@ -362,7 +363,7 @@ def test_move_note_refuses_a_source_through_a_symlinked_folder(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "path", ["94 Docs/superpowers/Secret.md", "Projects/Missing.md"]
+    "path", ["90 Meta/94 Docs/superpowers/Secret.md", "Projects/Missing.md"]
 )
 def test_move_note_refuses_a_missing_or_hidden_note(vault, path):
     with pytest.raises(NoteNotFound):

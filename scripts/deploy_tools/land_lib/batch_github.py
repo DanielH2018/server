@@ -158,6 +158,22 @@ def full_run(ln: Landing, pr: str) -> None:
         )
 
 
+def back_to_draft(ln: Landing, pr: str, labelled: bool) -> None:
+    """Convert `pr` to draft after its landing ended red, taking the batch's label off first.
+
+    A fix pushed to a draft runs no job, so the next landing gives it one run at its turn. A
+    failure is only said.
+    """
+    try:
+        if labelled:
+            api(ln, "DELETE", f"issues/{pr}/labels/{LABEL}")
+        ln.tools.gh("pr", "ready", "--undo", pr)
+    except GH_FAILED as exc:
+        say(f"could not convert PR #{pr} back to draft ({exc})")
+        return
+    say(f"converted PR #{pr} back to draft, so a fix waits for its turn to run CI")
+
+
 def merge_commit(ln: Landing) -> str:
     """The commit `ln`'s PR merged as; "" when GitHub does not read it as merged."""
     got = ln.read(

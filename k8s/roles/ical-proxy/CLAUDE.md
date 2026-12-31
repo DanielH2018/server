@@ -38,6 +38,10 @@ calendars, one feed each, for the Homepage calendar widget.
   (`REFRESH_INTERVAL` in `k8s/roles/ical-proxy/builder.py:deployment`, read by
   `k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`). Not exposed publicly — Homepage
   consumes it over the private network (`k8s/roles/ical-proxy/builder.py:manifests`).
+- **A long timed event also shows on its later days.** Homepage shows a timed event on its
+  first day only, so the app adds an all-day event for the later days, in US Central time, of
+  one that lasts 20 hours or more (`k8s/roles/ical-proxy/files/ical_proxy.py:later_days`). A
+  repeating event gets none.
 - **A feed that has never loaded is retried between refreshes**, about a minute after the
   first pass and then with doubling waits, so a failed fetch at start does not leave that
   calendar empty until the next refresh (`k8s/roles/ical-proxy/files/ical_proxy.py:refresh_loop`).

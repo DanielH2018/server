@@ -48,6 +48,13 @@ def test_a_duplicate_key_in_one_pod_spec_is_rejected():
     assert "duplicate key" in error
 
 
+def test_an_unquoted_template_value_is_an_error_and_not_a_crash():
+    """`{{ var }}` with no quotes is a mapping whose key is a mapping."""
+    error = yaml_error("replicas: {{ replicas }}\n")
+    assert error is not None
+    assert "found unhashable key" in error
+
+
 def test_the_same_key_in_two_different_mappings_is_fine():
     """The check must key off the mapping, not the document — a Deployment and its
     Service legitimately repeat `name`, and every container repeats `image`."""

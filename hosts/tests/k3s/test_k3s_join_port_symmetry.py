@@ -1,8 +1,9 @@
-"""daniel-box and daniel-server admit the same k3s traffic from each other.
+"""daniel-box and daniel-server admit the k3s traffic each receives from the other.
 
-Prometheus is one un-pinned replica that can move between the nodes, so a port open on one side
-only takes a scrape target down after a reboot. A port missing from BOTH packages passes: only a
-live probe from the node that needs a port can find that.
+The two port lists differ by what only one side serves. The API server runs on daniel-box, so
+only it admits 6443. Prometheus is pinned to daniel-box, so only daniel-server admits the 9100
+scrape. A port missing from BOTH packages passes: only a live probe from the node that needs a
+port can find that.
 
 Run: uv run pytest hosts/tests/k3s/test_k3s_join_port_symmetry.py
 """
@@ -46,12 +47,26 @@ def _rules_with_standby(tmp_path, host: str, peer: str, address: str) -> list[di
     return [rule for rule in rules if rule["id"].startswith(NODE_RULES)]
 
 
-def test_the_two_nodes_admit_each_other_on_the_same_ports_but_the_api():
-    """Agents dial the server's API on 6443, and the server never dials theirs."""
+def test_the_two_nodes_admit_each_other_on_the_same_ports_but_the_api_and_the_scrape():
     server = _join_ports("daniel-box", "daniel-server")
     agent = _join_ports("daniel-server", "daniel-box")
     assert server - agent == {"6443 proto tcp"}
-    assert agent - server == set()
+    assert agent - server == {"9100 proto tcp"}
+
+
+@pytest.mark.parametrize(
+    ("host", "peer"),
+    [("daniel-box", "daniel-server"), ("daniel-server", "daniel-box")],
+)
+def test_no_revert_deletes_a_join_rule(host, peer):
+    address = host_vars(peer)["server_ip"]
+    join = [
+        rule
+        for rule in package(host).ufw_rules
+        if rule["id"].startswith(NODE_RULES) and f"from {address} " in rule["spec"]
+    ]
+    assert join
+    assert all(rule["keep"] for rule in join)
 
 
 @pytest.mark.parametrize(

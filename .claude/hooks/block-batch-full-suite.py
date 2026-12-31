@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """The `bash-pretool.py` arm that refuses a whole-suite pytest run inside a fan-out batch.
 
 Usage: `bash-pretool.py` calls `decision` on every Bash call.
@@ -25,7 +23,7 @@ broad directories to get round the first arm meets the second. `--collect-only` 
 informational flags (`--help`, `--version`, `--markers`, `--fixtures`) are allowed.
 
 A batch is recognised by its worktree: the payload's `cwd`, or `CLAUDE_PROJECT_DIR`, lies
-inside one (`_hook_common.batch_tree`). Every other session keeps the whole suite.
+inside one (`_hook_common.in_batch_tree`). Every other session keeps the whole suite.
 """
 
 import os
@@ -35,7 +33,7 @@ from pathlib import Path
 from _hook_common import (
     BashCall,
     Unsplittable,
-    batch_tree,
+    in_batch_tree,
     stage_argvs,
     strip_shell_keywords,
 )
@@ -157,7 +155,7 @@ def problem(command: str, cwd: Path) -> str | None:
 
 def decision(call: BashCall) -> tuple[str, str] | None:
     """The `(decision, reason)` pair for this call, or None. The `bash-pretool.py` entry point."""
-    if not batch_tree(str(call.cwd), os.environ.get("CLAUDE_PROJECT_DIR")):
+    if not in_batch_tree(str(call.cwd), os.environ.get("CLAUDE_PROJECT_DIR")):
         return None
     found = problem(call.command, call.cwd)
     return ("deny", found) if found else None

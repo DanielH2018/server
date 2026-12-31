@@ -15,7 +15,6 @@ from renderer.renderer_lib.digest_job import (
     script_container,
     verify_sa,
 )
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "qbittorrent-verify"
 JOB_SCRIPT = "qbittorrent_job.py"
@@ -42,17 +41,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
         "mullvad-account-secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad-account")],
-        # Keep traefik listed: it covers a pod lacking the baseline label, which only this
-        # fence selects. qbittorrent-reach-probe is the verify Job's control, so fencing it
-        # out makes the check meaningless.
-        "networkpolicy.yaml": [
-            edge.networkpolicy(
-                ctx,
-                entry["name"],
-                ctx["qbittorrent_k8s_webui_port"],
-                netpol_callers(entry),
-            )
-        ],
         "secret.yaml": [pod_secret(ctx, "qbittorrent-mullvad")],
         # An alias for the `wireguard:8080` host the *arr databases store; the same pod.
         "service-wireguard.yaml": [

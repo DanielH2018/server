@@ -57,7 +57,7 @@ pin.
 
 The image bundles `AudioDB`, `ListenBrainz Similarity Provider`, `MusicBrainz`, `OMDb`,
 `Studio Images` and `TMDb`. They move with
-the image and need no pin. To list what the pod loads, read its log:
+the image (`jellyfin_k8s_image`) and need no pin. To list what the pod loads, read its log:
 
 ```
 kubectl -n homelab logs <pod> -c jellyfin | grep 'Loaded plugin:'

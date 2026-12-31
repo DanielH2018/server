@@ -32,9 +32,8 @@
 # The Renovate agent and the two GitHub checks (their components) read two more keys:
 # renovate_agent_gh_token and renovate_agent_claude_oauth_token.
 #
-# The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares the port's
-# three ufw allows. It reads no credential. The builder and the repository are
-# hosts/components/builder.
+# The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares one ufw
+# allow. It reads no credential. The builder and the repository are hosts/components/builder.
 #
 # The k3s-server component's first k3s.service drop-in lets the package mark k3s.service
 # `windowed` (the renderer refuses a unit policy that no package installs or drops in on).
@@ -112,7 +111,7 @@ components:
   - t2-egress
   - github-checks
   - deploy-ui
-  # The TFT dev page behind tft-dev.local (hosts/components/tft-dev): three ufw allows, no credential.
+  # The TFT dev page behind tft-dev.local (hosts/components/tft-dev): no credential.
   - tft-dev
   # This package's own units name /usr/bin/uv.
   - uv

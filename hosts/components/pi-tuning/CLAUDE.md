@@ -1,23 +1,5 @@
 # `hosts/components/pi-tuning`
 
-## Autonomous-role contract (homelab-log2ram-hold re-applies an apt hold with no human in the loop)
-
-- **Scope:** the dpkg hold on the `log2ram` package on daniel-pi0. Nothing else: the unit never
-  upgrades, installs or removes a package.
-- **Mode:** the enable links in this package arm the service at boot and the timer daily at
-  05:05 UTC. Dropping both links from a package version, or reverting this component, stops the
-  re-hold on the install that drops them. The hold itself stays until an operator lifts it.
-- **Authoritative sources:** `apt-mark showhold log2ram`, and whether dpkg lists log2ram as
-  installed (`/var/lib/dpkg/info/log2ram.list`).
-- **Abort valves:** a Pi without log2ram skips the unit, and a package that is already held skips
-  the `apt-mark hold` call, so the steady state changes nothing and takes no dpkg lock.
-- **Required evidence:** `journalctl -u homelab-log2ram-hold` on daniel-pi0, and
-  `apt-mark showhold` listing `log2ram`. An unplanned upgrade that got through still pages as
-  `CheckFailed` for `pi-sd-health`, because `/var/log` stops being a tmpfs.
-- **Next-run review:** a failed run means `apt-mark` could not take the dpkg lock within 60
-  seconds. The next boot or 05:05 run retries it. `docs/hosts/pi-host-tuning-record.md` has the
-  planned-upgrade steps that lift the hold.
-
 ## Autonomous-role contract (log2ram syncs /var/log to the card before each unattended upgrade)
 
 - **Scope:** one log2ram write, `systemctl reload log2ram.service`, as the first step of
@@ -26,8 +8,7 @@
 - **Mode:** the `apt-daily-upgrade.service` drop-in arms it on every upgrade run, Saturday at
   05:20 UTC plus up to 10 minutes. Dropping the drop-in from a package version leaves only the
   23:55 write.
-- **Authoritative sources:** `/var/log/log2ram.log`, which gains one sync before each upgrade
-  run, and the mtime of `/var/hdd.log/log2ram.log`.
+- **Authoritative sources:** the mtimes under `/var/hdd.log`, which each sync renews.
 - **Abort valves:** the `-` prefix lets the upgrade run when the write fails, as it does while
   log2ram.service is inactive.
 - **Required evidence:** `journalctl -u apt-daily-upgrade` on daniel-pi0 shows the reload before
@@ -35,22 +16,6 @@
 - **Next-run review:** a failed write leaves a non-zero ExecStartPre line in that journal; the
   next Saturday's run and the 23:55 write retry it. Each write adds a journal archive, so
   `60-homelab-pi.conf` sizes `SystemMaxFiles` for five a day.
-
-## Autonomous-role contract (the log2ram start deletes the card's active journal files)
-
-- **Scope:** `system.journal` and `user-????.journal` under `/var/log/journal` on daniel-pi0,
-  while it is still the card's copy. No archive, and no other log.
-- **Mode:** the `ExecStartPre` in `units/log2ram-dropin.conf` runs it at each `log2ram.service`
-  start. Dropping that line from a package version stops it at the next boot.
-- **Authoritative sources:** `/run/systemd/journal/flushed`, which journald creates when it
-  starts writing under `/var/log`.
-- **Abort valves:** with that file present nothing is deleted, so a restart of log2ram mid-boot
-  keeps the present boot's files. The `-` prefix lets log2ram start when the removal fails.
-- **Required evidence:** after a boot, the `Sequential number ID` that `journalctl --header`
-  prints for `system.journal` differs from the one the earlier boot's archives carry in their
-  names.
-- **Next-run review:** nothing needs an undo. The files hold nothing that log2ram had saved on
-  purpose.
 
 ## The weekly unattended upgrade's limits on daniel-pi0
 

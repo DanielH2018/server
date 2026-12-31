@@ -1,15 +1,8 @@
-"""n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence.
-
-`verify(ctx)` writes the Job Flux runs in `n8n-verify`, which proves the fence holds.
-"""
+"""n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest8 import digest8
-from renderer.renderer_lib.digest_job import digest_job, verify_sa
 
-VERIFY_SA = "n8n-verify"
 
 RUNNER_TOKEN = {
     "name": "N8N_RUNNERS_AUTH_TOKEN",
@@ -476,53 +469,3 @@ def export_cronjob(ctx: Context) -> Manifest:
             },
         },
     }
-
-
-def verify(ctx: Context) -> dict[str, list[Manifest]]:
-    """The verify Job of `n8n-verify`, which Flux applies once `n8n` is Ready."""
-    return {
-        "job.yaml": verify_job(ctx),
-        # No Role: the Job dials traefik and n8n over the pod network and execs into no pod.
-        "rbac.yaml": [verify_sa(ctx, VERIFY_SA)],
-    }
-
-
-def verify_job(ctx: Context) -> list[Manifest]:
-    """The Job that proves `n8n-broker` refuses an unlisted pod on both of n8n's ports.
-
-    DECIDED: the spec embeds a digest of n8n's rendered NetworkPolicy and Deployment, not only
-    the Deployment as sonarr's does. The policy is what this Job tests, so a change that only
-    edits `networkpolicy` must rename the Job.
-
-    The Deployment is in the digest because a roll replaces the pod the policy selects.
-
-    The caller census (`docs/deploy/flux-deploy-plane.md`, *The Job census*, Fences). The pod is
-    `app: n8n-verify` in `k8s_namespace`, and it dials four ports and execs into nothing:
-      - traefik:80, the control. netpol-baseline's `builder.py:traefik` admits its
-        pod port 8000 from `k3s_pod_cidr`, one of `netpol_baseline_traefik_sources`, so
-        this pod reaches it and no peer is added;
-      - traefik:443, because :80 answers with a redirect to `https://traefik/` and urllib
-        follows it. The same rule admits pod port 8443. If the pod range left that list,
-        the control's connect would be refused, so the Job fails closed;
-      - n8n:<web port> and n8n:<broker port>. `n8n-broker` must REFUSE this pod on both, so
-        no peer is added there either: admitting `n8n-verify` would open the hole the Job
-        proves closed. k8s/roles/n8n/tests/test_n8n_verify.py fails if either port admits
-        the label.
-    """
-    namespace = ctx["k8s_namespace"]
-    n8n_host = f"{ctx['container_item']['name']}.{namespace}.svc.cluster.local"
-    return digest_job(
-        ctx,
-        VERIFY_SA,
-        role_scripts(ctx, "files/n8n_verify.py"),
-        # No retry: a flaky check fails rather than passing on a second try.
-        {"backoffLimit": 0, "activeDeadlineSeconds": 180},
-        _env(
-            {
-                "CONTROL_URL": f"http://traefik.{namespace}.svc.cluster.local:80/",
-                "N8N_WEB_URL": f"http://{n8n_host}:{ctx['container_item']['port']}/",
-                "N8N_BROKER_URL": f"http://{n8n_host}:{ctx['n8n_k8s_broker_port']}/",
-                "N8N_RENDER_DIGEST8": digest8([networkpolicy(ctx), deployment(ctx)]),
-            }
-        ),
-    )

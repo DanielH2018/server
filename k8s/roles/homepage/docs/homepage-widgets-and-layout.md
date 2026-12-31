@@ -11,7 +11,7 @@ leave the pod 1/1, so look at the page after a change.
 
 Config cannot change a block's heading. `block.jsx` renders `t(label)`, a lookup in a translation
 file baked into the image. `custom.css.j2` hides the original text and writes the replacement as
-`::after` content, for Speedtest, Karakeep and UPS.
+`::after` content, for Speedtest and UPS.
 
 - The rules match a tile by `href`, so a reorder cannot mislabel one.
 - The block index within a tile is positional and must agree with the widget's `fields:` order.
@@ -151,9 +151,9 @@ Some tiles take their blocks from somewhere other than `fields:`:
   `defaults/main.yml`. Edit both files together.
 - **Karma** has two `customapi` widgets under `widgets:`, one per severity, because a widget makes
   one request.
-
-The Karakeep widget has no count of unarchived bookmarks. It offers `bookmarks` and `archived`, and
-no widget type here can subtract.
+- **Karakeep** is a `customapi` widget that counts the entries of one page of
+  `/api/v1/bookmarks?archived=false`, because Karakeep's own widget has no unarchived count. A page
+  holds at most 100, so the tile reads 100 for any higher count.
 
 ## What each widget reads
 
@@ -203,11 +203,11 @@ default version 1 mappings use Emby's path prefix, which this Jellyfin answers w
 columns, and the calendar column's `repeat(8, …)` encodes those four rows. A thirteenth tile means
 working both out again and measuring in the browser.
 
-## `custom.js` refreshes every widget each 5 minutes, because four tiles have no timer
+## `custom.js` refreshes every widget each 5 minutes, because three tiles have no timer
 
 In Homepage v2.11.0 a widget fetches on a timer only when its `component.jsx` passes a
-`refreshInterval`. The Karma, Home Assistant and calendar widgets pass one, and so does each tile
-that reads Prometheus. The Karakeep, `FreshRSS`, UPS and Speedtest tiles and the weather do not, and
+`refreshInterval`. The Karakeep, Karma, Home Assistant and calendar widgets pass one, and so does
+each tile that reads Prometheus. The `FreshRSS`, UPS and Speedtest tiles and the weather do not, and
 no config key adds one. They fetch again only when SWR, Homepage's data library, hears `focus` on
 `window` or `visibilitychange` on `document`.
 

@@ -1,12 +1,15 @@
-"""homelab-mcp's manifests: its Deployment, its read-only cluster identity and its Service."""
+"""homelab-mcp's manifests: its Deployment, its code, its read-only cluster identity and Service."""
 
+from lib.repo_paths import SCRIPTS
 from renderer.builders import edge, workload
+from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 
 # DECIDED: keep this server although sessions on daniel-box use probe.py and kubectl instead
 # (operator ruling, 2026-12-22). Claude on the operator's desktop is registered with it.
 NAME = "homelab-mcp"
 SECRET = "homelab-mcp-secrets"
+SCRIPT = "homelab-mcp-script"
 SOURCE_ROOT = "/srv/homelab-src"
 
 
@@ -14,12 +17,32 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
         "rbac.yaml": rbac(ctx),
+        "script-configmap.yaml": [script_configmap(ctx)],
         "service.yaml": [edge.default_service(ctx)],
     }
 
 
 def _secret_env(key: str) -> Manifest:
     return {"name": key, "valueFrom": {"secretKeyRef": {"name": SECRET, "key": key}}}
+
+
+def script_configmap(ctx: Context) -> Manifest:
+    """The server and each module it imports, which the pod mounts at /app.
+
+    The image holds the packages alone. `obs_api` comes from `scripts/lib/`, so an edit there
+    rolls this pod too.
+    """
+    return {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": SCRIPT, "namespace": ctx["k8s_namespace"]},
+        "data": role_scripts(
+            ctx,
+            "files/app.py",
+            roots=(SCRIPTS / "lib",),
+            image_packages=("httpx", "mcp", "starlette", "uvicorn"),
+        ),
+    }
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -47,6 +70,7 @@ def deployment(ctx: Context) -> Manifest:
         "name": NAME,
         "image": workload.built_image(ctx, "homelab-mcp"),
         "imagePullPolicy": "IfNotPresent",
+        "command": ["python", "/app/app.py"],
         "ports": [{"containerPort": port}],
         "securityContext": workload.hardened_security_context(),
         "env": [
@@ -55,6 +79,7 @@ def deployment(ctx: Context) -> Manifest:
             *({"name": name, "value": value} for name, value in env.items()),
         ],
         "volumeMounts": [
+            {"name": SCRIPT, "mountPath": "/app", "readOnly": True},
             # secrets/ is not mounted and secret names are denied in-app
             # (safe_reads.path_is_denied).
             *(
@@ -109,6 +134,7 @@ def deployment(ctx: Context) -> Manifest:
                     **workload.node_affinity_required(ctx["k8s_primary_node"]),
                     "containers": [container],
                     "volumes": [
+                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
                         # hostPath because the pinned node already holds a synced checkout.
                         *(
                             {

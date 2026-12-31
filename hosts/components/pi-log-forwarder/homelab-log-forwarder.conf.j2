@@ -1,5 +1,5 @@
-{#- rsyslogd's configuration for homelab-log-forwarder.service, which tails the Pi's
-    host-plane log files and pushes them to loki-homelab. component.yml has the design.
+{#- rsyslogd's configuration for homelab-log-forwarder.service, which reads the Pi's host-plane
+    log files and its journal and pushes them to loki-homelab. component.yml has the design.
 
     Quoting: an object such as input() takes double-quoted strings only. A ruleset's expressions
     take either, and both forms read `\\` as one backslash. -#}
@@ -7,6 +7,15 @@
 global(workDirectory="/var/lib/homelab-log-forwarder" maxMessageSize="64k")
 module(load="imfile" mode="inotify")
 module(load="omprog")
+# The state file is the journal cursor. It is on the card, so the first run after a hard reset
+# sends what the last boot had not sent. Without a cursor it starts at the journal's end.
+module(load="imjournal" stateFile="journal.cursor" persistStateInterval="100"
+       ignorePreviousMessages="on")
+# LokiPiLogsSilent expects a line every 3 hours.
+module(load="immark" interval="1800" markMessageText="homelab-log-forwarder is running"
+       use.syslogcall="off" ruleset="pi-journal")
+# imjournal reads a backlog faster than the rules below take it. A direct queue holds none of it.
+main_queue(queue.type="Direct")
 
 input(type="imfile" file="/var/log/pi-health/*.log" tag="pi-health"
       ruleset="pi-health" addMetadata="on" persistStateInterval="20")
@@ -15,6 +24,11 @@ input(type="imfile" file="/var/log/audit/audit.log" tag="audit"
 
 template(name="escaped" type="list") { property(name="msg" format="json") }
 template(name="entry" type="string" string="%$.entry%\n")
+template(name="time" type="string" string="%timereported:::date-rfc3339%")
+# HostOutOfMemoryKill searches Loki for `kernel: Out of memory`. imjournal strips the space between
+# a tag and its message, so the template adds it.
+template(name="journal" type="string"
+         string="%timereported:::date-rfc3339% %hostname% %syslogtag:::json% %msg:::json%")
 
 # Every writer of these files starts its line with an ISO 8601 time. A line without one takes the
 # time it was read.
@@ -25,6 +39,18 @@ ruleset(name="pi-health") {
   set $.stream = '{"job":"{{ loki_streams.pi_health.job }}","machine":"{{ loki_streams.pi_health.machine }}","filename":"' & $!metadata!filename & '"}';
   call push
 }
+
+# The journal's warnings, and the mark. The `filename` label names no file: it separates these lines
+# from the files above, and HostOutOfMemoryKill selects on it.
+ruleset(name="pi-journal") {
+  set $.line = exec_template("journal");
+  set $.time = exec_template("time");
+  set $.seconds = parse_time($.time);
+  set $.stream = '{"job":"{{ loki_streams.pi_health.job }}","machine":"{{ loki_streams.pi_health.machine }}","filename":"/var/log/pi-health/journal.log"}';
+  call push
+}
+# imjournal submits to the default ruleset. Severity 4 is warning.
+if $syslogseverity <= 4 then call pi-journal
 
 # auditd writes one USER_START record for each session sshd opens, with the account, the address and
 # the time in epoch seconds. Every other record stays on the Pi.

@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: PostToolUseFailure
-#   matcher: Bash
-#   timeout: 10
-#   order: 10
-#   args: --project
-#   if: Bash(git push*)
-# gen-hooks: register
-#   event: PostToolUse
-#   matcher: Bash
-#   timeout: 10
-#   order: 10
-#   args: --project
-#   if: Bash(git push*)
 """A narrow bridge between auto mode and this repo, on two events one script serves.
 
 Usage: Claude Code runs this hook on the PostToolUseFailure:Bash and PostToolUse:Bash events,

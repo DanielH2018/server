@@ -29,6 +29,11 @@ profile homelab-log-forwarder flags=(attach_disconnected) {
   /var/log/audit/ r,
   /var/log/audit/audit.log r,
 
+  # The journal, and the machine ID that names its directory.
+  /etc/machine-id r,
+  /{run,var}/log/journal/{,**} r,
+  @{coreutil_dirs}head mrix,
+
   # The helper runs under this profile too.
   /usr/lib/homelab/log-forwarder-push mrix,
   /usr/bin/{bash,curl,logger} mrix,

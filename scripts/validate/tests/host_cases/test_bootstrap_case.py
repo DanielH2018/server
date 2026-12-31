@@ -348,12 +348,9 @@ REPO_CALLS = (
     "install -y homelab-tools\n"
     "install -y --no-install-recommends homelab-updater homelab-daniel-pi0\n"
 )
-REPO_SIMULATION = (
-    "".join(
-        f"Inst {package} (0.1+gabc homelab:homelab [all])\n"
-        for package in ("homelab-tools", "homelab-updater", "homelab-daniel-pi0")
-    )
-    + "Inst log2ram (1.7.2+ds-1build1 Ubuntu:26.04/resolute [all])\n"
+REPO_SIMULATION = "".join(
+    f"Inst {package} (0.1+gabc homelab:homelab [all])\n"
+    for package in ("homelab-tools", "homelab-updater", "homelab-daniel-pi0")
 )
 
 
@@ -361,11 +358,11 @@ def test_a_repository_install_of_the_three_packages_by_name_is_clean():
     assert repo_case.apt_problems("daniel-pi0", REPO_CALLS, REPO_SIMULATION) == []
 
 
-def test_a_pi_whose_simulation_installs_no_log2ram_is_flagged():
-    without = REPO_SIMULATION.replace("Inst log2ram ", "Inst other ")
+def test_a_simulation_that_installs_no_host_package_is_flagged():
+    without = REPO_SIMULATION.replace("Inst homelab-daniel-pi0 ", "Inst other ")
 
     assert repo_case.apt_problems("daniel-pi0", REPO_CALLS, without) == [
-        "apt's simulation installs no log2ram"
+        "apt's simulation installs no homelab-daniel-pi0"
     ]
 
 

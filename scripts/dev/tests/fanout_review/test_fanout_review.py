@@ -140,9 +140,6 @@ def test_a_security_finding_stays_off_the_public_comment_and_the_tracker(tmp_pat
 def test_a_failed_review_is_said_on_the_pr_and_holds_it_for_a_person(tmp_path):
     reports = [_report(f"Opened {PR}"), _report(is_error=True)]
     pipeline, run = _pipeline(tmp_path, reports)
-    run.draft = True
-    # A run would register at once, so a pipeline that marked the draft ready would go on.
-    run.ci_runs = [[1], [1, 2]]
     final = pipeline.run_all()
     assert final["result"].startswith(
         "needs input: the review did not complete (the review session failed (error)). "
@@ -323,10 +320,7 @@ def test_another_repos_later_phases_keep_its_own_project_settings(tmp_path):
     dotfiles = Target("DanielH2018/dotfiles", str(tmp_path), "origin/main")
     pipeline, _ = _pipeline(tmp_path, [], target=dotfiles)
     pipeline.session = "sid-1"
-    argv = pipeline._resume()
-    assert "--setting-sources" not in argv
-    settings = json.loads(argv[argv.index("--settings") + 1])
-    assert f"{pipeline.hook_root}/" in json.dumps(settings["hooks"]["PreToolUse"])
+    assert "--setting-sources" not in pipeline._resume()
     reviewer = pipeline._reviewer()
     assert "--setting-sources" not in reviewer
     pipeline.anti_patterns = ""

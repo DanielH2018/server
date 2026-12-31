@@ -4,8 +4,8 @@
 Runs on daniel-box as deploy-ui.service, User=ubuntu, cwd the primary checkout, under
 `uv run --no-project` on the host interpreter — so stdlib only, and every repo tool is a
 subprocess (`land.sh`, `gh`). The daemon does NO
-authentication: ufw admits its port from the cluster only, and Authelia `two_factor` gates
-the IngressRoute in front of it. Both are named in this role's CLAUDE.md.
+authentication: ufw opens its port to no LAN client but daniel-server, and Authelia
+`two_factor` gates the IngressRoute in front of it. Both are named in this role's CLAUDE.md.
 
 A read that fails answers `{"unavailable": "<reason>"}`, which the page renders in red. A
 read the primary checkout's code does not take yet is named apart, as the checkout lagging

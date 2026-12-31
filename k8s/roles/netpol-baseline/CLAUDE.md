@@ -54,6 +54,11 @@ tighter or looser allow-list than the baseline
   namespace that has a baseline. It runs after the apply, so drift fails the Job and
   the revision's soak acts on it.
   `tests/k8s/edge/test_netpol_baseline_labels.py` pins the set against the policies.
+- **Every `refused` row needs a fence that refuses the Job.** The table covers the workloads that
+  only their own fence protects, such as n8n and zot. Before a merge,
+  `k8s/roles/netpol-baseline/tests/test_netpol_baseline_verify.py::test_every_refused_row_has_a_fence_that_refuses_the_verify_pod`
+  reads the rendered fences of each row. Live, the Job runs when a policy or a row of this role
+  changes, so an edit to another role's fence is proven at its next run.
 - **`netpol_baseline_node_cidrs` are `/32` host addresses on purpose** — a `/16` here would
   silently cancel the whole policy.
 - **Flux orders the role last.** `K8S_APPLIES_LAST` in `scripts/renderer/template_filters/toposort.py`
@@ -95,16 +100,18 @@ needs, decides which one.
 - **As data on the `containers_list` entry**, when the fence is one port and a list of caller
   pods: `netpol_from: [apps]`, rendered through
   `scripts/renderer/builders/edge.py:networkpolicy`. The `callers` function of `builder.py` renders
-  `netpol_caller_fences`' fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. A
+  a fence for every entry carrying the key, behind the `netpol_baseline_enforced` lever. A
   sub-workload with no entry of its own is a `netpol_fences: [{app, port,
   from}]` item on its role's entry, carrying its own label and port (freshrss's feed cache).
   So is the fence of an entry with no `port` (mosquitto).
-  An entry whose role renders its own copy also sets `netpol_role_owned: true`, and the loop skips it.
+  `netpol_role_owned: true` on the entry moves the fence to the entry's own role: the renderer
+  writes it to that role's `networkpolicy-fences.yaml`, and the loop here skips it
+  (`scripts/renderer/template_filters/homepage_tiles.py:caller_fences`). No builder writes it.
   `homepage_widget: true` on an entry adds `homepage` to its callers, because homepage's
   dashboard widget dials that ClusterIP. Every renderer reads the callers through the
   `netpol_callers` filter in `scripts/renderer/template_filters/homepage_tiles.py`, never `netpol_from`
   alone, so the key reaches role-owned fences too.
-  A `netpol_fences` item its role renders sets `role_owned: true`, and the loop skips that too.
+  `role_owned: true` does the same for a `netpol_fences` item.
   `tests/k8s/edge/test_netpol_from.py` fails if a policy name renders from two roles.
 - **In the workload's own role**, when the workload's deploy depends on the policy:
   - A workload in `netpol_baseline_exempt_workloads` keeps its complete fence beside it:
@@ -115,8 +122,7 @@ needs, decides which one.
     role default.
   - A backend that the pod's startup waits on ships with the pod. The precedents are
     authelia's session store and the karakeep backends.
-    authelia's and karakeep's are `netpol_fences` items with `role_owned: true`, each rendered
-    through `edge.networkpolicy` by that role's builder.
+    authelia's and karakeep's are `netpol_fences` items with `role_owned: true`.
   - The additive caller rules of the *arr stack and qbittorrent live with the workload they
     admit callers to. sonarr's, radarr's, prowlarr's and qbittorrent's caller lists
     are `netpol_from` on their entries, with `netpol_role_owned: true`.
