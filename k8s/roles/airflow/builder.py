@@ -408,7 +408,6 @@ TASK_SECRET_KEYS = (
     "airflow/SPORTS_WRITER_PASSWORD",
     "airflow/GITHUB_TOKEN",
     "airflow/HC_PING_KEY",
-    "pihole-env/FTLCONF_webserver_api_password",
 )
 
 

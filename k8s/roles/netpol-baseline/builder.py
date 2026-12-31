@@ -320,14 +320,7 @@ def pihole(ctx: Context) -> Manifest:
         [
             rule(ports=[port(53, "UDP"), port(53)]),
             # The admin UI and API.
-            rule(
-                [
-                    app("airflow-task"),
-                    app("pihole-exporter"),
-                    app("pihole-gravity"),
-                ],
-                [port(80)],
-            ),
+            rule([app("pihole-exporter"), app("pihole-gravity")], [port(80)]),
         ],
     )
 

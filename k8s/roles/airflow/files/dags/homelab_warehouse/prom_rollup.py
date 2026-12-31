@@ -111,7 +111,6 @@ def read_json(
     request: str | urllib.request.Request,
     opener: Callable = urllib.request.urlopen,
     sleep: Callable[[float], None] = time.sleep,
-    timeout: float = 60,
 ):
     """GET a URL or request from a source by ClusterIP and return its parsed JSON body.
 
@@ -124,7 +123,7 @@ def read_json(
     """
     for attempt in range(CONNECT_ATTEMPTS):
         try:
-            with opener(request, timeout=timeout) as response:
+            with opener(request, timeout=60) as response:
                 return json.load(response)
         except urllib.error.HTTPError:
             raise

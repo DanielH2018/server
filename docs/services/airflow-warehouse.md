@@ -13,7 +13,6 @@ page says why the warehouse exists, what each DAG loads, the decisions behind it
 | Claude Code OTEL telemetry | ~30d |
 | GitHub PRs and CI runs | kept by GitHub, but costly to query live |
 | Traefik and CrowdSec counters | Prometheus, as above |
-| Pi-hole query DB | FTL default 91 days; the pihole role sets no `database.maxDBdays` |
 
 ## The DAGs
 
@@ -78,12 +77,14 @@ Healthchecks.io when a DAG did not pass yesterday.
   came from Scrutiny, a retired tool. They carry six attributes that the exporter does not serve:
   `controller_busy_time`, `critical_comp_time`, `host_reads`, `host_writes`, `unsafe_shutdowns` and
   `warning_temp_time`.
-- **`dns_daily_rollup`** loads `dns.counts_daily` from both Pi-hole instances' query databases, which
-  keep 91 days. It holds each day's total, blocked and client counts, and every client's queries,
-  permitted and blocked summed, per instance. Task pods reach the API through netpol-baseline's `pihole` fence. Pi-hole
-  v6 has no read-only credential, so only the `load` task holds the admin password, read from
-  `pihole-env` by its `executor_config`. It logs out every session it opens, because Pi-hole caps
-  open sessions.
+- **`dns_daily_rollup`** loads `dns.counts_daily` from the series pihole-exporter gives
+  Prometheus: each instance's total and blocked queries, its client count and each client's
+  queries. The exporter's counts cover the last 24 hours, so the load reads their value at the
+  day's end, and no task holds the Pi-hole admin password. The exporter lists 50 clients
+  (`TOP_CLIENTS_COUNT`). A day whose list lacks a client the day counted is skipped, so a rerun
+  of a day the exporter listed only ten clients on keeps the rows it holds. The `check` task
+  fails the day on an instance with under 1000 queries, or whose clients add up to more than 2%
+  over its total.
 - **`github_daily_rollup`** loads `github.counts_daily`: merged PRs per author with their time to
   merge, and Actions runs per workflow and conclusion with their run time. The Actions API returns at most 1,000 runs for one filtered query, so the DAG reads
   runs an hour at a time and halves a fuller window. Every token of one user shares one quota, so it
