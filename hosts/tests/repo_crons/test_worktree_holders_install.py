@@ -4,8 +4,8 @@
 `WORKTREE_HOLDERS_SOCKET`; the socket unit listens there, and its per-connection service runs
 the helper the package installs. If those drift apart, every caller falls back to the
 unprivileged scan, or every removal is refused. The root map both the helper and the caller
-read names each user's worktree root, and it must name every agent user a host package
-declares.
+read names each user's worktree root, and it must name every agent user the
+claude-code component declares.
 
 Both hosts get all of it from the `worktree-holders` component (H7.61, H7.62).
 
@@ -16,16 +16,16 @@ import json
 
 import _host_packages
 import pytest
-from _helpers import REPO
-from docs.fragment_readers import hosts_listing_component
 from lib import yaml_fast
 from lib.json_types import as_object
+from lib.repo_paths import REPO
 from lib.worktrees import WORKTREE_HOLDER_ROOTS, WORKTREE_HOLDERS_SOCKET
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"
 PACKAGED_HELPER = "/usr/lib/homelab/worktree-holders"
-# A host listing the component that the agent-list copy must cover, so an empty census fails.
+CLAUDE_CODE = REPO / "hosts/components/claude-code/component.yml"
+# The hosts that list the component.
 KNOWN_CLAUDE_HOSTS = {"daniel-box", "daniel-server"}
 
 
@@ -59,22 +59,10 @@ def _only_the_group_may_connect(socket: dict) -> bool:
     return socket.get("SocketMode") == "0660" and socket.get("SocketUser") == "root"
 
 
-def _package_agent_roots() -> dict[str, dict[str, str]]:
-    """Each host listing worktree-holders mapped to {agent user: its worktree root}."""
-    out = {}
-    for host in hosts_listing_component("worktree-holders"):
-        package = REPO / "hosts" / host / "package.yml"
-        spec: dict = as_object(
-            yaml_fast.safe_load(package.read_text()) or {}, f"{host} package.yml"
-        )
-        users = spec.get("users", [])
-        # A service user such as triage's controller has no login shell and runs no session.
-        out[host] = {
-            u["name"]: f"{u['home']}/server/.claude/worktrees"
-            for u in users
-            if u.get("shell") != "/usr/sbin/nologin"
-        }
-    return out
+def _agent_roots() -> dict[str, str]:
+    """Each user the claude-code component declares mapped to its worktree root."""
+    spec: dict = as_object(yaml_fast.safe_load(CLAUDE_CODE.read_text()), "claude-code")
+    return {u["name"]: f"{u['home']}/server/.claude/worktrees" for u in spec["users"]}
 
 
 @pytest.fixture(scope="module", params=sorted(KNOWN_CLAUDE_HOSTS))
@@ -123,12 +111,12 @@ def test_a_world_writable_socket_is_flagged(package):
 def test_the_packaged_root_map_names_the_operator_and_the_package_agents(package):
     # The map is where the service looks a caller up, so an agent missing from it is refused every
     # scan.
-    host, rendered = package
+    _, rendered = package
     packaged = json.loads(_text(rendered, WORKTREE_HOLDER_ROOTS))
 
     assert packaged == {
         "ubuntu": "/home/ubuntu/server/.claude/worktrees",
-        **_package_agent_roots()[host],
+        **_agent_roots(),
     }
 
 

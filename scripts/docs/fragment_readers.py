@@ -6,7 +6,7 @@ renderer in `fragment_renderers.py` is a pure function of what one of these retu
 neither half has to know about the other.
 
 STATIC PARSING ONLY, for the reason the generator's own docstring gives.
-Python constants come from `ast` and package listings from `yaml_fast`. The rotation registry is the generator's to
+Python constants come from `ast`. The rotation registry is the generator's to
 read, through `rotation_tools.load_registry`.
 """
 
@@ -14,8 +14,7 @@ import ast
 from collections.abc import Sequence
 from pathlib import Path as _Path
 
-from lib import yaml_fast
-from lib.json_types import as_object, JsonValue, as_list
+from lib.json_types import JsonValue
 from lib.repo_paths import REPO
 
 
@@ -28,24 +27,6 @@ def module_constant(path: _Path, name: str) -> JsonValue:
         ):
             return ast.literal_eval(node.value)
     raise KeyError(f"{path.relative_to(REPO)}: no top-level `{name} = <literal>`")
-
-
-def hosts_listing_component(
-    component: str, hosts_dir: _Path | None = None
-) -> list[str]:
-    """Every host whose `hosts/<host>/package.yml` lists `component`, sorted by host."""
-    hosts_dir = hosts_dir or REPO / "hosts"
-    return sorted(
-        path.parent.name
-        for path in hosts_dir.glob("*/package.yml")
-        if component
-        in as_list(
-            as_object(yaml_fast.safe_load(path.read_text()) or {}, str(path)).get(
-                "components", []
-            ),
-            f"{path.parent.name} components",
-        )
-    )
 
 
 def container_udp_port(entries: Sequence[dict], name: str) -> str:

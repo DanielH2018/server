@@ -1,4 +1,4 @@
-# Shipped by the host package's k3s-agent component. Installs the wifi fallback homelab-secrets
+# Shipped by the host package's k3s-node component. Installs the wifi fallback homelab-secrets
 # renders, because a package symlink in /etc/netplan would dangle while the output is missing.
 [Unit]
 Description=Install the wifi fallback's netplan file

@@ -31,7 +31,7 @@ Focus your review on:
   and IngressRoutes that skip the `authelia` middleware. Egress NetworkPolicies are enforced
   except in a pod's first seconds (`docs/adr/0009-networkpolicy-default-deny-ingress.md`), so
   never count one as a control over a pod that dials as it starts.
-- `hosts/components/k3s-server/` — cluster-level config, RBAC, the read-only ServiceAccount
+- `hosts/components/k3s-server/` — the server's flags, audit policy and authentication config; `hosts/components/k3s-node/` — each node's read-only kubeconfig
 - `hosts/components/pi-wireguard/` — the Pi's internet-reachable VPN service: its unit, its firewall opening and the secrets its config reads
 - `secrets/` — Secrets files (check encryption, not contents)
 - `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` and `hosts/<host>/vars.yml` — Variable files for credential exposure

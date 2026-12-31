@@ -26,11 +26,13 @@
 #
 # The reboot schedule renders from `weekly_reboot_*` in estate/vars.yml, which Alertmanager's reboot
 # mute and the Healthchecks.io cadences fragment also read. The Healthchecks.io key arrives as the
-# credential `healthchecks_ping_key`, so each host package lists that key.
+# credential below.
 #
 # Each unit sets its Environment= explicitly, so it does not depend on a login PATH.
 #
 # A host that lists this component lists `host-lib`, whose weekly_window.py the slot check imports.
+credentials:
+  - healthchecks_ping_key
 files:
   - {lib: timer_slot.py, dst: /usr/lib/homelab/timer_slot.py, mode: "0755"}
   - {src: templates/host-maintenance.sh.j2, dst: /usr/lib/homelab/host-maintenance, mode: "0755"}

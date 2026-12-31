@@ -41,9 +41,8 @@ SHARED_FILES = {
 }
 
 # Each file stays single in its owner so two renderers cannot fork it; a named allowlist so a spec
-# cannot read any other component. claude-code's agent user and per-uid slice cap sit in each host's
-# package.yml, because the uid differs per host.
-COMPONENT_SOURCES = frozenset({"claude-code", "k3s-server", "pi-resolver"})
+# cannot read any other component.
+COMPONENT_SOURCES = frozenset({"k3s-node", "pi-resolver"})
 # A `src` with this prefix names a path inside the spec's `component:`.
 COMPONENT_SRC = "component:"
 
@@ -84,11 +83,7 @@ def component_sources(spec: dict, directory: Path) -> tuple[dict[str, Path], dic
         raise RenderRefused(
             f"{directory}: component {component!r} is not one of {sorted(COMPONENT_SOURCES)}"
         )
-    # A component sits in hosts/components/, and a package.yml in hosts/<host>/ beside it.
-    parent = directory.parent
-    source = (
-        parent if parent.name == "components" else parent / "components"
-    ) / component
+    source = directory.parent / component
     return {COMPONENT_SRC: source}, {**own, **role_defaults(source), **defaults}
 
 

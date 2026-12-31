@@ -50,7 +50,6 @@ CONDITION_STATUS_IS_PARSED = Census(
     min_matches=50,
     must_find=frozenset(
         {
-            "hosts/components/hypervisor/files/suc_rehearsal.py",
             "hosts/lib/k3s_gates.py",
             "scripts/deploy_tools/fresh_cluster_drill.py",
             "scripts/deploy_tools/kustomizations.py",

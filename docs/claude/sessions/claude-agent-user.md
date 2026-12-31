@@ -90,8 +90,8 @@ root-owned code as `ubuntu` and re-checks the PR. The `claude` identity script a
   `/etc/worktree-holders.json`.
 - **The holder scan answers each agent from its own clone.** A worktree removal in
   `/var/lib/claude/server` therefore sees an `ubuntu` process inside the tree. The
-  `worktree-holders` component renders the uid map from a per-host copy of the agent users that
-  host's package declares under `users:`, and the helper refuses a uid the map does not name.
+  `worktree-holders` component renders the uid map from a per-host copy of the agent users the
+  `claude-code` component declares under `users:`, and the helper refuses a uid the map does not name.
   Adding or removing a host's agent edits that host's list in
   `hosts/components/worktree-holders/component.yml` too, and
   `hosts/tests/repo_crons/test_worktree_holders_install.py` fails while the two differ.
@@ -382,7 +382,7 @@ GitHub identity and a signing key.
   (`hosts/tests/claude_code/test_agent_user.py::test_a_fanout_unit_the_agent_starts_carries_every_export_of_its_login_profile`).
 - **The Pi** gets no agent user.
 
-Bringing a peer up is the operator's job, in this order. Land the host's `users:` entry and wait
+Bringing a peer up is the operator's job, in this order. List `claude-code` in the host's `package.yml` and wait
 for the new package version on each host. Check `systemctl status homelab-claude-agent.service`
 on daniel-box, which makes the peer key, and then on the peer. Run one interactive `/login` as
 `claude` on the peer. Register its `~claude/.ssh/git_signing_ed25519.pub` on the agent's GitHub
@@ -504,8 +504,8 @@ types it, in every directory. A
 `ubuntu`.
 
 - **Caps render for both users.** The component ships the login-slice cap for the operator's
-  user ID 1000 while `claude_code_login_uids` names it. Each host's `package.yml` ships the same
-  cap for the agent's user ID, which it declares as a literal: 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
+  user ID 1000 while `claude_code_login_uids` names it. It ships the same
+  cap for the agent's user ID, a literal 900 on both hosts. The pytest fan-out cap is one `/usr/lib/environment.d` file that every user
   manager reads. Sessions started as either account carry the same `MemoryHigh`,
   `MemorySwapMax` and `PYTEST_XDIST_AUTO_NUM_WORKERS` as `homelab-claude-rc.service`, under the fleet
   bound on `user.slice`.

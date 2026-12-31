@@ -2,7 +2,7 @@
 
 The wired default route outranks the WiFi one while the link keeps carrier, so a NIC whose
 transmit queue hangs blackholes the node with no change WiredLinkDown can read.
-`wired-gateway-check.sh` in the k3s-server component pings the gateway bound to the link, and
+`wired-gateway-check.sh` in the k3s-node component pings the gateway bound to the link, and
 two properties hold:
 
 THE VERDICT IS A REPLY. A ping that gets a reply writes success 1; one that does not writes 0,
@@ -22,7 +22,7 @@ from _host_packages import shipped_text
 from _shell_render import rendered_shell_text
 from lib.estate import Estate, host_vars
 
-SCRIPT = rendered_shell_text("components", "k3s-server", "wired-gateway-check.sh.j2")
+SCRIPT = rendered_shell_text("components", "k3s-node", "wired-gateway-check.sh.j2")
 TIMER = "/usr/lib/systemd/system/homelab-wired-gateway.timer"
 SERVICE = "/usr/lib/systemd/system/homelab-wired-gateway.service"
 

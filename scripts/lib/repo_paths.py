@@ -92,13 +92,13 @@ HOST_VARS = REPO / "hosts"
 HOSTS_SHARED_VARS = HOST_VARS / "vars.yml"
 # The k3s service list, every template's `services` (render_guard.k8s_services).
 K8S_SERVICES = REPO / "k8s" / "services.yml"
-# Node keys both k3s components render; the Longhorn backup schedule and arm flags are
-# LONGHORN_BACKUP_ROLE's.
 K3S_SERVER = REPO / "hosts" / "components" / "k3s-server"
+# What every k3s node ships; the Longhorn backup schedule and arm flags are LONGHORN_BACKUP_ROLE's.
+K3S_NODE = REPO / "hosts" / "components" / "k3s-node"
 # Python readers resolve the three Longhorn tier lists through `lib.service_tiers`.
 LONGHORN_RECONCILE_ROLE = K8S_ROLES / "longhorn-reconcile"
 LONGHORN_BACKUP_ROLE = K8S_ROLES / "longhorn-backup"
-K3S_DEFAULTS = K3S_SERVER / "defaults" / "main.yml"
+K3S_DEFAULTS = K3S_NODE / "defaults" / "main.yml"
 # The k3s pin keys live in system-upgrade's defaults; K3S_DEFAULTS keeps every other key.
 SYSTEM_UPGRADE_DEFAULTS = K8S_ROLES / "system-upgrade" / "defaults" / "main.yml"
 # The host checks' schedules and thresholds are in its defaults/main.yml; files/ holds

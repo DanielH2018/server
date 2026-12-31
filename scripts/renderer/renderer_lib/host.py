@@ -9,7 +9,7 @@ A package lists its components, and may carry files and defaults of its own, lai
 component's are. A component directory under `hosts/components/` holds a `component.yml`::
 
     defaults: {name: value}         # beneath the shared vars files
-    component: k3s-server           # its defaults sit below `defaults`; `component:<path>` loads from it
+    component: k3s-node             # its defaults sit below `defaults`; `component:<path>` loads from it
     files:
       - {src: templates/x.sh.j2, dst: /usr/lib/homelab/x, mode: "0755"}
       - {lib: homelab-updater, dst: /usr/lib/homelab/homelab-updater, mode: "0755"}
