@@ -40,7 +40,6 @@ def test_the_first_poll_records_what_is_down_and_starts_nothing() -> None:
 
 
 def test_a_fall_opens_one_episode_once_it_has_held_for_the_streak() -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     state, _ = advance({}, {})
     state, episodes = advance(state, DOWN)
     assert episodes == []  # one poll is a flap
@@ -82,7 +81,6 @@ def test_a_failed_read_keeps_the_state_rather_than_reading_as_recovered() -> Non
 
 
 def test_more_falls_than_the_storm_size_make_one_storm_episode() -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     down = {
         f"alert:A{i}:": {"source": "alertmanager", "monitor": f"m{i}"} for i in range(4)
     }
@@ -95,7 +93,6 @@ def test_more_falls_than_the_storm_size_make_one_storm_episode() -> None:
 
 
 def test_an_unrouted_fall_is_skipped_once_and_never_makes_a_storm() -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     down = {f"alert:W{i}:": {"monitor": f"w{i}"} for i in range(4)}
     down["alert:TargetDown:sonarr"] = {"monitor": "TargetDown", "service": "sonarr"}
     routes = {"TargetDown": "triage"}
@@ -127,7 +124,6 @@ def opened(episodes: list[dict]) -> list[str]:
 
 @pytest.mark.parametrize("apart", [False, True], ids=["same-poll", "later-poll"])
 def test_a_second_alert_on_a_service_being_diagnosed_opens_no_run(apart) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     both = on_radio("CrashLooping", "ProbeFailed")
     first = on_radio("CrashLooping") if apart else both
     state, _ = advance({}, {})
@@ -162,7 +158,6 @@ def test_an_alert_that_opened_no_run_covers_nothing(seen) -> None:
 
 @pytest.mark.parametrize("gate", ["hold", "muted"])
 def test_a_hold_or_the_reboot_mute_defers_the_episode_until_it_lifts(gate) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     state, _ = advance({}, {})
     state, _ = advance(state, DOWN, hold=gate == "hold", muted=gate == "muted")
     state, episodes = advance(state, DOWN, hold=gate == "hold", muted=gate == "muted")
@@ -254,7 +249,6 @@ def test_an_unrouted_fall_starts_nothing_and_shadow_records_it_skipped(
 
 @pytest.mark.parametrize("mode", ["armed", "shadow"])
 def test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it(tmp_path, mode) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     config = write_config(tmp_path, mode)
     started = []
     read = reads([], falls("Memory"))
@@ -294,7 +288,6 @@ def test_a_firing_hold_alert_or_the_reboot_window_starts_no_run(tmp_path, gate) 
 
 def test_queued_episodes_start_one_at_a_time_as_the_lock_frees(tmp_path) -> None:
     """Three falls in one poll: a busy lock must leave them queued, not exit them 75."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     routes = json.dumps(dict.fromkeys("abc", "triage"))
     config = write_config(tmp_path, routes=routes)
     three = falls("a", "b", "c")
@@ -315,7 +308,6 @@ def test_queued_episodes_start_one_at_a_time_as_the_lock_frees(tmp_path) -> None
 
 
 def test_a_queued_episode_whose_run_crashed_is_not_started_again(tmp_path) -> None:
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     config = write_config(tmp_path, "armed")
     started = []
     memory = falls("Memory")

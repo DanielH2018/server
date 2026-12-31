@@ -240,7 +240,6 @@ def off_the_floor(component: str, sources: set[str], floor: list[str]) -> set[st
 
 def test_the_approval_list_land_sh_reads_is_the_floor(tmp_path) -> None:
     """Derived from component.yml, so a grant's new file fails here until the list names it."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-dotfiles-mirror`, the verified dotfiles tag for T2)
     grants = {
         src
         for src in shipped_sources("claude-code")

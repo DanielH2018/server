@@ -43,7 +43,6 @@ def test_a_corrupt_database_fails_the_drill_and_stamps_no_success(
     tmp_path: Path,
 ) -> None:
     """FLAGGED half: a database failing integrity_check is a drill failure."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     log = _probe_log(
         "sqlite ok app.db",
@@ -134,7 +133,6 @@ def test_ten_zeroed_bytes_are_damage_that_integrity_check_reports_in_rows(tmp_pa
 @pytest.mark.parametrize("damage", [PAGE_DAMAGE, ROW_DAMAGE], ids=["raises", "rows"])
 def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path, damage) -> None:
     """FLAGGED half of the program: overwritten pages are reported, never passed."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     root = tmp_path / "drill"
     root.mkdir()
     _make_db(root / "good.db")
@@ -152,7 +150,6 @@ def test_the_probe_reports_a_corrupt_database_as_bad(tmp_path: Path, damage) -> 
 
 def test_the_probe_pod_runs_the_program_over_a_read_only_mount(tmp_path: Path) -> None:
     """The pod spec delivers the lifted program, a capped scratch and a read-only restore."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     proc = run(restore="pass")
     assert proc.returncode == 0, proc.stderr
@@ -203,7 +200,6 @@ def test_a_file_the_probe_cannot_read_ends_it_red(
     tmp_path: Path, unreadable: str
 ) -> None:
     """A read error, or a directory that cannot be listed, is never a skipped file."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     root = tmp_path / "drill"
     (root / "nested").mkdir(parents=True)
     _make_db(root / "good.db")

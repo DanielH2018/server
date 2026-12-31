@@ -7,7 +7,6 @@ Every pod template but Prometheus's and Alertmanager's is tier 4, `homelab-best-
 from renderer.builders import edge
 from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.builders.route_copies import origin_pull_ca_secret, route_copies
 from renderer.renderer_lib.digest_job import (
     digest_job,
 )
@@ -51,22 +50,20 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             for name in POSTGRES_DATASOURCES
         },
         "grafana.yaml": grafana(ctx),
-        # The Service is `grafana`, not the entry's `observability`.
-        "ingressroute.yaml": edge.ingressroutes(
-            ctx,
-            "grafana",
-            entry["hostname"],
-            entry["port"],
-            namespace,
-            public=ctx["k8s_public_route"],
-        ),
+        "ingressroute.yaml": edge.default_ingressroutes(ctx, service="grafana"),
         "kube-state-metrics.yaml": kube_state_metrics(ctx),
         "loki.yaml": loki(ctx),
-        "middlewares.yaml": route_copies(ctx, namespace, public=True),
-        "origin-pull-secret.yaml": [origin_pull_ca_secret(ctx, namespace)],
         "prometheus-ingressroute.yaml": [prometheus_route(ctx)],
         "prometheus-rules.yaml": [prometheus_rules(ctx)],
         "prometheus.yaml": prometheus(ctx),
+        "route-aliases.yaml": [
+            edge.alias_service(ctx, name, f"{name}.{namespace}", port)
+            for name, port in (
+                ("alertmanager", 9093),
+                ("grafana", entry["port"]),
+                ("prometheus", 9090),
+            )
+        ],
         "tempo.yaml": tempo(ctx),
     }
 

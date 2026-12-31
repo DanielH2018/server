@@ -69,7 +69,6 @@ def test_start_project_posts_the_description_is_project_reads(capsys):
 
 
 def test_status_counts_the_project_issues_apart_from_its_pull_requests(capsys):
-    # fact: .claude/skills/coordinate/SKILL.md#Resume
     project = {**PROJECT, "open_issues": 3, "closed_issues": 4, "html_url": "URL"}
     pr = {"pull_request": {"url": "pulls/1"}}
     items = [

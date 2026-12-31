@@ -36,8 +36,6 @@ REQUIRED_LIMITERS = frozenset(
         "traefik/rate-limit-public-livesync-proxied",
         "traefik/rate-limit-tft-assistant",
         "traefik/rate-limit-tft-assistant-proxied",
-        "observability/rate-limit",
-        "observability/rate-limit-proxied",
     }
 )
 

@@ -22,6 +22,5 @@ JOB = "prek (lint + validate + tests + secrets)"
     ],
 )
 def test_cancelled_is_declared_no_verdict(conclusion: str | None, verdict: str) -> None:
-    # fact: CLAUDE.md#The procedure
     run = CheckRun(JOB, "completed", conclusion)
     assert ci_verdict([run], frozenset({JOB})) == verdict

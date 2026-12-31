@@ -1142,7 +1142,7 @@ Pausing those checks is the operator's choice, and this page has not tested it.
     - `systemd-inhibit --list` names a `kubelet` lock on `shutdown` in `delay` mode, on each
       node. Without that lock, a shutdown logs Longhorn's iSCSI sessions out under mounted
       filesystems. The comment on `k3s_graceful_shutdown` in
-      `hosts/components/k3s-server/defaults/main.yml` explains it.
+      `hosts/components/k3s-node/defaults/main.yml` explains it.
 3. To stop daniel-pi0 waking the nodes while you work, set its wake hold:
    `ssh daniel-pi0 /usr/lib/homelab/pi-power-wake hold`. It prints `held since` and the time.
    Without the hold, work that also cuts the bedroom's power can look like an outage to the Pi.

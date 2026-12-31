@@ -28,7 +28,7 @@ def test_role_of_names_nothing_outside_a_k8s_role(path):
     "path",
     [
         "k8s/roles/volume-revert/CLAUDE.md",
-        "hosts/components/k3s-server/defaults/main.yml",
+        "hosts/components/k3s-node/defaults/main.yml",
     ],
     ids=["a-document", "a-setup-role"],
 )

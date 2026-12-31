@@ -17,7 +17,7 @@ Nothing here has to run at the moment the cable drops. Four settings make the ke
 - **`ignore_routes_with_linkdown=1` on the wired link**, from the address pin. It takes the wired
   routes out of use when carrier drops, so the route back leaves by WiFi and the kernel answers.
 - **A static address and stated routes on the WiFi link**, from
-  `hosts/components/k3s-server/templates/netplan-wifi-fallback.json.j2`. That template says why a
+  `hosts/components/k3s-node/templates/netplan-wifi-fallback.json.j2`. That template says why a
   DHCP lease breaks this.
 - **The MetalLB addresses are local routes on the announcing node.** MetalLB's speaker answers ARP
   itself, on every link, so `k8s/roles/metallb/builder.py:l2_advertisement` keeps it to the wired

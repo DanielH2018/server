@@ -343,7 +343,6 @@ ROWS = [
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
 def test_each_row_resolves_as_the_table_says(row: Row) -> None:
-    # fact: .claude/skills/renovate-prs/SKILL.md#0. An update with no PR is still an update
     assert resolve(row) == row.expected
 
 

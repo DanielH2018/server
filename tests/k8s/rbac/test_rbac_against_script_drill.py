@@ -33,7 +33,6 @@ def _drill_script() -> str:
 
 def test_the_drill_role_grants_every_call_its_script_makes() -> None:
     """H2.3d: the rendered Roles and ClusterRole hold the set the real script derives."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#What the drill is and what it writes (the autonomous-role contract)
     needs = shell_needs(_drill_script(), DRILL_NAMESPACES)
     assert len(needs) > 10, "the derivation read the script as nearly empty"
     assert missing(needs, grants(role_docs(ROLE, "rbac.yaml"), "homelab", ROLE)) == []
@@ -66,7 +65,6 @@ UNSCOPED_WRITES = {
 
 def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() -> None:
     """A PV, Volume, PVC or pod write the policy does not match reaches the API on RBAC alone."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, _ = _admission_policy()
     writes = {
         (group, resource, ADMISSION_OPERATIONS[verb])
@@ -90,7 +88,6 @@ def test_the_admission_policy_matches_every_pv_and_pod_write_the_script_makes() 
 
 def test_the_admission_policy_denies_for_the_drill_service_account_alone() -> None:
     """The policy refuses, never only audits, and only the identity rbac.yaml binds meets it."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#An admission policy narrows the drill's writes; a test evaluates its CEL
     policy, binding = _admission_policy()
     rbac = role_docs(ROLE, "rbac.yaml")
     account = next(doc for doc in rbac if doc["kind"] == "ServiceAccount")["metadata"]

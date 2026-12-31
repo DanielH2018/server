@@ -106,7 +106,6 @@ def test_a_lever_that_is_off_opens_every_pod_this_role_fences(
     lever, namespace, name, exempt
 ):
     """The open baseline covers a fenced pod only while the pod is not exempt from it."""
-    # fact: k8s/roles/netpol-baseline/CLAUDE.md#netpol-baseline — default-deny NetworkPolicies for the cluster
     policies = {
         doc["metadata"]["name"]: doc["spec"]
         for doc in manifest_docs(render_role(TAG, {lever: False}).files)

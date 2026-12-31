@@ -65,7 +65,6 @@ def _route(**service: object) -> dict:
 
 
 def test_every_route_to_an_unready_publishing_service_uses_its_cluster_ip():
-    # fact: k8s/roles/tft-assistant/CLAUDE.md#Notable
     docs = [doc for _, _, doc in rendered_docs()]
 
     assert unready_services(docs) >= KNOWN_UNREADY_SERVICES

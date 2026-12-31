@@ -1,9 +1,8 @@
 # The Claude Code host of daniel-server and daniel-box.
 #
 # What it ships, by subject:
-#   - the agent user: homelab-claude-agent.service gives it its groups, home, identity and clone.
-#     Each host's package.yml declares the user to the users arm, because its uid differs per
-#     host, and ships the agent's per-uid login-slice cap;
+#   - the agent user, and homelab-claude-agent.service, which gives it its groups, home, identity and
+#     clone;
 #   - the Remote Control host (homelab-claude-rc.service), its weekly restart and its failure page,
 #     where claude_code_rc_enabled;
 #   - the cgroup metrics timer, and the agent's clone and dotfiles syncs;
@@ -23,13 +22,12 @@
 #     browser oneshot. The operator config subset is not shipped.
 #
 # Templates, scripts and defaults sit beside this file (`templates/`, `files/` and
-# `defaults/main.yml`); the renderer loads defaults/main.yml beneath the `defaults:` below. Each
-# host's package.yml reaches them with `component: claude-code`.
+# `defaults/main.yml`); the renderer loads defaults/main.yml beneath the `defaults:` below.
 #
 # A subject a host can switch off carries the `when:` of its toggle, so the toggle set false in
 # the host's host_vars takes the subject back; a subject every host ships carries none. The
-# host's `users:` entry takes no `when:`: to switch the agent off, delete it, and the users arm
-# expires the user.
+# `users:` entry takes no `when:`: to switch the agent off, delete it, and the users arm expires the
+# user on both hosts.
 #
 # Two keys log in to the agent, both from daniel-box alone. The operator's machine key logs in on
 # every host, which is how `fanout.py` starts a batch as the agent. The agent's own peer key logs
@@ -71,6 +69,20 @@ depends:
   - systemd-container
   # Installs /etc/zsh before the lines arm, which would create a missing directory 0700.
   - zsh
+  # The dotfiles' install-cli-tools needs these but cannot install them: sudo has no TTY on a
+  # non-interactive apply.
+  - bat
+  - btop
+  - chafa
+  - fd-find
+  - shellcheck
+  - zsh-autosuggestions
+  - zsh-syntax-highlighting
+  # cc-wait watches a file with inotifywait.
+  - inotify-tools
+users:
+  # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
+  - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
 outputs:
   - src: templates/agent-gh-hosts.yml.j2
     path: /var/lib/claude/.config/gh/hosts.yml
@@ -96,9 +108,36 @@ outputs:
     link: true
     format: json
     when: claude_code_agent_user_enabled
-# Triage's credential and the homelab-ui login are outputs of hosts/daniel-box/package.yml:
-# each host that lists this component gets the secrets it names, and daniel-server must get neither.
+  # Triage's credential and the homelab-ui login: only daniel-box arms their toggles, so
+  # daniel-server gets neither secret.
+  # Read by systemd as root, outside the agent's files, so a session cannot copy it.
+  - src: templates/claude-triage-oauth-token.j2
+    path: /etc/claude-triage/oauth-token
+    owner: root
+    group: root
+    mode: "0600"
+    keys: [claude_code_triage_claude_oauth_token]
+    persist: false
+    link: true
+    when: claude_code_agent_user_enabled and claude_code_triage_enabled
+  # `format: json` makes homelab-secrets JSON-escape the password and refuse a file that does not
+  # parse. claude-agent-setup links it to `path`: the package must not install there.
+  - src: templates/agent-homelab-ui-credentials.json.j2
+    path: /var/lib/claude/.config/homelab-ui/credentials.json
+    destination: claude-agent/homelab-ui-credentials.json
+    owner: claude
+    group: ubuntu
+    mode: "0600"
+    keys: [authelia_claude_unix_password]
+    persist: false
+    link: false
+    format: json
+    when: claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled
 files:
+  # The agent's login-session slice, capped like the Remote Control unit.
+  - {src: templates/login-slice-caps.conf.j2, dst: /usr/lib/systemd/system/user-900.slice.d/homelab-claude-caps.conf, when: "claude_code_agent_user_enabled"}
+  # The agent's user manager, so its units are OOM-killed before a pod.
+  - {src: templates/fleet-user-manager-oom.conf.j2, dst: /usr/lib/systemd/system/user@900.service.d/homelab-claude-fleet-oom.conf, when: "claude_code_agent_user_enabled"}
   - {src: templates/claude-agent-setup.sh.j2, dst: /usr/lib/homelab/claude-agent-setup, mode: "0755", activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/claude-agent-home.sh.j2, dst: /usr/lib/homelab/claude-agent-home, mode: "0755", activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}
   - {src: templates/agent-user-profile.j2, dst: /usr/lib/homelab/claude-agent/profile, activate: "try-restart:homelab-claude-agent.service", when: "claude_code_agent_user_enabled"}

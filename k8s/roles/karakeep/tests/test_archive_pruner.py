@@ -114,7 +114,6 @@ def test_a_second_run_changes_nothing():
     karakeep revision, so a run straight after an applied one must send no DELETE. A run that
     reached `--max-deletes` leaves work for the next, but that work is due whichever run takes it.
     """
-    # fact: k8s/roles/karakeep/CLAUDE.md#The pruner's gate Job runs once per revision; a failed run holds it
     api = StatefulKarakeep([bookmark("old", 120)])
     run(api, "--apply")
     assert api.deletes() == ["bookmarks/old"]

@@ -130,7 +130,6 @@ def test_a_host_with_no_pruner_fails_the_run(tmp_path):
 
 
 def test_a_checkout_with_no_policy_file_fails_the_run(tmp_path):
-    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
     # Without the policy the pruner keeps every fan-out tree and exits 0, a false "nothing to remove".
     result = _run(tmp_path, 0, policy=False)
 
@@ -158,7 +157,6 @@ def test_a_sweep_on_another_host_does_not_reap_claims(tmp_path):
 
 
 def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-worktree-sweep`, the agent's merged worktrees)
     # The agent's clone cannot see the operator's fan-out trees, so its reap would free live claims.
     result = _run(tmp_path, 0, said=REMOVED_ONE, user="agent")
 
@@ -169,7 +167,6 @@ def test_a_sweep_as_the_agent_prunes_its_own_clone_and_does_not_reap(tmp_path):
 
 
 def test_a_failed_uv_cache_prune_is_flagged_and_fails_the_run(tmp_path):
-    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
     result = _run(tmp_path, 0, prune_rc=2)
 
     assert "uv cache not pruned: uv cache prune exited 2" in result.stdout
@@ -177,7 +174,6 @@ def test_a_failed_uv_cache_prune_is_flagged_and_fails_the_run(tmp_path):
 
 
 def test_a_prune_a_running_uv_held_off_is_skipped_and_leaves_the_exit_code(tmp_path):
-    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
     # A fan-out review's `uv run` holds the cache's shared lock for hours.
     held = (
         "error: Timeout (300s) when waiting for lock on `/home/u/.cache/uv` at "
@@ -213,7 +209,6 @@ def _stashes(server: Path) -> list[str]:
 
 
 def test_a_stale_stash_of_a_deleted_session_branch_is_dropped_and_named(tmp_path):
-    # fact: hosts/components/worktree-sweep/CLAUDE.md#Autonomous-role contract (the timer removes worktrees and branches with no human in the loop)
     server = init_repo(tmp_path / "home/server", initial_commit="init")
     live = _stash(server, "worktree-live", 30, keep_branch=True)
     gone = _stash(server, "worktree-fanout-9628", 30)

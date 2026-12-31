@@ -36,7 +36,6 @@ def _container(name: str) -> dict:
 
 
 def test_the_task_pods_name_the_schedulers_image_at_ghcr():
-    # fact: k8s/roles/airflow/CLAUDE.md#How the role is built: three Deployments, DAGs baked into the image, three additive fences
     task, scheduler = _container("task-pod"), _container("airflow-scheduler")
     assert scheduler["image"].startswith(f"{GHCR}/airflow:sha-"), scheduler["image"]
     assert task["image"] == scheduler["image"]
@@ -63,7 +62,6 @@ def test_the_ghcr_pull_host_variable_is_the_renderers_ghcr_host():
 
 def test_the_build_context_holds_every_tracked_dag_and_dbt_file():
     """A folder source takes known file types alone, so a new type would be left out unsaid."""
-    # fact: k8s/roles/airflow/CLAUDE.md#The image takes the `dags` and `dbt` folders whole; the builder holds the shared env
     role = K8S_ROLES / "airflow"
     (site,) = task_inputs.image_builder_sites(role)
     context = context_data(task_inputs.site_variables(site, {"role_path": str(role)}))

@@ -4,9 +4,8 @@ Traefik's forwardAuth, with `trustForwardHeader: true`, copies an incoming X-For
 X-Forwarded-Uri and X-Forwarded-Method onto the auth request and fills them from the request
 only when they are absent. Authelia authorizes the object those three headers name. So the
 three must be rebuilt from the request itself, and the headers Middleware that deletes them
-has to run before forwardAuth on every route. Each namespace with protected routes therefore
-carries this unit of Middlewares (`forwardauth_middlewares` in k8s/roles/authelia/builder.py
-has the reasoning):
+has to run before forwardAuth on every route. The unit of Middlewares that does so
+(`forwardauth_middlewares` in k8s/roles/authelia/builder.py has the reasoning):
 
 - `authelia-strip-forwarded-target`, whose customRequestHeaders clears exactly those three.
   It must never clear X-Forwarded-For (an empty value breaks forwardAuth's append, and Authelia
@@ -24,15 +23,13 @@ from _routers import routers
 
 STRIP = {"X-Forwarded-Host": "", "X-Forwarded-Uri": "", "X-Forwarded-Method": ""}
 
-# Subset, not equality: a fourth namespace must not fail, a dropped one must.
-REQUIRED_NAMESPACES = frozenset({"homelab", "observability"})
 REQUIRED_ROUTERS = frozenset(
     {
         "homelab/homepage",
         "homelab/homepage-public",
         "homelab/longhorn-ui",
-        "observability/grafana",
-        "observability/grafana-public",
+        "homelab/grafana",
+        "homelab/grafana-public",
         "file/livesync-utils-local",
     }
 )
@@ -93,7 +90,7 @@ def _analyse(docs: list[dict]) -> tuple[list[str], set[str], set[str]]:
 def test_every_rendered_forwardauth_sits_behind_the_strip():
     problems, namespaces, gated = _analyse([doc for _r, _t, doc in rendered_docs()])
     assert not problems, "\n".join(problems)
-    assert REQUIRED_NAMESPACES <= namespaces, sorted(REQUIRED_NAMESPACES - namespaces)
+    assert namespaces == {"homelab"}
     assert REQUIRED_ROUTERS <= gated, sorted(REQUIRED_ROUTERS - gated)
 
 

@@ -6,7 +6,8 @@
 # landing's host wait has one fixed limit, so test_updater_poll_component.py fails a host that sets
 # another value. The script asks the repository in homelab.sources for the Packages index
 # only if it changed, and starts homelab-updater.service once per published version that is newer
-# than the installed one. homelab-updater.timer stays as the fallback, and the by-hand route stays
+# than the installed one. homelab-updater.timer is the fallback, whose unit the homelab-updater
+# package ships and whose enable link this component does. The by-hand route is
 # `sudo systemctl start homelab-updater.service` on the host.
 defaults:
   updater_poll_interval: 1min
@@ -16,3 +17,4 @@ files:
   - {src: units/homelab-updater-poll.timer.j2, dst: /usr/lib/systemd/system/homelab-updater-poll.timer}
 enable:
   homelab-updater-poll.timer: timers.target
+  homelab-updater.timer: timers.target

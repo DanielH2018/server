@@ -23,7 +23,6 @@ from lib import yaml_fast
 from _k8s_render import (
     render_role_template,
     rendered_docs,
-    rendered_role_docs,
     traefik_static_config,
 )
 
@@ -92,18 +91,18 @@ def test_every_rendered_route_is_in_a_watched_namespace() -> None:
         if doc["kind"] == "IngressRoute"
     }
     assert _provider_namespaces() == ["homelab", "observability"]
-    assert routed == set(_provider_namespaces())
+    assert routed == {"homelab"}
 
 
-def test_the_longhorn_ui_alias_is_followed() -> None:
+def test_an_alias_of_another_namespaces_service_is_followed() -> None:
     """Traefik drops a router whose Service is an ExternalName unless the provider allows it,
     and the host then answers 404 with the route applied."""
     aliases = [
         doc["metadata"]["name"]
-        for _role, _name, doc in rendered_role_docs("longhorn-ui")
+        for _role, _name, doc in rendered_docs()
         if doc["kind"] == "Service" and doc["spec"].get("type") == "ExternalName"
     ]
-    assert aliases == ["longhorn-ui"]
+    assert sorted(aliases) == ["alertmanager", "grafana", "longhorn-ui", "prometheus"]
     assert _provider()["allowExternalNameServices"] is True
 
 
@@ -147,7 +146,6 @@ def empty_services_problem(provider: dict) -> str | None:
 
 @pytest.mark.parametrize("overrides", [None, _NARROWED], ids=["prod", "narrowed"])
 def test_empty_services_keep_their_router_is_clean(overrides: dict | None) -> None:
-    # fact: k8s/roles/traefik/CLAUDE.md#Client identity and TLS
     assert empty_services_problem(_provider(overrides)) is None
 
 

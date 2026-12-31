@@ -22,7 +22,7 @@ from lib.estate import shared_vars
 from _k8s_render import rendered_role_docs
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import REPO
+from lib.repo_paths import K3S_DEFAULTS
 
 KEPT = (
     'W1028 00:41:00.791109 3683576 dispatcher.go:225] Failed calling webhook, failing closed mutator.longhorn.io: failed calling webhook "mutator.longhorn.io"',
@@ -110,11 +110,9 @@ def test_the_source_tails_the_file_k3s_writes_into_this_block(
         alloy_config,
     )
     assert m, 'no local.file_match "k3s" with a path and a job'
-    # Both nodes' packages write the file, and one literal tails it on each.
-    for component in ("k3s-server", "k3s-agent"):
-        spec = REPO / "hosts" / "components" / component / "component.yml"
-        manifest: dict = as_object(yaml_fast.safe_load(spec.read_text()), component)
-        assert m[1] == manifest["defaults"]["k3s_log_file"]
+    # Every node's package writes the file, and one literal tails it on each.
+    defaults: dict = as_object(yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s")
+    assert m[1] == defaults["k3s_log_file"]
     assert m[2] == shared_vars()["loki_streams"]["host_k3s"]["job"]
     src = re.search(
         r'loki\.source\.file "k3s" \{[^}]*forward_to\s*=\s*\[([^\]]*)\]', alloy_config

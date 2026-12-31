@@ -24,10 +24,9 @@ from lib.inventory_lists import host_vars_file
 from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_guard import copy_host_files
-from lib.repo_paths import K3S_SERVER, REPO
+from lib.repo_paths import K3S_DEFAULTS, K3S_NODE
 from renderer.renderer_lib import host as host_mode
 
-COMPONENT = REPO / "hosts" / "components" / "k3s-agent"
 UNIT = "k3s-agent.service"
 DROPIN = "/usr/lib/systemd/system/k3s-agent.service.d/50-homelab.conf"
 CONFIG = "/etc/rancher/k3s/config.yaml.d/50-homelab.yaml"
@@ -55,11 +54,8 @@ def settings(content: str) -> dict[str, list[str]]:
 
 
 def log_file() -> str:
-    component: dict = as_object(
-        yaml_fast.safe_load((COMPONENT / "component.yml").read_text()),
-        "k3s-agent component.yml",
-    )
-    return component["defaults"]["k3s_log_file"]
+    defaults: dict = as_object(yaml_fast.safe_load(K3S_DEFAULTS.read_text()), "k3s")
+    return defaults["k3s_log_file"]
 
 
 def test_the_package_marks_exactly_the_startup_files_for_the_agent(package):
@@ -177,7 +173,7 @@ def _run_wifi_copy(tmp_path, get_rc: int = 0, generate_rc: int = 0):
     argv = tmp_path / "generate.argv"
     write_exec(generate, f'#!/bin/sh\necho "$0 $*" > {argv}\nexit {generate_rc}\n')
     return run(
-        [str(K3S_SERVER / "files" / "homelab-netplan-wifi")],
+        [str(K3S_NODE / "files" / "homelab-netplan-wifi")],
         env={
             **os.environ,
             "HOMELAB_ROOT": str(tmp_path),

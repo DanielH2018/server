@@ -62,7 +62,6 @@ def _seed_calls(monkeypatch) -> list[tuple[str, str]]:
 
 
 def test_the_longhorn_seed_role_grants_every_call_its_script_makes(monkeypatch) -> None:
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     needs = rest_needs(_seed_calls(monkeypatch))
     assert needs == {
         ("longhorn-system", "longhorn.io", "volumes", "list", None),

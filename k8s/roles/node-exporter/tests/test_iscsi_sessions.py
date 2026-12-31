@@ -97,7 +97,6 @@ def test_logged_in_sessions_and_a_missing_connection_keep_the_check_green(dirs):
 
 
 def test_the_not_reporting_rule_carries_the_scripts_deadline(dirs):
-    # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     sysfs, out = dirs
     deadline = _write_once(sysfs, out)[
         'homelab_check_deadline_seconds{check="iscsi-sessions"}'
@@ -169,7 +168,6 @@ def _producer_texts() -> dict[str, str]:
 
 
 def test_every_check_file_producer_writes_the_same_help_text():
-    # fact: k8s/roles/node-exporter/CLAUDE.md#The textfile collector directory
     texts = _producer_texts()
     assert PRODUCERS <= texts.keys()
     assert help_conflicts(texts) == []

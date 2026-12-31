@@ -119,8 +119,6 @@ def test_every_check_a_bridge_rule_selects_is_a_row():
 
 
 def test_every_rows_rule_follows_its_row():
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#Gates and hysteresis
-    # fact: k8s/roles/monitor-bridge/CLAUDE.md#A new arm folds into an existing check; a new check needs one table row, one body and one rule
     assert row_problems(groups()) == []
 
 

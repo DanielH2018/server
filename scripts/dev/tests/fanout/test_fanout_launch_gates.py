@@ -263,7 +263,6 @@ def test_open_prs_that_cannot_be_read_refuse_the_launch(tmp_path, capsys):
 def test_allow_shared_file_cannot_excuse_the_sops_file_another_run_holds(
     tmp_path, capsys
 ):
-    # fact: .claude/skills/issue-fanout/SKILL.md#1. Triage
     _held_elsewhere(tmp_path, (SOPS,))
     tools, run = fake_tools(
         answers={"daniel-box": ok(HEADROOM)},

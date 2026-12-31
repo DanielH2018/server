@@ -4,9 +4,6 @@ from home_assistant import ha_state_checks as hsm
 
 
 def test_override_writer_errors_flags_undeclared_writer():
-    # fact: k8s/roles/home-assistant/CLAUDE.md#Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
-    # fact: .claude/agents/home-assistant-engineer.md#Method
     writes = {
         "input_boolean.bedroom_sleep_mode": [
             "script.bedroom_bedtime",
@@ -152,8 +149,6 @@ def test_alias_collision_flags_duplicate_slug():
 
 
 def test_single_writer_errors_flags_unsanctioned_writer():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
-    # fact: .claude/agents/home-assistant-engineer.md#Method
     writes = {
         "light.bedroom_lights": ["script.bedroom_lights_set", "automation.sneaky_new"]
     }
@@ -189,9 +184,7 @@ def test_single_writer_clean_when_derived_equals_allowed():
 
 
 def test_freshness_errors_flag_stale_committed_file(tmp_path, monkeypatch):
-    # fact: k8s/roles/home-assistant/CLAUDE.md#Never hand-edit the derived state model; `probe.py ha verify-automations` is the post-deploy gate
     # point the artifact paths at a temp dir with deliberately-wrong content
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#3b. Regenerate the state model if you changed who writes what
     monkeypatch.setattr(hsm, "STATE_MD", tmp_path / "STATE.md")
     (tmp_path / "STATE.md").write_text("stale\n")
     errs = hsm.freshness_errors()

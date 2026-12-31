@@ -1,14 +1,17 @@
-"""traefik's own Middlewares and TLSOptions, which every watched namespace's routes name.
+"""traefik's own Middlewares and TLSOptions, which every route names.
 
 Not here: csp-karakeep (karakeep role). No TLSStore: every IngressRoute states its own
 tls.domains, so a store's defaultGeneratedCert would be a second source for the SAN set.
 """
 
+import copy
 import hashlib
 import json
 
 from renderer.builders.role import Context, Manifest
-from renderer.builders.route_copies import route_copies
+
+# The Secret that `cloudflare-origin-pull` verifies a client with.
+ORIGIN_PULL_CA = "cloudflare-origin-pull-ca"
 
 # Two keyings per profile: plain keys on the remote address (`.local.` hosts, direct), `-proxied`
 # on XFF depth 1 (public, via Cloudflare); test_rate_limit_keys_on_the_client.py forbids mixing.
@@ -32,6 +35,19 @@ RATE_LIMIT_PROFILES = [
 # provider hands a home a whole network, up to a /56, and each device picks its own addresses in it.
 _IPV6_SUBNETS = {"rate-limit-login": 56}
 
+# The TLS floor and ciphers of `modern`, which `cloudflare-origin-pull` shares.
+_TLS_FLOOR: Manifest = {
+    "minVersion": "VersionTLS12",
+    "cipherSuites": [
+        "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305",
+        "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305",
+    ],
+}
+
 
 def _middleware(ctx: Context, name: str, spec: Manifest) -> Manifest:
     return {
@@ -42,14 +58,29 @@ def _middleware(ctx: Context, name: str, spec: Manifest) -> Manifest:
     }
 
 
-def _copy(ctx: Context, kind: str, name: str) -> Manifest:
-    """The `name` object of `route_copies`, which writes one in the role's own namespace too."""
-    (found,) = [
-        d
-        for d in route_copies(ctx, ctx["k8s_namespace"], True)
-        if d["kind"] == kind and d["metadata"]["name"] == name
+def _tls_options(ctx: Context) -> list[Manifest]:
+    """`modern`, which each `.local.` route names, and `cloudflare-origin-pull`, for the public ones."""
+
+    def option(name: str, spec: Manifest) -> Manifest:
+        return {**_middleware(ctx, name, spec), "kind": "TLSOption"}
+
+    # Not `default`: Traefik registers that TLSOption globally, not as
+    # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
+    # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.
+    return [
+        option("modern", copy.deepcopy(_TLS_FLOOR)),
+        option(
+            "cloudflare-origin-pull",
+            {
+                **copy.deepcopy(_TLS_FLOOR),
+                "clientAuth": {
+                    "secretNames": [ORIGIN_PULL_CA],
+                    # RequireAnyClientCert accepts a self-signed certificate, which is no gate.
+                    "clientAuthType": "RequireAndVerifyClientCert",
+                },
+            },
+        ),
     ]
-    return found
 
 
 def _rate_limits(ctx: Context) -> list[Manifest]:
@@ -120,12 +151,13 @@ def edge_middlewares(ctx: Context) -> list[Manifest]:
         headers,
         *_rate_limits(ctx),
         compress,
-        _copy(ctx, "Middleware", "session-strip"),
-        # Not `default`: Traefik registers that TLSOption globally, not as
-        # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
-        # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.
-        _copy(ctx, "TLSOption", "modern"),
-        _copy(ctx, "TLSOption", "cloudflare-origin-pull"),
+        # The prefix covers every cookie name Authelia's session block sets.
+        _middleware(
+            ctx,
+            "session-strip",
+            {"plugin": {"sessionstrip": {"prefix": "authelia_session"}}},
+        ),
+        *_tls_options(ctx),
         _bouncer(ctx),
         _realip(ctx),
     ]

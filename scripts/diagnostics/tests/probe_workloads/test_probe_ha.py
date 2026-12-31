@@ -61,8 +61,6 @@ _HA_STATES: list[JsonObject] = [
 def test_match_automation_finds_it_by_id_slug_or_entity_id(
     query: str, entity: str | None
 ):
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#The live API
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#The verification traps
     found = ha.match_automation(_HA_STATES, query)
     assert (found and found["entity_id"]) == entity
 
@@ -145,8 +143,6 @@ def test_format_trace_marks_the_failed_condition_and_the_error():
 
 
 def test_automation_load_errors_flags_missing_and_unavailable():
-    # fact: .claude/skills/ha-edit-automation/SKILL.md#5. Deploy + confirm it loaded
-    # fact: .claude/agents/home-assistant-engineer.md#Method
     expected = {"a_loaded", "b_missing", "c_unavailable", "d_disabled"}
     live: list[JsonObject] = [
         {"entity_id": "automation.a", "state": "on", "attributes": {"id": "a_loaded"}},

@@ -22,7 +22,6 @@ from _restore_drill import harness
 def test_a_volume_that_restores_empty_fails_and_stamps_nothing(
     tmp_path: Path, counts: str, message: str
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#Two bounds: operator pin, one retry
     run = harness(tmp_path, ["authelia-config"])
     probe = (
         f"{counts}\nsqlite_checked=0 sqlite_bad=0\npostgres_checked=0 postgres_bad=0"
