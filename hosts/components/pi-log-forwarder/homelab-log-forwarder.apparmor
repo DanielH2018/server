@@ -17,6 +17,10 @@ profile homelab-log-forwarder flags=(attach_disconnected) {
   network inet6 dgram,
   network netlink raw,
 
+  # rsyslogd wakes and stops its threads with signals. The unit's NoNewPrivileges= stacks this
+  # profile on `unconfined`, and the kernel matches a peer by that whole label.
+  signal peer="homelab-log-forwarder//&unconfined",
+
   /usr/sbin/rsyslogd mr,
   /var/lib/{,private/}homelab-log-forwarder/{,**} rwk,
 

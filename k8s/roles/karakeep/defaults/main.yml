@@ -12,25 +12,6 @@ k8s_autodeploy_reason: "two reasons: (1) stateful — meilisearch migrates its i
 # by reindexing.
 k8s_autodeploy_snapshot_pvcs: [karakeep-data]
 
-karakeep_k8s_cpu_limit: "2"
-karakeep_k8s_mem_limit: 2048Mi
-karakeep_k8s_cpu_request: "100m"
-karakeep_k8s_mem_request: 960Mi
-# Headless Chrome spikes, so a generous cap.
-karakeep_k8s_chrome_cpu_limit: "2"
-karakeep_k8s_chrome_mem_limit: 2048Mi
-karakeep_k8s_chrome_cpu_request: "100m"
-karakeep_k8s_chrome_mem_request: 640Mi
-karakeep_k8s_meili_cpu_limit: "1"
-karakeep_k8s_meili_mem_limit: 1024Mi
-karakeep_k8s_meili_cpu_request: "100m"
-karakeep_k8s_meili_mem_request: 832Mi
-# cpu 1.0 is deliberate: tag bursts CFS-throttle at 0.5.
-karakeep_k8s_tagger_cpu_limit: "1"
-karakeep_k8s_tagger_mem_limit: 512Mi
-karakeep_k8s_tagger_cpu_request: "50m"
-karakeep_k8s_tagger_mem_request: 64Mi
-
 karakeep_k8s_tagger_schedule: "*/15 * * * *"
 # Under the schedule period, so a hung run ends before the next firing.
 karakeep_k8s_tagger_deadline_seconds: 600
@@ -51,26 +32,20 @@ karakeep_k8s_pruner_deadline_seconds: 600
 # Must exceed one schedule period, because `probe.py health` judges the newest Job.
 karakeep_k8s_pruner_job_ttl_seconds: 172800
 
-karakeep_k8s_claim: karakeep-data
-karakeep_k8s_storage_class: longhorn
-karakeep_k8s_size: 4Gi
-
 # The Meilisearch index, deliberately NOT backed up. It is a derived artifact: karakeep
 # rebuilds it by reindexing from db.db, which is backed up. The upgrade runbook in the role's CLAUDE.md already ends in "Reindex All Bookmarks".
 karakeep_k8s_meili_claim: karakeep-meili
-karakeep_k8s_meili_storage_class: longhorn-nobackup
-karakeep_k8s_meili_size: 2Gi
 
 k8s_claims:
-  - name: "{{ karakeep_k8s_claim }}"
-    storage_class: "{{ karakeep_k8s_storage_class }}"
-    size: "{{ karakeep_k8s_size }}"
+  - name: karakeep-data
+    storage_class: longhorn
+    size: 4Gi
   - name: "{{ karakeep_k8s_meili_claim }}"
-    storage_class: "{{ karakeep_k8s_meili_storage_class }}"
+    storage_class: longhorn-nobackup
     no_backup_reason: >-
       the Meilisearch index is derived; karakeep rebuilds it by reindexing db.db, which is backed
       up
-    size: "{{ karakeep_k8s_meili_size }}"
+    size: 2Gi
 
 # With pruner_apply true the gate run deletes, so it is a mutation.
 flux_cronjob_gates:

@@ -1,22 +1,5 @@
 # `hosts/components/pi-tuning`
 
-## Autonomous-role contract (log2ram syncs /var/log to the card before each unattended upgrade)
-
-- **Scope:** one log2ram write, `systemctl reload log2ram.service`, as the first step of
-  `apt-daily-upgrade.service` on daniel-pi0. It copies the `/var/log` tmpfs to
-  `/var/hdd.log` on the SD card and rotates the journal, as log2ram-daily's 23:55 write does.
-- **Mode:** the `apt-daily-upgrade.service` drop-in arms it on every upgrade run, Saturday at
-  05:20 UTC plus up to 10 minutes. Dropping the drop-in from a package version leaves only the
-  23:55 write.
-- **Authoritative sources:** the mtimes under `/var/hdd.log`, which each sync renews.
-- **Abort valves:** the `-` prefix lets the upgrade run when the write fails, as it does while
-  log2ram.service is inactive.
-- **Required evidence:** `journalctl -u apt-daily-upgrade` on daniel-pi0 shows the reload before
-  the upgrade, and after a reset `/var/log/apt/history.log` keeps the entries up to that run.
-- **Next-run review:** a failed write leaves a non-zero ExecStartPre line in that journal; the
-  next Saturday's run and the 23:55 write retry it. Each write adds a journal archive, so
-  `60-homelab-pi.conf` sizes `SystemMaxFiles` for five a day.
-
 ## The weekly unattended upgrade's limits on daniel-pi0
 
 The drop-in `hosts/components/pi-tuning/units/apt-daily-upgrade-dropin.conf` caps the run's
@@ -32,23 +15,6 @@ daniel-server on the default
 (`hosts/lib/tests/host_baselines/test_pi_unattended_upgrade.py::test_only_daniel_pi_runs_the_unattended_upgrade_without_minimal_steps`).
 An interrupted run can leave more packages half-configured than with `MinimalSteps` on, and
 `sudo dpkg --configure -a` on daniel-pi0 repairs them.
-
-## Autonomous-role contract (logrotate runs hourly on daniel-pi0)
-
-- **Scope:** Ubuntu's own `logrotate.service` over `/etc/logrotate.conf`, on daniel-pi0 only.
-  The `logrotate.timer` drop-in changes when it runs, never what it rotates.
-- **Mode:** the drop-in replaces the packaged daily schedule with `OnCalendar=hourly`.
-  Dropping the drop-in from a package version restores the daily run on the install that drops
-  it.
-- **Authoritative sources:** `/etc/logrotate.conf` and the stanzas under `/etc/logrotate.d`
-  for what to rotate, and `/var/lib/logrotate/status` for when each log last rotated.
-- **Abort valves:** a `daily`, `weekly` or `monthly` stanza still rotates once per interval, by
-  its date in `/var/lib/logrotate/status`. Only a `size` stanza can rotate on more than one run
-  a day, and only past its cap.
-- **Required evidence:** `journalctl -u logrotate` on daniel-pi0, and the dates of
-  `/var/log/account/pacct.0` and `pacct.1.gz`, which sit about nine hours apart.
-- **Next-run review:** a failed run names the stanza in its journal line. A duplicate stanza for
-  one log fails the run, so check `/etc/logrotate.d` for one after a package upgrade.
 
 ## Autonomous-role contract (homelab-kernel-upgrade installs kernel packages with no human in the loop)
 

@@ -19,7 +19,7 @@ from _authelia_render import config
 from lib.container_entry import gated
 from lib.render_guard import k8s_services
 from lib.repo_paths import REPO
-from _k8s_render import host_context
+from _k8s_render import host_context, rendered_docs
 from renderer.template_filters.authelia_access import authelia_service_rules
 
 DOMAIN = "example.com"
@@ -52,15 +52,13 @@ def test_an_entry_without_auth_tier_is_flagged():
     entry = _entry("sonarr")
     del entry["auth_tier"]
     with pytest.raises(ValueError, match=r"'sonarr'.*no auth_tier"):
-        authelia_service_rules([entry], DOMAIN, RFC1918)
+        authelia_service_rules([entry], DOMAIN)
 
 
 def test_a_tier_without_the_middleware_is_flagged():
     """A declared tier on an exempt entry gates nothing; refuse the lie."""
     with pytest.raises(ValueError, match=r"'jellyfin'.*not gated"):
-        authelia_service_rules(
-            [_entry("jellyfin", auth_exempt="apps")], DOMAIN, RFC1918
-        )
+        authelia_service_rules([_entry("jellyfin", auth_exempt="apps")], DOMAIN)
 
 
 def _rendered_rules():
@@ -126,6 +124,7 @@ def test_a_request_no_rule_matches_is_denied():
 
 
 def test_every_sso_entry_resolves_to_its_declared_tier():
+    """The declared tier holds on the LAN name from home, and every other case asks two factors."""
     rules = _rendered_rules()
     entries = _sso_entries()
     names = {c["name"] for c in entries}
@@ -133,38 +132,58 @@ def test_every_sso_entry_resolves_to_its_declared_tier():
     assert not missing, f"census lost {sorted(missing)}"
     assert len(entries) >= 24, len(entries)
     domain = host_context()["domain"]
+    home, away = "10.0.0.5", "1.2.3.4"
     for entry in entries:
-        host = f"{entry['hostname']}.local.{domain}"
+        lan = f"{entry['hostname']}.local.{domain}"
+        public = f"{entry['hostname']}.{domain}"
         # As an `admins` member, so karma's subject-scoped rule yields its declared tier.
-        assert (
-            _policy(rules, host, "10.0.0.5", groups=("admins",)) == entry["auth_tier"]
-        ), entry["name"]
-        # The LAN tier is the LAN name's alone: the public name stays two_factor.
-        assert (
-            _policy(
-                rules, f"{entry['hostname']}.{domain}", "1.2.3.4", groups=("admins",)
-            )
-            == "two_factor"
+        found = {
+            (host, source): _policy(rules, host, source, groups=("admins",))
+            for host in (lan, public)
+            for source in (home, away)
+        }
+        # Karma's own `deny` answers its LAN name away from home.
+        lan_away = "deny" if entry["name"] == "karma" else "two_factor"
+        assert found == {
+            (lan, home): entry["auth_tier"],
+            (lan, away): lan_away,
+            (public, home): "two_factor",
+            (public, away): "two_factor",
+        }, entry["name"]
+
+
+def _says_what_the_next_rule_says(rule, after):
+    """True when deleting `rule` changes no answer, because `after` gives it for the same hosts."""
+    conditions = ("policy", "networks", "subject", "methods", "resources")
+    if "domain" not in rule or any(rule.get(k) != after.get(k) for k in conditions):
+        return False
+    return all(
+        any(
+            host == d or (d.startswith("*.") and host.endswith(d[1:]))
+            for d in _domains(after)
         )
+        for host in _domains(rule)
+    )
 
 
-def test_the_one_factor_rule_is_scoped_like_the_wildcard_it_replaces():
-    """A service gaining its own rule must not gain reach the wildcard withheld: the same
-    RFC1918 `networks` list, so a non-LAN source still falls through to two_factor."""
+def test_a_rule_that_repeats_the_next_one_is_flagged():
+    wildcard = {"domain": "*.local.example.com", "policy": "one_factor"}
+    listed = {"domain": ["sonarr.local.example.com"], "policy": "one_factor"}
+    assert _says_what_the_next_rule_says(listed, wildcard)
+    assert not _says_what_the_next_rule_says(
+        {**listed, "policy": "two_factor"}, wildcard
+    )
+
+
+def test_no_access_rule_only_repeats_the_rule_after_it():
+    """Such a rule decides nothing, and each edit of its list still restarts the portal."""
     rules = _rendered_rules()
-    wildcard = next(
-        r
-        for r in rules
-        if r["policy"] == "one_factor"
-        and _domains(r) == [f"*.local.{host_context()['domain']}"]
-    )
-    generated = next(
-        r
-        for r in rules
-        if r["policy"] == "one_factor" and isinstance(r.get("domain"), list)
-    )
-    assert generated["networks"] == wildcard["networks"]
-    assert wildcard["networks"] == RFC1918
+    repeats = [
+        rule
+        for rule, after in zip(rules, rules[1:], strict=False)
+        if _says_what_the_next_rule_says(rule, after)
+    ]
+    assert not repeats
 
 
 def test_a_user_outside_admins_is_denied_a_silence_ui():
@@ -309,3 +328,22 @@ def test_the_lan_one_factor_oidc_policy_asks_for_two_factors_elsewhere():
     for client, rules in (("headlamp", [lan]), ("grafana", [refused, lan])):
         policy = oidc["authorization_policies"][clients[client]]
         assert policy == {"default_policy": "two_factor", "rules": rules}, client
+
+
+def test_forward_auth_is_the_one_endpoint_and_takes_the_session_cookie():
+    """Authelia's default endpoint set also reads header credentials."""
+    served = config()["server"]["endpoints"]["authz"]
+    assert served == {
+        "forward-auth": {
+            "implementation": "ForwardAuth",
+            "authn_strategies": [{"name": "CookieSession"}],
+        }
+    }
+    addresses = {
+        doc["spec"]["forwardAuth"]["address"]
+        for _role, _template, doc in rendered_docs()
+        if doc.get("kind") == "Middleware" and "forwardAuth" in doc["spec"]
+    }
+    assert addresses
+    for address in addresses:
+        assert address.endswith("/api/authz/forward-auth"), address

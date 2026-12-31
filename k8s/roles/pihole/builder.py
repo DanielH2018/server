@@ -178,6 +178,10 @@ def pihole(ctx: Context) -> Manifest:
             },
             {"name": "FTLCONF_dns_listeningMode", "value": "all"},
             {"name": "FTLCONF_misc_etc_dnsmasq_d", "value": "true"},
+            {
+                "name": "FTLCONF_database_maxDBdays",
+                "value": str(ctx["pihole_k8s_query_history_days"]),
+            },
         ],
         # envFrom keeps the password out of the pod spec, which the read-only kubeconfig can
         # read.
@@ -235,11 +239,9 @@ def pihole(ctx: Context) -> Manifest:
             "periodSeconds": 10,
             "failureThreshold": 60,
         },
+        # Use k8s-native units: "1.0" normalizes server-side and every apply reports "configured".
         "resources": workload.container_resources(
-            cpu_limit=ctx["pihole_k8s_cpu_limit"],
-            mem_limit=ctx["pihole_k8s_mem_limit"],
-            cpu_request=ctx["pihole_k8s_cpu_request"],
-            mem_request=ctx["pihole_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="100m", mem_request="320Mi"
         ),
     }
 
@@ -287,10 +289,7 @@ def unbound(ctx: Context) -> Manifest:
             "failureThreshold": 3,
         },
         "resources": workload.container_resources(
-            cpu_limit=ctx["pihole_k8s_unbound_cpu_limit"],
-            mem_limit=ctx["pihole_k8s_unbound_mem_limit"],
-            cpu_request=ctx["pihole_k8s_unbound_cpu_request"],
-            mem_request=ctx["pihole_k8s_unbound_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="32Mi"
         ),
     }
 
@@ -332,10 +331,7 @@ def deployment(ctx: Context, name: str, claim: str) -> Manifest:
                     "initContainers": [unbound_seed(ctx)],
                     "containers": [pihole(ctx), unbound(ctx)],
                     "volumes": [
-                        {
-                            "name": "etc-pihole",
-                            "persistentVolumeClaim": {"claimName": claim},
-                        },
+                        workload.claim_volume("etc-pihole", claim),
                         {
                             "name": "dns-config",
                             "configMap": {"name": "pihole-dns-config"},

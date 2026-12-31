@@ -118,8 +118,8 @@ serversTransport:
   insecureSkipVerify: false
 
 providers:
-  # Secret-mounted dynamic config, so the token stays out of CRDs the readonly kubeconfig reads;
-  # watch:true makes rotation a Secret update with no restart.
+  # Secret-mounted dynamic config, so the token stays out of CRDs the readonly kubeconfig reads.
+  # A rotated token restarts Traefik: the renderer hashes this Secret into the pod's annotation.
   file:
     # filename, not directory: `..data` symlinks make a directory watch parse the file twice.
     filename: /etc/traefik-file/livesync-gate.yml

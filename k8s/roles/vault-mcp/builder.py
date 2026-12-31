@@ -4,7 +4,7 @@ import json
 
 from lib.repo_paths import K8S_ROLES
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
@@ -110,17 +110,13 @@ def passphrase_secret(ctx: Context) -> Manifest:
     It is a Secret of its own because Flux would type a substituted passphrase such as
     `yes` or `0123` as a non-string.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": PASSPHRASE, "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {"LIVESYNC_PASSPHRASE": ctx["livesync_e2ee_passphrase"]},
-    }
+    return opaque_secret(
+        ctx, PASSPHRASE, {"LIVESYNC_PASSPHRASE": ctx["livesync_e2ee_passphrase"]}
+    )
 
 
 def _secret_env(name: str, secret: str) -> Manifest:
-    return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": name}}}
+    return workload.secret_env(name, secret, name)
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -173,10 +169,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "vault-mcp-tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
     env = {
@@ -205,65 +198,42 @@ def deployment(ctx: Context) -> Manifest:
             vault_mount,
             {"name": "vault-mcp-server-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/health", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 20,
-            "periodSeconds": 30,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/health", "port": port}},
+            live={"tcpSocket": {"port": port}},
+        ),
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_server_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_server_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_server_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_server_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO claim, and livesync-cli allows one process per database directory.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "initContainers": [write_settings],
-                    "containers": [livesync_cli, server],
-                    "volumes": [
-                        {
-                            "name": "vault-mcp-db",
-                            "persistentVolumeClaim": {"claimName": "vault-mcp-db"},
-                        },
-                        {
-                            "name": "vault-mcp-vault",
-                            "persistentVolumeClaim": {"claimName": "vault-mcp-vault"},
-                        },
-                        {
-                            "name": "vault-mcp-config",
-                            "configMap": {"name": "vault-mcp-config"},
-                        },
-                        {
-                            "name": "vault-mcp-settings",
-                            "emptyDir": {"medium": "Memory"},
-                        },
-                        {"name": "vault-mcp-tmp", "emptyDir": {}},
-                        {"name": "vault-mcp-server-tmp", "emptyDir": {}},
-                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        # An RWO claim, and livesync-cli allows one process per database directory.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "initContainers": [write_settings],
+            "containers": [livesync_cli, server],
+            "volumes": [
+                workload.claim_volume("vault-mcp-db", "vault-mcp-db"),
+                workload.claim_volume("vault-mcp-vault", "vault-mcp-vault"),
+                {
+                    "name": "vault-mcp-config",
+                    "configMap": {"name": "vault-mcp-config"},
                 },
-            },
+                {
+                    "name": "vault-mcp-settings",
+                    "emptyDir": {"medium": "Memory"},
+                },
+                {"name": "vault-mcp-tmp", "emptyDir": {}},
+                {"name": "vault-mcp-server-tmp", "emptyDir": {}},
+                {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+            ],
         },
-    }
+    )

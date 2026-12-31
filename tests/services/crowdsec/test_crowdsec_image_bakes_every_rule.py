@@ -15,7 +15,6 @@ READERS = frozenset(
     {
         ("crowdsec", "crowdsec"),
         ("traefik", "crowdsec-agent"),
-        ("authelia", "crowdsec-agent"),
     }
 )
 

@@ -16,15 +16,8 @@ navidrome_k8s_media_claim: media-data
 navidrome_k8s_media_subpath: media/music
 
 navidrome_k8s_claim: navidrome-data
-navidrome_k8s_storage_class: longhorn
-navidrome_k8s_size: 2Gi
-
-navidrome_k8s_cpu_limit: "1"
-navidrome_k8s_mem_limit: 512Mi
-navidrome_k8s_cpu_request: "50m"
-navidrome_k8s_mem_request: 64Mi
 
 k8s_claims:
   - name: "{{ navidrome_k8s_claim }}"
-    storage_class: "{{ navidrome_k8s_storage_class }}"
-    size: "{{ navidrome_k8s_size }}"
+    storage_class: longhorn
+    size: 2Gi

@@ -3,6 +3,7 @@
 # Shipped by daniel-server's hypervisor component; homelab-etcd-restore-drill.timer runs it.
 #
 # Usage: etcd-restore-drill-vm.sh [-h|--help]
+#        etcd-restore-drill-vm.sh --k3s-version VERSION
 #        etcd-restore-drill-vm.sh --rehearse-suc --repo DIR --rendered DIR --expect upgrade|red
 #                                 [--guest-version VERSION] [--plan NAME]
 #        etcd-restore-drill-vm.sh --rehearse-bootstrap --repo DIR
@@ -26,8 +27,9 @@
 #
 # LIFECYCLE, and why every step is where it is:
 #   1. lock, prune old evidence, preflight      — fail fast, and never two runs
-#   2. destroy any guest a previous run left    — an aborted run must not block the next
-#   3. fresh disks from the base image, `virsh create` both guests (transient: never defined)
+#   2. destroy what a previous run left         — an aborted run must not block the next
+#   3. start the staging network, then fresh disks from the base image and `virsh create` both
+#      guests (transient: never defined)
 #   4. wait for ssh against the PINNED host key — the agent guest's address comes from its lease
 #   5. probe the egress fence FROM each guest   — before either is handed any credential, and write
 #                                                  that verdict to its OWN check
@@ -35,8 +37,8 @@
 #      dir; the agent guest gets no R2 credential
 #   7. start the agent, run the guest-side script; pull restore.log, server.log and the agent's
 #      journal out as evidence
-#   8. destroy the guests and delete their disks — also from the EXIT trap, pass or fail,
-#      which only a run that holds the lock sets
+#   8. destroy the guests, delete their disks and stop the network — also from the EXIT trap,
+#      pass or fail, which only a run that holds the lock sets
 #   9. stamp on success, write the verdict, log it unconditionally
 # Evidence (the drill's stdout, k3s's logs and the fence leg's report) is the only thing that
 # outlives a run, under LOG_ROOT/<utc-run-id>/, and it is pruned at LOG_RETENTION_DAYS. The
@@ -50,6 +52,12 @@
 # fails. Each verdict is written to
 # $TEXTFILE_DIR/<etcd-restore-drill-vm|etcd-restore-drill-egress-fence>.prom for node_exporter's
 # textfile collector, which CheckFailed and CheckNotReporting read.
+#
+# --k3s-version is the operator's trial of a k3s release before a minor upgrade, never scheduled. It
+# is the weekly drill with that release's binary in both guests in place of this host's, so the new
+# version restores the newest real snapshot, serves its objects and takes an agent. The binary comes
+# from the k3s release on GitHub, is checked against the release's own checksum file, and never runs
+# on this host. It writes no stamp and no textfile, and runs once.
 #
 # --rehearse-suc is the operator's rehearsal of the system-upgrade Plan, never scheduled.
 # It builds the same guest behind the same fence, installs k3s at --guest-version (default: the
@@ -69,13 +77,21 @@
 # k3s.service is the only k3s unit, node daniel-box reads Ready and ufw is active. Like the SUC
 # rehearsal it stages no credential and writes no stamp and no textfile.
 set -uo pipefail
+# Each guest unpacks its tar onto / with the modes staged here, and sudo's umask of 027 on this host
+# would close the guest's / to its own login.
+umask 022
 
 REHEARSE=0
 BOOTSTRAP=0
+NEW_K3S=""
 RH_REPO="" RH_RENDERED="" RH_EXPECT="" RH_VERSION="" RH_PLAN=k3s-server
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+    --k3s-version)
+      [[ "${2:-}" =~ ^v1\.[0-9]+\.[0-9]+(-rc[0-9]+)?\+k3s[0-9]+$ ]] \
+        || { echo "--k3s-version needs a release such as v1.38.0+k3s1" >&2; exit 2; }
+      REHEARSE=1; NEW_K3S="$2"; shift 2 ;;
     --rehearse-suc) REHEARSE=1; shift ;;
     --rehearse-bootstrap) REHEARSE=1; BOOTSTRAP=1; shift ;;
     --repo | --rendered | --expect | --guest-version | --plan)
@@ -135,6 +151,7 @@ BD_STEP_DEADLINE="{{ hypervisor_bootstrap_drill_step_deadline }}"
 BD_READY_DEADLINE="{{ hypervisor_bootstrap_drill_ready_deadline }}"
 # Where the guest sees the orchestrator's ssh come from: the staging bridge.
 STAGING_GATEWAY="{{ hypervisor_staging_net_gateway }}"
+NETWORK="{{ hypervisor_staging_net_name }}"
 STAMP_DIR="{{ hypervisor_etcd_drill_stamp_dir }}"
 LOG_ROOT="{{ hypervisor_etcd_drill_log_dir }}"
 LOG_RETENTION_DAYS="{{ hypervisor_etcd_drill_log_retention_days }}"
@@ -159,6 +176,8 @@ TEXTFILE_DIR=${TEXTFILE_DIR:-/var/lib/node-exporter-textfile}
 # skipped. Its syslog lines carry their own tag for the same reason.
 if [[ "$BOOTSTRAP" == 1 ]]; then
   TAG=etcd-drill-bootstrap-drill
+elif [[ -n "$NEW_K3S" ]]; then
+  TAG=etcd-drill-k3s-version
 elif [[ "$REHEARSE" == 1 ]]; then
   TAG=etcd-drill-suc-rehearsal
 fi
@@ -214,6 +233,10 @@ guest_running() {
   grep -q running < <("${VIRSH[@]}" domstate "${1:-$NAME}" 2>/dev/null)
 }
 
+network_active() {
+  grep -qE 'Active:\s+yes' < <("${VIRSH[@]}" net-info "$NETWORK" 2>/dev/null)
+}
+
 # Idempotent, also called from the EXIT trap. Destroy before deleting the disk, or qemu keeps the
 # deleted inode open and the space is not returned.
 teardown() {
@@ -224,6 +247,9 @@ teardown() {
       "${VIRSH[@]}" destroy "$guest" >/dev/null 2>&1 || true
     fi
   done
+  if network_active; then
+    "${VIRSH[@]}" net-destroy "$NETWORK" >/dev/null 2>&1 || log "could not stop network $NETWORK"
+  fi
   for disk in "$DISK" "$AGENT_DISK"; do
     if [[ -e "$disk" ]]; then rm -f "$disk"; log "deleted $disk"; fi
   done
@@ -495,6 +521,8 @@ agent_address() {
 boot_guests() {
   local -a ips=("$GUEST_IP")
   KNOWN_HOSTS="$(mktemp)"
+  "${VIRSH[@]}" net-start "$NETWORK" >/dev/null \
+    || fail "network $NETWORK did not start — run /usr/lib/homelab/etcd-drill-prepare to define it"
   start_guest "$NAME" "$XML" "$DISK"
   [[ "${1:-}" == --with-agent ]] && start_guest "$AGENT_NAME" "$AGENT_XML" "$AGENT_DISK"
   await_ssh "$NAME" "$GUEST_IP"
@@ -706,6 +734,16 @@ rehearse_bootstrap() {
   fail "bootstrap drill FAILED at $sha: $(paste -sd, <"$LOG_DIR/bootstrap-verdict.txt")"
 }
 
+# fetch_k3s VERSION DEST: a release's binary, checked against the release's checksum file.
+fetch_k3s() {
+  local base="https://github.com/k3s-io/k3s/releases/download/${1/+/%2B}" want
+  log "downloading k3s $1"
+  want="$(curl -fsSL --max-time 60 "$base/sha256sum-amd64.txt" | awk '$2 == "k3s" {print $1}')"
+  [[ "$want" =~ ^[0-9a-f]{64}$ ]] || fail "release $1 lists no checksum for k3s"
+  curl -fsSL --max-time 600 -o "$2" "$base/k3s" || fail "download of k3s $1 failed"
+  sha256sum --check --status <<<"$want  $2" || fail "k3s $1 does not match its release's checksum"
+}
+
 main() {
   # The flag is the timer's switch; the by-hand rehearsal uses no R2 credential, so it ignores it.
   if [[ "$ARMED" != "1" && "$REHEARSE" != 1 ]]; then
@@ -730,7 +768,7 @@ main() {
     rehearse_bootstrap
     exit $?
   fi
-  if [[ "$REHEARSE" == 1 ]]; then
+  if [[ "$REHEARSE" == 1 && -z "$NEW_K3S" ]]; then
     rehearse_suc
     exit $?
   fi
@@ -754,31 +792,36 @@ main() {
   drill_port="$(bash -c 'source "$1"; printf %s "$PORT"' _ "$GUEST_RUN_SCRIPT")"
   [[ "$drill_port" =~ ^[0-9]+$ ]] || fail "$GUEST_RUN_SCRIPT sets no numeric PORT to serve the agent on"
 
-  local k3s_version
-  k3s_version="$(k3s --version | head -1)"
-  log "run $RUN_ID; shipping $k3s_version into the guest"
-
   # A previous run that died between create and destroy leaves a running guest and its disk.
   teardown
+  WORK="$(mktemp -d)"
+  chmod 700 "$WORK"
+
+  local k3s_version k3s_bin
+  if [[ -n "$NEW_K3S" ]]; then
+    k3s_version="$NEW_K3S" k3s_bin="$WORK/k3s"
+    fetch_k3s "$NEW_K3S" "$k3s_bin"
+  else
+    k3s_version="$(k3s --version | head -1)" k3s_bin="$(command -v k3s)"
+  fi
+  log "run $RUN_ID; shipping $k3s_version into the guest"
 
   boot_guests --with-agent
 
   # Stage everything the drill reads as one root-owned tar. The token is written only inside this
   # 0700 dir, deleted once the tar is sent.
-  WORK="$(mktemp -d)"
-  chmod 700 "$WORK"
   local K3S_TOKEN=""
   # shellcheck source=/dev/null
   . "$AGENT_ENV"
   [[ -n "$K3S_TOKEN" ]] || fail "K3S_TOKEN is empty in $AGENT_ENV"
-  install -D -m 755 "$(command -v k3s)" "$WORK/root/usr/local/bin/k3s"
+  install -D -m 755 "$k3s_bin" "$WORK/root/usr/local/bin/k3s"
   install -d -m 700 "$WORK/root/var/lib/rancher/k3s/server"
   (umask 077; printf '%s\n' "$K3S_TOKEN" > "$WORK/root/var/lib/rancher/k3s/server/token")
   install -D -m 600 "$S3_ENV" "$WORK/root/etc/rancher/k3s/etcd-s3.env"
   install -D -m 755 "$GUEST_RUN_SCRIPT" "$WORK/root/usr/local/bin/etcd-drill-guest-run"
   # The agent guest gets k3s and the token as a systemd environment file, never argv, and no R2
   # credential.
-  install -D -m 755 "$(command -v k3s)" "$WORK/agent/usr/local/bin/k3s"
+  install -D -m 755 "$k3s_bin" "$WORK/agent/usr/local/bin/k3s"
   install -d -m 755 "$WORK/agent/etc"
   (umask 077; printf 'K3S_TOKEN=%s\n' "$K3S_TOKEN" > "$WORK/agent/etc/etcd-drill-agent.env")
 
@@ -839,11 +882,13 @@ main() {
   counts="$(grep -E '^(namespaces|deployments|PVCs|CRDs|agent node) ' "$LOG_DIR/drill.out" | tr -s ' ' | paste -sd, -)"
 
   if [[ $rc -eq 0 ]]; then
-    install -d -m 755 "$STAMP_DIR"
-    printf 'mode=%s\nsnapshot=%s\nutc=%s\nepoch=%s\nhost=%s\n' \
-      full "${snapshot:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" "$NAME" \
-      > "$STAMP_DIR/last-success-full"
-    chmod 0644 "$STAMP_DIR/last-success-full"
+    if [[ "$REHEARSE" != 1 ]]; then
+      install -d -m 755 "$STAMP_DIR"
+      printf 'mode=%s\nsnapshot=%s\nutc=%s\nepoch=%s\nhost=%s\n' \
+        full "${snapshot:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%s)" "$NAME" \
+        > "$STAMP_DIR/last-success-full"
+      chmod 0644 "$STAMP_DIR/last-success-full"
+    fi
     report up "full restore drill passed in guest $NAME: snapshot=${snapshot:-unknown} ${counts} k3s=${k3s_version} fence=${FENCE_VERDICT}" || exit 1
     exit 0
   fi

@@ -34,13 +34,16 @@ mechanics behind the rules below.
 
 - **Every build input is pinned**: the base image by digest, each extension by version + sha256
   in `code_server_k8s_extensions` (`defaults/main.yml`, with the bump recipe), Node and Rust by
-  checksummed official tarballs, and the pip and npm packages by exact version.
+  checksummed official tarballs, and the pip packages by exact version.
   `tests/services/apps/test_code_server_build_is_pinned.py` and
   `tests/services/apps/test_pip_packages_are_pinned.py` refuse a floating input.
 - Renovate has no datasource for a VS Code extension, so those bump by hand — the base-image PR
-  is the natural moment. Two extensions are exceptions. `Anthropic.claude-code` moves in the same PR
-  as every Renovate bump of the CLI. Renovate also bumps CodeLLDB, from its GitHub release; the PR
-  text gives the command that finishes its sha256.
+  is the natural moment. Two extensions are exceptions: Renovate bumps `Anthropic.claude-code` by
+  its npm release and CodeLLDB by its GitHub release. The PR text gives the command that finishes
+  each sha256.
+- **The `claude` command in the editor's terminal is the extension's own program.** The image
+  holds a start script for it, not a second copy
+  (`tests/services/apps/test_code_server_build_is_pinned.py::test_the_claude_command_runs_the_pinned_extensions_program`).
 
 ## Only the small claim is backed up; anything worth keeping goes under one of its four paths
 

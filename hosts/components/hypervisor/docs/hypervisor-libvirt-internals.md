@@ -27,7 +27,7 @@ each drill and makes the base image, the pinned host key and the seed ISO, which
 ship.
 
 The drill makes a disk from the base image, `virsh create`s the guest from the XML, runs the drill,
-then destroys the guest and deletes the disk on every exit path. Nothing `virsh define`s it, so no
+then destroys the guest, deletes the disk and stops the network on every exit path. Nothing `virsh define`s it, so no
 restored etcd database, token copy or R2 credential outlives a run.
 
 The guest's host key is pinned, not accepted on first connect. A fresh disk every run would mean a
@@ -125,9 +125,13 @@ against what daniel-server routes: the LAN, the k3s pod and Service ranges, two 
 Docker install left, and libvirt's `default` network. It is outside `10/8`, so a future k3s range
 cannot grow into it.
 
-The package installs the network XML under `/usr/lib/homelab/libvirt/`, and `homelab-reconcile`
-defines it from there. It defines again only when the file changes or the network is missing. Do not
-edit `/etc/libvirt/qemu/networks`, which is libvirt's own store.
+The package installs the network and filter XML under `/usr/lib/homelab/etcd-drill/`, and
+`etcd-drill-prepare` defines both from there before each run. Do not edit
+`/etc/libvirt/qemu/networks`, which is libvirt's own store.
+
+The network runs only during a run. The orchestrator starts it before the guests and stops it on
+every exit path, so `virbr-stage` does not exist between runs. To look at it, run
+`sudo virsh net-info staging`.
 
 `tests/staging/test_staging_network.py` renders the XML and checks it. Nothing else in the repo
 validates libvirt XML.
@@ -137,22 +141,36 @@ validates libvirt XML.
 ### libvirt's UUID rules
 
 - **The templates pin both UUIDs.** libvirt refuses to define a network or filter under a name that
-  already exists with another UUID, even after `net-undefine`. Without a pinned `<uuid>` it makes a
+  already exists with another UUID, even after an undefine. Without a pinned `<uuid>` it makes a
   new one every time, so every define after the first fails.
   `hypervisor_staging_net_uuid` holds the live network's UUID.
 - Redefining a filter applies it again to every interface that uses it, so a rule change needs no
   guest restart.
-- Redefining the network changes only the saved config. The running `dnsmasq` keeps its old
-  reservations, so a changed reservation also needs `net-update --live` by hand.
+- Redefining the network changes only the saved config, which the next start reads.
 - **libvirt refuses to remove a filter that a guest uses** (`nwfilter is in use`). To clear a
   stray filter, run `virsh destroy` on the domain that holds it, then `virsh undefine`. The next
-  reconcile defines it again.
+  `etcd-drill-prepare` defines it again.
 
 ### libvirt's `default` network stays stopped
 
 Installing `libvirt-daemon-system` brings up a `default` NAT network with its own firewall rules,
 on a host that already runs k3s's flannel and kube-router chains. `etcd-drill-prepare` stops that
 network before each drill.
+
+## The trial of a new k3s version
+
+`sudo /usr/lib/homelab/etcd-restore-drill-vm --k3s-version v1.38.0+k3s1` runs the weekly drill with
+that release in both guests. It answers whether the new version restores the newest real snapshot,
+serves its objects and takes an agent. Run `sudo /usr/lib/homelab/etcd-drill-prepare` first. It is
+run by hand and never scheduled.
+
+- **The binary** comes from the k3s release on GitHub and must match the release's own checksum
+  file. It runs only in the guests.
+- **What it hands over.** The token and the R2 credentials, as in the weekly drill, and after the
+  same fence check.
+- **What it leaves alone.** No stamp and no textfile verdict, so a trial never counts as the weekly
+  drill. The exit code is the result, and a failure is not tried twice.
+- **Not proven.** The guests run no Longhorn, no add-ons and no upgrade of a running node.
 
 ## The SUC rehearsal mode
 

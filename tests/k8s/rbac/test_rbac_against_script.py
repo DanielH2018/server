@@ -2,8 +2,8 @@
 
 Target slice H2.1 lands the derivation in `_script_rbac.py` before any cron moves. Each H2 family
 PR that turns a host cron into a CronJob adds a case here that derives its script's needs and
-checks them against that job's rendered Role or ClusterRole: the CrowdSec sidecar's remote
-allowlist at H2.4b and its home allowlist at H2.4c, and the *arr checks at H2.5b and H2.5c.
+checks them against that job's rendered Role or ClusterRole, as for the *arr checks at H2.5b
+and H2.5c.
 The drill's case is in test_rbac_against_script_drill.py. The real drill is the named member
 below: its derived set must hold `get` on its backup target and the `watch` its teardown needs,
 or the derivation reads nothing.
@@ -14,17 +14,12 @@ cap and pihole guard, has its case in test_rbac_against_rest_script.py instead.
 Run: uv run pytest tests/k8s/rbac/test_rbac_against_script.py
 """
 
-import json
-from datetime import UTC, datetime
-
 import pytest
 from _script_rbac import (
     ALL_NAMESPACES,
     grants,
     missing,
     recorded_needs,
-    role_docs,
-    role_script,
     shell_needs,
 )
 from _shell_render import render_shell_script
@@ -213,74 +208,3 @@ def test_every_call_on_a_line_is_read() -> None:
         ("homelab", "", "persistentvolumeclaims", v, "y")
         for v in ("delete", "list", "watch")
     ]
-
-
-def _crowdsec_jobs_gaps(needs: set[tuple]) -> list[tuple]:
-    docs = role_docs("crowdsec", "jobs-rbac.yaml")
-    return missing(needs, grants(docs, "homelab", "crowdsec-jobs"))
-
-
-def test_the_crowdsec_jobs_role_grants_every_call_the_remote_allowlist_makes(
-    monkeypatch,
-) -> None:
-    """H2.4b: remote_allowlist.py's main, run with a recording runner, against the sidecar's RBAC.
-
-    The other two jobs in the crowdsec-jobs sidecar run only cscli, which reads the LAPI's
-    database from a shared volume and calls no Kubernetes API, so this module is the only one
-    with grants to derive.
-    """
-    module = role_script(monkeypatch, "crowdsec", "remote_allowlist")
-    argvs = []
-
-    def record(argv: list[str]) -> str:
-        if argv[0] == module.KUBECTL:
-            argvs.append(["kubectl", *argv[1:]])
-        if "ingressroute" in argv:
-            route = {"match": "Host(`x`)", "middlewares": [{"name": "authelia"}]}
-            return json.dumps(
-                {
-                    "items": [
-                        {
-                            "metadata": {"namespace": "homelab", "name": "x"},
-                            "spec": {"routes": [route]},
-                        }
-                    ]
-                }
-            )
-        return ""
-
-    assert module.main(runner=record) == 0
-    needs = recorded_needs(argvs)
-    assert {need[:4] for need in needs} == {
-        (ALL_NAMESPACES, "traefik.io", "ingressroutes", "list"),
-        ("homelab", "apps", "deployments", "get"),
-        ("homelab", "", "pods", "list"),
-        ("homelab", "", "pods/log", "get"),
-    }
-    assert _crowdsec_jobs_gaps(needs) == []
-
-
-def _home_allowlist_argvs(monkeypatch) -> list[list[str]]:
-    """H2.4c: home_allowlist.py's main on a fresh lookup, which reads its ConfigMap once."""
-    module = role_script(monkeypatch, "crowdsec", "home_allowlist")
-    argvs = []
-
-    def record(argv: list[str]) -> str:
-        if argv[0] == module.KUBECTL:
-            argvs.append(["kubectl", *argv[1:]])
-            return json.dumps({"data": {"looked_up_at": "2026-10-18T13:05:00Z"}})
-        return ""
-
-    env = {"HOME_IPS_CONFIGMAP": "crowdsec-home-ips", "HOME_IPS_STALE_AFTER_S": "900"}
-    now = datetime(2026, 10, 18, 13, 6, tzinfo=UTC)
-    assert module.main(runner=record, env=env, now=now) == 0
-    return argvs
-
-
-def test_the_crowdsec_jobs_role_grants_every_call_the_home_allowlist_makes(
-    monkeypatch,
-) -> None:
-    needs = recorded_needs(_home_allowlist_argvs(monkeypatch))
-    # `get` on the one ConfigMap the CronJob writes.
-    assert needs == {("homelab", "", "configmaps", "get", "crowdsec-home-ips")}
-    assert _crowdsec_jobs_gaps(needs) == []

@@ -14,6 +14,7 @@ import copy
 from pathlib import Path
 
 from lib.role_files import role_file_path
+from renderer.builders.payload import opaque_secret
 from renderer.builders.role import Context, Manifest
 
 # The TLS floor and ciphers of `modern`, which `cloudflare-origin-pull` shares.
@@ -144,10 +145,9 @@ def origin_pull_ca_secret(ctx: Context, namespace: str) -> Manifest:
     ca = role_file_path(
         Path(ctx["role_path"]), "files/cloudflare-origin-pull-ca.crt", role="traefik"
     ).read_text()
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": "cloudflare-origin-pull-ca", "namespace": namespace},
-        "type": "Opaque",
-        "stringData": {"tls.ca": ca.rstrip() + "\n"},
-    }
+    return opaque_secret(
+        ctx,
+        "cloudflare-origin-pull-ca",
+        {"tls.ca": ca.rstrip() + "\n"},
+        namespace=namespace,
+    )

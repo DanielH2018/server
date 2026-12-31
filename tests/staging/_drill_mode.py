@@ -11,7 +11,10 @@ VIRSH = """\
 echo "virsh $*" >>"$EVENTS"
 case "$3" in
   domstate) [[ -e "$T/running" ]] && echo running || exit 1 ;;
-  create) touch "$T/running" ;;
+  net-info) [[ -e "$T/network" ]] && echo "Active:         yes" || echo "Active:         no" ;;
+  net-start) [[ ! -e "$T/network" ]] || exit 1; touch "$T/network" ;;
+  net-destroy) rm -f "$T/network" ;;
+  create) [[ -e "$T/network" ]] || exit 1; touch "$T/running" ;;
   destroy) rm -f "$T/running" ;;
 esac
 exit 0
@@ -45,9 +48,10 @@ class Run:
 
 
 def assert_cleaned_up(r):
-    """The guest is gone, its disk is deleted, nothing was defined: the exit-path guarantee."""
+    """The exit-path guarantee: no guest, no disk, no running network and nothing defined."""
     assert not (r.t / "disk.qcow2").exists(), "the guest's disk outlived the run"
     assert not (r.t / "running").exists(), "the guest was left running"
+    assert not (r.t / "network").exists(), "the staging network was left running"
     created = any(" create " in e for e in r.events)
     destroyed = any(" destroy " in e for e in r.events)
     assert destroyed or not created, "a created guest was never destroyed"

@@ -29,6 +29,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     uid = ctx["maintainerr_k8s_uid"]
+    live = {"httpGet": {"path": "/api/health/live", "port": port}}
     container = {
         "name": "maintainerr",
         "image": ctx["maintainerr_k8s_image"],
@@ -41,61 +42,39 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "maintainerr-data", "mountPath": "/opt/data"},
             {"name": "maintainerr-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/api/health/ready", "port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-            "timeoutSeconds": 3,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/api/health/live", "port": port},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-            "timeoutSeconds": 3,
-        },
+        # It answers only once Jellyfin does, which takes minutes after a node reboot.
+        **workload.probes(
+            {"httpGet": {"path": "/api/health/ready", "port": port}},
+            live=live,
+            startup=live,
+        ),
+        # Sharp draws the poster overlays in this process. Upstream states no RAM figure, and a
+        # first deploy that OOMs crashloops into the soak, so the limit leaves room.
         "resources": workload.container_resources(
-            cpu_limit=ctx["maintainerr_k8s_cpu_limit"],
-            mem_limit=ctx["maintainerr_k8s_mem_limit"],
-            cpu_request=ctx["maintainerr_k8s_cpu_request"],
-            mem_request=ctx["maintainerr_k8s_mem_request"],
+            cpu_limit="1", mem_limit="1024Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "maintainerr", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate: the data PVC is ReadWriteOnce, and two instances would both act on the
-            # library.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "maintainerr"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "maintainerr", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    # Maintainerr acts on media only through the Sonarr, Radarr and Jellyfin
-                    # APIs and mounts no media-data, so nothing pins it to daniel-box, which
-                    # runs short of memory.
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "maintainerr-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["maintainerr_k8s_claim"]
-                            },
-                        },
-                        {"name": "maintainerr-tmp", "emptyDir": {}},
-                    ],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "maintainerr",
+        # Recreate: the data PVC is ReadWriteOnce, and two instances would both act on the
+        # library.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            # Maintainerr acts on media only through the Sonarr, Radarr and Jellyfin
+            # APIs and mounts no media-data, so nothing pins it to daniel-box, which
+            # runs short of memory.
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("maintainerr-data"),
+                {"name": "maintainerr-tmp", "emptyDir": {}},
+            ],
         },
-    }
+    )

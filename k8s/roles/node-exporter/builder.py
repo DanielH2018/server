@@ -45,9 +45,7 @@ def daemonset(ctx: Context) -> Manifest:
         "spec": {
             "selector": {"matchLabels": {"app": "node-exporter"}},
             "template": {
-                "metadata": {
-                    "labels": {"app": "node-exporter", "netpol-baseline": "enforced"}
-                },
+                "metadata": {"labels": {"app": "node-exporter"}},
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
                     # The k3s-agent component's 9100 rule admits the server node's scrape,

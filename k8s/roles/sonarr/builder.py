@@ -7,7 +7,7 @@ from renderer.renderer_lib.digest_job import digest_job, roll_digest8
 
 # The budget is `servarr.deployment`'s 180s startupProbe window plus 180s for what precedes the
 # container: Recreate's 30s termination grace, Longhorn detaching and reattaching the RWO claim, and
-# a cold pull of the rebuilt image after a bump.
+# a cold pull of the new image after a bump.
 ROLLOUT_TIMEOUT = "360s"
 
 
@@ -37,10 +37,10 @@ def deployment(ctx: Context) -> Manifest:
         config_claim=ctx["sonarr_k8s_claim"],
         # The seeded database's root folder is `/data/media/tv`, under this claim's mount.
         media_claim=ctx["sonarr_k8s_media_claim"],
-        cpu_limit=ctx["sonarr_k8s_cpu_limit"],
-        mem_limit=ctx["sonarr_k8s_mem_limit"],
-        cpu_request=ctx["sonarr_k8s_cpu_request"],
-        mem_request=ctx["sonarr_k8s_mem_request"],
+        cpu_limit="1",
+        mem_limit="1024Mi",
+        cpu_request="100m",
+        mem_request="384Mi",
         # Only sonarr's episode collector has series to publish.
         additional_metrics=True,
     )

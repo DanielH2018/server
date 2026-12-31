@@ -51,67 +51,40 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "navidrome-tmp", "mountPath": "/tmp"},
             {"name": "navidrome-cache", "mountPath": "/cache"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": {"path": "/ping", "port": port},
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/ping", "port": port}}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["navidrome_k8s_cpu_limit"],
-            mem_limit=ctx["navidrome_k8s_mem_limit"],
-            cpu_request=ctx["navidrome_k8s_cpu_request"],
-            mem_request=ctx["navidrome_k8s_mem_request"],
+            cpu_limit="1", mem_limit="512Mi", cpu_request="50m", mem_request="64Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "navidrome", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "navidrome"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "navidrome", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "navidrome",
+        # An RWO volume deadlocks a rolling update, and sqlite wants one writer.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Longhorn hands back a root-owned filesystem; without fsGroup the
+            # process cannot create its sqlite index.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            # DECIDED: no node affinity; the bound media-data local PV's
+            # nodeAffinity pins this pod to daniel-box, where the library lives, and
+            # a preference for any other node is dead.
+            "containers": [container],
+            "volumes": [
+                workload.claim_volume("navidrome-data", ctx["navidrome_k8s_claim"]),
+                {
+                    "name": "media",
+                    "persistentVolumeClaim": {
+                        "claimName": ctx["navidrome_k8s_media_claim"],
+                        "readOnly": True,
+                    },
                 },
-                "spec": {
-                    # Longhorn hands back a root-owned filesystem; without fsGroup the
-                    # process cannot create its sqlite index.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    # DECIDED: no node affinity; the bound media-data local PV's
-                    # nodeAffinity pins this pod to daniel-box, where the library lives, and
-                    # a preference for any other node is dead.
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "navidrome-data",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["navidrome_k8s_claim"]
-                            },
-                        },
-                        {
-                            "name": "media",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["navidrome_k8s_media_claim"],
-                                "readOnly": True,
-                            },
-                        },
-                        {"name": "navidrome-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
-                        {"name": "navidrome-cache", "emptyDir": {"sizeLimit": "4Gi"}},
-                    ],
-                },
-            },
+                {"name": "navidrome-tmp", "emptyDir": {"sizeLimit": "2Gi"}},
+                {"name": "navidrome-cache", "emptyDir": {"sizeLimit": "4Gi"}},
+            ],
         },
-    }
+    )

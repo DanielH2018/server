@@ -5,24 +5,15 @@ k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + an RWO PVC, protected by the speedtest-snapshot Job before each revision and an operator revert to it after a failed one. Same shape as sonarr/prowlarr; the data at risk was already regenerable speed-test history"
 k8s_autodeploy_snapshot_pvcs: [speedtest-config]
 
-speedtest_k8s_cpu_limit: "1"
-speedtest_k8s_mem_limit: 512Mi
-speedtest_k8s_cpu_request: "100m"
-speedtest_k8s_mem_request: 64Mi
-
-# Volume. `longhorn-nobackup` on purpose: the Laravel APP_KEY lives in SOPS, so a rebuilt
-# instance starts. Losing the volume loses history, the app's API tokens and its Prometheus switch.
-speedtest_k8s_claim: speedtest-config
-speedtest_k8s_storage_class: longhorn-nobackup
-speedtest_k8s_size: 1Gi
-
 k8s_claims:
-  - name: "{{ speedtest_k8s_claim }}"
-    storage_class: "{{ speedtest_k8s_storage_class }}"
+  # Volume. `longhorn-nobackup` on purpose: the Laravel APP_KEY lives in SOPS, so a rebuilt
+  # instance starts. Losing the volume loses history, the app's API tokens and its Prometheus switch.
+  - name: speedtest-config
+    storage_class: longhorn-nobackup
     no_backup_reason: >-
       observational speed-test history; its APP_KEY lives in SOPS, so a rebuilt instance starts,
       and the API token and the Prometheus switch are set again by hand
-    size: "{{ speedtest_k8s_size }}"
+    size: 1Gi
 
 render_secrets:
   - name: speedtest

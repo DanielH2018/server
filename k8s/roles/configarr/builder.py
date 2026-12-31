@@ -45,10 +45,7 @@ def cronjob(ctx: Context) -> Manifest:
             {"name": "configarr-repos", "mountPath": "/app/repos"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["configarr_k8s_cpu_limit"],
-            mem_limit=ctx["configarr_k8s_mem_limit"],
-            cpu_request=ctx["configarr_k8s_cpu_request"],
-            mem_request=ctx["configarr_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="16Mi"
         ),
     }
     return cron.cron_job(
@@ -79,7 +76,6 @@ def cronjob(ctx: Context) -> Manifest:
         # A scheduled sync never overlaps another: a running one holds custom-format state
         # mid-write. A missed schedule is not made up; ConfigarrSyncStale notices.
         starting_deadline=600,
-        labels={"netpol-baseline": "enforced"},
         # Without this the schedule is UTC, which is not what "30 4" meant on daniel-server.
         time_zone=ctx["tz"],
         # One more sync after a failed one, so an *arr that was restarting pages nobody.

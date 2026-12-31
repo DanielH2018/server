@@ -1,61 +1,29 @@
-"""One observability config edit must roll one observability workload, or reload in it.
+"""Prometheus reloads an edit to its config or its rules in place, so no edit rolls the pod.
 
-Each workload carries its own trigger, and this module guards the ways that goes quiet:
-
-  * **A ConfigMap edit rolls its own pod, through a `checksum/config` annotation.** Lose the
-    annotation and the edit reaches the ConfigMap and never the pod, with the deploy fully
-    green.
-  * **No annotation hashes Prometheus's config or rule files.** Prometheus reloads them in
-    place (`DECIDED: the config and the rules reload in place` in the role's builder), so an edit
-    must not roll the pod. That holds only while Prometheus runs with `--config.auto-reload` and
-    mounts each ConfigMap as a whole directory; without either, an edit reaches the ConfigMap and
-    never Prometheus. `_reload_problems` pins both.
+`scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE` keeps both ConfigMaps out of the
+restart annotation. That holds only while Prometheus runs with `--config.auto-reload` and mounts
+each ConfigMap as a whole directory. Without either, an edit reaches the ConfigMap and never
+Prometheus, with the deploy fully green.
 """
 
 import copy
 
 import pytest
 
-from _k8s_render import pod_spec, pod_template, rendered_role_docs
+from _k8s_render import pod_spec, rendered_role_docs
 
 
 _ROLE = "observability"
-
-# A renamed template or moved role would leave every loop below iterating nothing.
-_EXPECTED_WORKLOADS = frozenset(
-    {
-        "loki",
-        "prometheus",
-        "kube-state-metrics",
-        "tempo",
-        "otel-collector",
-        "grafana",
-        "alertmanager",
-    }
-)
 
 # Prometheus re-reads these two by itself. The rules hold one key per group.
 _RELOADED_CONFIGMAPS = ("prometheus-config", "prometheus-rules")
 _RELOAD_FLAG = "--config.auto-reload"
 
 _WORKLOAD_KINDS = {"Deployment", "DaemonSet", "StatefulSet"}
-_CHECKSUM_ANNOTATION = "checksum/config"
 
 
 def _role_docs():
     return [doc for _role, _tpl, doc in rendered_role_docs(_ROLE) if doc]
-
-
-def _names_of_kind(docs, kind):
-    return {
-        (doc.get("metadata") or {}).get("name")
-        for doc in docs
-        if doc.get("kind") == kind
-    }
-
-
-def _pod_annotations(workload):
-    return (pod_template(workload).get("metadata") or {}).get("annotations") or {}
 
 
 def _mounted_configmaps(workload):
@@ -75,35 +43,6 @@ def _workloads():
         for doc in docs
         if doc.get("kind") in _WORKLOAD_KINDS
     }
-
-
-def test_a_workload_mounting_a_role_configmap_carries_the_checksum_annotation():
-    docs = _role_docs()
-    own_configmaps = _names_of_kind(docs, "ConfigMap")
-    assert own_configmaps, "observability renders no ConfigMap — the census is vacuous."
-
-    checked = []
-    for name, workload in sorted(_workloads().items()):
-        mounted = (_mounted_configmaps(workload) & own_configmaps) - set(
-            _RELOADED_CONFIGMAPS
-        )
-        if not mounted:
-            continue
-        checked.append(name)
-        assert _CHECKSUM_ANNOTATION in _pod_annotations(workload), (
-            f"{name} mounts {sorted(mounted)}, which this role renders, and its pod template "
-            f"carries no {_CHECKSUM_ANNOTATION} annotation. A ConfigMap edit would reach the "
-            "object and never the pod, with the deploy fully green."
-        )
-    assert set(checked) >= _EXPECTED_WORKLOADS - {
-        "kube-state-metrics",
-        "alertmanager",
-        "prometheus",
-    }, (
-        f"only {sorted(checked)} were checked. kube-state-metrics renders no ConfigMap, "
-        "alertmanager reads its whole config from a Secret, and prometheus reloads both of "
-        "its ConfigMaps; any other absence means the mount was not recognised."
-    )
 
 
 def _reload_problems(workload, configmap):

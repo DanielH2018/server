@@ -2,14 +2,10 @@
 k8s_autodeploy: false
 k8s_autodeploy_reason: "games — companion to the hand-operated valheim server. ALSO Recreate + an RWO PVC holding the all-time stats, which Loki's 31-day log window cannot rebuild — two independent reasons"
 
-# valheim-stats-data has NO seed: there is no history anywhere to import, so the totals start
-# at zero. Backed-up tier all the same — the file is the only copy of numbers that cannot be
-# recomputed (Loki only retains 31 days).
-game_stats_valheim_claim: valheim-stats-data
-game_stats_valheim_pvc_size: 1Gi
-game_stats_valheim_storage_class: longhorn
-
 k8s_claims:
-  - name: "{{ game_stats_valheim_claim }}"
-    storage_class: "{{ game_stats_valheim_storage_class }}"
-    size: "{{ game_stats_valheim_pvc_size }}"
+  # valheim-stats-data has NO seed: there is no history anywhere to import, so the totals start
+  # at zero. Backed-up tier all the same — the file is the only copy of numbers that cannot be
+  # recomputed (Loki only retains 31 days).
+  - name: valheim-stats-data
+    storage_class: longhorn
+    size: 1Gi

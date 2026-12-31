@@ -1,6 +1,6 @@
 """The line arm: one anchored line, or one marker-delimited block, in a file dpkg does not overwrite.
 
-The runbook is docs/deploy/host-packages.md, *The users, libvirt and line arms*.
+The runbook is docs/deploy/host-packages.md, *The users and line arms*.
 A host package's manifest lists "lines" in `reconcilers` and carries:
 
     "lines": {"edits": [
