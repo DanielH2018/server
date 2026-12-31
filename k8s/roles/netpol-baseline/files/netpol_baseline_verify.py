@@ -21,7 +21,7 @@ stage, which `NETPOL_VERIFY_STAGE` names.
   `DNS_NAMES`. The liveness and DNS legs run only while the homelab lever is on, so the Job
   leaves their variables empty otherwise.
 
-A leg classifies a failed connect with `flux_job_connect.refused`, as n8n's verify Job does.
+A leg classifies a failed connect with `flux_job_connect.refused`.
 A refused leg passes only on a refusal. An HTTP error status, a reset after accept, a read
 timeout and a protocol error from a non-HTTP port all mean the target accepted the
 connection, so they fail it. A name that does not resolve proves nothing about a policy, so it
@@ -43,7 +43,7 @@ from pathlib import Path
 
 from flux_job_connect import Request, open_url, refused
 from flux_job_parse import EndpointState, endpoint_states
-from flux_job_verify import Failed, _close, main
+from flux_job_verify import Failed, main
 
 API = "https://kubernetes.default.svc"
 TOKEN_FILE = "/var/run/secrets/kubernetes.io/serviceaccount/token"
@@ -79,6 +79,12 @@ def unresolved(err: BaseException) -> bool:
         return False
     code = getattr(err.reason, "errno", None)
     return isinstance(code, int) and code < 0
+
+
+def _close(err: BaseException) -> None:
+    """Close the response an `HTTPError` carries, which nothing else here reads."""
+    if isinstance(err, urllib.error.HTTPError):
+        err.close()
 
 
 def _dial(

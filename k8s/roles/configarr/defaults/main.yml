@@ -3,16 +3,11 @@
 # pod-producers.yaml judge its Jobs from kube-state-metrics.
 configarr_k8s_image: ghcr.io/raydak-labs/configarr:1.45.1@sha256:92d7a73661c44c3a44f07927fec4ede1662a20045eb0195ed7eec4342395690f
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "a person merges each release, in the weekly image group; the rollout needs no hand step, because it is a CronJob gated on every revision by a gate Job in configarr-verify, which proves the new image RUNS and fails the revision on a sync that exits non-zero; the gate Job has no ownerReference, so concurrencyPolicy Forbid cannot keep a scheduled run off it, but the reconciler is convergent, so running the same sync twice is harmless"
 
-# The gate Job Flux runs in `configarr-verify`, which the renderer copies from the CronJob's
-# jobTemplate (scripts/renderer/renderer_lib/cronjob_gate.py). It performs the reconcile, so it
-# is a post-apply mutation. The sync converges on its config, so a second run reports no change;
-# the rerun_safe test fails the rendered config on the shapes that would break that. It keeps the
-# CronJob's backoffLimit, and its Job keeps `app: configarr`, which is sonarr's and radarr's
-# admission.
+# The sync converges on its config, so an overlap with a scheduled run is harmless. The gate pod
+# keeps `app: configarr`, the label sonarr's and radarr's fences admit.
 flux_cronjob_gates:
   configarr:
     kind: mutation
@@ -34,7 +29,6 @@ configarr_k8s_failed_history: 3
 # tests/services/alert_rules/test_pod_producer_rule_literals.py pins the rule to it.
 configarr_k8s_max_age_hours: 26
 
-# Mirrors resources('0.50', '256M', '0.05', '16M').
 configarr_k8s_cpu_limit: "500m"
 configarr_k8s_mem_limit: 256Mi
 configarr_k8s_cpu_request: "50m"

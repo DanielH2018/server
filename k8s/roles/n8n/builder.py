@@ -1,6 +1,6 @@
 """n8n's manifests: n8n, its task runners, the nightly workflow export and the broker fence."""
 
-from renderer.builders import edge, workload
+from renderer.builders import cron, edge, workload
 from renderer.builders.role import Context, Manifest
 
 
@@ -399,10 +399,7 @@ def export_cronjob(ctx: Context) -> Manifest:
         ),
     }
     pod = {
-        "restartPolicy": "Never",
-        "enableServiceLinks": False,
         "automountServiceAccountToken": False,
-        "priorityClassName": "homelab-best-effort",
         # fsGroup makes the fresh n8n-export claim writable by uid 1000; kubelet skips it on
         # the read-only n8n-data volume.
         "securityContext": {
@@ -438,34 +435,17 @@ def export_cronjob(ctx: Context) -> Manifest:
             },
         ],
     }
-    return {
-        "apiVersion": "batch/v1",
-        "kind": "CronJob",
-        "metadata": {"name": "n8n-export", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            "schedule": ctx["n8n_k8s_export_schedule"],
-            "timeZone": "Etc/UTC",
-            "concurrencyPolicy": "Forbid",
-            "startingDeadlineSeconds": 3600,
-            "successfulJobsHistoryLimit": 1,
-            "failedJobsHistoryLimit": 2,
-            "jobTemplate": {
-                "spec": {
-                    "backoffLimit": 1,
-                    "activeDeadlineSeconds": ctx["n8n_k8s_export_deadline_seconds"],
-                    "ttlSecondsAfterFinished": ctx["n8n_k8s_export_job_ttl_seconds"],
-                    "template": {
-                        "metadata": {
-                            # `n8n-export`, never `n8n`: the Service, the n8n-broker policy
-                            # and this pod's own podAffinity all select `app: n8n`.
-                            "labels": {
-                                "app": "n8n-export",
-                                "netpol-baseline": "enforced",
-                            }
-                        },
-                        "spec": pod,
-                    },
-                }
-            },
-        },
-    }
+    return cron.cron_job(
+        # `n8n-export`, never `n8n`: the Service, the n8n-broker policy and this pod's own
+        # podAffinity all select `app: n8n`.
+        "n8n-export",
+        ctx["k8s_namespace"],
+        ctx["n8n_k8s_export_schedule"],
+        pod,
+        deadline=ctx["n8n_k8s_export_deadline_seconds"],
+        ttl=ctx["n8n_k8s_export_job_ttl_seconds"],
+        starting_deadline=3600,
+        labels={"netpol-baseline": "enforced"},
+        job_labels=False,
+        retries=1,
+    )

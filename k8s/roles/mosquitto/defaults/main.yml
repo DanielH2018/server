@@ -1,12 +1,6 @@
 ---
 mosquitto_k8s_image: eclipse-mosquitto:2.1.4-alpine@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Dependency edges: mosquitto is the MQTT
-# broker zigbee2mqtt and home-assistant both depend on — a failed deploy takes automation and
-# device state down with it. ALSO Recreate + its own PVC (persisted retained
-# messages/session state) — a failed image swap can also migrate its own broker state before
-# the gate observes a fault, compounding the dependency-edge risk.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "dependency edges — MQTT broker for zigbee2mqtt/home-assistant; no intra-tick ordering. ALSO Recreate + its own PVC — two independent reasons"
 
@@ -25,7 +19,6 @@ mosquitto_k8s_claim: mosquitto-data
 mosquitto_k8s_storage_class: longhorn-nobackup
 mosquitto_k8s_size: 1Gi
 
-# Not seeded: persistence is retained/queued state that clients rebuild on reconnect.
 k8s_claims:
   - name: "{{ mosquitto_k8s_claim }}"
     storage_class: "{{ mosquitto_k8s_storage_class }}"

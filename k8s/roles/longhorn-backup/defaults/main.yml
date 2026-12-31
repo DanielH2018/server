@@ -55,7 +55,7 @@ k3s_longhorn_trim_cron: "10 6 * * *"
 #
 # Retention is enforced PER RECURRING JOB, over that job's own backups only, and only while the
 # job still selects the volume. Nothing prunes the backups left behind when a volume changes tier;
-# `scripts/backup/longhorn_reap.py backups` is their only owner.
+# `scripts/backup/longhorn_reap.py` is their only owner.
 k3s_longhorn_weekly_backup_minute_hour: "30 4"
 #
 # DECIDED: two weekly copies (operator ruling, 2026-12-30). B2 held 5.97 GB of its free 10 with

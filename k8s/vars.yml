@@ -44,8 +44,7 @@ k3s_metallb_ingress_vip: 10.0.0.240
 k3s_metallb_pool: 10.0.0.241-10.0.0.246
 # MQTT is raw TCP: it crosses hosts by this VIP, not a Traefik hostname.
 mqtt_k8s_vip: 10.0.0.242
-# The cluster Pi-hole's pinned LAN DNS VIP. Global for the same two-hosts reason —
-# daniel-box's pihole-dns Service claims it, and wg-easy's WG_DEFAULT_DNS points here.
+# The cluster Pi-hole's pinned LAN DNS VIP. The pihole-dns Service claims it, and wg-easy's WG_DEFAULT_DNS points here.
 dns_k8s_vip: 10.0.0.243
 # Cluster DNS forwards here, not to the VIP: the LoadBalancer's externalTrafficPolicy: Local
 # blackholes traffic MetalLB's announcer would forward to another node.
@@ -127,7 +126,7 @@ k8s_default_limitrange:
     cpu: "2"
     memory: 2Gi
 
-# Global: k3s-server arms the flags and loki-homelab's promtail tails the file. Only daniel-box
+# Global: k3s-server arms the flags and loki-homelab's Alloy tails the file. Only daniel-box
 # writes it.
 k3s_audit_log_enabled: true
 k3s_audit_log_dir: /var/lib/rancher/k3s/server/logs
@@ -141,13 +140,13 @@ k3s_audit_log_path: "{{ k3s_audit_log_dir }}/audit.log"
 # port. The endpoint is plain HTTP with no auth, behind the host's default-deny UFW policy. It
 # exposes counters and latencies, never key material or object data.
 #
-# A change takes effect when the next `homelab-k3s-restart` window restarts k3s.
+# A change takes effect at k3s's next start, which the Sunday reboot brings.
 #
 # DECIDED: off, and the DB-size risk is covered by a proxy instead. The flag opens an
 # unauthenticated :2381, and the `EtcdDBNearQuota` rule reads the DB size without it, from
 # `apiserver_storage_size_bytes`.
 k3s_etcd_expose_metrics: false
-# Post-rollout hold: `rollout status` passes on readiness alone, hiding a liveness crashloop.
+# The soak Job's hold after a rollout: readiness alone hides a liveness crashloop.
 # Must exceed a probe's initialDelaySeconds + failureThreshold x periodSeconds (slowest ~35s).
 k8s_rollout_stabilise_seconds: 60
 
@@ -165,7 +164,7 @@ k8s_loki_homelab_uid: bf4q19tuivta8e
 k8s_longhorn_namespace: longhorn-system
 # Infrastructure APIs opt out per route with `public_route: false` on their entry.
 k8s_public_route: true
-# Empty means Traefik's default self-signed cert (staging holds no Cloudflare token).
+# Empty means Traefik's default self-signed cert.
 # Keep the `tls:` block either way: without `spec.tls` the route is non-TLS, with no visible error.
 k8s_tls_cert_resolver: cloudflare
 # Consumers: loki-homelab's push-only IngressRoute allowlist and the Pi's static scrape jobs.

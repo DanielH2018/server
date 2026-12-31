@@ -2,8 +2,8 @@
 
 Run: uv run pytest scripts/lib/tests/git_and_gh/test_detach_fork.py
 
-The end-to-end halves live with their callers: `test_land_detach.py` stops a real systemd user
-unit under a landing, and `test_deploy_runs_from_a_snapshot_under_service_locks.py` pins `deploy_detach.run` to `fork_detached`.
+The end-to-end half lives with its caller: `test_land_detach.py` stops a real systemd user unit
+under a landing.
 """
 
 import os

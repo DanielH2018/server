@@ -1,12 +1,7 @@
 ---
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# False because this is the pod half of the UPS emergency-shutdown chain (privileged: true, direct
-# /dev/bus/usb access), and its `Recreate` roll stops the old pod before the new one starts. A
-# human watches every deploy.
 k8s_autodeploy: false
-k8s_autodeploy_reason: "NOT probe-less (has a readinessProbe) despite the denylist comment grouping — real reason: USB-passthrough + node-exclusive hostPort (Recreate strategy) on the UPS shutdown-chain pod, privileged:true"
+k8s_autodeploy_reason: "a person watches every deploy: it has a readinessProbe, but it is a USB-passthrough + node-exclusive hostPort pod of the UPS shutdown chain, privileged, and its Recreate roll stops the old pod before the new one starts"
 
-# Blast-radius caps.
 nut_k8s_cpu_limit: "500m"
 nut_k8s_mem_limit: 128Mi
 nut_k8s_cpu_request: "50m"

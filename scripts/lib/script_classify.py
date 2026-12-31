@@ -21,8 +21,11 @@ predicate behind ``candidates``: nothing outside this module calls it, so it sta
 import ast
 import functools
 import re
+import tomllib
+from collections.abc import Callable
 from pathlib import Path
 
+from lib.import_closure import files_run, imports
 from lib.invocation_sites import (
     claude_hook_files as _claude_hook_files,
     workflow_files as _workflow_files,
@@ -30,10 +33,6 @@ from lib.invocation_sites import (
 from lib import yaml_fast
 from lib.json_types import as_list, as_object
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
-from lib.script_imports import (
-    import_graph as _import_graph,
-    is_test_file as _is_test_file,
-)
 
 __all__ = [
     "ARGV_RE",
@@ -354,6 +353,40 @@ def _invocation_sites(repo: Path) -> list[tuple[Path, str, str]]:
                 sites.append((path, "gate", f"{label}: {rel}"))
 
     return sites
+
+
+def _is_test_file(path: Path) -> bool:
+    """Whether pytest, not a person or a cron, is what runs `path`."""
+    return path.name.startswith("test_") or path.name == "conftest.py"
+
+
+def _pytest_pythonpath(scripts: Path) -> list[Path]:
+    """The directories pytest puts on a test's path; none for a tree with no `pyproject.toml`."""
+    pyproject = scripts.parent / "pyproject.toml"
+    if not pyproject.is_file():
+        return []
+    options = tomllib.loads(pyproject.read_text())["tool"]["pytest"]["ini_options"]
+    return [scripts.parent / entry for entry in options.get("pythonpath", [])]
+
+
+def _import_graph(scripts: Path, keep: Callable[[Path], bool]) -> dict[str, set[str]]:
+    """Module stem -> the filenames satisfying `keep` that import it.
+
+    An import credits a script only when it resolves to a file under `scripts/`. A match on the
+    name alone would credit a script with the standard library's `secrets`.
+    """
+    pythonpath = _pytest_pythonpath(scripts)
+    found: dict[str, set[str]] = {}
+    for path in filter(keep, _walk(scripts)):
+        if path.suffix != ".py":
+            continue
+        dirs = [path.parent, scripts, *(pythonpath if _is_test_file(path) else [])]
+        for module, names in imports(path, _nodes(file_text(path))):
+            _, files = files_run(module, names, dirs) or (path, [])
+            for file in files:
+                if scripts in file.parents and file.stem != path.stem:
+                    found.setdefault(file.stem, set()).add(path.name)
+    return found
 
 
 def importers(scripts: Path) -> dict[str, set[str]]:

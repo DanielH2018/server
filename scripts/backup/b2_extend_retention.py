@@ -32,8 +32,8 @@ unit reads the code: only 0 writes the `b2-retention` check's verdict, and any o
 sweep once more and then posts to Discord.
 
 WHEN IT IS BLOCKED. It changes nothing, prints a `blocked:` line and exits 1 while the bucket's
-lock is off or unreadable, or while the key lacks `writeFileRetentions`. Every run fails until
-both are put right.
+lock is off or unreadable, while the key lacks `writeFileRetentions`, or when the backup folder
+holds no object. Every run fails until each is put right.
 
 WHAT ELSE FAILS A RUN. A bucket default retention makes B2 refuse every Longhorn upload, and a
 key that holds `bypassGovernance` is not bound by the locks. The sweep still locks every object,
@@ -49,12 +49,16 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 
 from diagnostics.probe_lib import core
-from lib import observability
+from lib import estate, observability
 from lib.b2 import B2Error, B2Session, BucketLock
 from lib.cli_help import ArgumentParser
 from lib.exit_codes import FAILED, OK, TEMP_FAIL
+from lib.repo_paths import K8S_ROLES
 
-BACKUPSTORE_PREFIX = "longhorn/backupstore/volumes/"
+# The folder of the backup target's URL, as the longhorn-backup builder writes it.
+BACKUPSTORE_PREFIX = "{k3s_longhorn_backup_prefix}/backupstore/volumes/".format_map(
+    estate.role_defaults(K8S_ROLES / "longhorn-backup")
+)
 # A backup's lock file lives seconds; locking its version only keeps a hidden marker billed.
 LOCKS_SEGMENT = "/locks/"
 CAPABILITY = "writeFileRetentions"
@@ -149,6 +153,8 @@ def run(
     if CAPABILITY not in session.capabilities:
         return FAILED, f"{TAG}: blocked: the key lacks {CAPABILITY}"
     files = lockable(session.list_files(BACKUPSTORE_PREFIX))
+    if not files:
+        return FAILED, f"{TAG}: blocked: no object under {BACKUPSTORE_PREFIX}"
     until_s = int(now_s) + RETENTION_DAYS * 86400
     extended, gone, failures = extend(session, files, until_s * 1000, sleep)
     until = datetime.fromtimestamp(until_s, timezone.utc).strftime("%Y-%m-%dT%H:%MZ")

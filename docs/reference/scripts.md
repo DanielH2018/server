@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 03:03 UTC
-generated_sha: 51b13b1fd1
+generated_at: 2026-12-31 13:38 UTC
+generated_sha: 63888867b4
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,9 +12,9 @@ generated_sha: 51b13b1fd1
 
 # Scripts
 
-91 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
-484 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
+469 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
 The sections below split them by **how each one is run**, which is derived from the tree rather than declared: a host unit or timer, a `prek.toml` entry, a workflow step, a Claude hook, a role's or host component's template or file, or another script that runs it. The *Reached by* column is the evidence, so a wrong answer is a wrong answer about a real file. The filter bar above the first table narrows all three at once: by section, by directory, or by any text in a row. A header click sorts by that column.
 
@@ -27,7 +27,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run by hand
 
-23 script(s) — a person runs it.
+22 script(s) — a person runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -39,15 +39,14 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/label_worktree.py` | dev | Label this worktree with what it works on, for a worktree whose name Claude Code chose. | no automated caller in the tree | `test_label_worktree.py` | — |
 | `scripts/deploy_tools/land_lib/land_probe.py` | deploy_tools | The `land` source for cc-wait: one detached landing's state, read from its log. | no automated caller in the tree | `test_land_probe.py` | — |
 | `scripts/diagnostics/landing_clear.py` | diagnostics | The `landing-clear` source for cc-wait: whether anything in CLAUDE.md's *When to wait* blocks. | no automated caller in the tree | `test_landing_clear.py` | — |
-| `scripts/backup/longhorn_reap.py` | backup | Delete Longhorn Backup and Snapshot objects that no RecurringJob will ever prune. | backups.py (a person runs it) | — | — |
+| `scripts/backup/longhorn_reap.py` | backup | Delete Longhorn Backup objects that no RecurringJob will ever prune. | no automated caller in the tree | — | — |
 | `scripts/dev/new_k8s_service.py` | dev | Scaffold a k3s service role from its name, image and port, instead of copying a sibling. | no automated caller in the tree | `test_new_k8s_service.py` | — |
-| `scripts/diagnostics/postflight.py` | diagnostics | Verify the post-deploy setup that no deploy can do (docs/recovery/host-bring-up.md §9). | no automated caller in the tree | `test_postflight.py` | — |
+| `scripts/diagnostics/postflight.py` | diagnostics | Verify the post-deploy setup that no deploy can do (docs/recovery/after-the-first-deploy.md). | no automated caller in the tree | `test_postflight.py` | — |
 | `scripts/dev/pr_changed_files.sh` | dev | List the files a pull request changes, and say whether its scoped CI run can be trusted. | no automated caller in the tree | — | — |
 | `scripts/backup/purge_hidden_versions.py` | backup | Delete the hidden versions of pruned Longhorn objects in the B2 weekly bucket now. | no automated caller in the tree | `test_purge_hidden_versions.py` | — |
 | `scripts/validate/refresh_vendored_schemas.py` | validate | Re-download the vendored JSON schemas this repo checks rendered config against. | no automated caller in the tree | `test_refresh_vendored_schemas.py` | — |
 | `scripts/dev/repo_guards.py` | dev | Run the tests a branch can turn red, once before opening a PR. | brief.py (a person runs it) | `test_repo_guards.py` | — |
 | `scripts/dev/run_as_cron.sh` | dev | run a command in the environment cron actually gives it. | no automated caller in the tree | `test_run_as_cron.py` | — |
-| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | etcd_restore.py (a person runs it) | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/freshrss/scrape_feed.py` | freshrss | Find a feed source for a site without RSS, and check FreshRSS XPath scraping rules. | no automated caller in the tree | `test_scrape_feed.py` | — |
 | `scripts/z2m/set_device_option.sh` | z2m | set one Zigbee2MQTT device option over MQTT and confirm it applied. | no automated caller in the tree | `test_set_device_option.py` | — |
 | `scripts/diagnostics/storage_smoke.py` | diagnostics | Prove Longhorn can bind a volume on a new cluster, by binding one and removing it. | no automated caller in the tree | `test_storage_smoke.py` | — |
@@ -64,18 +63,18 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/backup/b2_extend_retention.py` | backup | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket. | timer: homelab-b2-retention.service.j2 | `test_b2_extend_retention.py` | — |
 | `scripts/dev/backprop.py` | dev | Turn production signal that misses its target into findings in the register. | timer: homelab-backprop.service.j2 | — | — |
 | `scripts/docs/build_docs.py` | docs | Regenerate the reference pages, then build the docs site with Zensical. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_build_docs.py` | [0, 1, 2, 3, 64](#scriptsdocsbuild_docspy) |
+| `scripts/dev/ci_failures.py` | dev | Survey CI failures across every attempt of every workflow run in a date range. | pipeline_timeline.py (a timer runs it unattended) | `test_ci_failures.py` | — |
 | `scripts/dev/ci_slot_cost.py` | dev | What a CI run cost the runner pool: slot-seconds, queue waits and the pytest legs' setup. | pipeline_timeline.py (a timer runs it unattended) | `test_ci_slot_cost.py` | — |
 | `scripts/docs/reference/critical_memory.py` | docs | Generates docs/assets/generated/critical-memory-p95.json, the tiered pods' memory p95. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/crons.py` | docs | Generate docs/reference/crons.md — the jobs that run on a schedule, on the hosts and in the cluster. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/decisions.py` | docs | Generate docs/reference/decisions.md — every `# DECIDED:` marker in the tree. | build_docs.py (a timer runs it unattended) | — | — |
-| `scripts/backup/etcd_restore_drill.sh` | backup | prove an off-box etcd snapshot actually restores, without an outage. | timer: hosts/components/hypervisor/component.yml ships it | — | — |
 | `scripts/dev/fanout.py` | dev | The issue-fanout tooling: place batches, wait on them, run a review unit, sum the reviews. | timer: claude-fanout-server-lander.service.j2 | — | — |
 | `scripts/dev/findings.py` | dev | File, re-observe, escalate and close Claude's unfixed findings as GitHub Issues. | timer: homelab-board-sync.service.j2 (via board-sync.sh.j2) | `test_findings.py` | [0, 1, 3, 64](#scriptsdevfindingspy) |
 | `scripts/docs/gen_doc_fragments.py` | docs | Generate the fact tables the hand-written docs transclude. | build_docs.py (a timer runs it unattended) | `test_gen_doc_fragments.py` | — |
 | `scripts/docs/reference/hosts.py` | docs | Generate docs/reference/hosts.md — the hosts and what each one is. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/docs/reference/networking.py` | docs | Generate docs/reference/networking.md — what is routed, and what fronts it. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/dev/pipeline_timeline.py` | dev | Join each merged PR's stage timestamps into one row, and keep a dated snapshot of them. | timer: claude-pipeline-timeline.service.j2 | `test_pipeline_timeline.py` | — |
-| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2, 3, 4](#scriptsdeploy_toolspublish_prpy) |
+| `scripts/deploy_tools/publish_pr.py` | deploy_tools | Publish a cron's local commit as a pull request, and start the landing that merges it. | timer: homelab-docs-refresh.service.j2 (via docs-refresh.sh.j2) | `test_publish_pr.py` | [0, 1, 2](#scriptsdeploy_toolspublish_prpy) |
 | `scripts/secrets_mgmt/recovery_kit.py` | secrets_mgmt | The off-site recovery kit's refresh date: record it, and check its age. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_recovery_kit.py` | [0, 1, 64](#scriptssecrets_mgmtrecovery_kitpy) |
 | `scripts/docs/reference/scripts.py` | docs | Generate docs/reference/scripts.md — every script you run and what it is for. | build_docs.py (a timer runs it unattended) | — | — |
 | `scripts/secrets_mgmt/secret_rotation.py` | secrets_mgmt | Secret rotation registry: audit + staggered due dates for the secrets in secrets/values/. | timer: homelab-secret-rotation-audit.service.j2 (via secret-rotation-audit.sh.j2) | `test_secret_rotation.py` | [0, 1, 64](#scriptssecrets_mgmtsecret_rotationpy) |
@@ -94,8 +93,8 @@ The sections below split them by **how each one is run**, which is derived from 
 |---|---|---|---|---|---|
 | `scripts/validate/actionlint_dollar_refs.py` | validate | Run actionlint over a copy of `.github/` whose `uses: $/` refs read `uses: ./`. | prek hook (every commit) | — | — |
 | `scripts/dev/affected_tests.py` | dev | Record what each test module depends on, and say which modules a diff can affect. | CI: pytest-sweep.yml | — | — |
-| `scripts/validate/alert_rules.py` | validate | Check the alert plane's inputs and the Alloy and collector configs with the tools that load them. | prek hook (every commit) | — | — |
-| `scripts/validate/alert_tools.sh` | validate | Provision promtool, amtool, pint, lokitool, alloy and otelcol-contrib, then run one of them. | alert_rules.py (every commit, CI run, deploy or Claude session runs it) | — | — |
+| `scripts/validate/alert_rules.py` | validate | Check the alert plane's inputs and five server configs with the tools that load them. | prek hook (every commit) | — | — |
+| `scripts/validate/alert_tools.sh` | validate | Provision the tools that load the alert plane's and the servers' configs, then run one of them. | alert_rules.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/validate/asset_pins.py` | validate | Fetch every pinned download in the roles' and host components' defaults and check its checksum. | renovate_extract.py (every commit, CI run, deploy or Claude session runs it) | — | — |
 | `scripts/dev/autodeploy_renovate_paths.py` | dev | Write the paths Renovate must not automerge into renovate.json, from each role's flag. | prek hook (every commit) | — | — |
 | `scripts/deploy_tools/ci_images.py` | deploy_tools | The promote workflow's built images: reuse each one's digest, or push its context to GHCR. | CI: ci.yml | `test_ci_images.py` | — |
@@ -105,7 +104,6 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/duplicate_blocks.py` | dev | Fail on a duplicated block of non-test Python that the baseline does not hold. | CI: pytest-sweep.yml | `test_duplicate_blocks.py` | — |
 | `scripts/dev/fact_status.py` | dev | Lint, report and diff notice for the fact stores — the one entry point. | prek hook (every commit) | — | [0, 1, 64, 2](#scriptsdevfact_statuspy) |
 | `scripts/deploy_tools/fresh_cluster_drill.py` | deploy_tools | The fresh-cluster case of the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_fresh_cluster_drill.py` | — |
-| `scripts/dev/gen_hook_settings.py` | dev | Render the `hooks` key of `.claude/settings.json` from the hook files' own declarations. | prek hook (every commit) | `test_gen_hook_settings.py` | — |
 | `scripts/docs/gen_role_glance.py` | docs | Generate the mechanical half of every role's `## At a glance` block, in place. | prek hook (every commit) | `test_gen_role_glance.py` | — |
 | `scripts/validate/grafana_dashboard_uids.py` | validate | Validate that every provisioned Grafana dashboard's datasource uid resolves to a real one. | prek hook (every commit) | — | — |
 | `scripts/dev/held_branches.py` | dev | Print the session branches the worktree pruner must not delete in this repo, one per line. | stale_branches.py (every commit, CI run, deploy or Claude session runs it) | `test_held_branches.py` | — |
@@ -126,6 +124,7 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/renovate_rebase.py` | dev | Tick the rebase checkbox in a Renovate PR's body so Renovate refreshes the branch. | host package: hosts/components/renovate-agent/files/branch_rebuild.py | `test_renovate_rebase.py` | [0, 1, 2, 3, 64](#scriptsdevrenovate_rebasepy) |
 | `scripts/validate/root_ignored_files.py` | validate | Flag a root-level file that `.gitignore`'s `/*` rule hides from git. | prek hook (every commit) | — | — |
 | `scripts/dev/run_slot.py` | dev | Run a heavy command in one of daniel-box's test slots, or show who holds them. | Claude hook: block-footguns.py | `test_run_slot.py` | — |
+| `scripts/deploy_tools/runbook_gates.py` | deploy_tools | Run one runbook's stop conditions in order, exit code naming the first failure. | host package: hosts/components/k3s-host-checks/templates/etcd-token-drift.sh.j2 | — | [0, 64, 69](#scriptsdeploy_toolsrunbook_gatespy) |
 | `scripts/dev/scheduled_report.py` | dev | Report a scheduled workflow's result on master as one GitHub issue per report. | CI: flux-deletion-drill-weekly.yml | `test_scheduled_report.py` | — |
 | `scripts/secrets_mgmt/secret.py` | secrets_mgmt | secret: one SOPS file per secret, under `secrets/values/`. | prek hook (every commit) | `test_secret.py` | — |
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |
@@ -146,10 +145,10 @@ The sections below split them by **how each one is run**, which is derived from 
 
 | Exit | Name | Meaning | What to do |
 |---|---|---|---|
-| 0 | `LAND_SETTLED` | deployed and settled or with a declared outage, or nothing to deploy. | — |
+| 0 | `LAND_SETTLED` | deployed and settled, or nothing to deploy. | — |
 | 1 | `LAND_FAILED` | CI red or unproven, a change needing a hand, a tag no k8s entry declares, a held or failed promotion, a failed health gate, or a PR closed, conflicting or with red CI. | — |
 | 64 | `LAND_BAD_ARGS` | the command line is wrong. | — |
-| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not read its store, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
+| 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. | — |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. | — |
 
 ### `scripts/deploy_tools/await_ci.py`
@@ -167,10 +166,8 @@ The sections below split them by **how each one is run**, which is derived from 
 | Exit | Name | Meaning | What to do |
 |---|---|---|---|
 | 0 | `PUBLISH_PUBLISHED` | `publish`: pushed and a PR is open. | — |
-| 1 | `PUBLISH_STILL_LOCAL` | `publish`: the commit is still local and there is nothing to clean up on origin. `unlanded`: origin was unreadable. | — |
-| 2 | `PUBLISH_PUSHED_NO_PR` | `publish`: pushed but no PR was opened. `unlanded`: a PR is open. | — |
-| 3 | `UNLANDED_NO_PR` | `unlanded`: a branch with no PR. | — |
-| 4 | `UNLANDED_PR_RED` | `unlanded`: a PR with a failed check, or a conflicting PR whose close failed. | — |
+| 1 | `PUBLISH_STILL_LOCAL` | `publish`: the commit is still local and there is nothing to clean up on origin. | — |
+| 2 | `PUBLISH_PUSHED_NO_PR` | `publish`: pushed but no PR was opened. | — |
 
 ### `scripts/diagnostics/probe.py`
 

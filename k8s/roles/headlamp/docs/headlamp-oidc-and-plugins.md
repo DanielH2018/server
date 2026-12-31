@@ -30,8 +30,7 @@ that.
 ## Why the dashboard uses the OIDC Group
 
 Under OIDC, Headlamp does not authorise: the API server does. Your login arrives there as a `User`
-in a `Group` that carries none of the ServiceAccount's RBAC. The role therefore binds the Group
-everywhere it binds the ServiceAccount.
+in a `Group`, so the role binds its read grants to that Group and to nothing else.
 
 The API server accepts those tokens from an `AuthenticationConfiguration` file that trusts Authelia.
 The `homelab-daniel-box` package ships it (`hosts/components/k3s-server/`).
@@ -68,8 +67,12 @@ The Deployment passes the `-oidc-*` flags and never `-unsafe-use-service-account
 accepts both at once, and the result is that the ServiceAccount authorises every API call behind a
 sign-in button.
 
-`automountServiceAccountToken` stays true. `-in-cluster` reads the API server address and the
-cluster CA from the same mount, and Headlamp errors without it.
+The ServiceAccount has no binding. `automountServiceAccountToken` stays true, because
+`-in-cluster` reads the API server address and the cluster CA from the same mount, and Headlamp
+errors without it.
+
+`-enable-namespace-discovery` and cluster discovery call the API as the ServiceAccount, not as the
+login. Both are off. Turning either on needs a grant for the account.
 
 ## Why the client secret is an env var, and why `openid` is omitted
 

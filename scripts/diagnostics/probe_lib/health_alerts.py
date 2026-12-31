@@ -3,7 +3,7 @@
 `run_health` calls `gate` after the rollout rollup passes. The selector is
 C7's *Health gate* in docs/archive/contracts.md, with its six departures from the
 literal `ALERTS{alertstate="firing",service="<tag>"}`. D5's soak reads the same set, so a
-change to `gated_selectors` is a contract change, not a local tweak.
+change to `alertmanager_api.is_gated` is a contract change, not a local tweak.
 
 Two halves, each judged against a reference time:
 
@@ -80,18 +80,12 @@ def sample_value(series: JsonObject) -> float:
     return to_float(sample_raw(series))
 
 
-def note_selector(tag: str) -> str:
+def firing_selector(tag: str) -> str:
     """Every firing alert of `tag` the gate may name, gated or only noted."""
     return (
         f'ALERTS{{alertstate="firing",service="{tag}",shadow!="true",'
         'alertname!="Watchdog"}'
     )
-
-
-def gated_selectors(tag: str) -> tuple[str, str]:
-    """The two selectors whose union is C7's gated set for `tag`."""
-    base = note_selector(tag)[:-1]
-    return (base + ',severity="critical"}', base + ',verify="true"}')
 
 
 # An alert already firing at Prometheus start reads an activation within one evaluation, which this
@@ -328,10 +322,8 @@ def judge_alerts(
     tag: str, reference: float | None, query: Query
 ) -> tuple[list[Failing], list[str]]:
     """(failures, note lines) for the firing alerts of `tag` against `reference`."""
-    gated: dict[SeriesKey, JsonObject] = {}
-    for selector in gated_selectors(tag):
-        for series in query(selector):
-            gated[_key(series)] = series
+    firing = query(firing_selector(tag))
+    gated = {_key(s): s for s in firing if alertmanager_api.is_gated(_labels(s))}
     activations = {
         _key(s): sample_value(s) for s in query(f'ALERTS_FOR_STATE{{service="{tag}"}}')
     }
@@ -365,7 +357,7 @@ def judge_alerts(
         else:
             line = f"  {_name(series)} firing since {_when(active)}"
         failing.append(Failing(line, alertname))
-    for series in query(note_selector(tag)):
+    for series in firing:
         if _key(series) not in gated:
             notes.append(f"  note: {_name(series)} firing, outside the gated set")
     return failing, notes

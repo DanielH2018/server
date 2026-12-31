@@ -6,7 +6,6 @@
 # and `sports_db_k8s_postgres_next_claim`; declare neither while the phase is `off`.
 sports_db_k8s_postgres_phase: "off"
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "migrating state: a Postgres major bump cannot start on the old data directory, so it lands by hand"
 

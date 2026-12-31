@@ -21,7 +21,7 @@ PAGED = (
     "/etc/apt/sources.list",
     "/etc/sudoers.d/90-cloud-init-users",
     "/etc/rancher/k3s/registries.yaml",
-    "/etc/systemd/system/sockets.target.wants/homelab-rootq.socket",
+    "/etc/systemd/system/sockets.target.wants/worktree-holders.socket",
     "/usr/bin/ls",
     "/usr/local/sbin/homelab-rootq",
     "/usr/local/bin/kubectl",

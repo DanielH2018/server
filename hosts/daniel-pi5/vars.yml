@@ -2,6 +2,11 @@
 # The router reserves this address. The join rules carry `keep: true`, so a changed address leaves
 # the old rules on the other two nodes until the operator deletes them.
 server_ip: 10.0.0.131
+# The Pi's sshd host key, a public key, which the pi-ssh-name component pins on the two servers.
+# A reflash changes it, and trusting the changed key is the operator's decision: on the Pi,
+# `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint to compare,
+# SHA256:ajKgKWn7dyYzCfyrf6YbaP27JFdN9nnAR1t3TF+B/do for this value.
+ssh_host_ed25519_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA1bEWvEI9KhrYuS0UfAuDFUq1lGiLXQaGsZMtzmDfX+
 k3s_node_static_link: eth0
 ssh_config_path: /etc/ssh/sshd_config.d/50-cloud-init.conf
 has_repo_checkout: false

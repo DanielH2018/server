@@ -93,10 +93,11 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
   `k8s/roles/pihole/files/pihole_sibling_guard.py:run` fails while pihole-2 has no ready endpoint,
   so instance 1 rolls only while pihole-2 answers
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_a_sibling_with_no_ready_endpoint_holds_instance_1`).
-- **The guard re-runs only on a revision that rolls instance 1.** Its name embeds a digest of
-  instance 1's parsed Deployment, the shared ConfigMap and the `pihole-env` Secret's text. Both `precheck` and `verify`
-  hash `manifests_documents['secret.yaml']`, the builder's Secret with each secret written as `${key}`,
-  so a change to instance 2's Deployment alone keeps the name and reaches pihole-2 past a passed guard
+- **The guard re-runs only on a revision that rolls instance 1.** Its name embeds
+  `scripts/renderer/renderer_lib/digest_job.py:roll_digest8` of `deployment.yaml` alone:
+  instance 1's Deployment, the ConfigMap and Secret its pod names, and the ciphertext digest
+  of each key that Secret holds. A change to instance 2's Deployment alone keeps the name and
+  reaches pihole-2 past a passed guard
   (`k8s/roles/pihole/tests/test_pihole_sibling_guard.py::test_the_guard_renames_exactly_when_instance_1_rolls`).
 - **A failed guard also holds `pihole-deferred`**, which depends on `pihole`. A revision that
   rolls instance 1 and would also fix a down pihole-2 cannot reach it while the guard fails.

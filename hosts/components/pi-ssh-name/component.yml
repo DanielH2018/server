@@ -1,20 +1,22 @@
-# Lets every user on a k3s node run `ssh daniel-pi0`: the name and the Pi's pinned host key.
+# Gives every user on the two servers the name and the pinned host key of each Pi, daniel-pi0 and
+# daniel-pi5. A name grants no login: each Pi's authorized_keys decides which server may log in.
 #
-# Neither node's resolver has a record for the Pi, so without the /etc/hosts line `ssh daniel-pi0`
-# ends "Could not resolve hostname". The regexp anchors on the NAME, so a new Pi address rewrites
-# the line rather than adding a second one. Neither node's /etc/hosts carries the header
-# cloud-init writes when `manage_etc_hosts` lets it regenerate the file at boot.
+# Without the /etc/hosts line `ssh <pi>` ends "Could not resolve hostname" on a server. The regexp
+# anchors on the NAME, so a new Pi address rewrites the line rather than adding a second one.
+# Neither server's /etc/hosts carries the header cloud-init writes when `manage_etc_hosts` lets it
+# regenerate the file at boot.
 #
-# /etc/ssh/ssh_known_hosts pins the Pi's key from `ssh_host_ed25519_key` in
-# hosts/daniel-pi0/vars.yml under the name and the address. Without it `ssh daniel-pi0`
-# ends "Host key verification failed" for a user with no per-user known_hosts entry, such as the
-# agent user. No session accepts a changed key: re-pinning is the operator's edit to that file.
+# /etc/ssh/ssh_known_hosts pins each Pi's key from `ssh_host_ed25519_key` in its
+# hosts/<host>/vars.yml under the name and the address. Without it `ssh <pi>` ends "Host key
+# verification failed" for a user with no per-user known_hosts entry, such as the agent user.
+# No session accepts a changed key: re-pinning is the operator's edit to that file.
 #
-# daniel-pi0 does not list this component: it never connects to itself.
+# Neither Pi lists this component.
 #
 # REVERSE: dropping this component makes dpkg remove /etc/ssh/ssh_known_hosts. The line arm
-# never removes a line, so the /etc/hosts entry stays until it is deleted by hand.
+# never removes a line, so each /etc/hosts entry stays until it is deleted by hand.
 lines:
   - {path: /etc/hosts, line: "{{ hosts['daniel-pi0'].server_ip }} daniel-pi0", regexp: '\sdaniel-pi0(\s|$)', mode: "0644"}
+  - {path: /etc/hosts, line: "{{ hosts['daniel-pi5'].server_ip }} daniel-pi5", regexp: '\sdaniel-pi5(\s|$)', mode: "0644"}
 files:
   - {src: templates/ssh_known_hosts.j2, dst: /etc/ssh/ssh_known_hosts}

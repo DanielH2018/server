@@ -34,7 +34,7 @@ from renderer.renderer_lib.prepull import (
     preferred_nodes,
     required_nodes,
 )
-from renderer.renderer_lib.restart import any_pod_template
+from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.targets import vendored_paths
 
 __all__ = [
