@@ -129,6 +129,14 @@ def test_a_healthy_builder_that_has_not_reached_the_merge_stays_deferred():
         assert (outcome.verdict, outcome.rc) == ("deferred", 75)
 
 
+def test_a_deferral_with_prometheus_down_stays_deferred():
+    def refused(url: str, timeout: float) -> bytes:
+        raise ConnectionRefusedError
+
+    outcome = _wait(UNARMED, refused, _clock(_at(12, 0)))[0]
+    assert (outcome.verdict, outcome.rc) == ("deferred", 75)
+
+
 def _behind_a_trial_host(trial_reconcile_ok: str):
     """The builder's gate open at BEFORE for daniel-server, which reports `trial_reconcile_ok`."""
     base = _fetch([_published("homelab-daniel-pi0", BEFORE)], reason="canary")

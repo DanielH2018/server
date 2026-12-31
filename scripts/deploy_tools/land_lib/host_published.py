@@ -26,6 +26,7 @@ Typical usage example (`host_wait.py`'s, before it ends a landing `deferred`):
 from collections.abc import Callable
 from pathlib import Path
 
+from deploy_tools.land_lib.host_prometheus import PrometheusUnreachable
 from deploy_tools.land_lib.outcome import say
 from diagnostics.probe_lib.builder import HEALTHY
 
@@ -36,6 +37,15 @@ RECONCILE_OK = "homelab_host_reconcile_ok"
 # `no-green` is included: the host wait runs only once master CI is green, so the builder has not
 # run since.
 LAGGING = HEALTHY | {"no-green"}
+# What a query that gives no usable answer raises.
+UNREADABLE = (
+    PrometheusUnreachable,
+    OSError,
+    ValueError,
+    KeyError,
+    IndexError,
+    TypeError,
+)
 
 
 def package_of(host: str) -> str:
@@ -69,7 +79,7 @@ def failed_trial[Reads](
         rows = query(f'{RECONCILE_OK}{{host="{host}"}}', reads)
         if not rows or float(rows[0]["value"][1]) != 0:
             return None
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except UNREADABLE as exc:
         say(f"the builder's rollout gate could not be read ({exc})")
         return None
     return (
@@ -116,7 +126,7 @@ def unbuilt_hosts[Reads](
         published = [s["metric"] for s in query(PUBLISHED, reads)]
         builder = [s["metric"] for s in query(UNBUILT_SINCE, reads)]
         fetched = [float(s["value"][1]) for s in query(FETCHED, reads)]
-    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+    except UNREADABLE as exc:
         say(f"the builder's published versions could not be read ({exc}); deferring")
         return []
     if not builder:
