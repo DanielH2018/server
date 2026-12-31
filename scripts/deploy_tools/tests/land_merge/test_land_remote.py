@@ -9,7 +9,6 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_remote.py
 import os
 import re
 import signal
-import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -19,7 +18,7 @@ from _land_fakes import Fakes, build_classifier, build_tools
 from deploy_tools import land
 from deploy_tools.land_lib import detach, land_probe, lock_files, options, remote
 from deploy_tools.land_lib.outcome import VerdictFile
-from lib.proc_testing import fake_bin, path_with
+from lib.proc_testing import fake_bin, path_with, run, write_exec
 from lib.repo_paths import REPO
 
 _LAND_SH = """#!/usr/bin/env bash
@@ -94,10 +93,7 @@ class There:
 @pytest.fixture
 def there(tmp_path, monkeypatch) -> There:
     checkout = tmp_path / "checkout"
-    (checkout / "scripts/deploy_tools").mkdir(parents=True)
-    shim = checkout / "scripts/deploy_tools/land.sh"
-    shim.write_text(_LAND_SH)
-    shim.chmod(0o755)
+    write_exec(checkout / "scripts/deploy_tools/land.sh", _LAND_SH)
     stubs = fake_bin(tmp_path / "bin", ssh=_SSH % {"dir": checkout})
     monkeypatch.setenv("PATH", path_with(stubs))
     locks = os.environ[lock_files.TURN_DIR_ENV]
@@ -275,7 +271,7 @@ def test_a_detached_landing_leaves_a_log_here_that_cc_wait_reads_to_its_end(
     for _ in range(300):
         if reading.state != land_probe.State.RUNNING:
             break
-        subprocess.run(["sleep", "0.1"], check=True)
+        run(["sleep", "0.1"], check=True)
         reading = land_probe.read(log)
     assert reading.state == land_probe.State.LANDED
     assert _VERDICT in reading.detail
@@ -286,7 +282,7 @@ def test_the_copy_compiles_under_a_hosts_own_python():
     system_python = Path("/usr/bin/python3")
     assert system_python.exists(), "no system python3 to stand for the landing host's"
     compiles = "import sys; compile(sys.argv[1], 'remote', 'exec')"
-    subprocess.run([system_python, "-c", compiles, remote._SCRIPT], check=True)
+    run([str(system_python), "-c", compiles, remote._SCRIPT], check=True)
 
 
 def test_the_start_reads_the_pid_and_the_log_that_detach_announces(capsys):
