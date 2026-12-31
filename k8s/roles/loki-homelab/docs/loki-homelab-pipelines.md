@@ -22,10 +22,10 @@ redact:
 - The whole query of a `/rest/` or `/share/img/` request in the same lines.
 - The whole query of each `https://` address in Authelia's lines.
 
-The `access-log-rotate` sidecar replaces the webhook id and `access_token` before it prints a line
-(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), and these stages cover the other
-names. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
-and the stages replace those two values differently.
+The `access-log-rotate` sidecar replaces the same values before it prints a line
+(`k8s/roles/traefik/templates/config/access-log-rotate.j2`), so `kubectl logs` does not show them
+either. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` fails when the sidecar
+and the stages replace a value differently.
 
 `tests/k8s/alloy/_alloy_pods_pipeline.py` runs the rendered stages over a line, scoped as Alloy
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
