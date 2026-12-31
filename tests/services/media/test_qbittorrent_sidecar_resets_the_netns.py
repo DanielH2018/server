@@ -73,14 +73,24 @@ def test_the_reset_script_is_mounted_from_the_configmap_that_carries_it():
 
 def test_the_gate_scopes_to_the_uid_qbittorrent_actually_runs_as():
     # The script reads PUID from the sidecar's environment and qbittorrent runs as its own
-    # container's PUID;
+    # container's runAsUser;
     # if the two decouple, the gate matches nothing and reads green.
     spec, wg = _sidecar()
     qbt = next(c for c in spec["containers"] if c["name"] == "qbittorrent")
-    env = lambda c: {e["name"]: e.get("value") for e in c["env"]}
-    assert env(wg)["PUID"] == env(qbt)["PUID"], (
+    env = {e["name"]: e.get("value") for e in wg["env"]}
+    assert env["PUID"] == str(qbt["securityContext"]["runAsUser"]), (
         "the sidecar's PUID must be the uid qbittorrent runs as"
     )
+
+
+@pytest.mark.parametrize("role", ["qbittorrent", "slskd"])
+def test_the_pod_presets_the_sysctl_wg_quick_aborts_without(role):
+    """The sysctl shares the pod's securityContext, where a second writer replaces it."""
+    spec, _wg = _sidecar(role)
+    assert {
+        "name": "net.ipv4.conf.all.src_valid_mark",
+        "value": "1",
+    } in spec["securityContext"]["sysctls"]
 
 
 STUB_IP = """#!/bin/sh

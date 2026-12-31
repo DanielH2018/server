@@ -43,9 +43,7 @@ FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr", tag="v
 DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
-QBITTORRENT = k8s_base_image(
-    "lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2."
-)
+QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
 NO_TIMESTAMP_DIGESTS = [
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]

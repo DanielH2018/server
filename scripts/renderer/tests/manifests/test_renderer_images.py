@@ -37,7 +37,6 @@ BUILT_IMAGES = frozenset(
         "jupyterlab",
         "n8n-runners",
         "nut",
-        "qbittorrent",
         "valheim",
         "vault-mcp",
     }

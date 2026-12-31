@@ -131,7 +131,6 @@ _LSIO_CHOWN_THEN_DROP = {
     ("freshrss", "freshrss"),
     ("home-assistant", "home-assistant"),
     ("jellyfin", "jellyfin"),
-    ("qbittorrent", "qbittorrent"),
     ("speedtest", "speedtest"),
 }
 

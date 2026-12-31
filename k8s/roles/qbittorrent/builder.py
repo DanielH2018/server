@@ -13,7 +13,6 @@ from renderer.renderer_lib.digest_job import NOBODY, digest_job, roll_digest8
 JOB_SCRIPT = "qbittorrent_job.py"
 LOGIN_SECRET = "qbittorrent-webui-login"
 PREFS_APP = "qbittorrent-prefs"
-RUN = "qbittorrent-run"
 TMP = "qbittorrent-tmp"
 
 # The Secrets the pod mounts, each field's SOPS key under its name. Each is a file, not an
@@ -81,31 +80,24 @@ def deployment(ctx: Context) -> Manifest:
     port = ctx["qbittorrent_k8s_webui_port"]
     torrenting = ctx["qbittorrent_k8s_torrenting_port"]
     sidecar = wireguard.sidecar(ctx, "qbittorrent")
+    uid, gid = int(ctx["puid"]), int(ctx["pgid"])
     container = {
         "name": "qbittorrent",
-        "image": workload.built_image(ctx, "qbittorrent"),
+        "image": ctx["qbittorrent_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [
             {"containerPort": port, "name": "webui"},
             {"containerPort": torrenting, "name": "torrent"},
         ],
-        # Read-only root: the init skips its PUID/PGID usermod, so the image bakes abc's ids
-        # from the estate (templates/Dockerfile.j2). The torrents tree on media-data is owned
-        # by the estate uid, mode 2775 and 2755, so abc must be that uid to write a download.
-        # KILL lets root's s6 signal abc: without it the pod runs out its whole grace.
-        # DECIDED: a baked uid over LSIO's non-root mode (runAsUser plus a /run chowned to it).
-        # Non-root mode would drop these six capabilities, but LSIO does not support it on a
-        # read-only root.
+        "command": ["/app/qbittorrent-nox"],
+        "args": [f"--webui-port={port}", f"--torrenting-port={torrenting}"],
+        # DECIDED: qbittorrent runs its own program as uid 1000 on the upstream image (ruled
+        # 2026-12-31), because the image's init does nothing the pod needs.
+        # The sidecar's egress gate fences this uid, which also owns the torrents tree.
         "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
+            non_root=True, run_as_user=uid, run_as_group=gid
         ),
-        "env": [
-            # Still read: the sidecar's egress gate fences PUID, and the init re-owns /config.
-            *workload.lsio_env(ctx),
-            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            {"name": "WEBUI_PORT", "value": str(port)},
-            {"name": "TORRENTING_PORT", "value": str(torrenting)},
-        ],
+        "env": [{"name": "TZ", "value": ctx["tz"]}],
         "volumeMounts": [
             {"name": "qbittorrent-config", "mountPath": "/config"},
             # A subPath, so this container sees only torrents/ out of the shared volume.
@@ -114,7 +106,6 @@ def deployment(ctx: Context) -> Manifest:
                 "mountPath": "/data/torrents",
                 "subPath": ctx["qbittorrent_k8s_torrents_subpath"],
             },
-            {"name": RUN, "mountPath": "/run"},
             {"name": TMP, "mountPath": "/tmp"},
         ],
         "readinessProbe": {
@@ -139,6 +130,10 @@ def deployment(ctx: Context) -> Manifest:
             mem_request=ctx["qbittorrent_k8s_mem_request"],
         ),
     }
+    # fsGroup makes an empty config claim writable, which nothing else does. The sysctl merges
+    # into the same securityContext: a second `securityContext` splat would replace it.
+    shell = workload.pod_shell("homelab-standard", fs_group=gid)
+    security = shell["securityContext"] | wireguard.src_valid_mark()["securityContext"]
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
@@ -154,8 +149,8 @@ def deployment(ctx: Context) -> Manifest:
                     "labels": {"app": "qbittorrent", "netpol-baseline": "enforced"}
                 },
                 "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **wireguard.src_valid_mark(),
+                    **shell,
+                    "securityContext": security,
                     "initContainers": [sidecar],
                     "containers": [container],
                     "volumes": [
@@ -172,13 +167,6 @@ def deployment(ctx: Context) -> Manifest:
                             },
                         },
                         *wireguard.sidecar_volumes("qbittorrent"),
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
                         {"name": TMP, "emptyDir": {}},
                     ],
                 },

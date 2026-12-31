@@ -333,7 +333,6 @@ SECURITY_PROPERTIES = (
                 "jellyfin/jellyfin",
                 "livesync/couchdb",
                 "pihole/pihole",
-                "qbittorrent/qbittorrent",
                 "speedtest/speedtest",
             }
         ),
