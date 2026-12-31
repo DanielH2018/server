@@ -87,8 +87,8 @@ def test_a_check_with_no_rule_is_flagged_as_never_paging():
 
 
 def test_a_live_row_this_checkout_lacks_is_not_called_ruleless():
-    text, _ = _report(_check("r2_etcd_lock", 0), names=[], rules={})
-    line = _line(text, "r2_etcd_lock")
+    text, _ = _report(_check("unlisted_row", 0), names=[], rules={})
+    line = _line(text, "unlisted_row")
     assert "never pages" not in line
     assert line.endswith("not in this checkout's check table, pull to read its rule")
 
@@ -106,7 +106,7 @@ def test_an_unknown_check_name_is_refused_rather_than_read_as_healthy():
 
 def test_the_real_rule_file_and_table_cover_a_known_check():
     rules = monitor_checks.rules_by_check(monitor_checks.RULES.read_text())
-    assert rules["r2_etcd_lock"] == ["R2EtcdLockNotHolding"]
+    assert rules["r2_usage"] == ["R2FreeTierHeadroomLow"]
     gates = monitor_checks.gates(monitor_checks.CHECK_TABLE.read_text())
     assert gates["discord"] == "wan_reachable"
 

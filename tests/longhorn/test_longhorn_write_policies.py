@@ -157,7 +157,7 @@ def _volume(owners: list[dict] | None = None, **spec: str) -> dict:
 
 
 def test_no_job_that_may_patch_a_volume_can_give_it_an_owner():
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a volume on two lists or in no group is never guessed at
+    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Report-only first; RBAC stays at list and patch; a claim on two lists stops the run
     patchers = _volume_patchers()
     assert "system:serviceaccount:longhorn-system:longhorn-reconcile" in patchers
     assert "longhorn-volume-owners" in _volume_policies()
@@ -170,6 +170,6 @@ def test_no_job_that_may_patch_a_volume_can_give_it_an_owner():
 
 @pytest.mark.parametrize("owners", [None, OWNER], ids=["no-owner", "owner-kept"])
 def test_the_patching_job_still_changes_a_volume(owners: list | None):
-    after = _volume(owners, backupTargetName="r2", snapshotMaxSize="1")
+    after = _volume(owners, backupTargetName="r2")
     user = "system:serviceaccount:longhorn-system:longhorn-reconcile"
     assert _volume_verdicts(user, _volume(owners), after) == [True]

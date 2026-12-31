@@ -107,7 +107,7 @@ inhibit_rules:
   # A spent cap also fails weekly backups and their jobs. Both classes look back 24h, so the
   # backup check still pages once B2 answers again.
   - source_matchers: ['alertname="B2Unreachable"']
-    target_matchers: ['alertname="LonghornBackupHealthFailed"', 'detail=~"errored-backups|failed-jobs"']
+    target_matchers: ['alertname="LonghornBackupHealthFailed"', 'detail="errored-backups"']
   # A failing triage poll pages once, as its SystemdUnitsFailed; a stopped timer fails no unit,
   # so ClaudeTriagePollNotReporting still pages.
   # `equal` names `origin` alone, because the source's `check` is `systemd-units`.

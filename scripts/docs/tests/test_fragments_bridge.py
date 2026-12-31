@@ -142,7 +142,7 @@ def test_every_live_check_has_a_bullet_and_every_bullet_a_live_check():
     names = {row["name"] for row in rows}
     page = CHECKS_PAGE.read_text()
     titles = live_check_titles(page)
-    assert len(titles) >= 16
+    assert len(titles) >= 15
     assert {"arr_queue", "b2_storage"} <= set(titles)
     assert title_drift(page, names) == (set(), set())
 

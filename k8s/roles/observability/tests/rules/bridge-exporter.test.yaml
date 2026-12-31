@@ -11,7 +11,7 @@ rule_files:
   - ../../files/rules/bridge-exporter.yaml
 evaluation_interval: 1m
 tests:
-  # THE WAN FAMILY (A6-3). Every gauge is 0 from the first sample, so the gate and its eight
+  # THE WAN FAMILY (A6-3). Every gauge is 0 from the first sample, so the gate and its seven
   # dependents all fire at once, after the shared 10m hold.
   - interval: 1m
     input_series:
@@ -20,8 +20,6 @@ tests:
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="discord"}
         values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="r2_usage"}
-        values: "0x12"
-      - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="r2_etcd_lock"}
         values: "0x12"
       - series: homelab_check_success{job="monitor-bridge",instance="monitor-bridge.homelab.svc:9181",check="cloudflare_ips_drift"}
         values: "0x12"
@@ -90,22 +88,6 @@ tests:
                 R2 storage or operations passed 80% of the free tier, incomplete uploads passed
                 their limit, or Cloudflare gave no number. R2 has no cap. The log says which:
                 `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_usage '`.
-              runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
-      - eval_time: 10m
-        alertname: R2EtcdLockNotHolding
-        exp_alerts:
-          - exp_labels:
-              job: monitor-bridge
-              instance: monitor-bridge.homelab.svc:9181
-              check: r2_etcd_lock
-              severity: warning
-              service: r2
-            exp_annotations:
-              summary: "r2: the lock rule over etcd-snapshots/ departs from ADR-0041."
-              description: >-
-                R2 deleted a canary under etcd-snapshots/ inside the lock's 7 days, kept one past
-                them, or refused the canary. The monitor-bridge log names which:
-                `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN r2_etcd_lock '`.
               runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
       - eval_time: 10m
         alertname: CloudflareIPRangesDrifted

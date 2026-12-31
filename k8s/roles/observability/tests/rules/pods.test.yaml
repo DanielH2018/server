@@ -320,7 +320,8 @@ tests:
         alertname: CronJobFailed
         exp_alerts: []
   # Each job another rule judges is failing and stale, and neither alert fires. zot-tagger is
-  # CronJobFailed's, and its staleness is ZotTaggerStale's.
+  # CronJobFailed's, and its staleness is ZotTaggerStale's. Longhorn's trim job sits among them
+  # and is judged here like any other CronJob.
   - interval: 1m
     input_series:
       - series: kube_cronjob_status_last_schedule_time{job="kube-state-metrics",instance="kube-state-metrics:8080",namespace="homelab",cronjob="configarr"}
@@ -362,7 +363,17 @@ tests:
     alert_rule_test:
       - eval_time: 10m
         alertname: CronJobStale
-        exp_alerts: []
+        exp_alerts:
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: longhorn-system
+              cronjob: trim
+              severity: warning
+              service: trim
+            exp_annotations:
+              summary: 'longhorn-system/trim: no run has succeeded in 3 days.'
+              description: "trim last succeeded 4d 15h 16m 40s ago, so it is suspended, not scheduling, or every run since has failed. Read `kubectl -n longhorn-system get cronjob trim` and its newest Job's log."
       - eval_time: 181m
         alertname: CronJobFailed
         exp_alerts:
@@ -376,6 +387,16 @@ tests:
             exp_annotations:
               summary: 'homelab/zot-tagger: the CronJob keeps failing.'
               description: "The newest scheduled run of zot-tagger has had no success after it for 3 hours. Read `kubectl -n homelab get jobs` for its newest Job, then that pod's log in loki-homelab."
+          - exp_labels:
+              job: kube-state-metrics
+              instance: kube-state-metrics:8080
+              namespace: longhorn-system
+              cronjob: trim
+              severity: warning
+              service: trim
+            exp_annotations:
+              summary: 'longhorn-system/trim: the CronJob keeps failing.'
+              description: "The newest scheduled run of trim has had no success after it for 3 hours. Read `kubectl -n longhorn-system get jobs` for its newest Job, then that pod's log in loki-homelab."
   # CronJobNeverScheduled: a CronJob three days old with no run clock fires after the hold, and
   # one mapped to nothing fires as `unmapped`. A scheduled job and a job another rule judges are
   # as old and stay quiet.

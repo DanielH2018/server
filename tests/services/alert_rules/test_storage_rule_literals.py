@@ -2,26 +2,23 @@
 
 `files/rules/storage.yaml` is plain YAML, so each threshold is a literal. A threshold of the
 rule's own carries its reason as a `DECIDED:` marker in the rules file. The tests here hold the
-literals another file owns: the Longhorn state allow-list, jellyfin's
-snapshot cap and k3s-host-checks' disk floor, plus the claims the fullness page must not drop.
+literals another file owns: the Longhorn state allow-list and k3s-host-checks' disk
+floor, plus the claims the fullness page must not drop.
 
 Run: uv run pytest tests/services/alert_rules/test_storage_rule_literals.py
 """
 
 import re
-from pathlib import Path
 
 import pytest
-from _helpers import K8S_ROLES, load_defaults
-from _role_census import role_dirs
+from _helpers import K8S_ROLES
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS, builder_files
+from lib.repo_paths import K3S_HOST_CHECKS_DEFAULTS
 
 import k3s_gates
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "storage.yaml"
-GIB = 1024**3
 
 
 def safe_robustness() -> str:
@@ -51,75 +48,6 @@ def test_the_degraded_rule_skips_the_states_the_k3s_gates_call_safe():
 def rule_expr(alert: str, text: str | None = None) -> str:
     rules = rules_by_name(RULES.read_text() if text is None else text)
     return " ".join(rules[alert]["expr"].split())
-
-
-def role_default(role: str, name: str) -> str:
-    """A role default read as text, so a value that moves into a template fails loudly."""
-    text = (K8S_ROLES / role / "defaults" / "main.yml").read_text()
-    match = re.search(rf"^{name}:\s*(\S+)\s*$", text, re.M)
-    assert match, f"{role} no longer declares {name} as a plain value"
-    return match.group(1)
-
-
-def snapshot_limit_writers(roles_dir: Path = K8S_ROLES) -> set[str]:
-    """The k8s roles whose shipped code names `snapshotMaxSize`, the field a limit is written to.
-
-    The field name, not a patch payload, so a write in another syntax is found too.
-    """
-    return {
-        role.name
-        for role in role_dirs(roles_dir)
-        for path in (
-            *builder_files(role),
-            *role.glob("files/**/*.py"),
-            *role.glob("templates/**/*.j2"),
-        )
-        if "snapshotMaxSize" in path.read_text()
-    }
-
-
-def test_only_the_reconcile_job_writes_a_snapshot_limit():
-    """A role that caps a volume itself would miss the claim list the alerts are held to."""
-    assert snapshot_limit_writers() == {"longhorn-reconcile"}
-
-
-def test_a_second_role_writing_a_snapshot_limit_is_flagged(tmp_path):
-    (tmp_path / "widget" / "files").mkdir(parents=True)
-    (tmp_path / "widget" / "files" / "cap.py").write_text(
-        'BODY = {"spec": {"snapshotMaxSize": "1"}}\n'
-    )
-    assert snapshot_limit_writers(tmp_path) == {"widget"}
-
-
-def capped_claims() -> list[str]:
-    """The claim names the longhorn-reconcile job holds a snapshot limit on."""
-    claims = load_defaults(K8S_ROLES / "longhorn-reconcile")[
-        "longhorn_reconcile_k8s_snapshot_limit_claims"
-    ]
-    return [claim.split("/")[1] for claim in claims]
-
-
-def snapshot_cap_problems(text: str) -> list[str]:
-    capped = capped_claims()
-    # By name, not count: jellyfin's is the one capped claim.
-    assert capped == ["jellyfin-config"], capped
-    problems = [
-        f'{alert}: expr lacks `pvc="{claim}"`'
-        for alert in ("LonghornSnapshotNearCap", "LonghornSnapshotCapUnmonitored")
-        for claim in capped
-        if f'pvc="{claim}"' not in rule_expr(alert, text)
-    ]
-    # The cap is 2 x the PVC size, the smallest Longhorn accepts.
-    size = re.fullmatch(r"(\d+)Gi", role_default("jellyfin", "jellyfin_k8s_size"))
-    assert size, "jellyfin_k8s_size is no longer a plain Gi value"
-    cap = int(size.group(1)) * 2 * GIB
-    if f">= {cap} *" not in rule_expr("LonghornSnapshotNearCap", text):
-        problems.append(f"LonghornSnapshotNearCap: expr lacks `>= {cap} *`")
-    return problems
-
-
-def test_every_capped_volume_is_watched_by_the_snapshot_rules():
-    assert snapshot_cap_problems(RULES.read_text()) == []
 
 
 def disk_floor_problems(text: str) -> list[str]:
@@ -160,23 +88,6 @@ def test_the_longhorn_disk_floor_is_the_host_checks_floor():
             '"healthy"',
             [f'LonghornVolumeDegraded: expr lacks `state!~"{safe_robustness()}"`'],
             id="a-state-dropped-from-the-allow-list",
-        ),
-        pytest.param(
-            snapshot_cap_problems,
-            'pvc="jellyfin-config"',
-            'pvc="other-config"',
-            [
-                'LonghornSnapshotNearCap: expr lacks `pvc="jellyfin-config"`',
-                'LonghornSnapshotCapUnmonitored: expr lacks `pvc="jellyfin-config"`',
-            ],
-            id="a-snapshot-rule-watching-another-claim",
-        ),
-        pytest.param(
-            snapshot_cap_problems,
-            ">= 17179869184 *",
-            ">= 8589934592 *",
-            ["LonghornSnapshotNearCap: expr lacks `>= 17179869184 *`"],
-            id="a-cap-that-is-not-twice-the-claim",
         ),
         # 0.755 keeps `> 0.75` as a substring, so only a numeric comparison catches it.
         pytest.param(

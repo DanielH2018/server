@@ -110,8 +110,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. The runbook says what each word in the summary means and what
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. The runbook says what each word in the summary means and what
                 to do.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
   # The backup check is red for tier-coverage from minute 1, and a second problem class,
@@ -143,8 +143,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for tier-coverage.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. The runbook says what each word in the summary means and what
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. The runbook says what each word in the summary means and what
                 to do.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
       - eval_time: 5m
@@ -162,8 +162,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for tier-coverage.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. The runbook says what each word in the summary means and what
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. The runbook says what each word in the summary means and what
                 to do.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
           - exp_labels:
@@ -178,8 +178,8 @@ tests:
               summary: 'daniel-box: the Longhorn backup check is red for failed-jobs.'
               description: >-
                 longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-                unavailable backup target, a stale or errored backup, a failed job, or a restore
-                drill that is overdue. The runbook says what each word in the summary means and what
+                unavailable backup target, a stale or errored backup, an overdue restore drill or a
+                failed cluster read. The runbook says what each word in the summary means and what
                 to do.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
 
@@ -221,8 +221,7 @@ tests:
               description: >-
                 The newest backup of notes-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -234,12 +233,11 @@ tests:
               volume: old-data
             exp_annotations:
               summary: >-
-                daniel-box: old-data failed its restore test twice; no tested copy is left.
+                daniel-box: old-data failed its restore test twice; no tested copy is listed.
               description: >-
                 The newest backup of old-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -255,8 +253,7 @@ tests:
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -272,8 +269,7 @@ tests:
               description: >-
                 The newest backup of odd-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
       - eval_time: 75m
         alertname: LonghornRestoreTestFailed
@@ -288,12 +284,11 @@ tests:
               volume: old-data
             exp_annotations:
               summary: >-
-                daniel-box: old-data failed its restore test twice; no tested copy is left.
+                daniel-box: old-data failed its restore test twice; no tested copy is listed.
               description: >-
                 The newest backup of old-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -309,8 +304,7 @@ tests:
               description: >-
                 The newest backup of last-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
           - exp_labels:
               check: longhorn-backup-health
@@ -326,8 +320,7 @@ tests:
               description: >-
                 The newest backup of odd-data failed the restore drill and its one retry. A backup store
                 that refuses reads fails good data too, so read the reason first:
-                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the
-                volume passes a test.
+                docs/recovery/longhorn-disaster-recovery.md has the steps. This clears only when the volume passes a test.
               runbook_url: https://docs.daniel-hunter.com/recovery/longhorn-disaster-recovery/#a-volume-failed-its-restore-test-twice
 
   - interval: 1m

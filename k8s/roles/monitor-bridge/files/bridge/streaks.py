@@ -141,7 +141,6 @@ class State:
         first (`checks.b2.check_b2_storage`).
       r2_probe: The R2 usage cache (`checks.r2.check_r2_usage`).
       r2_storage: The storage number that check holds.
-      r2_lock_probe: The R2 etcd lock canary cache (`checks.r2.check_r2_etcd_lock`).
       email_probe: The SMTP backstop cache (`checks.notify.email_backstop`).
       cloudflare_ips_probe: The Cloudflare allowlist drift cache (`checks.cloudflare_ips`).
       healthchecks_probe: The Healthchecks.io console drift cache (`checks.healthchecks`).
@@ -166,7 +165,6 @@ class State:
     b2_storage: tuple[float, CheckResult] | None = None
     r2_probe: ProbeCache = field(default_factory=_never_probed)
     r2_storage: R2Storage = field(default_factory=R2Storage)
-    r2_lock_probe: ProbeCache = field(default_factory=_never_probed)
     email_probe: StampedCache = field(
         default_factory=lambda: {"ts": 0.0, "ok": True, "msg": "not yet probed"}
     )

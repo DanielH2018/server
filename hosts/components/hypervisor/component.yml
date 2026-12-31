@@ -1,4 +1,4 @@
-# The KVM/libvirt host, its fenced `staging` network and the monthly etcd restore drill. CLAUDE.md
+# The KVM/libvirt host, its fenced `staging` network and the weekly etcd restore drill. CLAUDE.md
 # beside this file holds the rules and the autonomous-role contract.
 #
 # What a package cannot ship, `etcd-drill-prepare` makes before each run: the checksum-pinned base
@@ -19,7 +19,6 @@ libvirt:
 files:
   - {src: templates/etcd-restore-drill-vm.sh.j2, dst: /usr/lib/homelab/etcd-restore-drill-vm, mode: "0755"}
   - {src: templates/etcd-drill-prepare.sh.j2, dst: /usr/lib/homelab/etcd-drill-prepare, mode: "0755"}
-  - {shared: etcd_restore_drill.sh, dst: /usr/lib/homelab/etcd-drill/etcd-restore-drill.sh, mode: "0755"}
   - {src: files/etcd-drill-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/etcd-drill-guest-run.sh, mode: "0755"}
   - {src: files/suc_rehearsal.py, dst: /usr/lib/homelab/etcd-drill/suc_rehearsal.py, mode: "0755"}
   - {src: files/suc-rehearsal-guest-run.sh, dst: /usr/lib/homelab/etcd-drill/suc-rehearsal-guest-run.sh, mode: "0755"}
@@ -42,14 +41,15 @@ outputs:
 enable:
   homelab-etcd-restore-drill.timer: {target: timers.target, when: hypervisor_etcd_drill_armed}
 checks:
-  # Clear of every backup window and of Monday's 10:20 list-only drill. The deadline is a 31-day
-  # month plus four days, so one missed drill pages.
+  # Tuesday 15:20 UTC: daytime for the operator, two days after the Sunday reboot and the weekly
+  # backups, and clear of every timer on this host. The deadline is a week plus a day, so one
+  # missed drill pages.
   etcd-restore-drill-vm:
     timer: homelab-etcd-restore-drill.timer
-    on_calendar: "*-*-01 11:20:00"
-    deadline_s: 3024000
+    on_calendar: "Tue *-*-* 15:20:00"
+    deadline_s: 691200
     severity: critical
-    about: The monthly etcd restore drill. Down means a preflight, the fence, the restore or the agent join failed. Read /var/log/etcd-restore-drill.
+    about: The weekly etcd restore drill. Down means a preflight, the fence, the restore or the agent join failed. Read /var/log/etcd-restore-drill.
   etcd-restore-drill-egress-fence:
     timer: homelab-etcd-restore-drill.timer
     about: The etcd drill's fence leg. Down means a leak or an unmeasured range. Read egress-fence.log under /var/log/etcd-restore-drill.

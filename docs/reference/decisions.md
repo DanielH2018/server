@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 12:45 UTC
-generated_sha: 826d5f328f
+generated_at: 2026-12-31 12:51 UTC
+generated_sha: 2b857d35a8
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 826d5f328f
 
 # Decision Notes in the Code
 
-685 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+717 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -112,9 +112,9 @@ generated_sha: 826d5f328f
 | two weekly copies (operator ruling, 2026-12-30). B2 held 5.97 GB of its free 10 with two. The estimate is 6.7 to 7.3 GB with three and 8.0 to 8.6 GB with four, where the 8 GB alert fires. The operator accepts a reach of about two weeks. | `k8s/roles/longhorn-backup/defaults/main.yml` | 2026-12-30 |
 | `true`, as configarr's CronJob does. The image carries a stdlib script and no state, and every bump runs the reconcile once as a gate Job in `longhorn-reconcile-verify`, which fails the revision on a read or a write that errors. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-10-22 |
 | hourly, at minute 17. The interval bounds how long a PVC recreated from `longhorn` sits in the daily group after a deploy that put it on another tier. Minute 17 keeps the run clear of the :00 and :30 marks other jobs share. | `k8s/roles/longhorn-reconcile/defaults/main.yml` | 2026-12-25 |
-| refuse, rather than pick. A claim on both lists has no single desired group, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
+| refuse, rather than pick. A claim on two lists has no single desired tier, and picking one here would hide a wrong `containers_list` entry. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-31 |
 | a volume in a backed-up group as well as `no-backup` keeps the backed-up group alone. `no-backup` runs no RecurringJob, so dropping it stops no backup; keeping it would. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-11-27 |
-| the hourly job sets the limit, and jellyfin has no Job of its own for it (operator, | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-29 |
+| leave it and fail the run at the end (`run`), rather than take the volume out of its backup without a word or stop the other volumes' changes. | `k8s/roles/longhorn-reconcile/files/longhorn_reconcile.py` | 2026-12-31 |
 | `false`. The job is not idempotent under an extra run: every run names its restore `restore-drill-${PVC}` and `cleanup()` deletes that name, so a gate Job beside a scheduled run could tear the other's restore down. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-29 |
 | 4 GiB, raised from 2 GiB, because a 2 GiB cap excluded a backed-up volume, valheim-config. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
 | 2700s, raised from 1800s with the cap above. To raise it further, raise longhorn_restore_drill_deadline_seconds with it, or the Job dies before the restore times out. | `k8s/roles/longhorn-restore-drill/defaults/main.yml` | 2026-12-25 |
@@ -177,7 +177,13 @@ generated_sha: 826d5f328f
 | this map has no folder-level prune, and that is deliberate. The role's Flux Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | the 30d time cap binds, and the size cap is the safety net; read (time() - prometheus_tsdb_lowest_timestamp_seconds)/86400 before any retention claim. | `k8s/roles/observability/defaults/main.yml` | 2026-12-23 |
 | `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
+| `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
+| `service` names the thing checked, not the bridge that evaluates it, so a page points the operator at the broken component. Only MonitorBridgeDown and BridgeCheckStale keep `service: monitor-bridge`, because the bridge itself is what they report on. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-25 |
 | the alert fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-31 |
+| the alert fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-31 |
+| the alert fires only once auto-renew is overdue. Cloudflare Registrar first tries to renew about 30 days before expiry, so a renewed domain never reaches 25 days. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-31 |
+| `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
+| `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
 | `unless on() (up{job="node"} == 0)` keys on the job, so a dead exporter on any one host holds this alert. ScrapeTargetDown still names that target. `for: 10m` keeps the weekly reboot's two-minute dip from paging. | `k8s/roles/observability/files/rules/bridge-exporter.yaml` | 2026-12-29 |
 | cAdvisor metrics are never pinned to an `origin`. The kubernetes-cadvisor job sets none, so an origin-pinned query selects the empty vector and every rule built on it reads green. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-25 |
 | floor 20 pods, from measurement rather than intuition. The vector holds about 70, so a deploy draining pods cannot reach 20, while a broken selector lands at 0. | `k8s/roles/observability/files/rules/container-checks.yaml` | 2026-12-31 |
@@ -192,10 +198,22 @@ generated_sha: 826d5f328f
 | the airflow probe has its own rule, because the generic pair holds 2m and the scheduler restarts with the weekly reboot, which `for: 10m` rides out. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-25 |
 | no 2-minute alert for daniel-pi0's own scrape. A Pi that stays down pages through ScrapeTargetDown{job="node-pi"} in scrape-targets.yaml. | `k8s/roles/observability/files/rules/extra-probes.yaml` | 2026-12-27 |
 | no host package lists these checks, and HostCheckOverdue alone pages a stale verdict. A listed check pages once its file is gone, which would page on every deliberate disable and on every host before `chezmoi apply` installs a unit. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| no host package lists these checks, and HostCheckOverdue alone pages a stale verdict. A listed check pages once its file is gone, which would page on every deliberate disable and on every host before `chezmoi apply` installs a unit. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| no host package lists these checks, and HostCheckOverdue alone pages a stale verdict. A listed check pages once its file is gone, which would page on every deliberate disable and on every host before `chezmoi apply` installs a unit. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| every verdict 0 that is not exit 3 pages critical, including one with no exit status, because an unknown failure of the credential detector must page. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| every verdict 0 that is not exit 3 pages critical, including one with no exit status, because an unknown failure of the credential detector must page. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
 | every verdict 0 that is not exit 3 pages critical, including one with no exit status, because an unknown failure of the credential detector must page. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
 | a failed scan holds until someone reviews it by hand, so each of these two rules carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds by no design, so CheckNotReporting still escalates. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| a failed scan holds until someone reviews it by hand, so each of these two rules carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds by no design, so CheckNotReporting still escalates. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| a failed scan holds until someone reviews it by hand, so each of these two rules carries escalate: "false" and Alertmanager repeats it daily. A scan that stops running holds by no design, so CheckNotReporting still escalates. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| one page per fault. A poll that fails is a SystemdUnitsFailed, which inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-30 |
+| one page per fault. A poll that fails is a SystemdUnitsFailed, which inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-30 |
 | one page per fault. A poll that fails is a SystemdUnitsFailed, which inhibits this rule. `for: 7m` lets that source fire first at every phase of the 5-minute systemd-units check, where `for: 5m` could page twice. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-30 |
 | only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| only a later run clears this alert, and a quiet week opens none, so it carries escalate: "false" and Alertmanager repeats it daily. A triage drill clears it on demand. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
+| `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
 | `service` names the thing checked, not the host that runs the check: the GitHub verdicts are about the repository's settings and the Renovate ones about an app on it. CheckNotReporting names the host, whose timer is at fault when a check stops reporting. | `k8s/roles/observability/files/rules/host-checks.yaml` | 2026-12-29 |
 | a Claude Code process running as a retired uid never pages. An alert on it fired almost all the time and masked real memory pages. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
 | over 90% of /, /boot or /boot/efi, the bridge's value kept as is. | `k8s/roles/observability/files/rules/hosts.yaml` | 2026-12-29 |
@@ -224,17 +242,34 @@ generated_sha: 826d5f328f
 | 3000 sits between ordinary churn, which tops out near 1020 an hour, and the smallest genuine burst, 6261. | `k8s/roles/observability/files/rules/log-pipeline.yaml` | 2026-12-27 |
 | service is the deploy tag of the role that deploys the target, with `k3s`, `daniel-pi0` and `exportarr` where no single role does. The blackbox jobs carry `blackbox-exporter`, because a failed scrape of one says nothing about the probed service. | `k8s/roles/observability/files/rules/scrape-targets.yaml` | 2026-12-27 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle streak kept as is, to ride out a drain or reboot. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | 85%, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| 85%, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| 85%, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | a floor of 32 claims, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| a floor of 32 claims, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| a floor of 32 claims, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the bridge's 3-cycle claim-census streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
-| page at 0.9 of the cap, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
-| `for: 15m`, the bridge's 3-cycle snapshot-cap streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
-| `for: 15m`, the bridge's 3-cycle snapshot-cap streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle claim-census streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the bridge's 3-cycle claim-census streak kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the 3-cycle streak of the other Longhorn rows. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 15m`, the 3-cycle streak of the other Longhorn rows. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 15m`, the 3-cycle streak of the other Longhorn rows. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 1m`, two scrapes, shorter than the bridge's cycle: a remount lasts 2 to 6 minutes, so a 5m hold would miss the shorter ones. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 1m`, two scrapes, shorter than the bridge's cycle: a remount lasts 2 to 6 minutes, so a 5m hold would miss the shorter ones. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 1m`, two scrapes, shorter than the bridge's cycle: a remount lasts 2 to 6 minutes, so a 5m hold would miss the shorter ones. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
+| `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
 | 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
@@ -360,8 +395,8 @@ generated_sha: 826d5f328f
 | transient domain (`virsh create`), never `virsh define`. A transient domain vanishes when it is destroyed, and every exit deletes its disk, so no restored etcd database, token copy or R2 credential outlives the run. | `hosts/components/hypervisor/defaults/main.yml` | 2026-12-25 |
 | the kubernetes Service, not an app's ClusterIP. A target proves the fence only if daniel-server's host leg reaches it, and an app's Service can sit behind a NetworkPolicy that refuses the host. No NetworkPolicy reaches the API server, and the address never moves. | `hosts/components/hypervisor/defaults/main.yml` | 2026-12-02 |
 | pin the checksum even though `current` rotates, so a guest is never built from an image nobody reviewed. A host with no copy fails here once upstream rotates: re-pin it then. | `hosts/components/hypervisor/templates/etcd-drill-prepare.sh.j2` | 2026-11-07 |
-| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the MONTHLY drill run", and a rehearsal that refreshed them would hide a month the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
-| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a month of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
+| a rehearsal writes no textfile verdict and no stamp. Both verdicts and the stamp answer "did the WEEKLY drill run", and a rehearsal that refreshed them would hide a week the timer skipped. Its syslog lines carry their own tag for the same reason. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
+| a leak aborts the run before any credential is staged; a target that answers from NEITHER side is reported and not fatal, because losing a week of restore-drill coverage to a ClusterIP that moved is the worse trade. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-09-30 |
 | the fence verdict is a check of its own, etcd-restore-drill-egress-fence, which the EtcdRestoreDrillEgressFence* rules read. An unproven range leaves the drill PASSING, so the drill's own verdict would alert nobody. | `hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2` | 2026-11-01 |
 | a libvirt nwfilter, not a ufw `route deny` and not a FORWARD hook script. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
 | drop one destination, do not allowlist. | `hosts/components/hypervisor/templates/staging-nwfilter.xml.j2` | 2026-08-28 |
@@ -373,7 +408,6 @@ generated_sha: 826d5f328f
 | any warning, any suspect file and any possible rootkit pushes DOWN, because the allowlist in /etc/rkhunter.conf.local leaves a healthy week with no warnings, and homelab-rkhunter-propupd.service rebaselines after package upgrades. | `hosts/components/integrity-scans/templates/rkhunter-check.sh.j2` | 2026-12-25 |
 | the wifi fallback reaches /etc/netplan through a copy, never an output's symlink. `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link down at the next boot. | `hosts/components/k3s-agent/component.yml` | 2026-12-25 |
 | on daniel-server user.slice counts. The Claude sessions there compete with pods for memory. | `hosts/components/k3s-agent/component.yml` | 2026-12-25 |
-| `--list-only`, weekly, and NOT the full restore. The full drill cannot pass beside a live k3s, and each failed run keeps a scratch dir that holds a restored database and the cluster token. | `hosts/components/k3s-host-checks/defaults/main.yml` | 2026-12-25 |
 | a kubectl fetch that fails is a DOWN with a reason, not an empty result, because an empty result makes an API-server timeout or RBAC drift read as a healthy backup plane. | `hosts/components/k3s-host-checks/files/longhorn_backup_health.py` | 2026-12-25 |
 | a failed list, or a list that lacks a target, is a rank-1 problem and never a | `hosts/components/k3s-host-checks/files/longhorn_backup_health.py` | 2026-10-22 |
 | a host cron, not a monitor-bridge check (#3287). This script's hc-ping is the backup plane's off-site channel, and it still reports during a monitor-bridge outage. | `hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2` | 2026-12-25 |
@@ -404,7 +438,6 @@ generated_sha: 826d5f328f
 
 | Marker | File | Decided |
 |---|---|---|
-| the weekly drill's unit writes its own verdict, `etcd-restore-drill-list-only`, and monitor-bridge reads nothing here, because a check runs where its source is. | `scripts/backup/etcd_restore_drill.sh` | 2026-12-25 |
 | the nearest finished descendant's verdict stands in for a merge commit GitHub never ran CI for, because its run tested a tree that contains every change in the merge commit, and the alternative is a landing no re-run converges. | `scripts/deploy_tools/await_ci.py` | 2026-12-25 |
 | the pin is the digest the build names, not the one its tag serves, because a tag can move after the push. A docker driver that names the config digest fails the read-back. | `scripts/deploy_tools/ci_images.py` | 2026-12-22 |
 | a tag the base also names is never built here, even when no bundle records it yet. That tag is the base's to build, so a broken context on master cannot turn every other pull request red. | `scripts/deploy_tools/ci_images.py` | 2026-12-22 |
@@ -555,7 +588,6 @@ generated_sha: 826d5f328f
 | trust the pod network, where Traefik runs, and no wider range, because Traefik's pod | `scripts/renderer/builders/servarr.py` | 2026-12-25 |
 | size this cap against the CFS quota per PERIOD, never against the average rate, because the sidecar does all its work in one burst per scrape, which a small per-period quota throttles. | `scripts/renderer/builders/servarr.py` | 2026-12-25 |
 | both pods read qbittorrent's account Secret, not a copy, because both devices sit | `scripts/renderer/builders/wireguard.py` | 2026-12-25 |
-| this gate FAILS OPEN, as a gate in front of every snapshot role must never turn a bad read into a fleet-wide deploy stop. `"0"`, an absent field and a failed read all mean no cap. | `scripts/renderer/job_files/flux_snapshot.py` | 2026-12-25 |
 | W is this alone, by the operator, with no rule's `for:` in it. The accepted cost: a fault that starts after W pages but does not stop the deploy ([A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). | `scripts/renderer/job_files/flux_soak.py` | 2026-12-26 |
 | past W the soak waits only while a gated alert is pending, by the operator. The accepted cost is the one at SCRAPE_AND_EVAL_SECONDS ([A Deploy Waits for Healthy Pods](../adr/0012-zero-downtime-deploys-gate-on-rollout-and-restarts.md)). | `scripts/renderer/job_files/flux_soak.py` | 2026-12-24 |
 | `flux_prune` reaches `<tag>` alone, and `<tag>-deferred` keeps `prune: true`, because a sync object the render drops must leave the cluster, and `flux-deferred` holds no CRD. | `scripts/renderer/renderer_lib/bundle.py` | 2026-10-23 |

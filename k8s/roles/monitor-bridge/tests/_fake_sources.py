@@ -110,13 +110,6 @@ class FakeSources(Sources):
             "JsonValue", self._answer("post_json", url, payload, headers=headers)
         )
 
-    def send(
-        self, method: str, url: str, headers: dict[str, str], body: bytes | None = None
-    ) -> bytes:
-        return cast(
-            "bytes", self._answer("send", method, url, headers=headers, body=body)
-        )
-
 
 class FakeExport:
     """A `CheckExposition` stand-in that records each verdict `run_once` exports.

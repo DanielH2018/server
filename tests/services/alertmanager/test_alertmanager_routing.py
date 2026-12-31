@@ -212,8 +212,6 @@ ROUTED = [
             "EtcdDBNearQuota/etcd",
             "KubeletCSIMountReadOnly/longhorn",
             "LonghornDiskOverSchedulingFloor/longhorn",
-            "LonghornSnapshotCapUnmonitored/longhorn",
-            "LonghornSnapshotNearCap/longhorn",
             "LonghornVolumeDegraded/longhorn",
             "LonghornVolumesMissing/longhorn",
             "PVCCoverageShortfall/longhorn",

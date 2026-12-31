@@ -1,6 +1,6 @@
 # `hosts/components/hypervisor` — KVM/libvirt on daniel-server
 
-Makes daniel-server able to run VMs. What it runs is the monthly etcd restore drill's two
+Makes daniel-server able to run VMs. What it runs is the weekly etcd restore drill's two
 throwaway guests, plus the network and egress fence they attach to.
 
 This file holds the rules.
@@ -92,9 +92,9 @@ ENFORCED by `tests/staging/test_staging_egress_fence.py`, which holds the filter
 shape, and by `tests/staging/test_staging_egress_fence_fires.py`, which runs the leg
 against stub dials — one test per verdict.
 
-## Autonomous-role contract (the monthly drill creates and destroys a guest)
+## Autonomous-role contract (the weekly drill creates and destroys a guest)
 
-One timer here changes state: `homelab-etcd-restore-drill.timer`, the monthly root job that runs
+One timer here changes state: `homelab-etcd-restore-drill.timer`, the weekly root job that runs
 the FULL etcd restore drill (`docs/recovery/k3s-etcd-restore.md` says what it proves) in the
 guests this host builds. `etcd-drill-prepare` prepares the drill guest, `etcd-drill`, whose
 seed the agent guest `etcd-drill-agent` shares. Both are **transient, never defined**, so no
@@ -102,7 +102,7 @@ restored etcd database, token copy or R2 credential outlives a run. Their host k
 not accepted on first connect.
 
 - **Scope / exclusions:** `virsh create` both guests from disks converted from the base image,
-  run `scripts/backup/etcd_restore_drill.sh` in the drill guest against the newest off-box
+  run `files/etcd-drill-guest-run.sh` in the drill guest against the newest off-box
   snapshot in R2, and join the agent guest to its scratch server under a node name the snapshot
   does not hold. Then `virsh destroy` both guests and delete the disks. **Never** `virsh
   define`, never the live cluster, and never the name `daniel-server` for the agent: its

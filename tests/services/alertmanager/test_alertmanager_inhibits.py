@@ -1,7 +1,7 @@
 """One outage pages once: each inhibit holds the duplicate of its source alert, and nothing else.
 
-- `B2Unreachable` holds the two classes of `LonghornBackupHealthFailed` that a B2 refusal turns
-  red, `errored-backups` and `failed-jobs`. Its other classes still page.
+- `B2Unreachable` holds the class of `LonghornBackupHealthFailed` that a B2 refusal turns red,
+  `errored-backups`. Its other classes still page.
 - A failed `homelab-claude-triage-poll.service` is a `SystemdUnitsFailed`, which holds
   `ClaudeTriagePollNotReporting` on the same origin. A stopped timer fails no unit, so the
   staleness alert still pages it.
@@ -101,13 +101,12 @@ POLL_STALE = fired(
 )
 HELD = {
     "b2-errored-backups": (B2, backup_red("errored-backups")),
-    "b2-failed-jobs": (B2, backup_red("failed-jobs")),
     "poll-failure": (unit_failed(POLL_UNIT), POLL_STALE),
 }
 STILL_PAGES = {
     **{
         f"b2-not-{detail}": (B2, backup_red(detail))
-        for detail in ("targets", "freshness", "restore-drill")
+        for detail in ("targets", "tier-coverage", "restore-drill")
     },
     "another-unit-failed": (
         unit_failed("homelab-claude-memory-sync.service"),

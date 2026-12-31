@@ -135,12 +135,12 @@ groups:
             }}.
           description: >-
             longhorn_backup_health.py on daniel-box reported a failing backup-plane check: an
-            unavailable backup target, a stale or errored backup, a failed job, or a restore drill
-            that is overdue. The runbook says what each word in the summary means and what to do.
+            unavailable backup target, a stale or errored backup, an overdue restore drill or a
+            failed cluster read. The runbook says what each word in the summary means and what to do.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#longhornbackuphealthfailed
       # One series, so one alert, per volume that failed its restore test and the retry. The
       # series ends only when that volume passes a test. The value is whole days until the last
-      # copy that passed a test is deleted: 0 when none is left, -1 when the run could not tell.
+      # copy that passed a test is deleted: 0 when none is listed, -1 when the run could not tell.
       # hosts: {component: k3s-host-checks}
       - alert: LonghornRestoreTestFailed
         expr: homelab_restore_failed_days_left{check="longhorn-backup-health",origin="daniel-box"}
@@ -154,7 +154,7 @@ groups:
           summary: >-
             daniel-box: {{ $labels.volume }} failed its restore test twice{{ if gt $value 0.0 }};
             its last good copy is deleted in about {{ $value }} day{{ if gt $value 1.0 }}s{{ end
-            }}{{ else if eq $value 0.0 }}; no tested copy is left{{ end }}.
+            }}{{ else if eq $value 0.0 }}; no tested copy is listed{{ end }}.
           description: >-
             The newest backup of {{ $labels.volume }} failed the restore drill and its one retry.
             A backup store that refuses reads fails good data too, so read the reason first:

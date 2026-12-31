@@ -194,11 +194,3 @@ def stamp_order(stamp: str) -> tuple[bool, float, str]:
     """
     epoch = rfc3339_to_epoch(stamp)
     return (epoch is not None, epoch or 0.0, stamp)
-
-
-def newest(backups: list[Backup]) -> Backup | None:
-    """The backup with the latest `created` time, or None when none carries a stamp."""
-    stamped = [b for b in backups if b.created.strip()]
-    if not stamped:
-        return None
-    return max(stamped, key=lambda b: stamp_order(b.created))
