@@ -1,5 +1,5 @@
 {
-  "receiver": "discord-warnings",
+  "receiver": "warning",
   "status": "firing",
   "groupLabels": {"severity": "warning"},
   "commonLabels": {"severity": "warning"},

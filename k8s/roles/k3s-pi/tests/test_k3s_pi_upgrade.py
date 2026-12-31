@@ -19,7 +19,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import role_defaults
 from lib.proc_testing import fake_bin, run, write_exec
-from lib.repo_paths import SYSTEM_UPGRADE_DEFAULTS
 from lib.tag_kinds import VERIFY
 from renderer.renderer_lib.bundle import flux_files
 
@@ -147,13 +146,12 @@ def test_the_plan_selects_the_pi_alone_and_an_empty_node_list_pauses_it(tmp_path
     assert hostnames(_spec()) == ["daniel-pi5"]
 
     def empty_the_list(role: Path) -> None:
-        servers = role.parent / SERVERS / "defaults"
-        servers.mkdir(parents=True)
-        text = SYSTEM_UPGRADE_DEFAULTS.read_text()
+        defaults = role.parent / SERVERS / "defaults" / "main.yml"
+        text = defaults.read_text()
         emptied = re.sub(
             r"^system_upgrade_nodes: .*$", "system_upgrade_nodes: []", text, flags=re.M
         )
-        (servers / "main.yml").write_text(emptied)
+        defaults.write_text(emptied)
 
     [paused] = manifest_docs(render_role_copy(tmp_path, TAG, empty_the_list).files)
     assert hostnames(paused["spec"]) == ["no-node-selected"]

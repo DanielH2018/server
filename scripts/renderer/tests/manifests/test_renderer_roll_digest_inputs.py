@@ -1,81 +1,58 @@
-"""A Job that carries a roll digest is renamed by every ConfigMap and Secret the pod names.
+"""A Job that carries `roll_digest8` is renamed by every change that rolls its role's pod.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_roll_digest_inputs.py
 """
 
-import ast
+from pathlib import Path
 
 import pytest
-from _k8s_render import rendered_role_docs
+from _helpers import rotate_secret
+from _role_copy import manifest_docs, render_role_copy
 
-from lib.k8s_roles import K8S_ROLES
-from lib.repo_paths import BUILDER_FILE
-from renderer.renderer_lib.restart import pod_references
+from lib.tag_kinds import PRECHECK, VERIFY
 
-# The cluster's own ConfigMap, which no render emits.
-CLUSTER_OWNED = {("ConfigMap", "kube-root-ca.crt")}
 
-# Each role's Deployment count, the builder function that computes its digest, and each file
-# holding an input the pods name, mapped to the text by which that function reads it.
-ROLES = {
-    "crowdsec": (
-        1,
-        "verify",
-        {
-            "config-secret.yaml": 'docs["config-secret.yaml"]',
-            "home-ips-configmap.yaml": 'docs["home-ips-configmap.yaml"]',
-            "jobs-configmap.yaml": 'docs["jobs-configmap.yaml"]',
-        },
-    ),
-    "pihole": (
-        2,
-        "verify",
-        {
-            "configmap.yaml": 'docs["configmap.yaml"]',
-            "secret.yaml": 'docs["secret.yaml"]',
-        },
-    ),
-    "qbittorrent": (
-        1,
-        "roll_digest8",
-        {
-            "configmap-netns-reset.yaml": "netns_reset(ctx)",
-            "mullvad-account-secret.yaml": "POD_SECRETS,",
-            "secret.yaml": "POD_SECRETS,",
-        },
-    ),
+def _rotate(key: str):
+    return lambda role: rotate_secret(role.parents[2], key)
+
+
+def _append(name: str):
+    def edit(role: Path) -> None:
+        path = role / name
+        path.write_text(path.read_text() + "\n# edited\n")
+
+    return edit
+
+
+# A moved key in each role's Secrets, and an edited ConfigMap where its pod mounts one.
+CHANGES = {
+    "crowdsec-key": ("crowdsec", _rotate("crowdsec_k8s_agent_password")),
+    "crowdsec-configmap": ("crowdsec", _append("files/home_allowlist.py")),
+    "pihole-key": ("pihole", _rotate("pihole_password")),
+    "pihole-configmap": ("pihole", _append("templates/config/pihole-dnsmasq.conf.j2")),
+    "qbittorrent-key": ("qbittorrent", _rotate("wireguard_interface_private_key")),
+    "qbittorrent-configmap": ("qbittorrent", _append("files/netns-reset.sh")),
+    "sonarr-key": ("sonarr", _rotate("sonarr_api_key")),
+    "lidarr-key": ("lidarr", _rotate("lidarr_api_key")),
 }
 
 
-def _definition(source: str, name: str) -> ast.stmt:
-    (node,) = [
-        node
-        for node in ast.parse(source).body
-        if getattr(node, "name", None) == name
-        or isinstance(node, ast.Assign)
-        and [t.id for t in node.targets if isinstance(t, ast.Name)] == [name]
-    ]
-    return node
+def _job_names(tree: Path, role: str, edit=None) -> set[str]:
+    kinds = render_role_copy(tree, role, edit).kinds
+    return {
+        doc["metadata"]["name"]
+        for kind in (PRECHECK, VERIFY)
+        for doc in manifest_docs(kinds.get(kind, {}))
+        if doc["kind"] == "Job"
+    }
 
 
-@pytest.mark.parametrize("role", ROLES)
-def test_every_input_a_pod_names_is_one_its_roll_digest_reads(role):
-    """An input the pod gains moves `checksum/restart`, so the digest must read it too."""
-    pods, function, inputs = ROLES[role]
-    docs = [(name, doc) for _, name, doc in rendered_role_docs(role)]
-    deployments = [doc for _, doc in docs if doc["kind"] == "Deployment"]
-    assert len(deployments) == pods
-    refs = {
-        ref for doc in deployments for ref in pod_references(doc["spec"]["template"])
-    } - CLUSTER_OWNED
-    files = {(doc["kind"], doc["metadata"]["name"]): name for name, doc in docs}
-    assert {files[ref] for ref in refs} == set(inputs)
-    source = (K8S_ROLES / role / BUILDER_FILE).read_text()
-    digest = ast.get_source_segment(source, _definition(source, function))
-    assert digest
-    assert {name for name, read in inputs.items() if read not in digest} == set()
-    if role == "qbittorrent":
-        declared = _definition(source, "POD_SECRETS")
-        assert isinstance(declared, ast.Assign)
-        named = {name for kind, name in refs if kind == "Secret"}
-        assert named == set(ast.literal_eval(declared.value))
+@pytest.mark.parametrize("case", CHANGES)
+def test_a_change_that_rolls_the_pod_renames_every_job(case, tmp_path):
+    """Each rolls the pod through `checksum/restart` and leaves the Deployment's text alone."""
+    role, edit = CHANGES[case]
+    before = _job_names(tmp_path / "a", role)
+    after = _job_names(tmp_path / "b", role, edit)
+    assert before
+    assert len(after) == len(before)
+    assert before.isdisjoint(after)

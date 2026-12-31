@@ -290,7 +290,7 @@ A dated secret is one on a tier with a reminder. `internal` and `ignore` have no
 | `authelia_secret`, `authelia_oidc_hmac_secret`, `authelia_oidc_rsa_key_content`, `calendar_1`, `calendar_2` | [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) |
 | `homelab_mcp_token`, `livesync_db_password`, `livesync_sync_token` | A new random value, land it, then set it on every client that [`assisted`](#assisted-app-issued-regenerate-in-the-app-then-update-sops) names |
 | `calendar_4` | The address of the gist that holds the Obsidian calendar. Store the new address and land it |
-| `claude_ha_token`, `monitor_bridge_ha_token`, `prometheus_ha_token` | A new long-lived token in Home Assistant under the same user, which [Host bring-up](../recovery/host-bring-up.md) names. Land it, then delete the old token |
+| `claude_ha_token`, `monitor_bridge_ha_token`, `prometheus_ha_token` | A new long-lived token in Home Assistant under the same user, which [After the First Deploy](../recovery/after-the-first-deploy.md#onboard-home-assistant-and-mint-its-three-tokens) names. Land it, then delete the old token |
 | `airflow_github_token` | A new fine-grained token with the access that `k8s/roles/airflow/CLAUDE.md` lists. Land it, then delete the old token |
 | `monitor_bridge_deploy_pipeline_github_token`, `homelab_builder_github_token`, `cloudflare_dns_token`, `karakeep_anthropic_api_key`, `discord_alert_webhook`, `monitor_discord_webhook_url` | [`external`](#external-provider-consoles-audit-only) |
 | `renovate_agent_gh_token`, `renovate_agent_gh_read_token`, `renovate_agent_claude_oauth_token` | [The Renovate agent's arming checklist](../repo/renovate/renovate-agent-bounds-and-digest.md#arming-it) |
@@ -363,13 +363,12 @@ Examples:
   - n8n holds no copy of a SOPS key. A credential added to n8n that copies a SOPS key gets an
     `OUTSIDE_THE_TREE` row.
 - `k3s_readonly_token`: the token of the cluster's read-only ServiceAccount
-  (`homelab-readonly` in `kube-system`), which `homelab-k3s-restart` loads to read the API and
-  `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
+  (`homelab-readonly` in `kube-system`), which `homelab-k3s-kubeconfig` writes into the read-only `~/.kube/config` on daniel-box and
   daniel-server. It is non-expiring, so rotating it means deleting the ServiceAccount's token
   Secret and reading the
   recreated value with `sudo k3s kubectl -n kube-system get secret homelab-readonly-token -o
   jsonpath='{.data.token}' | base64 -d`, which is **operator-only**. Then store the new value
-  with `secret.py set k3s_readonly_token` and commit it with the registry. `homelab-k3s-restart` reads the credential at its next window. On each node,
+  with `secret.py set k3s_readonly_token` and commit it with the registry. On each node,
   reconcile restarts `homelab-k3s-kubeconfig` when the package lands, because the unit is a
   dependent of the `k3s/readonly-token` output. Plain `kubectl` and the backup-health reader
   get 401 between the deletion and that restart.

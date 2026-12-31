@@ -33,7 +33,7 @@ failed for the same reason on the same tip as the run before it; 1 on a new fail
 `OnFailure=homelab-alert@homelab-builder.service` pages once. As a script, a new failure runs
 once more a minute later, and the exit is 1 only when that run fails too.
 
-Run: uv run --no-project --python <host_python_version> host_package_builder.py
+Run: /usr/bin/python3 host_package_builder.py
 `--help` prints this text and exits 0.
 """
 
@@ -175,7 +175,6 @@ class Builder(RolloutGate):
     release_path: Path = Path(RELEASE)
     state_dir: Path = Path(STATE_DIR)
     clone_url: str | None = None
-    python: str = field(default_factory=lambda: os.environ.get("HOMELAB_PYTHON", ""))
     uv: str = field(default_factory=lambda: os.environ.get("HOMELAB_UV", "uv"))
     nfpm: str = field(default_factory=lambda: os.environ.get("HOMELAB_NFPM", "nfpm"))
     run: Callable[..., Any] = subprocess.run
@@ -408,7 +407,7 @@ class Builder(RolloutGate):
     def render(self, tree: Path, out: Path) -> None:
         # The tree's own pin, never the unit's: a unit carrying a new pin ships in a package only
         # this render builds.
-        python = render_python(tree, self.python, self.uv, self.run)
+        python = render_python(tree, self.uv, self.run)
         proc = self.run(
             [
                 self.uv,

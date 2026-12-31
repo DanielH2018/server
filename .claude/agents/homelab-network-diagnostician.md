@@ -73,9 +73,8 @@ files or deploy. You are read-only.
 - `dig +short <host>` / `getent hosts <host>` — confirm which side of split-horizon resolved.
 - `rootq ufw` / `rootq nft` on the node you run on, or `ssh daniel-server rootq ufw` from
   daniel-box — the firewall path on a cluster node, through the read-only root reader
-  (`docs/claude/claude-tooling.md`). A session running as the `claude` agent user runs
-  `rootq-socket ufw` instead. The Pi has no rootq, so its firewall rules have no read
-  path: name that check in the report.
+  (`docs/claude/claude-tooling.md`). A session running as the `claude` agent user has no rootq,
+  and the Pi has none either. In both cases, name that check in the report.
 
 ## Method
 

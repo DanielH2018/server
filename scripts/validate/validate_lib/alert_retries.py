@@ -46,12 +46,11 @@ CONFIRMED: dict[str, str] = {
     "ArrAutoBlockFailing": "The autofix cycle runs again every 5 minutes, inside the 15-minute wait.",
     "ArrQueueNeedsReview": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
     "AutheliaRepeatedWrongCodes": "Counts three refused codes.",
-    "CAdvisorCoverageShortfall": "`for: 10m`; the ranges are of the counters it censuses.",
     "CheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
-    "CheckNotReporting": "A check's deadline is longer than three of its runs.",
+    "CheckNotReporting": "`for: 15m` on the critical copy; the 15-minute wait on the warning copy.",
     "ClaudeTranscriptScanCouldNotRun": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "CloudflareDdnsUpdateFailing": "Counts more than one failed update in three cycles.",
-    "ConfigarrSyncLoggedError": "Counts two pods, and a failed sync's Job runs a second.",
+    "ConfigarrSyncLoggedError": "Needs a bad sync on two days in a row.",
     "ConfigarrSyncFailed": "The Job runs a second pod, whose success clears the alert inside its `for: 10m`.",
     "CronJobNeverScheduled": "`for: 5m`; the range only keeps a job that was suspended quiet.",
     "CrowdSecHomeAllowlistFailed": "The crowdsec-jobs sidecar runs a failed job again before it exports.",
@@ -59,6 +58,7 @@ CONFIRMED: dict[str, str] = {
     "GitHubInteractionLimitNotArmed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "GitHubRulesetDrift": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "HostLogErrors": "Counts more than three lines, which one failure does not reach.",
+    "K3sServerDown": "Counts more than five failed scrapes in 10 minutes.",
     "K3sUpgradeJobFailed": "The Job retries its pod up to its backoff limit before it reads Failed.",
     "K8sContainerCrashLooping": "Counts more than three restarts.",
     "KarakeepTaggingFailing": "Counts more than eight failed attempts, which takes three bookmarks.",
@@ -66,12 +66,12 @@ CONFIRMED: dict[str, str] = {
     "LogShipperDroppingEntries": "Counts more than 3000 entries, and the shipper retries each batch.",
     "LokiDiscardingEntries": "Counts more than 3000 entries.",
     "LokiRulerNotificationsFailing": "Counts two failed sends.",
-    "LongMuteLineRefused": "The bridge posts again every 5 minutes, inside the 15-minute wait.",
     "LonghornBackupHealthFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "LonghornRestoreTestFailed": "The drill retries a failed volume, and the check reads twice on its host.",
     "OtelSavingsRollupFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "OtelSweepWatchFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
     "PromotionStalled": "`for: 5m`; the range only keeps it quiet after the reboot window.",
+    "PublicAddressUnreachable": "Needs 30 minutes with no visit, six of Uptime Robot's checks, and then `for: 10m`.",
     "RenovateLookupsFailing": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "RenovateStopped": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "RetentionSweepFailed": "The user unit runs a second time before `unit-verdict` (dotfiles) writes a failure.",
@@ -87,7 +87,6 @@ CONFIRMED: dict[str, str] = {
 SINGLE_READING: dict[str, str] = {
     "ClaudeCgroupMemoryEvent": "The kernel hit the memory limit; it does not take that back.",
     "ClaudeTranscriptScanFailed": "A found credential has to be rotated whatever a second scan says.",
-    "ContainerOOMKilled": "The kernel killed a process.",
     "DomainRegistrationExpiring": "A date from the registry's record. A failed lookup exports none.",
     "HomeAssistantBannedAnAddress": "One ban is the event.",
     "HostAccessRulesChanged": "One change of the sudo or ssh rules is the event.",
@@ -95,15 +94,16 @@ SINGLE_READING: dict[str, str] = {
     "HostLoginWithUnknownKey": "One login is the event.",
     "HostOutOfMemoryKill": "The kernel killed a process.",
     "HostReconcileFailed": "A failed reconcile holds the host's updates until something clears it.",
-    "K3sConfigRestartFailed": "A second restart attempt could take the control plane down again.",
     "KubernetesCredentialTaken": "One read of a Secret, or one token, is the event.",
     "KubernetesPodSessionOpened": "One session opened in a pod is the event.",
     "KubernetesRbacChangedOutsideFlux": "One change of permissions is the event.",
     "LonghornReplicasDisagree": "One corrupt replica can spread to the good one.",
     "LonghornVolumeDetachedWhileUnmounting": "One detach can have lost an app's last writes.",
-    "MaintainerrErrorsFound": "Maintainerr logged an error, and its next run can be hours away.",
+    "MaintainerrErrorsFound": "One refused rule run or delete is the event, and the next run can be hours away.",
     "NotesAccessAnswered": "One answer on the consent page is the event.",
     "PiUndervoltage": "The firmware latched a real voltage drop that one scrape alone may catch.",
+    "ProwlarrIndexersFailing": "Counts more than 8000 unavailable minutes of a week's 10080.",
+    "SpeedtestDegraded": "A slow arm takes the maximum over 10h, so at least two results are slow.",
 }
 
 
@@ -146,7 +146,7 @@ def posts_on_one_reading(rule: Mapping, waits: Mapping[str, float]) -> bool:
     expr = str(rule["expr"])
     if _LATCHED.search(expr) or (not held and _VERDICT.search(expr)):
         return True
-    wait = waits.get("discord" if critical else "discord-warnings", 0)
+    wait = waits.get("critical" if critical else "warning", 0)
     return held + wait <= reading_s(expr)
 
 

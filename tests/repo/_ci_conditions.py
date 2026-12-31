@@ -4,7 +4,7 @@ from _helpers import REPO
 from _workflow_rows import CI, jobs, load
 
 CI_WORKFLOW = REPO / CI
-# The draft arm skips every job on a draft PR; `test_ci_skips_draft_prs` says why.
+# The draft arm skips every job on a draft PR; `test_ci_skips_draft_prs_and_runs_when_one_is_marked_ready` says why.
 DRAFT_ARM = "github.event.pull_request.draft != true"
 LABELLED = "contains(github.event.pull_request.labels.*.name, 'landing-batch')"
 SAME_REPO = "github.event.pull_request.head.repo.full_name == github.repository"

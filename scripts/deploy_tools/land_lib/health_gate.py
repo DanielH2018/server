@@ -9,6 +9,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_gate.
 
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -23,6 +24,9 @@ from lib import failing_inputs, snapshot_uv
 # Floor set by the alert plane: up to 90s for a fresh probe sample, a 60s re-read, and a second
 # probe wait, plus render and kubectl reads.
 PROBE_TIMEOUT_S = 300
+# Every probe spends the one request allowance Traefik gives this host, and three at a time stay
+# under it on all but the broadest landings.
+PROBES_AT_ONCE = 3
 
 
 @dataclass(frozen=True)
@@ -150,8 +154,9 @@ def gate(
     """
     lines, counted, failures = [], [], []
     unreadable = False
-    for tag in tags:
-        state, detail, inputs = check_one(tag, tools=tools, cwd=cwd)
+    with ThreadPoolExecutor(PROBES_AT_ONCE) as pool:
+        results = pool.map(lambda tag: check_one(tag, tools=tools, cwd=cwd), tags)
+    for tag, (state, detail, inputs) in zip(tags, results, strict=True):
         counted.append((tag, COUNTED_AS.get(state, state)))
         if state in ("ok", "skipped"):
             continue

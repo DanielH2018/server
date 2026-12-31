@@ -1,11 +1,6 @@
 ---
-# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
-# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
 speedtest_k8s_image: lscr.io/linuxserver/speedtest-tracker:v1.19.0-ls192@sha256:d28fc3e10bd9b888b12f8ca695549c8e1166ff4dec7d4c7b5f036e5481211909
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state: Recreate plus a ReadWriteOnce volume. The speedtest-snapshot Job snapshots that
-# claim before each revision applies, and the data at risk is regenerable speed-test history.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + an RWO PVC, protected by the speedtest-snapshot Job before each revision and an operator revert to it after a failed one. Same shape as sonarr/prowlarr; the data at risk was already regenerable speed-test history"
 k8s_autodeploy_snapshot_pvcs: [speedtest-config]

@@ -25,3 +25,11 @@ def test_no_python_module_without_a_main_guard_reads_as_something_a_person_runs(
     assert not runnable, (
         f"these cannot be run and are not catalogued as libraries: {runnable}"
     )
+
+
+def test_an_import_credits_the_script_it_resolves_to_and_no_namesake():
+    imported = sc.importers(SCRIPTS)
+    assert "networking.py" in imported["route_facts"]
+    assert "secret_rotation.py" not in imported.get("secrets", set()), (
+        "`import secrets as pysecrets` is the stdlib, not scripts/docs/reference/secrets.py"
+    )

@@ -13,11 +13,6 @@ image_builder_builds:
     image_builder_context_files:
       "{{ role_file('files/crowdsec-start.sh') }}": crowdsec-start.sh
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Platform: the in-cluster LAPI + AppSec + decision engine every bouncer (including traefik's
-# middleware) queries. A failed deploy could open or close traffic unpredictably fleet-wide.
-# Also Recreate + PVC (the decision DB) on its own state, which compounds the risk but isn't
-# the primary reason.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — LAPI/AppSec/decision engine every bouncer queries; a failed deploy can open or close traffic unpredictably fleet-wide. COUPLING NOTE for a future promotion: crowdsec-db also holds LAPI machine registrations; a revert past an agent registration leaves that agent's stored password valid but the machine unknown"
 
@@ -26,7 +21,6 @@ crowdsec_k8s_claim: crowdsec-db
 crowdsec_k8s_storage_class: longhorn
 crowdsec_k8s_size: 1Gi
 
-# The claim the renderer emits for this role, which the crowdsec Kustomization applies.
 k8s_claims:
   - name: "{{ crowdsec_k8s_claim }}"
     storage_class: "{{ crowdsec_k8s_storage_class }}"
@@ -53,12 +47,7 @@ crowdsec_k8s_mem_limit: 512Mi
 crowdsec_k8s_cpu_request: 100m
 crowdsec_k8s_mem_request: 128Mi
 
-# The budget of the crowdsec-prepull Kustomization, whose Job pulls the engine pod's images
-# onto k8s_primary_node before the crowdsec Kustomization applies
-# (scripts/renderer/renderer_lib/prepull.py). The Deployment is `Recreate`, so without it the
-# LAPI is down for the whole pull. 600s covers the set down to 1.0 MB/s. The Job has no deadline, so
-# a slower pull costs that revision its verdict, the Job keeps pulling, and Flux applies crowdsec on
-# a later retry.
+# The budget of `crowdsec-prepull`. It covers the engine pod's images down to 1.0 MB/s.
 flux_prepull_timeout: 600s
 
 # Sized at more than twice the peak of the scheduled runs, because an OOM kill takes the whole pod
@@ -81,9 +70,7 @@ crowdsec_k8s_home_ips_deadline_seconds: 240
 # 30 minutes clears it inside the hour after boot
 # (tests/k8s/flux/test_reboot_window_cronjobs_age_out.py); the run's output is in Loki past that.
 crowdsec_k8s_home_ips_job_ttl_seconds: 1800
-# The Job keeps no ownerReference to the CronJob, so `concurrencyPolicy: Forbid` does not keep a
-# scheduled firing off a gate run;
-# an overlap patches the ConfigMap twice with one lookup's values.
+# An overlap with a scheduled run patches the ConfigMap twice with one lookup's values.
 flux_cronjob_gates:
   crowdsec-home-ips:
     kind: mutation

@@ -21,7 +21,7 @@ from typing import Any
 
 from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
-from deploy_tools.land_lib import pr_json, turn
+from deploy_tools.land_lib import pr_json
 from _land_host_fakes import host_fakes
 from _land_pin_fakes import pin_fakes
 from deploy_tools.land_lib.options import Options
@@ -79,9 +79,8 @@ class Fakes:
     gate_snapshot: Path | None = Path("/snap")
     plane: str = ""
     derived: tuple[list[str], str] = field(default_factory=lambda: (["sonarr"], "pr"))
-    # None is the read having failed, which every land_lib reader answers by falling back to its own
-    # tree.
-    declared_at: set[str] | None = None
+    # None is the read having failed.
+    declared_at: set[str] | None = field(default_factory=set)
     is_ancestor_of: dict[str, int] = field(default_factory=dict)
     merge_applied_rc: int = 1
     # `tools.stale_code`: the landing's own modules that lag master; None is git failing.
@@ -125,14 +124,10 @@ class Fakes:
     compare: list[list[str] | Exception] = field(default_factory=lambda: [[]])
     # What `closing_refs`' GraphQL read answers, one entry per call.
     closing_refs: list[dict | Exception] = field(default_factory=lambda: [{}])
-    # What each try for the turn answers; a process is a turn held over that ssh session.
-    turn: list[bool | subprocess.Popen[str] | Exception] = field(
-        default_factory=lambda: [True]
-    )
+    # What each try for the turn answers.
+    turn: list[bool | Exception] = field(default_factory=lambda: [True])
     # The same, for each try for a landing slot.
-    slot: list[bool | subprocess.Popen[str] | Exception] = field(
-        default_factory=lambda: [True]
-    )
+    slot: list[bool | Exception] = field(default_factory=lambda: [True])
     # Whether `tools.in_reboot_window` reads now as inside the reboot's no-promotion window.
     in_window: bool = False
     # The core quota's `(remaining, reset epoch)` as `gh api rate_limit` answers it.
@@ -228,11 +223,12 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
     head = polls[0].get("headRefOid", "") if polls else ""
     views.setdefault("files,headRefOid", [{"files": [], "headRefOid": head}])
     views.setdefault(
-        "files,changedFiles",
+        "files,changedFiles,headRefOid",
         [
             {
                 "files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}],
                 "changedFiles": 1,
+                "headRefOid": "prhead",
             }
         ],
     )
@@ -309,8 +305,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             return _cp(fetch_rc())
         if args == ("rev-parse", "--verify", f"{MERGE_SHA}^1"):
             return _cp(0, FIRST_PARENT + "\n")
-        if args == ("rev-parse", "FETCH_HEAD"):
-            return _cp(0, "prhead\n")
         if args[0] == "ls-tree":
             tree = f.head_tree
             if tree is None:
@@ -390,8 +384,6 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         answer = turn_seq()
         if isinstance(answer, Exception):
             raise answer
-        if isinstance(answer, subprocess.Popen):
-            return turn.SshLock(answer, release_turn)
         return release_turn if answer else None
 
     slot_seq = _seq(f.slot, calls, "try_slot")
@@ -404,18 +396,14 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         def release() -> None:
             calls.append(("release_slot", (), {}))
 
-        if isinstance(answer, subprocess.Popen):
-            return turn.SshLock(answer, release)
         return release if answer else None
 
-    def fresh_landing(
-        primary, argv, turn_fd=None, parent="", pr_lock=None, on_start=lambda: None
-    ):
+    def fresh_landing(primary, argv, turn_fd=None, parent="", on_start=lambda: None):
         calls.append(
             (
                 "fresh_landing",
                 (primary, argv),
-                {"turn_fd": turn_fd, "parent": parent, "pr_lock": pr_lock},
+                {"turn_fd": turn_fd, "parent": parent},
             )
         )
         if f.fresh_fails:
@@ -425,9 +413,8 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
             f.during_fresh()
         return f.fresh_rc
 
-    def fork(log, landing, scope_prefix, keep=(), start=lambda: None):
+    def fork(log, landing, scope_prefix, keep=()):
         calls.append(("fork", (log,), {}))
-        start()
         landing()
         return 4242
 

@@ -1,22 +1,12 @@
 """crowdsec's manifests: the LAPI pod, the jobs sidecar's code and the home-IP lookup."""
 
-import hashlib
-import json
-
 from lib import yaml_fast
 from lib.json_types import as_object
 from renderer.builders import workload
 from renderer.builders.payload import role_file, role_scripts
 from renderer.builders.role import Context, Manifest
-from renderer.renderer_lib.digest_job import (
-    NOBODY,
-    VERIFY_KIND,
-    named_job,
-    roll_digest8,
-    script_configmap,
-    script_container,
-    verify_sa,
-)
+from renderer.renderer_lib.digest8 import digest8
+from renderer.renderer_lib.digest_job import digest_job, roll_digest8
 
 from .builder_lib.config import config_secret, env_secret
 from .builder_lib.engine import deployment, service
@@ -42,8 +32,7 @@ def _edge_digest8(ctx: Context) -> str:
         yaml_fast.safe_load(role_file(ctx, "defaults/main.yml", role="traefik")),
         "traefik's defaults/main.yml",
     )
-    values = json.dumps([defaults[name] for name in EDGE_VALUES], sort_keys=True)
-    return hashlib.sha256(values.encode()).hexdigest()[:8]
+    return digest8([defaults[name] for name in EDGE_VALUES])
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
@@ -79,20 +68,13 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
     """
     name = "crowdsec-verify"
     namespace = ctx["k8s_namespace"]
-    script = "crowdsec_verify.py"
-    docs = ctx["manifests_documents"]
-    configmap = script_configmap(
-        namespace,
-        name,
-        role_scripts(ctx, f"files/{script}"),
-    )
     lapi = (
         f"http://crowdsec.{namespace}.svc.cluster.local:{ctx['crowdsec_k8s_lapi_port']}"
     )
     env = [
         {"name": "LAPI_URL", "value": lapi},
         {"name": "LAPI_MACHINE", "value": name},
-        workload.secret_env("LAPI_PASSWORD", name, "lapi_password"),
+        workload.secret_env("LAPI_PASSWORD", "crowdsec-env", "AGENT_PASSWORD"),
         # daniel-pi0's address, the client address Traefik sees for the Pi's probe.
         {"name": "BAN_IP", "value": ctx["hosts"]["daniel-pi0"]["server_ip"]},
         # The decision outlives the window, and the script lifts it the moment it ends.
@@ -108,17 +90,11 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         {"name": "OUTAGE_GRACE_SECONDS", "value": "180"},
         {
             "name": "CROWDSEC_ROLL_DIGEST8",
-            "value": roll_digest8(
-                ctx,
-                docs["deployment.yaml"]
-                + docs["home-ips-configmap.yaml"]
-                + docs["jobs-configmap.yaml"],
-                docs["config-secret.yaml"],
-            ),
+            "value": roll_digest8(ctx, "deployment.yaml"),
         },
         {"name": "TRAEFIK_ROLL_DIGEST8", "value": _edge_digest8(ctx)},
     ]
-    spec = {
+    head = {
         # A retry would ban the Pi a second time, and a flaky check must fail rather than
         # pass on it.
         "backoffLimit": 0,
@@ -126,37 +102,8 @@ def verify(ctx: Context) -> dict[str, list[Manifest]]:
         # the 180s outage grace, the last reads and the lift, with slack. The renderer raises
         # the `crowdsec-verify` timeout above it (`ordering.verify_timeout`).
         "activeDeadlineSeconds": 660,
-        "template": {
-            "metadata": {"labels": {"app": name}},
-            "spec": {
-                "serviceAccountName": name,
-                # The Job reads no Kubernetes API, so its pod holds no token.
-                "automountServiceAccountToken": False,
-                "restartPolicy": "Never",
-                "enableServiceLinks": False,
-                "securityContext": NOBODY,
-                "containers": [script_container(ctx, "verify", "/job", script, env)],
-                "volumes": [
-                    {
-                        "name": "script",
-                        "configMap": {"name": configmap["metadata"]["name"]},
-                    }
-                ],
-            },
-        },
     }
+    scripts = role_scripts(ctx, "files/crowdsec_verify.py")
     return {
-        "job.yaml": [configmap, named_job(namespace, name, spec, VERIFY_KIND)],
-        # No Role: the Job talks to LAPI as a CrowdSec machine and to Prometheus over HTTP.
-        # Its LAPI credential is the agents' shared password.
-        "rbac.yaml": [
-            verify_sa(ctx, name),
-            {
-                "apiVersion": "v1",
-                "kind": "Secret",
-                "metadata": {"name": name, "namespace": namespace},
-                "type": "Opaque",
-                "stringData": {"lapi_password": ctx["crowdsec_k8s_agent_password"]},
-            },
-        ],
+        "job.yaml": digest_job(ctx, name, scripts, head, env, script_dir="/job"),
     }

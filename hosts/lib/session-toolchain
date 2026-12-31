@@ -1,0 +1,105 @@
+#!/bin/bash
+# The toolchain and the clone of an unattended Claude session. Shipped by the host-lib component as
+# /usr/lib/homelab/session-toolchain. claude-triage-setup and renovate-agent-setup end by starting
+# it as root, with these variables set:
+#
+#   CTL, CTL_HOME     the controller: the user who owns the tools and the clone, and its home
+#   SESSION_GROUP     the session's group, which reads both and writes neither
+#   TOOLS, CLONE      the two directories, which exist and belong to the controller
+#   RUN_LOCK          the lock a run holds, in a directory of the controller's
+#   CLONE_REPO        the owner/name on GitHub that the clone follows
+#   PYTHON_VERSION    the interpreter the tools install
+#   OPERATOR_HOME     the home the tools are copied from
+#
+# Usage: session-toolchain [-h|--help] [PROGRAM...]
+# Each PROGRAM is one more file of OPERATOR_HOME to copy into the tools' .local/bin.
+#
+# The controller runs every command that writes into what it owns. Root only reads the operator's
+# copies, which the controller cannot read, into a staging directory the controller then copies
+# from. Every step is idempotent. While a run holds the lock, it changes nothing and exits 0.
+set -euo pipefail
+
+case "${1-}" in
+  -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
+esac
+
+tools=${TOOLS:?}
+clone=${CLONE:?}
+operator=${OPERATOR_HOME:?}
+
+as_ctl() {
+  runuser -u "${CTL:?}" -- env HOME="${CTL_HOME:?}" TMPDIR=/tmp PATH=/usr/bin:/bin "$@"
+}
+
+# A refresh under a live session would reset the tree it reads. The controller makes the file, and
+# root only opens it to read.
+as_ctl touch "${RUN_LOCK:?}"
+exec 9<"$RUN_LOCK"
+if ! flock -n 9; then
+  echo "session-toolchain: a run holds the lock; leaving the toolchain and the clone as they are"
+  exit 0
+fi
+
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+chmod 0755 "$stage"
+
+# Replaces one file or tree under the controller's tools with the operator's, when that exists. A
+# file the operator deleted goes too: one of them is the setting that picks which guard decides.
+copy_from_operator() {
+  local source="$1" destination="$2" name
+  [[ -e "$source" ]] || return 0
+  name=$(basename "$source")
+  cp -RL --no-preserve=ownership "$source" "$stage/$name"
+  chmod -R a+rX "$stage/$name"
+  as_ctl rm -rf "${destination:?}"
+  as_ctl cp -RT "$stage/$name" "$destination"
+  rm -rf "${stage:?}/$name"
+}
+
+as_ctl mkdir -p "$tools/.local/bin" "$tools/.local/share/claude-guard" \
+  "$tools/.local/share/claude-worktree" "$tools/.claude"
+copy_from_operator "$operator/.local/bin/uv" "$tools/.local/bin/uv"
+copy_from_operator "$operator/.local/bin/uvx" "$tools/.local/bin/uvx"
+for program in "$@"; do
+  copy_from_operator "$operator/$program" "$tools/.local/bin/$(basename "$program")"
+done
+copy_from_operator "$operator/.local/share/claude-guard/claude_guard" "$tools/.local/share/claude-guard/claude_guard"
+copy_from_operator "$operator/.local/share/claude-worktree/claude_worktree.py" "$tools/.local/share/claude-worktree/claude_worktree.py"
+copy_from_operator "$operator/.claude/hooks" "$tools/.claude/hooks"
+
+# claude-guard parses each command with this program, and refuses to judge without it.
+if ! as_ctl "$tools/.local/share/claude-guard/claude_guard/core/shfmt" --version >/dev/null; then
+  echo "session-toolchain: no working shfmt in the copy of claude-guard;" \
+    "run chezmoi apply as the operator, then run this again" >&2
+  exit 1
+fi
+
+as_ctl env UV_PYTHON_INSTALL_DIR="$tools/python" "$tools/.local/bin/uv" python install "${PYTHON_VERSION:?}"
+
+# DECIDED: the install script is fetched unpinned, as the operator's install is. The controller
+# owns the binary and updates it here; the session runs it with DISABLE_AUTOUPDATER=1.
+if [[ ! -x "$tools/.local/bin/claude" ]]; then
+  curl -fsSL --retry 3 -o "$stage/claude-install.sh" https://claude.ai/install.sh
+  chmod 0644 "$stage/claude-install.sh"
+  (cd "$tools" && as_ctl env HOME="$tools" bash "$stage/claude-install.sh")
+elif ! as_ctl env HOME="$tools" "$tools/.local/bin/claude" update >/dev/null 2>&1; then
+  echo "session-toolchain: claude update failed; the session keeps the installed version"
+fi
+
+# The clone the session starts in. Only the controller writes it, so a hard reset loses nothing.
+if [[ ! -d "$clone/.git" ]]; then
+  as_ctl git clone --quiet "https://github.com/${CLONE_REPO:?}.git" "$clone"
+else
+  as_ctl git -C "$clone" fetch --quiet origin master
+  as_ctl git -C "$clone" reset --quiet --hard origin/master
+fi
+# The venv the project hooks run in; the session sets UV_NO_SYNC and never writes it.
+(cd "$clone" && as_ctl env UV_PYTHON_INSTALL_DIR="$tools/python" \
+  UV_CACHE_DIR="$CTL_HOME/uv-cache" "$tools/.local/bin/uv" sync --frozen --quiet)
+
+# Hardlinked or moved files keep their group and mode, so both trees are regrouped every run.
+# Root regroups because chgrp refuses a group its caller lacks; -h and no -L means no link is
+# followed.
+chgrp -R -h "${SESSION_GROUP:?}" "$tools" "$clone"
+as_ctl chmod -R g+rX,g-w "$tools" "$clone"

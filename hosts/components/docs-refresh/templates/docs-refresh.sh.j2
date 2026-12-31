@@ -195,14 +195,15 @@ keep_tree_evidence() {
 }
 
 # `clean -ffdx`: -x drops ignored files that keep a role directory alive; -ff drops nested repos.
-# The worktree is locked against prune; `add -f -f` re-adds one whose directory went missing.
+# The worktree is locked against prune; `add -f -f` re-adds one whose directory went missing. A
+# tree that a power cut left with a stale index lock or an empty index is built again.
 prepare_tree() {
-  if ! git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1; then
+  if ! git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1 \
+    || ! git -C "$TREE" checkout --quiet --force --detach "$1"; then
     rm -rf -- "$TREE"
     git -C "$REPO" worktree add -f -f --detach "$TREE" "$1" >/dev/null 2>&1 || return 1
     git -C "$REPO" worktree lock --reason "docs-refresh's own tree" "$TREE" >/dev/null 2>&1
   fi
-  git -C "$TREE" checkout --quiet --force --detach "$1" || return 1
   git -C "$TREE" clean -ffdxq -e /.venv
 }
 
@@ -309,6 +310,11 @@ if [ "$PUB_RC" -ne 0 ]; then
   reachout_down "docs-refresh: $PUB_MSG"
   exit 1
 fi
+
+# The run's verdict is final from here. A second reading finds this run's PR waiting for CI, which
+# it reports as up, and so would hide a failed generator until the next run.
+# shellcheck disable=SC2034  # read by the sourced recheck_if_down
+HOMELAB_RECHECK=published
 
 log "regenerated, committed, $PUB_MSG"
 # The publish succeeded either way; GENERATORS_OK decides whether it published a COMPLETE set,

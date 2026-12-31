@@ -3,8 +3,8 @@
 A script imports a module from beside it or from /usr/lib/homelab, where the `host-lib`
 component installs the shared ones. The stdlib census stages every component at once, so it
 cannot see a host package that lists an importer and leaves out `host-lib`. It also runs only
-`uv run --no-project` commands, so it never runs the signer under /usr/bin/python3; the append
-check below covers every entry script instead. A copy of a shared module beside a script would
+`uv run --no-project` commands, so it never runs the builder or the signer under
+/usr/bin/python3; the append check below covers every entry script instead. A copy of a shared module beside a script would
 win over the shared one, so only the directories `KEPT_COPIES` names may hold one.
 
 Run: uv run pytest hosts/lib/tests/components/test_host_lib_component.py

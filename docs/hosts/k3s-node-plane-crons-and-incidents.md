@@ -50,8 +50,8 @@ The B2 Object Lock sweep has its own `b2-retention` host check in
 
 The Longhorn backup check, the disk health check and the daily etcd check read the cluster or the
 bucket. The etcd check also uploads and deletes one empty object there, to test the bucket lock.
-The Longhorn and disk checks write textfile metrics, such as `disk-health.prom`, that the
-`host-checks` rules page through Alertmanager.
+The Longhorn and disk checks write textfile metrics, such as `disk-health.prom`, that
+Prometheus rules read and Alertmanager sends.
 
 The etcd check on daniel-box runs daily at 02:45 UTC (`homelab-etcd-token-drift.timer`). It
 compares the cluster token with its off-box stamp, lists the off-site copies with
@@ -254,7 +254,7 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
   when the installed version differs from the script's own pin. Never run an old copy of the script
   on an upgraded node, because it would install the older k3s.
 - The server's flags are `k3s_server_config` in `hosts/components/k3s-server/component.yml`. When
-  they change, `homelab-k3s-restart` restarts k3s once, inside its window.
+  they change, the Sunday reboot brings them live.
 - A backup-target change is a pull request to the `longhorn-backup` role, which Flux applies. The
   BackupTarget break-glass in `docs/recovery/break-glass.md` covers what a pull request cannot
   reach.
@@ -262,8 +262,6 @@ line from the last few minutes, and `ip route get 10.0.0.1` names `eno1`.
 
 ## Why it works this way
 
-- **2026-08-30.** `n8n-files` restored to `files=0` and paged as not restore-proven. The empty
-  waiver came from it, with the size ceiling.
 - **2026-09-09.** k3s crash-looped about 3000 times over 5 hours, and the journal kept only
   systemd's `status=1/FAILURE` lines. k3s writes to its own file for that reason.
 - **2026-09-27.** The OIDC authenticator wedged after the weekly reboot, and Headlamp login was

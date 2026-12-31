@@ -36,7 +36,7 @@ reads it through `k8s/roles/monitor-bridge/files/bridge/net.py:_query_result`.
 
 ## Gate membership
 
-A gate is a check of a shared dependency, and a failed gate suppresses the checks behind it. Every
+A gate is a check of a shared dependency, and a failed gate skips the checks behind it, which read up. Every
 gate's members derive from the `gate` column of
 `k8s/roles/monitor-bridge/files/check_table.py`, and each member's row carries the reason it is a
 member. This table is generated from that column.
@@ -45,7 +45,7 @@ member. This table is generated from that column.
 
 - **There is no Loki gate.** Prometheus watches Loki: a Loki that is down pages as
   `ScrapeTargetDown`, and a fault in its ruler as `LokiRulerEvaluationFailing` or
-  `LokiRulerNotEvaluating`. `maintainerr`, the one row that reads Loki, reads `up` on a Loki error.
+  `LokiRulerNotEvaluating`. No row reads Loki.
 - **`b2_reachable`**: the gate runs one `b2_authorize_account` (Class C) and one
   `b2_download_file_by_name` (Class B) per `B2_PROBE_INTERVAL_S` (1800 s) with a BILLED outcome
   cached, because the fault it detects is a transaction cap. The first refusal is probed again on the
@@ -56,9 +56,6 @@ member. This table is generated from that column.
   dependents' rules carry `for: 10m`, two bridge cycles, because the first cycle after a daniel-box
   boot can run before DNS answers. It never probes a shared-anycast IP, because an outage can be DNS
   alone.
-- **`startup_grace`** is one value of the same column as the gate names. The bridge does nothing for
-  it: the row's rule in `bridge-exporter.yaml` carries `for: 10m`, which rides out the weekly reboot.
-  The value stays so the rules and the table agree on which rows have that grace.
 
 ## Exporter plumbing
 
@@ -76,7 +73,7 @@ member. This table is generated from that column.
 - **Fold an arm into an existing check** when it answers that check's existing question (`ip_ban` into
   HA). A new check costs a row, a body and a rule in `bridge-exporter.yaml`.
 - **File-mounted credentials** (`HA_TOKEN_FILE`, `B2_PROBE_APPLICATION_KEY_FILE` reusing
-  `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`, `SPEEDTEST_TOKEN_FILE`,
+  `longhorn_b2_application_key`, `CF_ANALYTICS_TOKEN_FILE`,
   `HEALTHCHECKS_API_KEY_FILE` and every other `*_FILE` key in `templates/config/env.yaml.j2`) are
   mounted 0440, readable through the pod's `fsGroup`, and read through `bridge.config._env_file`. An
   empty file disables the check. Ids stay inline.
@@ -144,7 +141,7 @@ member. This table is generated from that column.
 ## Operator prerequisites
 
 1. `n8n_api_key`: minted in n8n → Settings → n8n API, scoped to read Workflow + Execution.
-2. `sonarr_api_key` / `radarr_api_key` / `prowlarr_api_key`: the apps' own keys. Re-derive from
+2. `sonarr_api_key` / `radarr_api_key`: the apps' own keys. Re-derive from
    `/config/config.xml` inside the pod if needed.
 3. `cloudflare_analytics_token`: a Custom token with exactly **Account → Account Analytics → Read**.
    Never give it write or R2 permissions, which would let the bridge hard-stop the bucket it guards:
@@ -186,14 +183,14 @@ member. This table is generated from that column.
 | `verdict_export.py` | the check exporter: `CheckExposition` (a `deploy_pipeline.Exposition` on its own port, `CHECK_EXPORTER_PORT`) serves `homelab_check_success`, `homelab_check_last_run_timestamp_seconds` and `homelab_check_deadline_seconds` per row, `homelab_check_rows` for the table, `homelab_domain_registration_expiry_days` and `homelab_log_alert`. `check.run_once` records each row's verdict through `export`; `cli.main()` sets the row count from `check_table.CHECKS` |
 | `log_alerts.py` | `firing(cfg, src)`, the label sets of the alerts Loki's ruler holds firing; a failed read logs a line and returns none |
 | `bridge/types.py` | `PushCheck`, `Check`, `CheckResult`, `CheckFn` — shared by `registry.py` and `check.py` without either importing the other |
-| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `host_edge`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan` |
-| `bridge/config.py` + `config_{host,service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(HostConfig, ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
-| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (the GET the three `_get` helpers share), `prom_scalar`, `prom_vector`, and `loki_count`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
-| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `prom_vector`, `loki_count`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
-| `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), and `down_streak` (the consecutive-down step) |
+| `checks/<domain>.py` | the `check_*` bodies by domain: `service`, `notify`, `b2`, `r2`, `cloudflare_ips`, `ha_http` (HA's stored HTTP settings and Repairs list, over a minimal stdlib websocket client), `healthchecks`, `domain_registration`, `dotfiles_mac` (the dotfiles repo's Mac test on main), `uptime_robot`, `wan`. |
+| `bridge/config.py` + `config_{service,io}.py` | the `_env`/`_int`/`_num`/`_env_file` parsers, `class Config(ServiceConfig, IoConfig)`, `load_config(env)`; one builder per domain |
+| `bridge/net.py` | the transport: `_get_json`, `_get_json_conditional` (a GET answered from an `ETag` cache on a 304), `_get_bytes`, `_post_json`, `_request` (the request every helper shares) and `prom_scalar`. Every helper that reads a URL takes `cfg` FIRST. No check body calls its fetchers; they go through `bridge/sources.py` |
+| `bridge/sources.py` | `Sources(cfg)`, every query a gate or check body sends (`prom_scalar`, `get_json`, `get_json_cached`, `get_bytes`, `post_json`). `cli.main()` builds one; `run_once` hands it to every body as `src`. |
+| `bridge/streaks.py` | `State` (every streak counter and probe cache, carried as `src.state`), `cached_success` and `confirmed` |
 | `bridge/common.py` | the env readers, `log`, `touch_heartbeat`, `sanitize` and the Sonarr and Radarr queue helpers — shared verbatim with autofix-bridge's `autofix.py` |
 | `bridge/parsing.py` | duration/timestamp parsing, `endpoint_label`, `describe_fetch_failure` |
-| `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `host` (`speedtest_verdict`), `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
+| `verdicts/<domain>.py` | pure decisions taking every threshold as an argument: `service`, `notify`, `storage` (the B2/R2 decisions with the R2 Class A/B/free ACTION LISTS beside them — policy, not configuration) |
 
 ## The test seams
 
@@ -202,9 +199,9 @@ member. This table is generated from that column.
   Narrow it with `dataclasses.replace(cfg, X=...)`, or call `load_config(bridge_env(X=...))` when the
   READ is under test. A default argument cannot read the config, because it evaluates at import.
 - **A test states what a check reads.** Every check body and gate probe takes `(cfg, src)`, and a
-  test hands it `tests/_fake_sources.py`'s `FakeSources(prom_vector=lambda q: ...)` rather than
+  test hands it `tests/_fake_sources.py`'s `FakeSources(prom_scalar=lambda q: ...)` rather than
   patching `bridge.net`. An unanswered query raises, so `FakeSources()` proves a check does no I/O.
-  `src.queries("prom_vector")` lists the PromQL it sent. A test states the registry with gate rows
+  `src.queries("prom_scalar")` lists the PromQL it sent. A test states the registry with gate rows
   first.
 - **A test states where results go and how a request is sent.** `run_once` records each verdict
   through its `export` argument, and a test hands it `tests/_fake_sources.py`'s `FakeExport()` and
@@ -216,7 +213,7 @@ member. This table is generated from that column.
   `time.sleep`, `bridge.common.touch_heartbeat` or `bridge.common.log`. No monitor-bridge test patches
   a runtime module, and `tests/repo/monkeypatch_allowlist.txt` has no row for this role.
 - **Per-check state is a parameter too.** Every streak counter and probe cache is a field of
-  `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.down_streaks` and a
+  `bridge.streaks.State`, which `Sources` builds once, so a check reads `src.state.n8n_streaks` and a
   fresh `FakeSources` starts zeroed. A test whose cycles each build their own fake hands them one
   `State`: `FakeSources(state=...)`, or conftest's `state` fixture. Without that, a "resets the
   streak" test passes on a counter that never advanced.

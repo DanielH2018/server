@@ -80,6 +80,7 @@ class Sim:
         unfetched: the commits whose ancestry read answers None, as an unfetched R does.
         in_flight: what each poll's in-flight read answers, the last one repeating: the
             commit `prod` names while it differs from `last-good`, or None.
+        last_good: the commit `last-good` names.
         soak: each commit's `flux/soak` state, by commit, as a list a read takes one answer
             from each time, the last one repeating. A commit absent here has no status; an
             exception is raised in place of a state.
@@ -93,6 +94,7 @@ class Sim:
     published_from_poll: int = 0
     unfetched: set = field(default_factory=set)
     in_flight: list = field(default_factory=lambda: [None])
+    last_good: str = P
     soak: dict = field(default_factory=dict)
     soak_reads: list = field(default_factory=list)
     reboot_window: list = field(default_factory=lambda: [None])
@@ -155,6 +157,7 @@ class Sim:
             digests=self._digests,
             published_ancestor=lambda sha: P if P in self.published else None,
             in_flight=self._in_flight,
+            last_good=lambda: self.last_good,
             soak=self._soak,
             reboot_window=lambda: self.reboot_window[
                 min(self.sleeps, len(self.reboot_window) - 1)

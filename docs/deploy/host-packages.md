@@ -46,8 +46,6 @@ Each host installs `homelab-updater` and its own package. `hosts/<host>/package.
 package's components, and its header says why. Three facts are easy to miss:
 
 - `homelab-tools` for `arm64` ships only the tools that the Pis' packages name.
-- daniel-server lists no `k3s-restart`, so a changed flag goes live there at the agent's next
-  start.
 - daniel-pi5 lists no `k3s-gates`, because the Plan that
   [upgrades its k3s](../recovery/upgrades/k3s-upgrade.md#daniel-pi5-upgrades-last) carries its own
   checks.
@@ -105,12 +103,12 @@ upgrades a host's packages, but a hand `apt upgrade` still can. Each lever runs
 as root on the held host, from a LAN session:
 
 1. Read `journalctl -u homelab-updater -u homelab-reconcile` and fix the cause. Reconcile logs
-   `<action> starts` and `<action> took <N>s` around every command it calls. A run its start
-   timeout killed ends on the `starts` line of the action it was in, when the time ran out inside
-   a command or the `dpkg` lock wait. Python work between commands has no line, so a long gap after
-   a `took` line means that work. The wait for the apt transaction, post-invoke hooks included, runs
-   first in `homelab-reconcile-wait.service` under its own 5-minute limit, and logs `wait for apt
-   to release the dpkg lock took <N>s` with the same tag.
+   only its slow commands: `<action> still running` once one has run 5 seconds, and
+   `<action> took <N>s` for one that took 1 second or more. A run its start timeout killed ends
+   on the `still running` line of the action it was in, when the time ran out 5 seconds or more
+   into a command or the `dpkg` lock wait. The wait for the apt transaction, post-invoke hooks
+   included, runs first in `homelab-reconcile-wait.service` under its own 5-minute limit, and
+   logs `wait for apt to release the dpkg lock` in the same two forms.
 1. When the installed package is fine and the failure was transient, rerun reconcile. The
    command clears the hold only if reconcile passes:
 
@@ -214,13 +212,10 @@ The next builder run builds the newest green commit and stages again any set the
 The signer then publishes it. `HostPackageBuilderStalled` pages once a hold has left a
 commit waiting to be built for 7200 seconds.
 
-To stop the pipeline for longer than an incident, pause the timer instead. Run
-`sudo systemctl mask --now homelab-builder.timer`, and `sudo systemctl unmask homelab-builder.timer
-&& sudo systemctl start homelab-builder.timer` to resume. The repository keeps serving the last
-published tree while the timer is paused, and nothing fires for the hosts. The index is valid for
-seven days after it was last signed. After that each host's fetch fails and `HostUpdateStale`
-fires, so do not pause the timer for longer than a week. To take the repository down too, stop
-`homelab-apt-repo.service`; each host's updater then fails its fetch.
+Use the hold for a stop of any length. **Do not mask `homelab-builder.timer` instead.** Only the
+builder starts the signer, so a masked timer also stops the daily re-sign. The index then expires
+after 7 days, every host refuses it, and `HostUpdateStale` fires for each host. To take the
+repository down too, stop `homelab-apt-repo.service`; each host's updater then fails its fetch.
 
 ## Releasing the other hosts before the canary reports: the rollout gate
 
@@ -423,16 +418,14 @@ No other LVM volume exists on either node.
 ### Preparing the installer on either node
 
 1. To set up the installer's inputs, set the hostname to the node's inventory name, because step
-   1 refuses any other. Wait for cloud-init and stop Ubuntu's first apt jobs, because they hold
-   the `dpkg` lock that the script's install does not wait for. The stop waits for a running job to
-   end. Then install what the next step and step 2 read before any package exists. Step 3
-   installs `age` itself:
+   1 refuses any other. Then install what the next step and step 2 read before any package
+   exists. Ubuntu's own first updates hold the package locks on a new disk, so the commands wait for
+   them, as the script does:
 
     ```bash
     cloud-init status --wait
-    sudo systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service
-    sudo apt-get update
-    sudo apt-get install -y git gnupg curl
+    sudo apt-get -o DPkg::Lock::Timeout=3600 update
+    sudo apt-get -o DPkg::Lock::Timeout=3600 install -y git gnupg curl
     ```
 
 1. To give the root volume the whole disk, extend it. The Ubuntu installer creates the one LVM
@@ -655,8 +648,7 @@ daniel-box serves the repository, so it builds its own packages from the clone.
       steps.
     - **Then, on a new cluster only, refresh `k3s_readonly_token`.** A new cluster issues a new token
       for the read-only ServiceAccount, so the SOPS value belongs to the old cluster. Until this step
-      lands, `kubectl` and the backup-health reader get 401, and `homelab-k3s-restart` cannot read the
-      API. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
+      lands, `kubectl` and the backup-health reader get 401. Once Flux has applied `cluster-base`, follow [the token's entry](secret-rotation.md) from
       reading the recreated value onward, skipping the deletion (**operator-only**). Reconcile then
       rewrites `~/.kube/config`.
     - **On a cluster restored from etcd**, the snapshot already holds `sops-age` and the Flux
@@ -699,6 +691,18 @@ daniel-box serves the repository, so it builds its own packages from the clone.
     ~/.local/bin/prek install
     ```
 
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-box/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
+
+1. Log the `claude` user in and register its new signing key, by the same step of
+   [Rebuilding daniel-server](#rebuilding-daniel-server). On daniel-box that user also has a new key
+   for its logins to daniel-server. Commit the public half of the key that
+   `claude_agent_ssh_key_path` names as `claude_agent_peer_public_key` in
+   `hosts/components/claude-code/component.yml`.
+
 ### Rebuilding daniel-server
 
 daniel-server installs from daniel-box's repository, so daniel-box and the repository must be up.
@@ -730,29 +734,22 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     Merge the PR, and wait until `uv run python scripts/diagnostics/probe.py builder` lists a
     `homelab-daniel-server` version built from the merge, before you run the script.
 
-1. Read the token from [the break-glass doc](../recovery/break-glass.md), item 2, without echoing it, and run
-   the script. On a new cluster, use the token you saved from that cluster in *Rebuilding
-   daniel-box*, not an older entry. The installer writes both values to the agent's env file,
-   `/etc/systemd/system/k3s-agent.service.env`, and the script never prints the token. A rerun that
-   finds k3s at the script's pinned version skips the installer, so it leaves that file alone.
+1. Run the script. It asks for the cluster's join token and does not show it. The token is in
+   [the break-glass doc](../recovery/break-glass.md), item 2. On a new cluster, use the token you
+   saved from that cluster in *Rebuilding daniel-box*, not an older entry. The installer writes the
+   token and daniel-box's address to the agent's env file,
+   `/etc/systemd/system/k3s-agent.service.env`. A rerun that finds the pinned k3s installed asks for
+   nothing and never rewrites that file.
 
     ```bash
-    export K3S_URL=https://<daniel-box server_ip>:6443
-    read -rs K3S_TOKEN
-    export K3S_TOKEN
-    sudo --preserve-env=K3S_URL,K3S_TOKEN ./bootstrap-host.sh daniel-server
+    sudo ./bootstrap-host.sh daniel-server
     ```
 
-1. Rebuild the initramfs and reboot, before the agent starts. The reboot does two things:
-    - It loads the i915 option the package ships. i915 loads from the initramfs, so
-      `/etc/modprobe.d/i915.conf` reaches it only then, and QuickSync needs the GuC firmware the
-      option enables.
-    - It brings up the static LAN address. The package's netplan pin activates only at boot, and
-      the agent's `node-ip` is `server_ip`, so an agent started on a DHCP address it does not
-      hold fails to join.
+1. Reboot before the agent starts. The reboot brings up the static LAN address. The package's
+   netplan pin activates only at boot, and the agent's `node-ip` is `server_ip`, so an agent
+   started on a DHCP address it does not hold fails to join.
 
     ```bash
-    sudo update-initramfs -u
     sudo reboot
     ```
 
@@ -852,6 +849,14 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     ~/.local/bin/uv python list --only-installed
     ```
 
+1. To push from the host, log in to GitHub, then apply the dotfiles once more, for the reason
+   daniel-box's step gives:
+
+    ```bash
+    gh auth login
+    /usr/lib/homelab/bin/chezmoi apply
+    ```
+
 1. To commit from the host, clone the repo and install its git hooks. No package or role runs this:
 
     ```bash
@@ -859,6 +864,12 @@ daniel-server installs from daniel-box's repository, so daniel-box and the repos
     cd ~/server
     ~/.local/bin/prek install
     ```
+
+1. Unless the old disk survived, replace this host's machine key by the *machine keys* entry of
+   [the secret rotation page](secret-rotation.md#assisted-app-issued-regenerate-in-the-app-then-update-sops).
+   Its public half is `ssh_machine_key` in `hosts/daniel-server/vars.yml`. Until the new one is
+   merged and installed, the other hosts refuse this one, so the copy jobs and the fan-out between
+   the servers fail.
 
 1. Log the `claude` user in, and register its new signing key. A rebuilt host holds neither, and
    `fanout.py place launch` refuses a host whose key is not registered. Open a shell as `claude`,
@@ -956,7 +967,10 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
 
 Steps 1 and 3 to 5 go in the host's first PR, and step 7 is a second PR. A host on another
 architecture first needs `homelab-tools` built for it, and `bootstrap-host.sh` pins amd64 and
-arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
+arm64 only. Before step 2, set a password on the machine at its console, copy your login key to it
+with `ssh-copy-id ubuntu@<address>`, and sign in with that key. The user must be `ubuntu`, and a
+clone of the repo must sit at `/home/ubuntu/server`, because units and scripts name both.
+The `arm64` build ships only the tools daniel-pi0's packages name. To give a second
 `arm64` host another tool, add the tool to `tools_on` in
 `hosts/packages/homelab-tools/package.yml`.
 
@@ -1060,6 +1074,11 @@ arm64 only. The `arm64` build ships only the tools daniel-pi0's packages name. T
     sudo ./bootstrap-host.sh <host>
     ```
 
+    On a cluster node the script asks for the join token and leaves `k3s-agent.service` stopped.
+    Finish with the steps of
+    [rebuilding daniel-pi5](../recovery/break-glass.md#scenario-daniel-pi5-must-be-rebuilt-from-a-blank-sd-card)
+    from the reboot on.
+
 1. Once Prometheus reports `homelab_host_applied_info` for the host, decide whether it should
    be a canary. To make it one, open a second PR that moves it from `NEVER_CANARY` into
    `CANARY_ORDER`, after daniel-server. A host that applies more slowly than daniel-server
@@ -1105,9 +1124,10 @@ to that file does not arrive on its own.
 **The `who` profile.** 26.04's `/etc/apparmor.d/who` confines the host's own `who` and
 includes no name-service abstraction. Each `who` run therefore logged a denial for
 `/etc/passwd` and `/etc/nsswitch.conf`, about once a minute on both nodes (issue [9835]).
-The `apparmor-who` component ships `/etc/apparmor.d/local/who` with
-`include <abstractions/nameservice>` and reloads `apparmor.service` when the file changes.
-Those lines would otherwise inflate the denial count the upgrade procedure reads.
+The `host-hardening` component ships `/etc/apparmor.d/local/who` with
+`include <abstractions/nameservice>` on every host and reloads `apparmor.service` when the file
+changes. Those lines would otherwise inflate the denial count the upgrade procedure reads.
+`needrestart` runs `who` at package installs.
 
 [9833]: https://github.com/DanielH2018/server/issues/9833
 [9835]: https://github.com/DanielH2018/server/issues/9835
@@ -1277,15 +1297,10 @@ unless the manifest marks the unit `windowed`. The docstring of `hosts/lib/homel
 the steps, the restart set, and the rules for a socket and for a unit that a package drops. To
 run one reconcile now, run `sudo systemctl start homelab-reconcile`.
 
-- **`windowed` units** are `k3s.service` and `k3s-agent.service`. Two processes restart one, and
-  the two exclude each other on a node. SUC's upgrade container restarts it after it replaces
-  the binary. `homelab-k3s-restart.service` restarts it inside the host's `k3s_restart_window`,
-  once for each changed hash of the files the package ships for the unit.
-- **To pause the window**, run `sudo systemctl mask --now homelab-k3s-restart.timer`. To resume,
-  `unmask` it and `start` it. **To retry a failed attempt**, remove
-  `/var/lib/homelab-k3s-restart/failed.sha256`. A k3s that a failed restart left down is
-  restarted by hand, because the unit's gates need the API: `docs/recovery/break-glass.md`,
-  *Scenario: `systemctl restart k3s` never returns after an API-server flag change*.
+- **`windowed` units** are `k3s.service` and `k3s-agent.service`. SUC's upgrade container restarts
+  one after it replaces the binary, behind the Plan's `prepare` gates. A changed setting goes live
+  at the unit's next start, which the Sunday reboot brings at the latest. To apply one sooner, see
+  [Apply a k3s setting before Sunday](../recovery/upgrades/k3s-upgrade.md#apply-a-k3s-setting-before-sunday).
 - **A unit that cannot start yet** joins `pending.json`. The run exits 1, so the host holds, and
   the next run tries the unit again.
 - **A file a package leaves behind.** `dpkg` removes the files a package shipped. A file that a

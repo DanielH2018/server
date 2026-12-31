@@ -10,9 +10,6 @@ ssh_config_path: /etc/ssh/sshd_config
 # Public half of the ubuntu user's id_ed25519, which land.sh reaches daniel-box's turn lock with. A
 # peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
 ssh_machine_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINLm/Wigk9BPb5s+SAPzJFnOzOhyKEWcBf3WbeCqfndo
-# Intel XE iGPU present — ships /etc/modprobe.d/i915.conf. Jellyfin gets the device from the
-# dri-device-plugin role and render_gid on k8s_primary_node, not from this flag.
-has_igpu: true
 # DECIDED: no fwupd here, because LVFS carries no firmware for this hardware. CPU microcode arrives
 # through the `intel-microcode` apt package, not fwupd. Set this true once LVFS lists the board
 # (Intel NUC11TNHi5) or the drive (SK hynix Platinum P41).

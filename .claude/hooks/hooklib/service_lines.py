@@ -9,7 +9,6 @@ drives these against a table of canned results, without patching a first-party m
 """
 
 import json
-import os
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -19,58 +18,6 @@ if TYPE_CHECKING:
     from lib.json_types import JsonValue
 
     type Runner = Callable[[list[str], int], subprocess.CompletedProcess[str]]
-
-
-def k8s_namespace(repo: str) -> str | None:
-    """Return k8s_namespace from the plaintext vars file probe.py reads it from.
-
-    Duplicated rather than imported — `target_problems` shells out to probe.py rather than
-    importing it (see its own docstring), and this stays consistent with that.
-    """
-    path = os.path.join(repo, "k8s", "vars.yml")
-    try:
-        with open(path) as f:
-            for line in f:
-                if line.startswith("k8s_namespace:"):
-                    return line.split(":", 1)[1].strip()
-    except OSError:
-        return None
-    return None
-
-
-def is_scaled_to_zero(run: Runner, job: str, namespace: str | None) -> bool:
-    """True only if `job`'s backing Deployment is confirmed to have `spec.replicas: 0`.
-
-    That is an on-demand game server (valheim-stats) deliberately left idle,
-    not a failure. Any lookup failure (wrong kind, missing Deployment, kubectl error,
-    timeout) returns False: a down target we can't explain to be intentional stays reported
-    rather than silently swallowed.
-    """
-    if not namespace:
-        return False
-    try:
-        res = run(
-            [
-                "k3s",
-                "kubectl",
-                "-n",
-                namespace,
-                "get",
-                "deployment",
-                job,
-                "-o",
-                "jsonpath={.spec.replicas}",
-            ],
-            5,
-        )
-    except subprocess.TimeoutExpired, OSError:
-        return False
-    if res.returncode != 0:
-        return False
-    try:
-        return int(res.stdout.strip()) == 0
-    except ValueError:
-        return False
 
 
 # DECIDED: a copy of monitor-bridge's envelope rule (`bridge/net.py:_query_result`), not an
@@ -96,13 +43,8 @@ def _active_targets(stdout: str) -> list[dict[str, JsonValue]]:
     return active
 
 
-def target_problems(
-    run: Runner,
-    repo: str,
-    namespace: str | None = None,
-    scaled_to_zero: Callable[[Runner, str, str | None], bool] = is_scaled_to_zero,
-) -> list[str]:
-    """Return down Prometheus scrape targets, minus any deliberately scaled to 0 replicas.
+def target_problems(run: Runner) -> list[str]:
+    """Return down Prometheus scrape targets.
 
     Best-effort: returns [] on any failure, since monitoring being unreachable must not
     block or spam session start. A timeout of the probe propagates, so `run_sections`
@@ -111,10 +53,6 @@ def target_problems(
     Args:
         run: `session-health.py`'s `_run` — takes (argv, timeout), raises on timeout or a
             missing binary.
-        repo: the checkout to read `k8s_namespace` from.
-        namespace: the namespace to ask about, read from `repo` when not given.
-        scaled_to_zero: `is_scaled_to_zero`-shaped — a seam, so a test can decide which job
-            is intentionally idle without a live cluster.
     """
     try:
         res = run(
@@ -133,8 +71,6 @@ def target_problems(
         raise
     except Exception:
         return []
-    if namespace is None:
-        namespace = k8s_namespace(repo)
     bad = []
     for t in active:
         if t.get("health") == "up":
@@ -143,10 +79,6 @@ def target_problems(
         if not isinstance(labels, dict):
             labels = {}
         job = labels.get("job", "?")
-        if not isinstance(job, str):
-            job = "?"
-        if scaled_to_zero(run, job, namespace):
-            continue
         inst = labels.get("instance", "?")
         last_error = t.get("lastError")
         err = last_error.strip()[:70] if isinstance(last_error, str) else ""

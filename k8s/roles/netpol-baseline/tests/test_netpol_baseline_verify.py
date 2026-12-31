@@ -26,7 +26,7 @@ import netpol_baseline_verify as verify
 from lib.render_guard import load_yaml
 from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import VERIFY
-from renderer.renderer_lib.restart import WORKLOAD_KINDS
+from renderer.renderer_lib.pod_names import WORKLOAD_KINDS
 from renderer.template_filters.scrape_jobs import entry_port
 
 VERIFY_LABELS = {"app": "netpol-baseline-verify", "netpol-probe": "control"}
@@ -334,7 +334,6 @@ def test_a_new_k3s_version_renames_the_job(tmp_path):
     def job_name(version: str) -> str:
         def pin(role):
             defaults = role.parent / "system-upgrade" / "defaults" / "main.yml"
-            defaults.parent.mkdir(parents=True)
             defaults.write_text(f"k3s_version: {version}\n")
 
         rendered = render_role_copy(tmp_path / version, TAG, pin)

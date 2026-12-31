@@ -44,8 +44,9 @@ line shapes.
 
 ## Access-log drop
 
-The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/api/firstfactor` and
-`/api/secondfactor` endpoints are the exception and always ship, so a completed login is on record.
+The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/api/firstfactor`,
+`/api/secondfactor` and `/api/oidc/consent` endpoints are the exception and always ship, so a
+completed login or a given consent is on record.
 
 The stages also drop blackbox-exporter's `http_sso_302` probes of every SSO-gated name, which come from
 the pod CIDR and are most of the 302s in a day. The drop counts as `traefik_pod_probe_302` in
@@ -102,7 +103,7 @@ read them:
 |---|---|
 | `HostLogErrors` | syslog's fatal-pattern lines, counted per machine and program over 6h |
 | `HostOutOfMemoryKill` | the first host-wide out-of-memory kill, on daniel-pi0 too through its journal.log arm |
-| `HostFilesystemRemountedReadOnly` | the first ext4 read-only remount, over a 1h range that outlasts the weekly reboot's mute |
+| `HostFilesystemRemountedReadOnly` | the first ext4 error or read-only remount, over a 1h range that outlasts the weekly reboot's mute; a remount during an unmount does not count |
 
 `HostFilesystemRemountedReadOnly` catches a remount that clears while the node hosting Prometheus
 boots, before any scrape. A remount that persists is `KubeletCSIMountReadOnly`'s, because this rule

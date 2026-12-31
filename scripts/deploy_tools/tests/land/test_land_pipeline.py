@@ -29,7 +29,7 @@ def _names(calls):
 def test_nothing_to_deploy_is_decided_before_the_ci_wait(land_run):
     """Sixteen of 45 landings waited a median seven minutes of CI to learn this."""
     files = {"files": [{"path": "docs/deploy/landing/landing.md"}], "changedFiles": 1}
-    fakes = Fakes(gh_views={"files,changedFiles": files}, derived=([], "pr"))
+    fakes = Fakes(gh_views={"files,changedFiles,headRefOid": files}, derived=([], "pr"))
     rc, out, _, calls, logline = land_run([], fakes)
     assert rc == 0 and "VERDICT: nothing-to-deploy" in out
     assert "await_ci" not in _names(calls)
@@ -212,7 +212,7 @@ def test_a_failed_read_or_close_ends_the_verdict_line_cc_wait_prints(
 def test_a_docs_only_landing_still_closes_a_stranded_issue(land_run):
     fakes = Fakes(
         closing_refs=[_refs("OPEN")],
-        gh_views={"files,changedFiles": {"files": [], "changedFiles": 0}},
+        gh_views={"files,changedFiles,headRefOid": {"files": [], "changedFiles": 0}},
     )
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "VERDICT: nothing-to-deploy" in out
@@ -303,7 +303,7 @@ def test_the_real_classifier_derives_a_tag_from_a_real_path(land_run):
     fakes = _sonarr_settled(
         pull_ref_rc=1,
         gh_views={
-            "files,changedFiles": {
+            "files,changedFiles,headRefOid": {
                 "files": [{"path": "k8s/roles/sonarr/defaults/main.yml"}],
                 "changedFiles": 1,
             }
@@ -321,7 +321,7 @@ def test_the_real_classifier_derives_nothing_from_a_docs_only_path(land_run):
     fakes = Fakes(
         pull_ref_rc=1,
         gh_views={
-            "files,changedFiles": {
+            "files,changedFiles,headRefOid": {
                 "files": [{"path": "docs/repo/python-code-organization.md"}],
                 "changedFiles": 1,
             }

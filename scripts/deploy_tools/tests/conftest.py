@@ -27,7 +27,7 @@ from _land_fakes import (
     build_tools,
     make_landing,
 )
-from deploy_tools.land_lib import line, options, tools, turn
+from deploy_tools.land_lib import line, lock_files, options, tools
 from lib import syslog_socket
 from lib.proc_testing import fake_bin, path_with
 
@@ -61,7 +61,7 @@ def _no_inherited_land_env(monkeypatch, tmp_path):
 @pytest.fixture(autouse=True)
 def _private_turn_and_slots(tmp_path_factory, monkeypatch):
     """Keep every landing a test starts off the host's real landing turn and landing slots."""
-    monkeypatch.setenv(turn.TURN_DIR_ENV, str(tmp_path_factory.mktemp("turn")))
+    monkeypatch.setenv(lock_files.TURN_DIR_ENV, str(tmp_path_factory.mktemp("turn")))
 
 
 @pytest.fixture(autouse=True)
@@ -200,7 +200,7 @@ def _no_syspath_leak():
 
 @pytest.fixture
 def ssh_here(tmp_path, monkeypatch):
-    """An `ssh` that runs the command it is given on this host, in place of the turn host."""
+    """An `ssh` that runs the command it is given on this host, in place of the landing host."""
     stubs = fake_bin(
         tmp_path / "bin", ssh='#!/usr/bin/env bash\nexec sh -c "${@: -1}"\n'
     )

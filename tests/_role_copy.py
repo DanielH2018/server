@@ -23,11 +23,17 @@ def render_role_copy(
 ) -> cluster.RenderedTag:
     """The stub render of a copy of the role under `tree`, a scratch repository.
 
-    `edit(role)` changes the copied role directory first. `render_tag` sets `role_path` to the
+    The copy holds every other role's `defaults/main.yml` too, because a builder may read a pin
+    there. `edit(role)` changes the copied role directory first. `render_tag` sets `role_path` to the
     copy, so a Job's lookups and digests read the copy rather than the tree.
     """
     roles = tree / "k8s" / "roles"
     shutil.copytree(K8S_ROLES / tag, roles / tag)
+    for defaults in K8S_ROLES.glob("*/defaults/main.yml"):
+        copied = roles / defaults.relative_to(K8S_ROLES)
+        if not copied.exists():
+            copied.parent.mkdir(parents=True)
+            shutil.copy(defaults, copied)
     (tree / "hosts").symlink_to(HOST_LIB_FILES.parent)  # repo_file('hosts/lib/...')
     copy_digest_inputs(tree)
     if edit:

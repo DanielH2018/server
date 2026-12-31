@@ -136,12 +136,11 @@ def _reboot(
     creds.mkdir()
     (creds / "healthchecks_ping_key").write_text("fixture-key")
     calls = tmp_path / "calls"
-    stubs = fake_bin(
-        tmp_path / "bin",
-        curl=f'echo "curl $*" >> {calls}\n',
-        shutdown=f'echo "shutdown $*" >> {calls}\n',
-        **{**queries, **replaced},
-    )
+    recorders = {
+        "curl": f'echo "curl $*" >> {calls}\n',
+        "shutdown": f'echo "shutdown $*" >> {calls}\n',
+    }
+    stubs = fake_bin(tmp_path / "bin", **{**recorders, **queries, **replaced})
     script = _text(package, "/usr/lib/homelab/homelab-reboot").replace(
         "/sbin/shutdown", "shutdown"
     )

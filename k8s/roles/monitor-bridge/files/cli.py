@@ -27,6 +27,7 @@ from bridge.sources import Sources
 from bridge.types import Check
 from check_table import CHECKS
 from checks.domain_registration import days_remaining
+from checks.notify import post_long_mute
 
 
 class _ArgumentParser(argparse.ArgumentParser):
@@ -159,6 +160,7 @@ def main(
                 days_remaining(sources.state.domain_registration_probe, time.time())
             )
             check_exposition.set_log_alerts(log_alerts.firing(cfg, sources))
+            post_long_mute(cfg, sources)
         if exposition is not None:
             deploy_pipeline.refresh(cfg, sources, exposition, now=time.time())
         bridge.common.touch_heartbeat(cfg.HEARTBEAT_FILE)

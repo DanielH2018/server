@@ -4,10 +4,9 @@
 # config drop-in and the `ExecStart` lines, and the installer's unit still carries every flag.
 #
 # The package ships the files and applies nothing. Each file k3s reads at startup carries
-# `activate: manual:k3s.service`, which puts it in the hash homelab-k3s-restart takes
-# (hosts/components/k3s-restart). The first window after an install that changes the hash
-# therefore restarts k3s once, behind the gates, and the host package marks k3s.service
-# `windowed` so reconcile never restarts it. A path k3s does not read at startup (logrotate,
+# `activate: manual:k3s.service`, and the host package marks k3s.service `windowed`, so reconcile
+# never restarts it. A change goes live at k3s's next start: the Sunday reboot, a SUC upgrade, or a
+# hand restart. A path k3s does not read at startup (logrotate,
 # tmpfiles.d, the CoreDNS marker) carries no k3s activation; the renderer gives the tmpfiles.d
 # file the `tmpfiles` action, which never touches k3s.
 #
@@ -135,8 +134,6 @@ defaults:
   #                      plaintext Secret to R2. Secrets written before the flag stay plaintext
   #                      until `k3s secrets-encrypt rotate-keys` rewrites them: docs/deploy/host-packages.md,
   #                      *Rebuilding daniel-box*, has that check.
-  #   etcd-expose-metrics  gated on the single switch in k8s/vars.yml, which the
-  #                      Prometheus etcd scrape job also reads.
   #   kube-apiserver-arg the audit flags above, then the authentication config. That file
   #                      configures the JWT authenticator, which is mutually exclusive with the
   #                      --oidc-* flags: passing both makes the API server refuse to start.
@@ -176,7 +173,8 @@ defaults:
       - system-reserved=memory=7Gi
       - seccomp-default=true
     secrets-encryption: true
-    etcd-expose-metrics: "{{ k3s_etcd_expose_metrics }}"
+    # DECIDED: etcd-expose-metrics stays unset. It opens an unauthenticated :2381, and the
+    # `EtcdDBNearQuota` rule reads the database size without it.
     kube-apiserver-arg: "{{ (k3s_server_audit_args if k3s_audit_log_enabled else []) + ['authentication-config=' ~ k3s_authentication_config_path] }}"
     kube-controller-manager-arg: "{{ k3s_leader_election_args }}"
     kube-scheduler-arg: "{{ k3s_leader_election_args }}"
@@ -285,8 +283,7 @@ checks:
   kubelet-shutdown-lock:
     timer: homelab-kubelet-shutdown-lock.timer
     on_calendar: "*:0/5"
-    own_rule: KubeletShutdownLockMissing
-    about: Reads whether kubelet holds its shutdown lock.
+    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
   # Three runs, because a node cut off from the gateway must page fast.
   wired-gateway:
     timer: homelab-wired-gateway.timer
@@ -295,6 +292,13 @@ checks:
     own_rule: WiredGatewayUnreachable
     about: Reads whether the gateway answers over the wired link.
 legacy:
+  # What the retired homelab-k3s-restart job left.
+  - {path: /var/lib/node-exporter-textfile/homelab_k3s_restart.prom}
+  - {path: /var/lib/homelab-k3s-restart/applied.sha256}
+  - {path: /var/lib/homelab-k3s-restart/attempt.sha256}
+  - {path: /var/lib/homelab-k3s-restart/failed.sha256}
+  - {path: /var/lib/homelab-k3s-restart/last_success}
+  - {path: /var/lib/homelab-k3s-restart}
   # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
   - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
 lines:

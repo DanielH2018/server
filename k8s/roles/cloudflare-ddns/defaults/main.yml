@@ -1,9 +1,6 @@
 ---
-# A version tag plus its digest: the digest pins, and the tag puts the version in a Renovate PR's
-# title. A `:latest@sha256:` pin turns a major release into a bare digest bump.
 cloudflare_ddns_k8s_image: favonia/cloudflare-ddns:1.18.0@sha256:345b41895a8846d74c62d30bd27e61101a754f8ab8da10c68115823883803afb
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "unprobeable, not merely probe-less — favonia/cloudflare-ddns is a scratch image running an outbound update loop with no HTTP server, no listener and no shell, so no httpGet, tcpSocket or exec readinessProbe can exist. Under Flux the Kustomization's wait reads the Deployment Ready as soon as its container starts, which proves the pod runs and nothing about whether an update loop succeeds; the `homelab-logs.yaml` update-silent rules are the only liveness signal."
 # Blast-radius caps, per container.

@@ -14,7 +14,6 @@ Run: uv run pytest k8s/roles/crowdsec/tests/test_crowdsec_verify.py
 """
 
 import re
-import shutil
 import urllib.parse
 
 import pytest
@@ -25,7 +24,6 @@ import flux_job_verify
 from _helpers import rotate_secret
 from _jobs_layout import crowdsec_pod
 from _role_copy import env_of, manifest_docs, only_job, render_role, render_role_copy
-from lib.repo_paths import K8S_ROLES
 from lib.tag_kinds import VERIFY
 
 TAG = "crowdsec"
@@ -211,22 +209,9 @@ def test_a_counter_reset_counts_its_whole_value_as_the_rise():
     }
 
 
-def _with_traefik(edit=None):
-    """`edit`, after the scratch tree gains the traefik defaults that `verify` reads."""
-
-    def apply(role) -> None:
-        shutil.copytree(
-            K8S_ROLES / "traefik" / "defaults", role.parent / "traefik" / "defaults"
-        )
-        if edit:
-            edit(role)
-
-    return apply
-
-
 @pytest.fixture(scope="module")
 def flipped(tmp_path_factory) -> list[dict]:
-    copy = render_role_copy(tmp_path_factory.mktemp("flipped"), TAG, _with_traefik())
+    copy = render_role_copy(tmp_path_factory.mktemp("flipped"), TAG)
     return manifest_docs(copy.kinds[VERIFY])
 
 
@@ -334,7 +319,7 @@ _ADD_A_SECRET_KEY = _edit_the_secret_builder(
 )
 def test_a_change_that_rolls_the_pod_renames_the_job(edit, flipped, tmp_path):
     """Each rolls crowdsec through `checksum/restart` and leaves the Deployment's text alone."""
-    copy = render_role_copy(tmp_path, TAG, _with_traefik(edit))
+    copy = render_role_copy(tmp_path, TAG, edit)
     after = manifest_docs(copy.kinds[VERIFY])
     before_env, after_env = env_of(only_job(flipped)), env_of(only_job(after))
     assert before_env["CROWDSEC_ROLL_DIGEST8"] != after_env["CROWDSEC_ROLL_DIGEST8"]
@@ -372,7 +357,7 @@ def _edit_traefik_defaults(old: str, new: str):
 def test_the_job_reruns_when_the_edge_it_proves_changes_and_only_then(
     old, new, renames, flipped, tmp_path
 ):
-    edit = _with_traefik(_edit_traefik_defaults(old, new))
+    edit = _edit_traefik_defaults(old, new)
     after = manifest_docs(render_role_copy(tmp_path, TAG, edit).kinds[VERIFY])
     changed = (
         only_job(flipped)["metadata"]["name"] != only_job(after)["metadata"]["name"]
@@ -382,7 +367,7 @@ def test_the_job_reruns_when_the_edge_it_proves_changes_and_only_then(
 
 def _bouncer_name(tree, edit) -> str:
     """The name the rendered `crowdsec-env` Secret registers Traefik's key under."""
-    files = render_role_copy(tree, TAG, _with_traefik(edit)).files
+    files = render_role_copy(tree, TAG, edit).files
     [env] = [d for d in manifest_docs(files) if d["metadata"]["name"] == "crowdsec-env"]
     [name] = [k for k in env["stringData"] if k.startswith("BOUNCER_KEY_")]
     return name.removeprefix("BOUNCER_KEY_")

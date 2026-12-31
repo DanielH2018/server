@@ -31,8 +31,8 @@ except under `--json` or `--dry-run`.
 `lib/exit_codes.py`'s `CONTRACTS` holds the codes, and `--help` renders them.
 
 `metric` and `loki-query` print a formatted view by default (one `<labels> = <value>`
-line per series; log lines oldest→newest; each value of a stepped query after its UTC
-time) so you don't need to pipe into `python3 -c`
+line per series; log lines oldest→newest, each after its UTC time and, when several apps
+answer, the app's name; each value of a stepped query after its UTC time) so you don't need to pipe into `python3 -c`
 to reshape the JSON — pass `--json` for the raw response.
 
 `ha` is read-only (GET) and authenticates with the SOPS-encrypted claude_ha_token
@@ -53,13 +53,14 @@ observability's `CertExpiringSoon` rule).
 """
 
 import argparse
+import os
 import subprocess
 import sys
 from collections.abc import Callable
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
-from diagnostics.probe_lib import core
+from diagnostics.probe_lib import core, health_checkout
 from lib import observability
 from diagnostics.probe_lib.cli_parser import ENTRY_POINT
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
@@ -209,6 +210,15 @@ def _dispatch(
             )
             print(" ".join(kubectl_argv(*k8s_pods_args(ns.container, ns_name))))
             return 0
+        if not ns.here and (primary := health_checkout.primary_run(ns.container)):
+            print(
+                f"health: {len(primary.stale)} file(s) here are behind origin/master, such "
+                f"as {primary.stale[0]}. Running from {primary.cwd}; --here runs it here.",
+                file=sys.stderr,
+                flush=True,
+            )
+            os.chdir(primary.cwd)
+            os.execve(primary.argv[0], primary.argv, primary.env)
         return _routed("health", ns.container)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)

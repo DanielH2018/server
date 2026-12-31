@@ -4,16 +4,21 @@
 """
 
 import inspect
+import os
 import shlex
 from pathlib import Path
 
 from lib.flock import holder_pid
+from lib.inventory_lists import LANDING_HOST
 
 LOCK_DIR = Path("/run/lock")
-# The host whose files are the landing locks. The lander units run there.
-TURN_HOST = "daniel-box"
-# Moves the locks into a directory on this host, so a test never takes the real ones.
+# Moves the locks into another directory, so a test never takes the real ones.
 TURN_DIR_ENV = "LAND_TURN_DIR"
+
+
+def lock_dir() -> Path:
+    """The directory of the landing locks: `LOCK_DIR`, or the one `TURN_DIR_ENV` names."""
+    return Path(os.environ.get(TURN_DIR_ENV) or LOCK_DIR)
 
 
 def lock_name(pr: str) -> str:
@@ -21,9 +26,9 @@ def lock_name(pr: str) -> str:
     return f"homelab-land-pr-{pr}.lock"
 
 
-def is_turn_host(hostname: str) -> bool:
-    """Whether `hostname`, qualified or not, names the host that keeps the turn."""
-    return hostname.split(".")[0] == TURN_HOST
+def is_landing_host(hostname: str) -> bool:
+    """Whether `hostname`, qualified or not, names the host every landing runs on."""
+    return hostname.split(".")[0] == LANDING_HOST
 
 
 _PROBE = f"""import os, sys

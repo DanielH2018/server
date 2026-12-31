@@ -1,12 +1,6 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 qui_k8s_image: ghcr.io/autobrr/qui:v1.40.0@sha256:5f84882afaa8ae814b9284355a9dc9858c56b10b5eed0bf174ac8d9143a673d8
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
-# Migrating state: qui migrates its SQLite database (qui.db on qui-config) on boot. The
-# qui-snapshot Job snapshots the claim before each revision applies, so the operator can revert it.
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO SQLite PVC, protected by the qui-snapshot Job before each revision and an operator revert to it after a failed one. WEIGHED: qui re-encrypts its stored qBittorrent credential one way on some upgrades, so a revert without the snapshot leaves the instance unable to log in until the credential is entered again"
 k8s_autodeploy_snapshot_pvcs: [qui-config]
@@ -25,10 +19,8 @@ qui_k8s_mem_limit_mib: 512
 qui_k8s_cpu_request: "50m"
 qui_k8s_mem_request: 128Mi
 
-# The uid the container runs as, pinned rather than left to the image's named user.
-# `tests/k8s/workloads/test_container_security_context.py::test_every_asserting_container_pins_a_uid`
-# requires it. The image runs as root by default and drops to PUID itself; under a non-root uid
-# its entrypoint execs qui directly, so any uid works and fsGroup makes /config writable.
+# The image runs as root by default and drops to PUID itself. Under a non-root uid its entrypoint execs
+# qui directly, so any uid works and fsGroup makes /config writable.
 qui_k8s_uid: 1000
 
 k8s_claims:

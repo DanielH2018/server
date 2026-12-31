@@ -1,10 +1,6 @@
 ---
-# Renovate's k8s-defaults manager tracks this pin. Keep the tag alongside a digest
-# (`repo:tag@sha256:...`) if you pin by digest — a bare `repo@sha256:...` freezes the image
-# with no update signal at all.
 vault_mcp_k8s_livesync_cli_image: ghcr.io/vrtmrz/livesync-cli:1.0.59-cli@sha256:3d14dd0581804d832bcc86e55e7fa6dc6f85ea3460f9df0da5b39632de51cb42
 
-# Renovate stance: whether an image bump here may automerge. `promote` deploys what merges.
 k8s_autodeploy: false
 k8s_autodeploy_reason: "state coupled outside the volume — livesync-cli syncs the vault both ways, so a bad image bump writes its damage into CouchDB and every Obsidian device, where no volume revert reaches"
 

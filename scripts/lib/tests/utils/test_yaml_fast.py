@@ -67,10 +67,7 @@ _LOADS = frozenset({"safe_load", "safe_load_all"})
 
 
 def _narrowing_modules() -> list[str]:
-    return [
-        "scripts/lib/render_guard.py",
-        "scripts/lib/k8s_role_callers.py",
-    ]
+    return ["scripts/lib/render_guard.py"]
 
 
 def _direct_parse(node: ast.AST) -> str | None:
@@ -139,12 +136,7 @@ NARROWING_CENSUS = Census(
         Subject("c.py", "doc = json.load(handle)\n"),
         Subject("b.py", '"""`yaml.safe_load` raises ValueError on a bad date."""\n'),
     ),
-    must_find=frozenset(
-        {
-            "scripts/lib/render_guard.py",
-            "scripts/lib/k8s_role_callers.py",
-        }
-    ),
+    must_find=frozenset({"scripts/lib/render_guard.py"}),
 )
 
 

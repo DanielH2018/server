@@ -1,6 +1,6 @@
 # Shipped by the host package's host-maintenance component. Started by homelab-apt-autoremove.timer.
 [Unit]
-Description=Remove orphaned packages and write the apt-autoremove textfile verdict
+Description=Remove orphaned packages and their configs and write the apt-autoremove textfile verdict
 
 [Service]
 Type=oneshot
