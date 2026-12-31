@@ -58,7 +58,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # fence is the pod's whole policy: karakeep on 9222, and no traefik, prometheus or
         # node bridge on any port.
         "networkpolicy-chrome.yaml": [
-            fence(ctx, "karakeep-chrome"),
             # It opens whatever page a bookmark names.
             edge.egress(ctx, "karakeep-chrome"),
         ],
@@ -72,7 +71,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
                 ],
             )
         ],
-        "networkpolicy-meilisearch.yaml": [fence(ctx, "karakeep-meilisearch")],
         # The names are load-bearing: karakeep dials each by name, and a mismatch fails
         # only at the first search or snapshot.
         "service.yaml": [
@@ -81,19 +79,6 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             edge.service(ctx, "karakeep-meilisearch", MEILI_PORT),
         ],
     }
-
-
-def fence(ctx: Context, app: str) -> Manifest:
-    """The caller fence of `app`, from its `netpol_fences` item on the role's entry.
-
-    The item's `role_owned: true` keeps netpol-baseline from rendering a second copy.
-
-    Raises:
-        StopIteration: The entry has no item for `app`, so the render fails and no pod
-            ships without its policy.
-    """
-    item = next(f for f in ctx["container_item"]["netpol_fences"] if f["app"] == app)
-    return edge.networkpolicy(ctx, item["app"], item["port"], item["from"])
 
 
 def configmaps(ctx: Context) -> list[Manifest]:

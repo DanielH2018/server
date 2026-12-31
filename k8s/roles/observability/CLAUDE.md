@@ -172,12 +172,13 @@ and the initContainer writes the new password. grafana is `Recreate`, so no serv
 SQLite file while the CLI runs. The renderer's restart annotation rolls grafana when the
 Secret changes.
 
-Three kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-config` and
+Four kinds of ConfigMap carry no hash. Prometheus mounts `prometheus-config` and
 `prometheus-rules` as directories and runs with `--config.auto-reload`, so an edit to either
 reloads in place and never rolls the `Recreate` pod
 (`k8s/roles/observability/builder_lib/metrics.py:DECIDED: the config and the rules reload in place`).
 Grafana's file provisioner re-reads the dashboard ConfigMaps from their mounts every 30
-seconds, so a board edit rolls nothing either. The renderer's
+seconds, so a board edit rolls nothing either. The fourth is the `loki-homelab` role's rules
+ConfigMap, which that ruler re-reads every minute. The renderer's
 restart annotation hashes the ConfigMaps a pod mounts, but it skips every name in
 `scripts/renderer/renderer_lib/restart.py:RELOADED_IN_PLACE`. Without that list, a board edit
 would restart the `Recreate` grafana pod, and a config or rule edit would restart Prometheus.

@@ -22,7 +22,8 @@
 #   `longhorn`-class claim in none of these keys is backed up daily to B2.
 # metrics: scrape jobs (scripts/renderer/template_filters/scrape_jobs.py).
 # netpol_from: callers the baseline does not admit, rendered by netpol-baseline.
-# netpol_role_owned, role_owned: the role renders that fence itself, so it ships with the role.
+# netpol_role_owned, role_owned: the renderer ships that fence with the role, in its
+#   networkpolicy-fences.yaml, for a pod the baseline exempts or whose start waits on the peer.
 # homepage_widget: adds homepage to the callers.
 containers_list:
   - name: crowdsec
@@ -132,7 +133,7 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - prowlarr
+      - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
       - sonarr-verify
@@ -149,7 +150,7 @@ containers_list:
       - sonarr
       - radarr
       - lidarr
-      - qbittorrent-reach-probe
+      - qbittorrent-reach-probe  # the control of qbittorrent's own check
       - qbittorrent-prefs
       - autofix-bridge
       - qui
@@ -168,7 +169,7 @@ containers_list:
       - configarr
       - monitor-bridge
       - autofix-bridge
-      - prowlarr
+      - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
   - name: prowlarr

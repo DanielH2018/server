@@ -112,8 +112,8 @@ the catalogue of what each DAG loads.
 - **The dbt project is `k8s/roles/airflow/files/dbt/`**, which the image holds at
   `/opt/sports-dbt`. The image build runs `dbt parse`, so a model that will not parse fails
   the build.
-- **Three additive fences.** `networkpolicy.yaml`, which `k8s/roles/airflow/builder.py:manifests`
-  writes, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
+- **Three additive fences.** `networkpolicy-fences.yaml`, which the renderer writes from the
+  services entry, admits `airflow-task` and `airflow-dag-processor` to 8080, from the entry's
   `netpol_from`. The same file admits `blackbox-exporter` to the scheduler's health server on 8974, from the entry's
   `airflow-scheduler` item under `netpol_fences`; that port also sets the containerPort, the
   `airflow-scheduler` Service and the server's own port.

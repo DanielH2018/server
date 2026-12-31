@@ -69,6 +69,7 @@ from renderer.builders.secret_tokens import (
     replaced,
 )
 
+type Context = Mapping[str, Any]
 type Manifest = dict[str, Any]
 type Built = dict[str, list[Manifest]]
 type Sources = Mapping[str, ast.Module]

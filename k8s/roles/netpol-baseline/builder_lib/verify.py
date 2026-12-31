@@ -42,6 +42,10 @@ def probe_rows(ctx: Context) -> tuple[list[Manifest], list[Manifest]]:
                 "or another policy in flux-system admits this namespace. This role has no "
                 "lever for either."
             )
+        elif target["service"] in ctx["netpol_baseline_exempt_workloads"]:
+            hint = (
+                f"{target['policy']} admits too much. No other policy covers this pod."
+            )
         else:
             lever = (
                 "netpol_baseline_enforced"

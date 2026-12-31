@@ -7,7 +7,6 @@ from renderer.builders.payload import role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 from renderer.renderer_lib.digest_job import digest_job, verify_sa
-from renderer.template_filters.homepage_tiles import netpol_callers
 
 VERIFY_SA = "lidarr-verify"
 
@@ -18,13 +17,9 @@ ROLLOUT_TIMEOUT = "360s"
 
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
-    entry = ctx["container_item"]
     return {
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        "networkpolicy.yaml": [
-            edge.networkpolicy(ctx, entry["name"], entry["port"], netpol_callers(entry))
-        ],
         "service.yaml": [edge.default_service(ctx)],
     }
 
