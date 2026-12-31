@@ -6,12 +6,9 @@ from renderer.builders import workload
 from renderer.builders.role import Context, Manifest
 
 from .common import (
-    _block,
-    _checksum,
     _config,
     _configmap,
     _pinned_service,
-    _probe,
     _workload,
 )
 
@@ -54,11 +51,10 @@ def collector(ctx: Context) -> list[Manifest]:
             {"name": "health", "containerPort": 13133},
         ],
         # A wedged collector keeps its hostPort bound and blackholes telemetry silently.
-        "readinessProbe": _probe("/", "health", 5, 10),
-        "livenessProbe": _probe("/", "health", 15, 30),
+        **workload.probes({"httpGet": {"path": "/", "port": "health"}}),
         "volumeMounts": [{"name": "otel-collector-config", "mountPath": "/conf"}],
         "resources": workload.container_resources(
-            cpu_limit="1", mem_limit="512Mi", cpu_request="50m", mem_request="64Mi"
+            cpu_limit="1", mem_limit="512Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
     pod = {
@@ -78,7 +74,6 @@ def collector(ctx: Context) -> list[Manifest]:
             "DaemonSet",
             "otel-collector",
             pod,
-            annotations=_checksum(_block(config)),
         ),
     ]
 
@@ -101,7 +96,6 @@ def _store(
     on one number wedge a pod in Pending.
     """
     config = _config(ctx, f"{name}.yaml.j2")
-    ready = "/ready"
     container = {
         "name": name,
         "image": image,
@@ -126,15 +120,15 @@ def _store(
             {"name": f"{name}-data", "mountPath": data_path},
             {"name": f"{name}-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": _probe(ready, port, 20, 10),
-        "livenessProbe": _probe(
-            ready, port, 30, 30, timeoutSeconds=5, failureThreshold=6
+        **workload.probes(
+            {"httpGet": {"path": "/ready", "port": port}},
+            live_timing={"failureThreshold": 6},
         ),
         "resources": workload.container_resources(
             cpu_limit=cpu_limit,
             mem_limit=f"{mem_limit_mib}Mi",
             cpu_request="50m",
-            mem_request="128Mi",
+            mem_request="320Mi",
         ),
     }
     pod = {
@@ -157,7 +151,6 @@ def _store(
             name,
             pod,
             strategy="Recreate",
-            annotations=_checksum(_block(config)),
         ),
         _pinned_service(
             ctx, name, ctx[f"observability_{name}_cluster_ip"], [port, *extra_ports]

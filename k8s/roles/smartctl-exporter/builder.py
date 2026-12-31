@@ -36,17 +36,7 @@ def daemonset(ctx: Context) -> Manifest:
         },
         "ports": [{"name": "metrics", "containerPort": port}],
         # tcpSocket: a kubelet probe of /metrics would run smartctl.
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
-        "readinessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
+        **workload.probes({"tcpSocket": {"port": port}}),
         "resources": workload.container_resources(
             cpu_limit="200m", mem_limit="64Mi", cpu_request="5m", mem_request="16Mi"
         ),
@@ -63,10 +53,7 @@ def daemonset(ctx: Context) -> Manifest:
                 "metadata": {
                     # The shared baseline policy names the scraper, so the role adds no
                     # NetworkPolicy.
-                    "labels": {
-                        "app": "smartctl-exporter",
-                        "netpol-baseline": "enforced",
-                    }
+                    "labels": {"app": "smartctl-exporter"}
                 },
                 "spec": {
                     **workload.pod_shell("homelab-best-effort"),
