@@ -12,13 +12,16 @@ NAME = "vault-mcp"
 ALLOWLIST = "vault-mcp-anthropic-only"
 PASSPHRASE = "vault-mcp-passphrase"
 SCRIPT = "vault-mcp-script"
+DATA = "vault-mcp-data"
 # A `livesync_db_password` rotation rolls this pod.
 OUTSIDE_SECRETS = {"livesync": ["livesync_db_password"]}
 # JSON.stringify escapes the two secrets. Substituting them into the ConfigMap's JSON would
 # not: Flux pastes a value's raw text, so a `"` in the passphrase breaks the file.
-WRITE_SETTINGS = " ".join(
+# The folders are made here so that the pod's uid owns both. The kubelet would make them as root.
+PREPARE = " ".join(
     [
         'const fs = require("fs");',
+        'for (const d of ["/state/vault", "/state/db"]) fs.mkdirSync(d, {recursive: true});',
         'const s = JSON.parse(fs.readFileSync("/config/settings.json", "utf8"));',
         "s.couchDB_PASSWORD = process.env.COUCHDB_PASSWORD;",
         "s.passphrase = process.env.LIVESYNC_PASSPHRASE;",
@@ -125,12 +128,14 @@ def deployment(ctx: Context) -> Manifest:
     uid = ctx["vault_mcp_k8s_uid"]
     cli_image = ctx["vault_mcp_k8s_livesync_cli_image"]
     settings_mount = {"name": "vault-mcp-settings", "mountPath": "/settings"}
-    vault_mount = {"name": "vault-mcp-vault", "mountPath": "/vault"}
-    write_settings = {
-        "name": "write-settings",
+    # DECIDED: both folders sit on one claim, so neither is ever lost without the other. With
+    # only the notes gone, livesync-cli deletes them on every device.
+    vault_mount = {"name": DATA, "mountPath": "/vault", "subPath": "vault"}
+    prepare = {
+        "name": "prepare",
         "image": cli_image,
         "imagePullPolicy": "IfNotPresent",
-        "command": ["node", "-e", WRITE_SETTINGS],
+        "command": ["node", "-e", PREPARE],
         "env": [
             # DECIDED: the bridge logs in as CouchDB's admin, from livesync's own Secret, so a
             # rotation reaches the bridge with no step of its own.
@@ -140,6 +145,7 @@ def deployment(ctx: Context) -> Manifest:
         "volumeMounts": [
             {"name": "vault-mcp-config", "mountPath": "/config"},
             settings_mount,
+            {"name": DATA, "mountPath": "/state"},
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
         "resources": workload.container_resources(
@@ -163,7 +169,7 @@ def deployment(ctx: Context) -> Manifest:
         "env": [{"name": "LIVESYNC_DB_PATH", "value": "/data"}],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [
-            {"name": "vault-mcp-db", "mountPath": "/data"},
+            {"name": DATA, "mountPath": "/data", "subPath": "db"},
             vault_mount,
             settings_mount,
             {"name": "vault-mcp-tmp", "mountPath": "/tmp"},
@@ -218,11 +224,10 @@ def deployment(ctx: Context) -> Manifest:
                 run_as_group=uid,
                 fs_group=uid,
             ),
-            "initContainers": [write_settings],
+            "initContainers": [prepare],
             "containers": [livesync_cli, server],
             "volumes": [
-                workload.claim_volume("vault-mcp-db", "vault-mcp-db"),
-                workload.claim_volume("vault-mcp-vault", "vault-mcp-vault"),
+                workload.claim_volume(DATA, DATA),
                 {
                     "name": "vault-mcp-config",
                     "configMap": {"name": "vault-mcp-config"},

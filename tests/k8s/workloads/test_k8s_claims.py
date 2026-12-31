@@ -64,8 +64,7 @@ _KNOWN_CLAIMS = {
     ("homelab", "sports-db-data-19"): ("longhorn", "20Gi"),
     ("homelab", "tft-assistant-data"): ("longhorn-nobackup", "10Gi"),
     ("homelab", "tft-assistant-keep"): ("longhorn", "1Gi"),
-    ("homelab", "vault-mcp-db"): ("longhorn-nobackup", "2Gi"),
-    ("homelab", "vault-mcp-vault"): ("longhorn-nobackup", "2Gi"),
+    ("homelab", "vault-mcp-data"): ("longhorn-nobackup", "2Gi"),
     ("homelab", "vaultwarden-data"): ("longhorn", "1Gi"),
     # A render that dropped `namespace` would create empty claims in homelab beside the live ones.
     ("observability", "loki-data"): ("longhorn-nobackup", "10Gi"),

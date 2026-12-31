@@ -6,8 +6,7 @@
 - **Images:** `ghcr.io/danielh2018/vault-mcp` (built here), `ghcr.io/vrtmrz/livesync-cli`
   (`vault_mcp_k8s_livesync_cli_image`)
 - **Route:** `vault-mcp.<domain>` · `vault-mcp.local.<domain>` (no browser page), no Authelia
-- **Claims:** `vault-mcp-db` (no backup (StorageClass longhorn-nobackup)), `vault-mcp-vault`
-  (no backup (StorageClass longhorn-nobackup))
+- **Claim:** `vault-mcp-data` (no backup (StorageClass longhorn-nobackup))
 <!-- /generated_from -->
 
 ## Notable
@@ -19,7 +18,7 @@
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_livesync_settings` map carries them. A
   wrong value leaves the bridge unable to decrypt, or writing documents the clients cannot
   read. The values come from the plugin's E2EE dialog. The two secrets reach `settings.json`
-  through the `write-settings` init container, because a raw Flux substitution into JSON
+  through the `prepare` init container, because a raw Flux substitution into JSON
   breaks on a `"` in the passphrase.
 - **The pod logs in to CouchDB with livesync's admin password, read from livesync's
   `livesync` Secret.** `OUTSIDE_SECRETS` in the builder declares that key,
@@ -27,17 +26,20 @@
   `depends_on: [livesync]` makes Flux apply livesync first. The passphrase is a SOPS
   manifest of its own (`k8s/roles/vault-mcp/builder.py:passphrase_secret`), because Flux can type
   free text as a non-string.
-- **`/vault` is plaintext, so neither claim is backed up.** A backup of the vault belongs on
+- **`/vault` is plaintext, so the claim is not backed up.** A backup of the vault belongs on
   `livesync-data`, whose documents are ciphertext.
-- **If either volume is lost, empty both together, and never pass
-  `--ignore-offline-deletion-limit`.** The daemon rebuilds both from CouchDB only when both start
-  empty. `vault-mcp-db` remembers every note the daemon has seen in `/vault`.
-  - With only `vault-mcp-vault` lost, the daemon reads each missing note as deleted. Above ten
+- **Never empty one folder of `vault-mcp-data` alone, and never pass
+  `--ignore-offline-deletion-limit`.** The claim holds the notes in `vault/` and the daemon's
+  database in `db/`, which remembers every note the daemon has seen in `/vault`. The daemon fills
+  both from CouchDB when both start empty, so a lost claim needs no step.
+  - With only `vault/` emptied, the daemon reads each missing note as deleted. Above ten
     notes, or a tenth of the vault if that is more, it exits 1 before it syncs. Its message
     suggests `--ignore-offline-deletion-limit`, which records every one of those deletions and
     sends them to every Obsidian device. Below that limit it records them without asking.
-  - With only `vault-mcp-db` lost, the daemon does not stop. It stores every file in `/vault` as
+  - With only `db/` emptied, the daemon does not stop. It stores every file in `/vault` as
     a new note, so a note that a device changed or deleted meanwhile can conflict or come back.
+  - While an empty claim fills, the server already answers, from a part-empty `/vault`. Write no
+    note through Claude until the daemon logs `Initial replication complete` and the notes are there.
   - Source: livesync-cli 1.0.57's README, *Start-up stops because many files are missing*, and
     `offlineScanner` in its `livesync-commonlib` 0.11.0. Nobody has tried either loss here.
 - **livesync's entry lists `vault-mcp` under `netpol_from`.** Without that fence the
