@@ -86,8 +86,9 @@ each address CrowdSec banned. Both read lines the apps already write.
 
 - The log panels read the homelab Loki, which keeps a line for `loki_homelab_retention`
   (`k8s/roles/loki-homelab/defaults/main.yml:loki_homelab_retention`). To keep these lines longer,
-  add a `retention_stream` entry for their containers in
-  `k8s/roles/loki-homelab/templates/config/loki.yaml.j2`, as the `k8s-audit` stream has.
+  add a `retention_stream` list to `limits_config` in
+  `k8s/roles/loki-homelab/templates/config/loki.yaml.j2`, with a `selector`, a `priority` and a
+  `period` for their containers.
 - Sonarr and Radarr log no line for an import that worked, and no *arr app logs its health changes.
   The media board reads health from exportarr's `<app>_system_health_issues` series instead.
 - The bans board holds visitors' addresses. Never copy a row into an issue, a pull request or a doc.
@@ -113,6 +114,7 @@ All three leave a healthy pod, a passing `-m ui` suite and a blank panel.
 
   `tests/services/dashboards/test_dashboard_queries_match_this_clusters_labels.py::test_every_step_window_holds_two_scrapes_is_clean`
   refuses a panel with a shorter minimum or none.
+
 - **The right data in the wrong Loki.** Claude Code's logs are in the `loki` datasource (the collector
   exports to `http://loki:3100`), not `loki-homelab` (uid `bf4q19tuivta8e`). The deploy annotation on
   those boards reads the soak Job's log on `loki-homelab`, so one file holds both UIDs.

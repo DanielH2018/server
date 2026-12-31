@@ -80,7 +80,7 @@ Each check catches something the others miss, so pick by the question.
 | `prek run --all-files` | nothing (renders locally, then parses and schema-checks) | Jinja indent bugs, invalid YAML, duplicate keys, **undefined fields and wrong types** (`scripts/validate/validate_lib/k8s_schema.py:schema_error`), CRD objects included, except a CRD kind that no vendored upstream manifest defines (`scripts/validate/validate_lib/k8s_schema.py:crd_schema_error`) |
 | `uv run python scripts/renderer/homelab_render.py cluster --out <dir> --role <tag>` | nothing — it reads the git tree alone (`scripts/renderer/homelab_render.py:cluster`) | what Flux would receive for the tag, the secret rules and what the renderer refuses; read the files under `<dir>/cluster/<tag>/` |
 | `uv run python scripts/validate/render_diff_gates.py --base origin/master`, which CI's `pr_gates` job runs, and CI's flux round trip job, `flux_roundtrip` (both in `.github/workflows/ci.yml`) | nothing — the gates compare commits, so **commit first**: an uncommitted edit is invisible to them (`scripts/validate/render_diff_gates.py:render_side`) | a removed object with no `Removes-Object:` line (`scripts/validate/render_diff_gates.py:removal_problems`), and a render `flux build` cannot build |
-| CI's `flux_roundtrip` job, steps `Render the cluster bundle as promote does` and `Scan the cluster bundle for secrets` (the `ci-bundle-scan-matches-promote` row of `tests/repo/census_rows/test_census_rows_workflows.py` holds them to promote's render job) | nothing — it renders the bundle the way promote's render job does | a secret gitleaks finds in the rendered bundle, which promote's `Scan the bundle for secrets` step would refuse after the merge. A template's `# gitleaks:allow` does not exempt a line, because the renderer drops YAML comments |
+| CI's `flux_roundtrip` job, steps `Render the cluster bundle as promote does`, `Check the cluster bundle` and `Scan the cluster bundle for secrets` (the `ci-bundle-scan-matches-promote` row of `tests/repo/census_rows/test_census_rows_workflows.py` holds them to promote's render job) | nothing — it renders the bundle the way promote's render job does | a file the bundle lacks, holds twice or should not hold (`scripts/deploy_tools/bundle_census.py:census`), and a secret gitleaks finds in the rendered bundle, which promote's `Scan the bundle for secrets` step would refuse after the merge. A template's `# gitleaks:allow` does not exempt a line, because the renderer drops YAML comments |
 | CI's `flux_roundtrip` job, last step, `scripts/deploy_tools/ci_images.py:build` over that bundle, on a pull request only | nothing — it builds, without pushing, each image context whose content tag the base commit (`HEAD^1` of the merge ref) does not also render | a context that cannot build, such as a broken Dockerfile or a base digest that cannot be pulled, which promote's `images` job would fail on after the merge, stopping every promotion |
 
 No check here covers admission refusals, immutable fields, scheduling, PVC binding, probe or
@@ -143,12 +143,16 @@ kubectl -n longhorn-system get backupvolumes.longhorn.io | grep <pvc-name>
 ```
 
 1. Run `scripts/backup/longhorn_reap.py backups` as a dry run; its `--help` has both command
-   lines. It lists them under `orphaned (volume deleted)`, whichever target holds them.
+   lines. It lists them under `orphaned (volume deleted)`, whichever target holds them. **Read the
+   whole list.** The next command deletes the backups of every volume on it, so go on only when it
+   names the retired service alone. Never run it while a restore is open: a volume that is not
+   restored yet looks deleted too.
 1. On `default` (B2), check the day's Class C use on the Backblaze console's *Caps & Alerts*
-   page. A deletion through Longhorn costs about 1.28 Class C per stored block.
+   page. The delete costs about 12 to 220 Class C calls a backup, against 2,500 a day.
 1. Run it again with `--apply-deleted-volumes`, which deletes them through Longhorn, at most
    `--max-deletions` a run.
-1. Delete the BackupVolume by hand. It outlives its backups.
+1. Delete the BackupVolume by hand, once it holds no backup. It outlives its backups. **Deleting a
+   BackupVolume deletes every backup it still holds.**
 
 ## The deploy queue page
 

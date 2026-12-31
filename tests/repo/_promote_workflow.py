@@ -81,7 +81,7 @@ PERMISSIONS = {
         "statuses": "read",
         "actions": "read",
     },
-    "tag": {"packages": "write"},
+    "tag": {"packages": "write", "statuses": "write"},
     "verify": {"contents": "read", "statuses": "read", "packages": "read"},
     "verdict-status": {"statuses": "write"},
     "settle": {"packages": "write", "actions": "write"},

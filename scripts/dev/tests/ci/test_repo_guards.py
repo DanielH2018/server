@@ -1,8 +1,9 @@
-"""repo_guards runs every listed guard, and it proposes only a stale guard no hook pins.
+"""repo_guards runs every listed guard, and it proposes only a guard no failing module is in.
 
 Run: uv run pytest scripts/dev/tests/ci/test_repo_guards.py
 """
 
+import json
 import subprocess
 
 import pytest
@@ -10,20 +11,13 @@ from dev import repo_guards
 from dev.affected_lib.table import Selection
 from dev.repo_guards import GUARDS
 from lib.repo_paths import REPO
+from lib.suite_tables import weights_path
 
 
-def test_every_guard_exists_and_the_list_covers_every_hook_file():
-    """A renamed guard or a widened hook turns this red instead of the list going stale (#5077)."""
-    hooks = repo_guards.hook_files()
-    assert "tests/repo/ratchets/test_allowlist_ratchets.py" in hooks
-    missing = [
-        p for p in repo_guards.GUARDS if not (REPO / p.split("::", 1)[0]).exists()
-    ]
+def test_every_guard_exists():
+    """A renamed guard turns this red instead of the list going stale (#5077)."""
+    missing = [p for p in GUARDS if not (REPO / p.split("::", 1)[0]).exists()]
     assert missing == []
-    uncovered = [
-        f for f in hooks if not any(f.startswith(p) for p in repo_guards.GUARDS)
-    ]
-    assert uncovered == []
 
 
 @pytest.mark.parametrize(
@@ -42,22 +36,6 @@ def test_a_module_that_reads_the_tree_runs_when_the_branch_affects_it(path):
     """A change elsewhere turns its list or census red, and no test beside that change does."""
     assert (REPO / path).is_file()
     assert repo_guards.affected_guards(Selection([path], False, "")) == (path,)
-
-
-def test_a_new_ratchet_hook_file_becomes_a_guard_unless_a_listed_directory_holds_it(
-    tmp_path,
-):
-    (tmp_path / "prek.toml").write_text(
-        '[[repos]]\nrepo = "local"\n[[repos.hooks]]\nid = "static-ratchet-tests-new"\n'
-        'entry = "uv run pytest -q scripts/new/tests/test_new.py '
-        'tests/repo/test_held.py"\n'
-        '[[repos.hooks]]\nid = "other"\nentry = "uv run pytest scripts/x/test_other.py"\n'
-    )
-    guards = repo_guards.guards(tmp_path)
-    assert "scripts/new/tests/test_new.py" in guards
-    assert "tests/repo/test_held.py" not in guards
-    assert "scripts/x/test_other.py" not in guards
-    assert guards[: len(repo_guards.LISTED)] == repo_guards.LISTED
 
 
 def fake_run(pytest=0, gate=0, pyright=0, merge_base=0, calls=None):
@@ -85,7 +63,9 @@ EVERYTHING = Selection([], True, "no table")
 
 def run_guards(run, advice=lambda: "", selection=EVERYTHING):
     """`repo_guards.run_guards` with a fake `run`, no advice and a fixed selection."""
-    return repo_guards.run_guards(run, advice, lambda base: selection)
+    return repo_guards.run_guards(
+        run, advice, lambda base: selection, lambda modules: frozenset()
+    )
 
 
 @pytest.mark.parametrize("code", [0, 1])
@@ -105,6 +85,42 @@ def test_a_selection_keeps_the_guards_that_hold_its_modules():
     outside = "scripts/dev/tests/ci/test_repo_guards.py"
     modules = [outside, node.split("::")[0], held]
     assert repo_guards.affected_guards(Selection(modules, False, "")) == (held, node)
+
+
+def test_a_quick_module_runs_whole_and_the_slow_one_is_counted_as_left_to_ci(capsys):
+    (node, sibling) = [
+        g
+        for g in GUARDS
+        if "::test_the_hook_matches" in g or "::test_every_path_the_hook" in g
+    ]
+    module = node.split("::")[0]
+    outside, slow = "k8s/roles/a/tests/test_quick.py", "k8s/roles/a/tests/test_slow.py"
+    selection = Selection([outside, slow, module], False, "")
+    calls = []
+    repo_guards.run_guards(
+        fake_run(calls=calls),
+        lambda: "",
+        lambda base: selection,
+        lambda modules: frozenset({outside, module}),
+    )
+    (argv,) = [argv for argv, _ in calls if "pytest" in argv]
+    assert argv[-2:] == [outside, module]
+    assert not {node, sibling, slow} & set(argv)
+    assert "1 of 3 selected modules run only in CI" in capsys.readouterr().out
+
+
+def test_a_module_is_quick_by_its_runner_weight_and_never_in_a_batch(tmp_path):
+    modules = ["a/test_edge.py", "a/test_over.py"]
+    assert repo_guards.quick_modules(modules, tmp_path) == frozenset()
+    table = weights_path(tmp_path)
+    table.parent.mkdir(parents=True)
+    limit = repo_guards.QUICK_SECONDS
+    table.write_text(json.dumps(dict(zip(modules, (limit, limit + 0.1), strict=True))))
+    assert repo_guards.quick_modules(modules, tmp_path) == {"a/test_edge.py"}
+    brief = tmp_path / repo_guards.BATCH_BRIEF
+    brief.parent.mkdir()
+    brief.write_text("")
+    assert repo_guards.quick_modules(modules, tmp_path) == frozenset()
 
 
 def test_a_branch_that_affects_no_guard_runs_the_ci_checks_alone():
@@ -171,11 +187,10 @@ def test_advice_that_cannot_run_says_why_in_one_line_per_source(tmp_path):
     )
 
 
-def test_a_drop_candidate_holds_no_failing_module_and_no_hook_file():
-    guards = ["quiet_test.py", "failing_tests", "node_test.py::test_x", "hook_tests"]
-    hooks = ["hook_tests/test_ratchet.py"]
+def test_a_drop_candidate_holds_no_failing_module():
+    guards = ["quiet_test.py", "failing_tests", "node_test.py::test_x"]
     failing = {"failing_tests/test_one.py", "node_test.py", "failing_tests_other.py"}
-    assert repo_guards.drop_candidates(guards, hooks, failing) == ["quiet_test.py"]
+    assert repo_guards.drop_candidates(guards, failing) == ["quiet_test.py"]
 
 
 def test_drop_candidates_prints_the_quiet_guard_and_runs_nothing(capsys):

@@ -17,9 +17,10 @@ redact:
 - Home Assistant's `/api/webhook/<id>` in Traefik's access lines. A `mobile_app` registration's id
   authenticates the companion app.
 - Credentials in query parameters in the `access-log-rotate` container's Traefik lines: `api_key` and
-  `apikey` in any letter case, `access_token`, `token`, `code`, `jwt` and `authSig`, plus the
-  Subsonic `u`, `t`, `s` and `p` under `/rest/` only, because `p=` is pagination elsewhere. The
-  parameter name stays, so a count by name still works.
+  `apikey` in any letter case, `access_token`, `token`, `code`, `jwt` and `authSig`. The parameter
+  name stays, so a count by name still works.
+- The whole query of a `/rest/` or `/share/img/` request in the same lines.
+- The whole query of each `https://` address in Authelia's lines.
 
 The `access-log-rotate` sidecar replaces the webhook id and `access_token` before it prints a line
 (`k8s/roles/traefik/templates/config/access-log-rotate.j2`), and these stages cover the other
@@ -30,7 +31,7 @@ and the stages replace those two values differently.
 scopes them, and the `test_alloy_redacts_*` files under `tests/k8s/` check both what is redacted and
 what survives. `scripts/diagnostics/probe_lib/core.py:redact_log_secrets` carries the same patterns
 for probe output. `tests/k8s/alloy/test_alloy_redacts_access_log_query_credentials.py` also fails
-when the access-log stages and `redact_log_secrets` redact different names.
+when the access-log stages and `redact_log_secrets` redact different names or paths.
 
 ## The `level` structured-metadata field
 
@@ -49,7 +50,22 @@ The stages drop Traefik's fast 200, 204 and 304 lines. Requests to Authelia's `/
 The stages also drop blackbox-exporter's `http_sso_302` probes of every SSO-gated name, which come from
 the pod CIDR and are most of the 302s in a day. The drop counts as `traefik_pod_probe_302` in
 `loki_process_dropped_lines_total`. `tests/services/traefik/test_traefik_access_log_drop.py` holds
-both halves.
+both halves. `traefik_pod_probe_401` takes the two probes whose healthy answer is a 401, and
+`authelia_pod_probe` takes Authelia's own record of the SSO probes. That one takes the bare front page
+of a `.local.` name only, so a deeper path and a public name still ship.
+
+## Health checks, saves and idle polls
+
+- `health_check_ok` takes a health check that one of nine named apps answered with 200. A new app's
+  checks ship until its container joins the selector.
+- `mqtt_kubelet_probe` takes the kubelet's probe connections to the MQTT broker, and
+  `redis_routine_save` takes redis's save messages.
+- A failed check, a LAN client of the broker and redis's own warnings still ship.
+- `tempo_no_jobs` takes the error Tempo logs when its scheduler has no work.
+- `zot_gc_absent_platform` takes zot's garbage-collection warning about a platform no node pulled.
+
+`tests/k8s/alloy/test_alloy_drops_routine_success_lines.py` holds each shape both ways. Karma and
+Meilisearch run at warn, Tempo at error, and Airflow's dag-processor silences two of its loggers.
 
 ## Routine info lines of Flux and CrowdSec
 
@@ -109,8 +125,7 @@ longhorn-manager writes once, with no metric behind it. Both capture a name from
 
 k3s's own log ships warnings and worse only, as `{job="k3s"}` on each node. `/var/log/k3s.log` stays
 out of the journal and syslog on purpose, and Alloy tails the file directly. The `loki.process "k3s"`
-stage drops every line without a warn, error or fatal level, and it drops kube-router's per-sync IPv6
-ipBlock warning by name. An empty stream on a quiet day is the filter working, so nothing watches
+stage drops every line without a warn, error or fatal level. An empty stream on a quiet day is the filter working, so nothing watches
 this stream for freshness. No rule reads it. kubelet's `Failed to start node shutdown manager` line
 is the diagnosis to look up, and the alert reads the lock itself
 (`hosts/components/k3s-server/templates/kubelet-shutdown-lock-check.sh.j2`), because kubelet logs

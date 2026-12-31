@@ -9,6 +9,7 @@ Run: uv run pytest hosts/components/k3s-host-checks/tests/test_longhorn_backup_h
 """
 
 import json
+import re
 import subprocess
 
 import pytest
@@ -26,6 +27,7 @@ from _longhorn_reader_stubs import (
     run_reader,
     verdict,
 )
+from lib.repo_paths import K3S_FILES, REPO
 
 
 def _run_entry(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -244,6 +246,16 @@ def test_reader_names_each_problem_class_once_ahead_of_its_verdict(tmp_path):
     assert "no bound PVC" in out and "pvc-released" in out, out
     assert "etcd snapshot drop-in missing" in out, out
     assert "etcd snapshot list" not in out, out
+
+
+def test_the_runbook_explains_each_problem_class():
+    """The alert prints the class, and its runbook table is where a reader looks it up."""
+    runbook = (REPO / "docs/monitoring/alerting/alert-runbooks.md").read_text()
+    section = runbook.split("### `LonghornBackupHealthFailed`\n")[1].split("\n### ")[0]
+    first_cells = re.findall(r"^\| (`.*?) \|", section, re.M)
+    explained = re.findall(r"`([\w-]+)`", " ".join(first_cells))
+    reader = (K3S_FILES / "longhorn_backup_health.py").read_text()
+    assert sorted(explained) == sorted(re.findall(r'classes\.close\("(.+?)"\)', reader))
 
 
 def test_a_volume_moved_into_the_tier_is_graced_from_its_tier_since_stamp(tmp_path):

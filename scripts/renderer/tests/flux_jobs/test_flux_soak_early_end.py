@@ -24,6 +24,7 @@ from _soak_world import (
     R,
     World,
     alert,
+    kustomization,
     restart,
     run,
 )
@@ -149,3 +150,22 @@ def test_the_soak_waits_past_w_exactly_while_an_alert_is_pending(episodes):
         assert reads[-1] >= READY + LONGEST
     if any(e.clears is None and e.state(W_ENDS) != "inactive" for e in episodes):
         assert verdict.failures
+
+
+@given(applied=st.integers(min_value=0, max_value=500))
+def test_w_starts_at_the_later_of_the_last_ready_pod_and_the_last_applied_change(
+    applied,
+):
+    world = World()
+    world.new["sonarr"] = {"footprint": "2"}
+
+    def step(world):
+        ready = world.now >= T0 + applied
+        world.kustomizations[1] = kustomization(
+            "sonarr", ready=ready, since=T0 + applied if ready else None
+        )
+
+    step(world)
+    world.on_sleep = step
+    flux_soak.soak(world.reads(), INPUTS)
+    assert world.now == max(READY, T0 + applied) + W

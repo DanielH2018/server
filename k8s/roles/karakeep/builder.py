@@ -385,6 +385,7 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(),
         "env": [
             {"name": "MEILI_NO_ANALYTICS", "value": "true"},
+            {"name": "MEILI_LOG_LEVEL", "value": "WARN"},
             # Inert except on a version mismatch. The migration is not atomic, and recovery
             # is Reindex All Bookmarks.
             {"name": "MEILI_UPGRADE_DB", "value": "true"},

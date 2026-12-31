@@ -775,8 +775,8 @@ uv run python scripts/renderer/shadow_diff.py roundtrip --out /tmp/r2-roundtrip-
 `shadow_diff.py fluxprobe` builds small fixture directories with the flux CLI and fails
 unless each expected output appears. CI runs it before the round trip, against the same
 pinned binary, so a pin bump that changes one of these behaviours fails there first. With
-`--red-proof` it also expects one output no fixture yields, and CI requires that run to exit
-1. `scripts/renderer/renderer_lib/flux_probe.py` holds the fixtures.
+`--red-proof` it also expects one output no fixture yields, and CI requires that run to
+exit 1. `scripts/renderer/renderer_lib/flux_probe.py` holds the fixtures.
 
 Measured on CI run 38426501907 with flux v2.9.6:
 

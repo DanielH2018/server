@@ -2,7 +2,7 @@
 
 `k8s/roles/sonarr/builder.py:verify` builds the Job, and the renderer emits it into `sonarr-verify`
 (target slice D5, *A verify conversion lands as inert code*). `check_rootfolders` fails when a root
-folder does not resolve inside the pod, and `check_series` when the library is not intact. Sonarr
+folder does not resolve inside the pod, and `check_series` when a series sits outside the mount. Sonarr
 answers both from its own pod, so this Job checks the live pod and not a copy of its wiring.
 
 A third check, `check_maintainerr`, sends the reads Maintainerr sends sonarr and holds each
@@ -99,10 +99,10 @@ def check_rootfolders(folders: list) -> str:
 
 
 def check_series(series: list) -> str:
-    """Prove every series sits under /data and some episode files are measured on disk.
+    """Prove every series sits under /data, and report the episode files measured on disk.
 
-    A non-zero `sizeOnDisk` is read through the mount, so the pod is reading real files and
-    not an empty tree that happens to exist. An empty library fails the second half.
+    An empty library passes: the operator deletes what they have watched, and a failure here
+    holds every deploy.
     """
     outside = [
         s.get("path") for s in series if not str(s.get("path", "")).startswith("/data/")
@@ -112,8 +112,6 @@ def check_series(series: list) -> str:
             f"{len(series)} series, but these paths sit outside /data: {outside}"
         )
     sizes = [(s.get("statistics") or {}).get("sizeOnDisk") or 0 for s in series]
-    if not any(sizes):
-        raise Failed(f"{len(series)} series, and none has an episode file on disk")
     return (
         f"{len(series)} series, every path under /data, and {sum(sizes) / GIB:.1f} GiB of "
         "episode files measured through the mount"

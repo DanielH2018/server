@@ -52,6 +52,12 @@ concurrency:
 permissions:
   contents: read
 
+# `bash` named here runs every step with `-eo pipefail`, so a red pytest piped into `tee` fails its
+# step. GitHub's default shell leaves pipefail off.
+defaults:
+  run:
+    shell: bash
+
 env:
   # A fetch that stalls for 20 seconds fails, and `actions/checkout` retries it twice.
   GIT_HTTP_LOW_SPEED_LIMIT: "1000"
@@ -187,6 +193,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token
 
       - uses: $/.github/actions/setup
@@ -401,7 +408,6 @@ jobs:
       # The sweep's docs build is the only one besides the docs-refresh cron, where a broken link
       # leaves the previous site serving silently.
       - name: Run hooks (full sweep)
-        # --skip static-ratchet-tests: the `pytest` job runs that hook's test files already.
         # RENDER_TEMPLATES_SKIP=k8s: the `pytest` job runs the k8s family of
         # validate-render-templates over the real tree and asserts it reports no failure
         # (scripts/validate/tests/renders/test_render_k8s.py, `real_tree`), so the family here would be
@@ -413,7 +419,7 @@ jobs:
           HOOKS: ${{ matrix.hooks }}
         run: |
           # shellcheck disable=SC2086 # $HOOKS is this leg's hook selection, split into words
-          prek run --all-files $HOOKS --log-file "$RUNNER_TEMP/prek.log" --skip static-ratchet-tests --color always
+          prek run --all-files $HOOKS --log-file "$RUNNER_TEMP/prek.log" --color always
       - name: Write the slowest hooks to the job summary
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -442,6 +448,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the batch step fetches anonymously
 
       # A landing batch is a pull request from a `queue/` branch of this repository that holds
@@ -585,7 +592,7 @@ jobs:
     # The slowest leg ends the run, and GitHub's slowest arm64 CPU matches its fastest x64 one. The
     # nightly sweep runs every module on x64.
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 10  # twice the longest healthy leg, so a hung test frees the landing turn
     # Every leg computes `scope` from the same diff and table, so whichever writes last writes the
     # same word.
     outputs:
@@ -758,6 +765,11 @@ jobs:
             uv run python scripts/renderer/homelab_render.py cluster --out out --all-images "${roles[@]}"
           fi
 
+      # Promote runs it again after the merge, where a refusal stops every promotion.
+      - name: Check the cluster bundle
+        id: bundle-check
+        run: uv run python scripts/deploy_tools/promote.py check-bundle out
+
       - name: Scan the cluster bundle for secrets
         id: bundle-gitleaks
         run: |
@@ -844,6 +856,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; pr_changed_files.sh's fetch carries its own token
 
       - name: Check whether this PR touches the type proof's inputs
@@ -1133,6 +1146,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base render below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes or fetches
 
       - uses: $/.github/actions/setup
@@ -1285,7 +1299,8 @@ jobs:
           uv run python scripts/validate/host_packages.py fetch-tools \
             "$RUNNER_TEMP/render" --cache "$RUNNER_TEMP/tools-cache"
 
-      # Each side's version comes from its own commit.
+      # Each side's version comes from its own commit. It counts every commit, not the first-parent
+      # ones a release counts, so a branch that merged master still builds newer than its base.
       - name: Build both renders with the pinned nfpm
         if: >-
           github.event_name == 'workflow_dispatch' || steps.render.outputs.changed == 'true'
@@ -1308,7 +1323,7 @@ jobs:
           for side in base head; do
             sha=$BASE_SHA
             [ "$side" = base ] || sha=$(git rev-parse HEAD)
-            version="0.$(git rev-list --count --first-parent "$sha")+g$(git rev-parse "$sha" | cut -c1-12)"
+            version="0.$(git rev-list --count "$sha")+g$(git rev-parse "$sha" | cut -c1-12)"
             mkdir -p "$RUNNER_TEMP/debs/$side"
             mapfile -d '' specs < <(find "$RUNNER_TEMP/render/$side" -name nfpm.yaml -print0 | sort -z)
             for spec in "${specs[@]}"; do
@@ -1897,6 +1912,7 @@ jobs:
         timeout-minutes: 2
         with:
           fetch-depth: 0  # the merge-base diff below needs history
+          filter: blob:none
           persist-credentials: false  # nothing here pushes; the merge-base fetch carries its own token
 
       - name: Reuse the landing batch's Renovate checks

@@ -52,8 +52,7 @@ claim in one run shares it. `autodeploy-<tag>-<digest8>-<claim>` survives as a *
 - **Renaming a service strands its old snapshots permanently**: the prune selects on
   `autodeploy-<tag>-`, and the cluster-wide reaper skips a snapshot with no `RecurringJob`
   label, which no `autodeploy-*` snapshot carries.
-- **A name must stay under 63 bytes.** Past that, Longhorn's webhook denies every DELETE through
-  every route and nothing removes the CR. Thirteen needed a webhook bypass by hand.
+- **A name stays under 64 bytes.** Longhorn before v1.13.1 denied every DELETE of a longer one.
 
 ## A claim keeps its newest snapshot while the version is the same
 

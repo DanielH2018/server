@@ -99,8 +99,9 @@ has no concurrency cap.
 - **The limit is `prowlarr_k8s_fs_mem_limit`, 2048Mi.** The request stays far lower.
 - **`prowlarr_k8s_fs_disable_media` stops the browser loading images and CSS.** It saves
   bandwidth, not memory: the 7-day peak was 1112Mi with it on and 934Mi without. Its risk is that
-  a challenge needing an image or stylesheet stops solving, and `ProwlarrIndexersFailing`
-  warns. To revert, set it false, deploy, and record why beside the flag.
+  a challenge needing an image or stylesheet stops solving. `ProwlarrIndexersFailing` warns only
+  after an indexer has failed for a week, and never for 1337x or The Pirate Bay. To revert, set it
+  false, deploy, and record why beside the flag.
 - **Log churn drives the claim's growth.** `scripts/renderer/builders/servarr.py:log_env` lowers
   upstream's defaults for all four *arr apps, and says why.
 
