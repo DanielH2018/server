@@ -67,10 +67,10 @@ def test_a_job_not_on_exactly_one_line_is_flagged(extra_rows, extra_jobs, proble
     assert job_problems(rows, rendered_jobs() | extra_jobs) == [problem]
 
 
-def test_the_flap_arm_mutes_and_maps_its_targets_as_scrape_target_down_does():
-    """Everything after the condition is one text: the parked-game mute and the service join."""
+def test_the_flap_arm_maps_its_targets_as_scrape_target_down_does():
+    """Everything after the condition is one text: the service join."""
     tails = {
-        r["alert"]: str(r["expr"]).split(" unless on(job)", 1)[1]
+        r["alert"]: str(r["expr"]).split("* on(job) group_left(service)", 1)[1]
         for r in scrape_rules()
         if r.get("alert") in ("ScrapeTargetDown", "ScrapeTargetFlapping")
     }

@@ -31,7 +31,14 @@ from pathlib import Path as _Path
 
 from deploy_tools import await_ci
 from deploy_tools.land_lib import land_flux, land_tags, land_tested_base
-from deploy_tools.land_lib import detach, fresh, handoff, own_checkout, verdict_log
+from deploy_tools.land_lib import (
+    detach,
+    fresh,
+    handoff,
+    own_checkout,
+    remote,
+    verdict_log,
+)
 from deploy_tools.land_lib.health_gate import GateResult, gate as health_gate
 from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
@@ -305,8 +312,7 @@ class Tools:
     flux: land_flux.FluxReads = field(default_factory=land_flux.FluxReads)
     stale_code: Callable[..., list[str] | None] = own_checkout.stale_landing_code
     newest_code: Callable[[str], str] = own_checkout.newest_landing_code
-    # A third argument, the landing turn's locked descriptor, passes the turn to that landing,
-    # and `pr_lock=` the PR lock.
+    # A third argument, the landing turn's locked descriptor, passes the turn to that landing.
     fresh_landing: Callable[..., int] = fresh.land_fresh
     # `--detach`: runs the landing in a detached, logged process and returns its pid.
     fork: Callable[..., int] = detach.fork
@@ -316,6 +322,8 @@ class Tools:
     # Where the unit writes its `<unit>/<pr>.verdict`.
     unit_state_root: Path = handoff.STATE_ROOT
     hostname: Callable[[], str] = socket.gethostname
+    # Where a landing asked for on another host runs, reached over ssh.
+    landing_host: remote.LandingHost = field(default_factory=remote.LandingHost)
     logger: Callable[[str], None] = syslog
     # Appends `(pr, rc, line, cause)` to the per-user record `probe.py landing-verdicts` reads.
     record_verdict: Callable[[str, int, str, str], None] = verdict_log.record

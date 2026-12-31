@@ -18,11 +18,7 @@ A landing that holds the landing turn with landing code older than master's hand
 the same kind of checkout (`turn.HandOver`), so the turn's holder forms its batch with
 master's code. The child inherits the turn's locked descriptor, named in `TURN_FD_ENV`.
 
-The child landing is for the parent's own PR, so it takes no PR lock of its own. A parent that
-holds the PR lock over ssh passes the session's stdin pipe, named in `PR_LOCK_FD_ENV`, so the
-child reads whether that session ended before its merge (`pr_lock.keep`). A detached parent
-also passes its log, named in `PR_LOCK_LOG_ENV`, so the record the child writes when it takes
-the lock back names the log its output goes to.
+The child landing is for the parent's own PR, so it takes no PR lock of its own.
 
 Only the child writes the landing's ledger line, so it starts its ledger from its parent's,
 passed in `LEDGER_ENV`. Its line adds the parent's elapsed seconds to `wait_merge` and `total`,
@@ -52,7 +48,7 @@ import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
 from types import FrameType
-from typing import TYPE_CHECKING, Never, Protocol
+from typing import TYPE_CHECKING, Never
 
 from deploy_tools.land_lib.options import Options
 from lib.git import git as _git
@@ -65,11 +61,6 @@ BASE = "origin/master"
 LAND_SH = "scripts/deploy_tools/land.sh"
 # The landing turn's locked descriptor, which a child landing inherits (`turn._adopt`).
 TURN_FD_ENV = "LAND_TURN_FD"
-# The ssh session pipe that holds the parent's PR lock, which a child landing adopts
-# (`pr_lock.take`).
-PR_LOCK_FD_ENV = "LAND_PR_LOCK_FD"
-# The detached parent's log, which a child landing names when it takes the PR lock back.
-PR_LOCK_LOG_ENV = "LAND_PR_LOCK_LOG"
 # The parent landing's elapsed seconds, waits and merge, which the child's ledger starts from.
 LEDGER_ENV = "LAND_PARENT_LEDGER"
 # Set for the landing `land_fresh` runs, which refuses where its parent re-ran.
@@ -101,16 +92,6 @@ def child_argv(argv: list[str], since: str) -> list[str]:
     if since and not any(a == "--since" or a.startswith("--since=") for a in out):
         out += ["--since", since]
     return out
-
-
-class PrLock(Protocol):
-    """The parent's PR lock as a child landing inherits it: `pr_lock.Held`, which imports this."""
-
-    @property
-    def session(self) -> int | None: ...
-
-    @property
-    def log(self) -> Path | None: ...
 
 
 class GradeFresh(Exception):
@@ -206,7 +187,6 @@ def land_fresh(
     argv: list[str],
     turn_fd: int | None = None,
     parent: str = "",
-    pr_lock: PrLock | None = None,
     on_start: Callable[[], None] = lambda: None,
     git: Callable[..., subprocess.CompletedProcess[str]] = _git,
     popen: Callable[..., subprocess.Popen] = subprocess.Popen,
@@ -221,8 +201,6 @@ def land_fresh(
         caller closes its own copy once this returns.
       parent: the caller's `parent_ledger`, which the child's ledger starts from; "" for a
         caller with no ledger of its own.
-      pr_lock: the caller's PR lock; the child landing inherits its ssh session's pipe
-        (`Held.session`), and so reads whether the lock ended, and its log (`Held.log`).
       on_start: called once the child landing runs, and so records its own ending however
         this call ends. A call that raises before then started no child.
       stop_wait_s: how long a stopped landing waits for its child before killing it.
@@ -255,13 +233,9 @@ def land_fresh(
         )
         env = {**os.environ, CHILD_ENV: "1"}
         fds = [lock_fd]
-        session = pr_lock.session if pr_lock else None
-        for fd, name in ((turn_fd, TURN_FD_ENV), (session, PR_LOCK_FD_ENV)):
-            if fd is not None:
-                fds.append(fd)
-                env[name] = str(fd)
-        if session is not None and pr_lock and pr_lock.log:
-            env[PR_LOCK_LOG_ENV] = str(pr_lock.log)
+        if turn_fd is not None:
+            fds.append(turn_fd)
+            env[TURN_FD_ENV] = str(turn_fd)
         inherit: dict = {
             "env": env,
             "pass_fds": tuple(fds),

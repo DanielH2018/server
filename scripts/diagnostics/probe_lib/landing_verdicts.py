@@ -5,8 +5,8 @@ over 60 times in five sessions. Those files are harness internals and disappear 
 the session. This reads `land_lib/verdict_log.py`'s record instead, which every landing appends
 to as it exits.
 
-BOTH HOSTS, ONE CALL. The record is per user and per host, and a fan-out batch on
-daniel-server lands its own PR there. So one call reads this host's file and the file of
+BOTH HOSTS, ONE CALL. The record is per user and per host. A landing records on the landing
+host, and on another host when that one was down or the agent user asked there. So one call reads this host's file and the file of
 every other host in `LANDING_HOSTS`, each through one `host_reader.read_host`, which is one
 ssh call however many PRs are asked about. Each row names the host that recorded it, and a PR
 both hosts recorded shows its newer record. The read of another host is the file of the user

@@ -185,7 +185,6 @@ containers_list:
         port: 9707
     netpol_role_owned: true
     netpol_from:
-      - monitor-bridge
       - sonarr
       - radarr
       - lidarr
@@ -232,8 +231,6 @@ containers_list:
     metrics:
       - job: speedtest
         path: /prometheus
-    netpol_from:
-      - monitor-bridge  # SPEEDTEST_URL
   - name: cloudflare-ddns
   - name: freshrss
     weekly_backup_claims: {freshrss-config: 5}  # Fri
@@ -420,11 +417,8 @@ containers_list:
       - job: loki-homelab
   - name: game-stats
     weekly_backup_claims: {valheim-stats-data: 1}  # Mon
+    port: 9420
     depends_on: [loki-homelab]
-    metrics:
-      - job: valheim-stats
-        service: valheim-stats
-        port: 9420
   - name: monitor-bridge
     tier: platform
     port: 9181

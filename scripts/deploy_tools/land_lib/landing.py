@@ -126,8 +126,6 @@ class Landing:
         # Set once a batch that tested this landing's PR was not green: it forms no batch.
         self.lands_alone = False
         self.split_members: list[Any] = []
-        # The PR lock `land.py` took for this landing (`pr_lock.Held`); None when it holds none.
-        self.pr_lock: Any = None
         # Frees this landing's slot before its verdict; `slots.held` sets it while one is held.
         self.give_up_slot: Callable[[], None] = lambda: None
         # Set only while this landing holds the turn, so never for a batch member.
@@ -146,9 +144,6 @@ class Landing:
         # Whether the landing stands in the bulk lane of the line, once `lane.bulk` decided.
         self.bulk: bool | None = None
         self.hand_over_turn: Callable[[str], None] | None = None
-        # Whether the turn this landing holds over ssh has ended unasked; a batch member reads
-        # the holder's.
-        self.turn_lost: Callable[[], bool] = lambda: False
         # Whether this landing holds the turn; a batch member reads the holder's.
         self.holds_turn: Callable[[], bool] = lambda: self.give_back_turn is not None
         # The head `changed_paths` last read the PR's file list at, and that list.

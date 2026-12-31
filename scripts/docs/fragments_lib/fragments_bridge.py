@@ -26,8 +26,6 @@ CHECK_TABLE = MONITOR_BRIDGE_FILES / "check_table.py"
 # The settings the Deployment renders into its `env`; the env-secret holds only credentials.
 ENV_SETTINGS = BRIDGE_ROLE / "templates" / "config" / "env.yaml.j2"
 
-STARTUP_GRACE_GATE = "startup_grace"
-
 # An env value that is a number or a duration (`300`, `0.02`, `2h`, `30m`).
 _TUNABLE_VALUE = re.compile(r"^-?\d+(?:\.\d+)?[smhd]?$")
 # `KEY: value` at the mapping's column 0; a comment or a `{% %}` line never matches.
@@ -115,13 +113,6 @@ def render_gate_sets(rows: list[dict]) -> str:
                 members.get(gate, []),
             )
         )
-    lines.append(
-        line(
-            f"`{STARTUP_GRACE_GATE}`",
-            "their rule's `for: 10m`, which rides out the weekly reboot",
-            members.get(STARTUP_GRACE_GATE, []),
-        )
-    )
     lines.append(line("ungated", "nothing", members.get(None, [])))
     return "\n".join(lines) + "\n"
 

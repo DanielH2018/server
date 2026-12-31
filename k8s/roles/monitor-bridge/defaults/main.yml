@@ -49,8 +49,6 @@ render_secrets:
       # The B2 credential Longhorn's backup target uses.
       b2_probe_application_key: longhorn_b2_application_key # gitleaks:allow — a SOPS key NAME, not a value
       cf_analytics_token: cloudflare_analytics_token
-      # Reads speedtest-tracker's full result history.
-      speedtest_api_token: speedtest_api_token
       # The Healthchecks.io project's read-only API key:
       # check settings and ping history, never ping URLs.
       healthchecks_api_read_only_key: healthchecks_api_read_only_key
@@ -67,7 +65,6 @@ render_secrets:
       N8N_API_KEY: n8n_api_key
       SONARR_API_KEY: sonarr_api_key
       RADARR_API_KEY: radarr_api_key
-      PROWLARR_API_KEY: prowlarr_api_key
       B2_PROBE_KEY_ID: longhorn_b2_key_id
       DISCORD_WEBHOOK_URL: monitor_discord_webhook_url
       DISCORD_GITOPS_WEBHOOK_URL: discord_alert_webhook

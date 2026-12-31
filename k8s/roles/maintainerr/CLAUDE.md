@@ -81,12 +81,10 @@ repo-root `CLAUDE.md` for shared conventions.
 - **A whole-show or whole-movie delete can repeat on additional Sonarr or Radarr servers.** A
   collection's `additionalArrSettingsIds` names them, and it is empty by default. The repeat
   sends the same `DELETE` with `deleteFiles=true`, and a failure there only logs a warning.
-- **Its health signal is monitor-bridge's `maintainerr` row**
-  (`k8s/roles/monitor-bridge/files/checks/service.py:check_maintainerr`), every 5 minutes. It
-  counts `[ERROR]` and `[FATAL]` lines in Maintainerr's log in Loki, past a 10-minute startup
-  grace, over the last 12 hours. `MaintainerrErrorsFound` in observability's
-  `bridge-exporter.yaml` pages a down row. The grace exists because Maintainerr can boot before
-  Jellyfin answers after a node reboot, and logs the failed read at ERROR. The probes read
+- **Its health signal is the `MaintainerrErrorsFound` log rule**
+  (`k8s/roles/loki-homelab/files/rules/homelab-logs.yaml`). It counts `[ERROR]` and `[FATAL]` lines
+  in Maintainerr's log over the last 12 hours, without the two that a stop writes. Maintainerr can
+  boot before Jellyfin answers after a node reboot, and that failed read counts. The probes read
   `/api/health/live` and `/api/health/ready`, and the ready probe also checks the database.
 - **A disk-space rule needs its disk chosen.** Without one, Maintainerr adds up every entry of
   Sonarr's or Radarr's disk list. That list names daniel-box's root disk several times, so the rule
@@ -123,4 +121,4 @@ repo-root `CLAUDE.md` for shared conventions.
 
 - Manifests: `builder.py`. The Service and the IngressRoute come from `scripts/renderer/builders/edge.py:default_service` and `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
 - Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.
-- Read the health row: `uv run python scripts/diagnostics/probe.py monitors --checks maintainerr`.
+- Read its alert: `uv run python scripts/diagnostics/probe.py monitors` lists it while it fires.

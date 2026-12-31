@@ -14,8 +14,8 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 - The zigbee2mqtt Kustomization depends on this one. The Deployment is `Recreate`, so a change that
   rolls it drops every MQTT client briefly. `mosquitto-data` is on `longhorn-nobackup`, and the
   role declares no snapshot claim, so the tag renders no `-snapshot` Job.
-- **Its checks.** `secret.py set` refuses a hash that holds a colon (below). Observability's
-  `MosquittoLanAddressNotPinned` rule, which the soak reads, checks the LAN address.
+- **Its checks.** `secret.py set` refuses a hash that holds a colon (below). Observability
+  probes the LAN address at `critical`, and the soak reads that alert.
 - **Must deploy before `zigbee2mqtt`** â€” z2m resolves the broker by bare Service name. The edge is
   `depends_on: [mosquitto]` on zigbee2mqtt's `containers_list` entry, pinned by
   `tests/deploy/test_k8s_toposort.py::test_documented_pairwise_ordering_survives_an_adversarial_list`.
@@ -23,11 +23,10 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
   `scripts/z2m/set_device_option.sh`, the `z2m-device-setting` skill's publisher, which reads
   the address from `k8s/vars.yml` and runs on daniel-box alone. The NetworkPolicy admits the
   cni0 gateway addresses and three pod labels, so it refuses the script on daniel-server and any
-  device on the LAN. observability's
-  `MosquittoLanAddressNotPinned` rule watches the address from kube-state-metrics, at
-  `warning` with `verify="true"`, so the soak checks it on every revision. MetalLB ignores an
-  annotation key it does not recognise, so a wrong prefix leaves the Service on an
-  auto-assigned address with every pod healthy; the rule is what catches that. Its address is a literal, so moving the VIP is an edit to that rule too.
+  device on the LAN. Observability's
+  `blackbox-extra` job probes `mqtt_k8s_vip`, at `critical`, so the soak checks it on every
+  revision. MetalLB ignores an annotation key it does not recognise, so a wrong prefix leaves the
+  Service on an auto-assigned address with every pod healthy; the probe is what catches that.
 - **Persists:** `mosquitto-data` (`longhorn-nobackup`, 1Gi) â€” retained messages and QoS session
   state only, which the three known clients republish on reconnect; nothing worth a B2
   transaction.

@@ -23,8 +23,7 @@
   `valheim-server` (`longhorn-nobackup`) for the SteamCMD install. The install claim is 20Gi
   for a game update's transient peak; at 10Gi a game update hit ENOSPC, and
   the `# DECIDED:` block at `valheim_k8s_server_size` in `defaults/main.yml` has the numbers.
-  The `PVCBelowFreeFloor` rule pages while the claim has less than
-  `valheim_k8s_server_update_transient_bytes` (3 GiB) free, whatever its percentage reads.
+  `PVCFull` rings at 85%, which leaves 2.8 GiB of the 20Gi.
 - **Auth:** none possible — a raw UDP game protocol reaches no Traefik, Authelia or CrowdSec
   chain, so the join password is the only access control.
 - `k8s_autodeploy: false` stops Renovate's automerge of the wrapper bump. The Deployment is
@@ -37,8 +36,6 @@
   `valheim-stats` together. The PVCs stay while it is stopped. The first start after a long gap
   runs SteamCMD's update check before the port binds, and the startup probe allows 15 minutes
   for it, inside the Kustomization's `timeout`.
-  The `PVCFreeFloorUnmonitored` alert holds quiet while kube-state-metrics reads zero valheim
-  replicas, because a parked claim has no mounting pod and the kubelet reports no volume stats.
 
 ## Notable
 

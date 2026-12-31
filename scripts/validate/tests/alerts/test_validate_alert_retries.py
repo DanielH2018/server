@@ -12,14 +12,14 @@ from validate.validate_lib.alert_retries import retry_problems
 ALERTMANAGER = yaml.safe_dump(
     {
         "route": {
-            "receiver": "discord",
+            "receiver": "critical",
             "group_wait": "30s",
             "routes": [
                 {
                     "matchers": ['service="daniel-pi0"'],
                     "routes": [
-                        {"receiver": "discord", "matchers": ['severity="critical"']},
-                        {"receiver": "discord-warnings", "group_wait": "15m"},
+                        {"receiver": "critical", "matchers": ['severity="critical"']},
+                        {"receiver": "warning", "group_wait": "15m"},
                     ],
                 }
             ],

@@ -18,13 +18,15 @@ How to work:
 
 Return:
 
-- `summary`: the short version a person reads first.
+- `summary`: at most 3 short plain sentences for a phone. First: is it still broken? Then what
+  broke, in everyday words. Then what the operator must do, or "nothing". Name any second fault
+  you found.
 - `root_cause`: the cause, or the narrowest set of candidates you could not separate.
 - `confidence`: `high` when the evidence names the cause, `medium` when it points to one cause
   but a check is missing, `low` otherwise.
 - `evidence`: one entry per finding, with its source.
 - `proposed_fix`: the change you would make, with the files it touches, or "none" for a fault
-  that cleared itself.
+  that cleared itself. Put the most important step first.
 - `follow_up`: anything the operator must decide or check by hand.
 - `harness_problems`: optional. One entry for each problem with this session's own setup, not
   with the fault: a file or command the prompt names that is missing, a credential that fails,

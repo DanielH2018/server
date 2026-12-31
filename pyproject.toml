@@ -265,7 +265,6 @@ ignore_imports = [
   "deploy_tools.land_lib.health_gate -> diagnostics.probe_lib.health_checkout",
   "deploy_tools.land_lib.host_published -> diagnostics.probe_lib.builder",
   "deploy_tools.land_lib.host_wait -> diagnostics.probe_lib.builder",
-  "deploy_tools.land_lib.record_endings -> diagnostics.probe_lib.landing_verdicts",
   # The landing picks a lane from the milestone's branch.
   "deploy_tools.land_lib.lane -> dev.findings_lib.milestone",
   # The soak Job's timeout comes from promote's chain, read inside one function.
