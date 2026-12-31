@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/decisions.py
-generated_at: 2026-12-31 14:31 UTC
-generated_sha: 1044865cc8
+generated_at: 2026-12-31 14:35 UTC
+generated_sha: 5989735fb6
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 1044865cc8
 
 # Decision Notes in the Code
 
-689 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
+672 `DECIDED:` marker(s) found across the tree. A marker is a settled trade-off recorded as a comment at the line it governs, per `docs/adr/index.md` — written so a reviewer trips over the reasoning before re-opening a decision that already has one. A reviewer brief greps the literal marker text before flagging something as new; this page exists so a human can browse the same set instead of guessing a phrase to grep. Each row names its file, not its line; `rg -n` on the marker text finds the line.
 
 ## k8s/roles
 
@@ -141,7 +141,6 @@ generated_sha: 1044865cc8
 | the gate skip stays in the bridge, ahead of the body, because a rule cannot stop a call and B2 bills each call it answers with a cap denial. A skipped row records up, so only the gate's rule pages the outage. | `k8s/roles/monitor-bridge/files/check.py` | 2026-12-31 |
 | the bridge keeps this client rather than using scripts/lib/b2.py's `B2Session`, | `k8s/roles/monitor-bridge/files/checks/b2.py` | 2026-12-25 |
 | an undocumented console check is named but does not page. Adding a check cannot silence a documented dead-man, and this tile answers whether those are configured as the doc says; a console experiment would otherwise page until the doc caught up. | `k8s/roles/monitor-bridge/files/checks/healthchecks.py` | 2026-09-25 |
-| fails OPEN on a Prometheus or Loki error. MaintainerrErrorsFound has no `for:`, so a failing read would page a Loki or Prometheus outage as a Maintainerr fault; those outages page through their own rules, and the window re-counts the missed lines once Loki answers. | `k8s/roles/monitor-bridge/files/checks/service.py` | 2026-12-04 |
 | these workflow runs stay raw objects, not `ci_verdict.WorkflowRun`. The pod ships no `ci_verdict`, and the read needs the push and green times that type lacks. | `k8s/roles/monitor-bridge/files/deploy_pipeline.py` | 2026-11-22 |
 | two MQTT users. The shared `mqtt_username` serves zigbee2mqtt and Home Assistant with every topic, because a wrong ACL silently drops every Zigbee entity. `mqtt_agent_username` serves scripts/z2m/set_device_option.sh with only the topics it needs. | `k8s/roles/mosquitto/builder.py` | 2026-12-18 |
 | permanent posture (operator 2026-08-14). With ETP Local, a pod off the announcing node gets no LAN traffic, so this pin moves only with the L2Advertisement nodeSelector. | `k8s/roles/mosquitto/builder.py` | 2026-12-25 |
@@ -172,10 +171,6 @@ generated_sha: 1044865cc8
 | a failed reset blocks Grafana's start, with no `\|\| true`. Swallowing the exit would let Grafana serve with a stale admin password and say nothing. | `k8s/roles/observability/builder_lib/grafana.py` | 2026-12-11 |
 | Grafana runs only the plugins its image carries (operator, 2026-12-27), so a plugin changes only with a reviewed image bump. The Drilldown, Advisor and Assistant pages are not in the image and are gone. | `k8s/roles/observability/builder_lib/grafana.py` | 2026-12-27 |
 | the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
-| the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
-| the config and the rules reload in place. An edit reaches the pod through these two mounts and --config.auto-reload, because a roll of this Recreate pod costs an evaluation gap and a WAL replay. observability-verify proves a new config loaded. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-26 |
-| Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
-| Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
 | Prometheus, Alertmanager and kube-state-metrics are pinned to k8s_primary_node, so K8sNodeNotReady can page when daniel-server is off. A preference is not enough: a pod rescheduled during a reboot stays where it landed. | `k8s/roles/observability/builder_lib/metrics.py` | 2026-12-23 |
 | grafana-data stays on longhorn-nobackup (operator declined a backup); dashboards and datasources are provisioned from git. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
 | this map has no folder-level prune, and that is deliberate. The role's Flux Kustomization renders `prune: true`, so Flux deletes the ConfigMap of a folder dropped here. | `k8s/roles/observability/defaults/main.yml` | 2026-12-25 |
@@ -188,7 +183,7 @@ generated_sha: 1044865cc8
 | 14 days, the bridge's floor kept as is. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
 | 5% of requests over 5 minutes, held 5 minutes, only at 0.05 rps or more: the bridge's values kept as is. The floor keeps one error on an idle route from reading 100%. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
 | over 5% of requests past the 5.0s bucket, at least 3 slow requests in the 300s window, and the 0.05 rps floor: the bridge's values kept as is. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
-| jellyfin is not exempt either. Its slow requests are font fetches the user waits on before subtitles render, and its `/socket` streams finish too rarely to move the ratio. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-12-25 |
+| jellyfin is not exempt either. Its slow requests are font fetches the user waits on before subtitles render. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-12-25 |
 | a 5-of-10-minute count, not `for: 5m`, because a burst that dips for a minute resets a `for:` hold. [10m] rates would smear 4-minute bursts into pages. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-12-25 |
 | 90%, the bridge's value kept as is. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
 | 0.02 rps held 10 minutes, the bridge's rate and its three-cycle streak kept as is, so a single 421 burst while Traefik reconciles does not page. | `k8s/roles/observability/files/rules/edge.yaml` | 2026-11-19 |
@@ -238,13 +233,7 @@ generated_sha: 1044865cc8
 | 80% of the 2 GiB quota, the bridge's value kept as is. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | `for: 5m`, one bridge cycle, so a single scrape does not page. | `k8s/roles/observability/files/rules/storage.yaml` | 2026-11-19 |
 | etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
-| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
-| etcd_request_duration_seconds_bucket is kept, although it is the largest family in | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-10 |
 | 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| 15s, by the operator. Each deploy's soak waits two of these. The accepted cost: an alert with no `for:` can page on a mismatch between two series that lasts under a minute. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-24 |
-| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
-| this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this job is the one copy of the server node's registry. k3s serves the apiserver, the etcd client, the scheduler and the kubelet from one process, so a scrape of the API server or of the scheduler's :10259 returns the same series again. | `k8s/roles/observability/templates/config/prometheus.yml.j2` | 2026-12-31 |
 | this role stays, because Homepage's Pi-hole tile reads its series through Prometheus. No alert or dashboard names a `pihole_*` metric, so a search of those alone finds no reader. | `k8s/roles/pihole-exporter/builder.py` | 2026-12-24 |
 | permanent posture (operator 2026-08-14) — with ETP Local load-bearing for client IPs, announcement and placement stay on one node as a unit; this pin moves only together with the L2Advertisement nodeSelector. | `k8s/roles/pihole/builder.py` | 2026-12-12 |
@@ -681,13 +670,7 @@ generated_sha: 1044865cc8
 | two_factor, because the UI sets a collection to delete media through Sonarr and Radarr, so a stolen password alone could empty the library. | `k8s/services.yml` | 2026-12-04 |
 | LAN-only, as the sports analytics milestone keeps every page (#11737). | `k8s/services.yml` | 2026-12-18 |
 | not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
-| not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
-| not named `longhorn_b2_bucket`. Every secret's stub overrides inventory in a render, so that name would keep rendering the secret's placeholder. | `k8s/vars.yml` | 2026-12-25 |
 | cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
-| cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
-| cni0 alone, for netpol_baseline_node_cidrs. The censused host caller has a fallback. Adding the flannel pair below would re-scope every pod the namespace-scoped baseline selects, to buy a path no host caller needs. Contradict this with a named host caller that needs it. | `k8s/vars.yml` | 2026-09-11 |
-| 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
-| 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | 40x CPU / 32x memory default-to-request, two namespaces only; do not tighten it, and do not extend it to longhorn-system (instance-manager already peaks near a 2Gi limit). | `k8s/vars.yml` | 2026-09-30 |
 | Zensical builds this site and reads this file in MkDocs' format. It drops a `hooks:` entry or an unknown plugin silently, so extend the build in `markdown_extensions`. ([Zensical Builds the Docs Site](../adr/0055-zensical-builds-the-docs-site.md)) | `mkdocs.yml` | 2026-12-29 |
 | a hand-written page lives in the directory of its nav section, and a moved page keeps its old URL through `redirect_maps` below. A generated page stays in `docs/reference/`, because the docs-refresh cron and the hand-edit hook both key on that directory. ([Docs Folders Match the Sidebar](../adr/0044-docs-pages-live-in-directories-that-mirror-the-nav.md)) | `mkdocs.yml` | 2026-12-25 |

@@ -56,17 +56,17 @@ groups:
             cause.
       # Over 5% of a backend's requests slower than the 5.0s bucket, with at least 3 of them in the
       # window (the slow rate times the 300s window is the count), behind the volume floor.
-      # The histogram times a request until its response completes, so the regex exempts the
-      # services that hold connections open: headlamp (Kubernetes watch streams) and home-assistant
-      # (a websocket UI). It also exempts loki-homelab-monitoring, Loki's query route,
-      # where a search over days of logs is slow by nature. Loki's push route stays measured,
-      # because a slow push delays the other hosts' logs. prowlarr is not exempt,
-      # because the user waits for an *arr indexer search. The regex matches `homelab-<name>-`,
-      # never the full label, because the hash after it moves when an IngressRoute is renamed.
+      # The histogram times a request until its response completes, so a web socket counts as slow
+      # for as long as its page stays open, and both rules leave that protocol out. The regex
+      # exempts loki-homelab-monitoring, Loki's query route, where a search over days of logs is
+      # slow by nature. Loki's push route stays measured, because a slow push delays the other
+      # hosts' logs. prowlarr is not exempt, because the user waits for an *arr indexer search.
+      # The regex never names the full label, because the hash in it moves when an IngressRoute is
+      # renamed.
       # DECIDED: over 5% of requests past the 5.0s bucket, at least 3 slow requests in the 300s
       # window, and the 0.05 rps floor: the bridge's values kept as is.
       # DECIDED: jellyfin is not exempt either. Its slow requests are font fetches the user waits
-      # on before subtitles render, and its `/socket` streams finish too rarely to move the ratio.
+      # on before subtitles render.
       # DECIDED: a 5-of-10-minute count, not `for: 5m`, because a burst that dips for a minute
       # resets a `for:` hold. [10m] rates would smear 4-minute bursts into pages.
       - alert: TraefikBackendSlow
@@ -76,21 +76,21 @@ groups:
               (
                 (
                   (
-                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m]))
-                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m]))
+                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m]))
+                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m]))
                   )
-                  / sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m]))
+                  / sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m]))
                   > 0.05
                 )
                 and
                 (
                   (
-                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m]))
-                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m]))
+                    sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m]))
+                    - sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m]))
                   ) * 300 >= 3
                 )
                 and
-                (sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m])) >= 0.05)
+                (sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m])) >= 0.05)
               )[10m:1m]
             ) >= 5,
             "backend", "$1", "service", "(.+)")
@@ -110,9 +110,9 @@ groups:
       - alert: TraefikLatencyBucketMissing
         expr: >-
           label_replace(
-            sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m])) >= 0.05
+            sum by (service) (rate(traefik_service_request_duration_seconds_count{job="traefik-k8s", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m])) >= 0.05
             unless
-            sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", service!~"homelab-(headlamp|home-assistant|loki-homelab-monitoring)-.*"}[5m])),
+            sum by (service) (rate(traefik_service_request_duration_seconds_bucket{job="traefik-k8s", le="5.0", protocol!="websocket", service!~"homelab-loki-homelab-monitoring-.*"}[5m])),
             "backend", "$1", "service", "(.+)")
         for: 10m
         labels:
