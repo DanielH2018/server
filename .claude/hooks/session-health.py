@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: register
-#   event: SessionStart
-#   timeout: 15
-#   order: 10
 """SessionStart health banner: surfaces what's already broken before work starts.
 
 Usage: Claude Code runs this hook on the SessionStart event with a JSON payload on stdin. It
@@ -52,9 +48,9 @@ another host.
 
 # DECIDED: return [] on any error, so a broken health read never blocks a session start;
 # SESSION_HEALTH_VERBOSE=1 forces output.
-# DECIDED: the gen-hooks block above carries no `matcher`, so the hook also fires on `compact`,
-# where `main` logs `MEMORY.md` and deletes the nested-docs state. A separate `compact`-only
-# entry saves nothing, because the interpreter start is the whole cost.
+# DECIDED: the `SessionStart` entry in `.claude/settings.json` carries no `matcher`, so the hook
+# also fires on `compact`, where `main` logs `MEMORY.md` and deletes the nested-docs state. A
+# separate `compact`-only entry saves nothing, because the interpreter start is the whole cost.
 
 import functools
 import json

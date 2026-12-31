@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: imported by inject-nested-docs.py to seed a context's state from its transcript
 """The `additionalContext` texts a hook gave one context, read back from its transcript.
 
 `hook_contexts(transcript_path, agent_id, prefix)` returns every PreToolUse

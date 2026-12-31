@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: imported by _hook_common.py to bootstrap the claude_guard package
 """Bootstrap that puts the deployed `claude_guard` package on `sys.path` and imports it.
 
 This module carries the import path only. `_hook_common.py` reads `claude_guard.segment`

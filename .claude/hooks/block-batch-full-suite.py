@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-# gen-hooks: library
-#   reason: an arm of bash-pretool.py, which run-hook.sh runs through `uv run python`
 """The `bash-pretool.py` arm that refuses a whole-suite pytest run inside a fan-out batch.
 
 Usage: `bash-pretool.py` calls `decision` on every Bash call.

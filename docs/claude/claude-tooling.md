@@ -800,10 +800,11 @@ Each hook's module docstring under `.claude/hooks/` is the full record of its ru
 section is the summary a reader needs before opening one.
 
 `run-hook.sh <name> [--project] [--ask-on-cd[=<guards>]]` is the shell entry point every
-registration goes through: one interpreter pin, three postures selected by flags. A
-hook's `.py` carries its own `# gen-hooks: register` block, and `args:` there holds the flags.
-`scripts/dev/gen_hook_settings.py` renders that block as
-`"$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh <stem> <args>`.
+registration goes through: one interpreter pin, three postures selected by flags. The `hooks`
+key of `.claude/settings.json` is written by hand, and each entry's command is
+`"$CLAUDE_PROJECT_DIR"/.claude/hooks/run-hook.sh <stem> <flags>`. A hook file that no entry
+reaches fails
+`.claude/hooks/tests/hook_contract/test_hook_imports_run_standalone.py::test_every_hook_file_is_reached_by_a_registered_hook`.
 
 Each session runs the hooks its own checkout carries. Claude Code sets
 `$CLAUDE_PROJECT_DIR` to the directory the session started in, which is the worktree root for
@@ -817,8 +818,8 @@ on a failed `cd`, through `--ask-on-cd`. `run-hook.sh --ask-on-cd` emits an **as
 guards that did not run, because a bare exit 0 from a deny guard is an allow. The guards
 also deny when the runner itself is gone: a session outlives its starting worktree's
 deletion, and `/bin/sh` then exits 127 on every hook, which the harness treats as non-blocking.
-The generator appends `scripts/dev/gen_hook_settings.py:GUARD_SUFFIX` to each `--ask-on-cd`
-registration. That suffix exits 2 with a stderr reason when `run-hook.sh` is not executable, and
+Each `--ask-on-cd` registration ends with a suffix for that case, which
+`.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py:GUARD_SUFFIX` pins. It exits 2 with a stderr reason when `run-hook.sh` is not executable, and
 passes every other exit through. The other hooks keep the non-blocking error, because exit 2 on
 `Stop` would keep the session working forever.
 
@@ -1119,10 +1120,11 @@ The places auto mode and this repo have to talk (`PostToolUseFailure` and `PostT
 Bash, both for a `git push` only).
 
 Both registrations carry `if: Bash(git push*)`, so the harness spawns the hook only for a push.
-The gen-hooks grammar this repo shares with dotfiles accepts `if:` on the events the `if` row of
-the *Common fields* table in the [hooks reference](https://code.claude.com/docs/en/hooks) lists:
-`PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`
-(`scripts/dev/gen_hook_settings.py:IF_EVENTS`).
+The harness evaluates `if` only on the events the `if` row of the *Common fields* table in the
+[hooks reference](https://code.claude.com/docs/en/hooks) lists: `PreToolUse`, `PostToolUse`,
+`PostToolUseFailure`, `PermissionRequest` and `PermissionDenied`. On any other event the hook
+never runs, so
+`.claude/hooks/tests/hook_contract/test_hook_shim_fail_open.py:IF_EVENTS` refuses it there.
 
 It grants no retry on a classifier **denial**. On a **failure** it decodes only a
 ruleset-refused `git push`, as the `push-rules` section describes.
