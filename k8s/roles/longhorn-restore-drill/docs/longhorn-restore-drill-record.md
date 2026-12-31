@@ -87,8 +87,8 @@ checks the data is real, and tears everything down.
   Volume, PV, claim and probe pod a passing run of the script creates, and against one changed
   field per guarded clause. Keep the CEL to what cel-rust and the API server's cel-go evaluate
   alike: `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary operator. The
-  evaluator does not type-check the CEL against the API schema, so a type error still surfaces
-  only when the API server receives the policy. To check that, run a server-side dry run as the
+  evaluator does not type-check the CEL against the API schema, so a type error in a comparison
+  no case turns on surfaces only when the API server receives the policy. To check that, run a server-side dry run as the
   drill's ServiceAccount, which is operator-only.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill

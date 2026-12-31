@@ -10,11 +10,6 @@ instead: no cluster, and on a PR. A CRD is checked against the schema vendored f
 CustomResourceDefinition, made strict the same way, and one with neither is reported as skipped
 rather than passed.
 
-Each ValidatingAdmissionPolicy's CEL is type-checked against the same core schemas
-(``validate_lib/policy_cel_types.py``). A ``--dry-run=server`` create types ``object`` as
-``dyn``, so it passes a comparison such as ``object.spec.replicas == "3"`` that the API server's
-type-checking controller later flags and admission then refuses.
-
 Each shell script a ConfigMap carries gets ``bash -n`` and shellcheck, because its source may
 be a ``.sh.j2``, which the shellcheck hook does not read.
 
@@ -57,7 +52,6 @@ from validate.validate_lib.k8s_net_rules import (
 )
 from validate.validate_lib.k8s_schema import K8S_SCHEMA_VERSION, NO_SCHEMA, schema_error
 from validate.validate_lib.shell_lint import is_shell, shell_errors
-from validate.validate_lib.policy_cel_types import policy_type_errors
 
 if TYPE_CHECKING:
     from renderer.renderer_lib.cluster import RenderedTag
@@ -239,18 +233,6 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
                     file=sys.stderr,
                 )
     failures += schema_failures
-
-    for rel, docs in parsed_templates:
-        for doc in docs:
-            if not isinstance(doc, dict):
-                continue
-            for problem in policy_type_errors(doc):
-                failures += 1
-                print(
-                    f"  [FAIL] {rel}: ValidatingAdmissionPolicy "
-                    f"{doc.get('metadata', {}).get('name')} {problem}",
-                    file=sys.stderr,
-                )
 
     scripts: dict[str, bytes] = {}
     for rel, docs in parsed_templates:

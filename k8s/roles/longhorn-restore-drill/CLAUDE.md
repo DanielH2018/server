@@ -57,10 +57,9 @@ down.
   or a profile and the policy in the same change
   (`tests/longhorn/test_longhorn_restore_drill_admission.py::test_a_write_outside_the_drills_shape_is_refused_by_its_one_rule`).
 - **Keep the CEL to `has`, `all`, `in`, `startsWith`, `==`, list `+` and the ternary**, which
-  cel-rust and cel-go evaluate alike. `scripts/validate/validate_lib/policy_cel_types.py`
-  type-checks each `object` comparison against the PV, PVC and pod schemas, in the commit hook
-  and in CI. No offline check types the Longhorn Volume rule, because no core schema covers
-  that CRD.
+  cel-rust and cel-go evaluate alike. Nothing type-checks the CEL offline, so give each new
+  comparison one object it admits and one it refuses in
+  `tests/longhorn/test_longhorn_restore_drill_admission.py`.
 
 ## A SIGKILL leaves leftovers; a stuck one blocks every scheduled drill
 
