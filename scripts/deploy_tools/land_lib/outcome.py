@@ -308,7 +308,7 @@ STEPS: dict[tuple[str, str | int | None], str] = {
     ),
     (Verdict.DEPLOY_FAILED, Cause.PROMOTE_HELD): (
         "DEPLOY_HOLD holds promotion. For a `failed=` hold this PR caused, write the fix and land "
-        "it as `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*, says. Otherwise name the "
+        "it with `--clear-deploy-hold`. Otherwise name the "
         "hold, stop, and re-run land.sh when `cc-wait landing-clear` ends 0."
     ),
     (Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED): (
@@ -326,8 +326,8 @@ STEPS: dict[tuple[str, str | int | None], str] = {
     ),
     (Verdict.REFUSED, LAND_GAVE_UP): (
         "A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run "
-        "`cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for the "
-        "hold, follow `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*."
+        "`cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for a "
+        "`failed=` hold, re-run now with `--clear-deploy-hold`."
     ),
     (Verdict.REFUSED, Cause.LANDING_LIVE): (
         "Another landing of this PR is running. Wait on it with the `cc-wait land` command in "

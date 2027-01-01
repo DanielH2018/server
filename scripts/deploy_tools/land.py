@@ -52,6 +52,8 @@ Usage::
     land.sh --pr 574 --tags sonarr,radarr    # gate these beside the changed set
     land.sh --pr 574 --arm-merge --await-merge --detach && cc-wait land 574
                                              # the one-command form: own logfile, shared wait
+    land.sh --pr 574 --arm-merge --await-merge --clear-deploy-hold --detach && cc-wait land 574
+                                             # the fix for a failed deploy: also clear its hold
     land.sh --pr 574 --detach --log-dir logs && cc-wait land 574 --log-dir logs
                                              # put the log somewhere else
     land.sh --regate 574                     # re-run a merged pin bump's gates and

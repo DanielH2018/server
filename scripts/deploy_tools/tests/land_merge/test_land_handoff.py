@@ -213,8 +213,8 @@ def test_a_unit_that_ends_without_a_verdict_names_its_journal(
 
 @pytest.mark.parametrize(
     "flags",
-    [["--tags", "sonarr"], ["--since", "abc123"]],
-    ids=["tags", "since"],
+    [["--tags", "sonarr"], ["--since", "abc123"], ["--clear-deploy-hold"]],
+    ids=["tags", "since", "clear-deploy-hold"],
 )
 def test_a_flag_the_unit_cannot_honour_is_refused_before_anything_starts(
     monkeypatch, tmp_path, capsys, flags

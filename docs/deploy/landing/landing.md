@@ -419,7 +419,8 @@ a later commit removed. It ends in one of these ways:
   does not confirm, such as one a replaced `kustomize-controller` pod posted.
 - **`deploy-failed`, cause `promote-held`.** `DEPLOY_HOLD` reads anything but `none`.
   [Clearing a hold](../flux-deploy-plane.md#clearing-a-hold) says who may clear it. The line names the held SHA and says whether a failed name is
-  one of this PR's services.
+  one of this PR's services. A landing with `--clear-deploy-hold` clears the hold before this wait
+  (`land_lib/hold_clear.py`), and its verdict says what it did.
 - **`nothing-to-deploy`, exit 0, during a hold.** The merge commit changes no service, so
   `DEPLOY_HOLD` keeps nothing of it back. When the merge commit's bundle is not published yet, the
   wait polls up to `promote_lib/wait.py:HOLD_PUBLISH_WAIT_S` for it before it judges the hold.
@@ -678,6 +679,8 @@ gate. So the re-run is what verifies the merge, and it needs a promotion to wait
 
 - When master has taken a later merge since the hold, that merge starts the
   promotion and the re-run settles on it.
+- When the PR is the fix, a re-run with `--clear-deploy-hold` clears the hold and dispatches the
+  promotion itself.
 - When nothing has merged since, the re-run waits `LAND_WAIT_TIMEOUT_S` and ends `deferred`,
   cause `promote-timeout`. Whoever clears the hold also dispatches `promote` for the
   tip, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says:

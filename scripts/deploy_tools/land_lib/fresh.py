@@ -183,6 +183,8 @@ def grading_argv(opts: Options, since: str) -> list[str]:
     argv = ["--pr", opts.pr, "--since", since, "--ci-timeout", str(opts.ci_timeout)]
     if opts.tags:
         argv += ["--tags", opts.tags]
+    if opts.clear_deploy_hold:
+        argv += ["--clear-deploy-hold"]
     if opts.verdict_file:
         argv += ["--verdict-file", opts.verdict_file]
     return argv

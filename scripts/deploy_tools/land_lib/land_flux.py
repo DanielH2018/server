@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+from deploy_tools.land_lib.hold_reads import HoldReads
 from deploy_tools.land_lib.pin_reads import PinReads
 from lib.k8s_roles import k8s_tags_in
 
@@ -80,6 +81,7 @@ class FluxReads:
             the changed set reads `homelab` alone, and the call that takes each poll's
             Kustomizations settled of those waited on.
         pins: the pin gate's reads (`pin_reads.PinReads`).
+        holds: what `land.sh --clear-deploy-hold` reads (`hold_reads.HoldReads`).
         k8s_tags_at: `k8s_tags_at`.
     """
 
@@ -96,4 +98,5 @@ class FluxReads:
         WaitResult,
     ] = run_land_wait
     pins: PinReads = field(default_factory=PinReads)
+    holds: HoldReads = field(default_factory=HoldReads)
     k8s_tags_at: Callable[[Path, str], set[str]] = k8s_tags_at

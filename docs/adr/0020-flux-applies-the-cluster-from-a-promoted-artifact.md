@@ -61,7 +61,8 @@ Host changes ship separately
 
 - A promotion that fails verification makes the `settle` job write `DEPLOY_HOLD`, and `land.sh` ends
   `deploy-failed` with cause `promote-held`. A session that holds the tested fix clears a `failed=`
-  hold once the cluster is back on `last-good` (operator, 2027-01-01). Every other hold is the
+  hold through `land.sh --clear-deploy-hold`, which refuses unless the cluster is back on
+  `last-good` (operator, 2027-01-01). Every other hold is the
   operator's to clear ([Clearing a hold](../deploy/flux-deploy-plane.md#clearing-a-hold)).
 - `promote.py` refuses a bundle that loses an object no `Removes-Object` trailer declares
   (`scripts/deploy_tools/object_loss.py`).
