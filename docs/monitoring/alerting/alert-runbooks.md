@@ -1367,22 +1367,6 @@ To restart an app, use the restart command in *K8sNodesUnbalanced* above, with i
 If the alert began just after a deploy, `promote` holds or puts back a version that does not come
 up, so read `uv run python scripts/diagnostics/probe.py landing` before you restart anything.
 
-### `AutofixBridgeDown`
-
-`up{job="autofix-bridge"}` has been 0 or missing for 10 minutes.
-
-- Read the `autofix-bridge` pod's events and log in the `homelab` namespace.
-- A missing series with a running pod means the scrape job is gone from `prometheus.yml`.
-
-### `AutofixBridgeStale`
-
-The scrape works, but the loop is hung or never completes a cycle. Either the cycle's
-`homelab_check_last_run_timestamp_seconds` has aged past its deadline, or the exporter serves
-no `homelab_check_success`.
-
-- Read the `autofix-bridge` pod's log in the `homelab` namespace. A pod restart clears a hung
-  loop. `docs/monitoring/alerting/autofix-bridge-actuators.md` describes the planes it runs.
-
 ### `K8sJobCreationRateHigh`
 
 The apiserver has accepted more than 100 new Jobs an hour for 2 hours. The normal peak is 31 an

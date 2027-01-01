@@ -531,7 +531,7 @@ Jotunn
 Serverside_Simulations
 [Cc]rossplay
 
-# Terms from docs/monitoring/alerting/autofix-bridge-actuators.md
+# Terms from the media and monitoring pages.
 [Kk]eyframes?
 [Cc]odecs?
 ffprobes?

@@ -52,9 +52,9 @@ def test_every_up_check_is_listed_with_its_last_run_age():
 
 
 def test_a_down_check_names_its_failing_members_and_fails():
-    text, code = _report(_check("arr_queue", 0, details=("nyaa", "1337x")))
+    text, code = _report(_check("n8n", 0, details=("nyaa", "1337x")))
     assert code == PROBE_FAILED
-    assert _line(text, "arr_queue").endswith("down: 1337x, nyaa")
+    assert _line(text, "n8n").endswith("down: 1337x, nyaa")
 
 
 def test_a_row_behind_a_down_gate_is_skipped_not_down():

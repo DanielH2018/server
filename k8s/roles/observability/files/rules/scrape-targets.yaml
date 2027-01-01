@@ -32,8 +32,6 @@ groups:
             or on(job)
               label_replace(last_over_time(up{job=~"deploy-pipeline|monitor-bridge"}[30m]), "service", "monitor-bridge", "", "")
             or on(job)
-              label_replace(last_over_time(up{job=~"autofix-bridge"}[30m]), "service", "autofix-bridge", "", "")
-            or on(job)
               label_replace(last_over_time(up{job=~"flux"}[30m]), "service", "flux", "", "")
             or on(job)
               label_replace(last_over_time(up{job=~"crowdsec|crowdsec-jobs|crowdsec-traefik-agent"}[30m]), "service", "crowdsec", "", "")
@@ -71,7 +69,7 @@ groups:
       - alert: ScrapeTargetDown
         expr: |
           (
-              up{job!~"flux|autofix-bridge|monitor-bridge"} == 0
+              up{job!~"flux|monitor-bridge"} == 0
             unless (up{job=~"blackbox-ingress|blackbox-extra"} and on() (max(up{job="blackbox-ingress"}) == 0))
           )
           * on(job) group_left(service)

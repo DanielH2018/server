@@ -1,6 +1,6 @@
 """Every Secret and ConfigMap value in a substituting directory stays a string unquoted.
 
-`flux diff` refused autofix-bridge's flip on its Secret: `.stringData.INTERVAL: expected string,
+`flux diff` refused a role's Secret: `.stringData.INTERVAL: expected string,
 got`. Each refused key was a quoted literal that YAML reads as a number or a boolean once its
 quotes are gone, such as `"300"` and `"false"`. Something on the Flux side re-serialises a
 substituting directory's Secret without the quotes. A Deployment's quoted `env` value survives
@@ -35,10 +35,8 @@ from renderer.renderer_lib.placeholders import (
 STRING_TAG = "tag:yaml.org,2002:str"
 # The fields Flux re-serialises, by kind.
 FIELDS = {"Secret": ("stringData", "data"), "ConfigMap": ("data",)}
-# The two Secrets that hold the settings. The census must read both, or a walk that
-# reached neither would pass.
+# A Secret that holds settings. The census must read it, or a walk that reached none would pass.
 MEMBERS = {
-    ("autofix-bridge", "secret-autofix-bridge-env.yaml"),
     ("monitor-bridge", "secret-monitor-bridge-env.yaml"),
 }
 KEY = "probe_key"

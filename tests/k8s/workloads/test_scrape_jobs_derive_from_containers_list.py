@@ -20,7 +20,6 @@ from renderer.template_filters.scrape_jobs import metrics_port, scrape_jobs
 _DERIVED = {
     "crowdsec",
     "crowdsec-jobs",
-    "autofix-bridge",
     "traefik-k8s",
     "speedtest",
     "pihole",

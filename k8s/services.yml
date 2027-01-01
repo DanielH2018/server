@@ -132,8 +132,6 @@ containers_list:
     netpol_role_owned: true
     netpol_from:
       - configarr
-      - monitor-bridge
-      - autofix-bridge
       - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
@@ -153,7 +151,6 @@ containers_list:
       - lidarr
       - qbittorrent-reach-probe  # the control of qbittorrent's own check
       - qbittorrent-prefs
-      - autofix-bridge
       - qui
   - name: radarr
     weekly_backup_claims: {radarr-config: 2}  # Tue
@@ -168,8 +165,6 @@ containers_list:
     netpol_role_owned: true
     netpol_from:
       - configarr
-      - monitor-bridge
-      - autofix-bridge
       - prowlarr  # pushes its indexers; refused, the list goes stale and nothing alerts
       - maintainerr  # unmonitors and deletes what its rules collect
       - qui  # cross-seed ID lookups
@@ -361,7 +356,6 @@ containers_list:
     backup_claims: [home-assistant-config]
     netpol_from:
       - homelab-mcp  # HA_URL
-      - monitor-bridge  # HA_URL
 
   - name: pihole
     hostname: "pihole"
@@ -429,10 +423,6 @@ containers_list:
     metrics:
       - job: monitor-bridge
   - name: node-exporter
-  - name: autofix-bridge
-    metrics:
-      - job: autofix-bridge
-        port: 9183
   - name: nut
     tier: platform
   - name: nut-exporter
@@ -478,7 +468,6 @@ containers_list:
       - prowlarr
       - slskd
       - lidarr-verify
-      - autofix-bridge
   - name: slskd
     depends_on: [media-volume]
     hostname: "slskd"

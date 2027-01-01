@@ -1,8 +1,8 @@
-"""The bridges' script ConfigMaps are rendered, and each pod's `checksum/restart` covers them.
+"""monitor-bridge's script ConfigMaps are rendered, and the pod's `checksum/restart` covers them.
 
 A ConfigMap staged on the node by a task, outside the render, leaves `checksum/restart` blind
 to a module edit under Flux. monitor-bridge's render holds one ConfigMap per module, projected
-into the pod's /app, and autofix-bridge's holds one ConfigMap.
+into the pod's /app.
 
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_monitor_bridge_script.py
 """
@@ -21,16 +21,11 @@ from renderer.renderer_lib.placeholders import references
 from renderer.renderer_lib.pod_names import pod_references, pod_template
 from renderer.renderer_lib.restart import RESTART_ANNOTATION, restart_values
 
-# Some modules of each bridge, by the key each ships under: its role's own and a shared one.
+# Some modules the pod holds, by the key each ships under: the role's own and a shared one.
 MODULES = {
     "monitor-bridge": {
         "checks_b2.py": K8S_ROLES / "monitor-bridge/files/checks/b2.py",
         "deploy_tools_forge_state.py": SCRIPTS / "deploy_tools/forge_state.py",
-    },
-    "autofix-bridge": {
-        "autofix.py": K8S_ROLES / "autofix-bridge/files/autofix.py",
-        "bridge_common.py": K8S_ROLES / "monitor-bridge/files/bridge/common.py",
-        "lib_check_exporter.py": SCRIPTS / "lib/check_exporter.py",
     },
 }
 CONFIG_MAP_FILE = "script-configmap.yaml"

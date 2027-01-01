@@ -88,6 +88,54 @@ groups:
             The app's own {{ $labels.source }} has failed for a day, and the app's System, Status
             page has the detail.
 
+      # A download that cannot finish by itself. exportarr has a queue series only while the app
+      # holds an item in that state. `download_status` is the app's own verdict, a refused import
+      # among them. `status` is the download client's: qBittorrent's stalled torrent reads `warning`,
+      # and one that never got its file list reads `queued` in Lidarr. A day outlasts Sonarr's holds
+      # on an untitled episode, which it releases by itself. last_over_time bridges a missed scrape.
+      # DECIDED: a person clears the download, and nothing repairs it (operator ruling, 2027-01-01).
+      - alert: ArrQueueNeedsReview
+        expr: >-
+          sum(last_over_time(sonarr_queue_total{job="exportarr", download_status=~"warning|error"}[10m])
+          or last_over_time(sonarr_queue_total{job="exportarr", status=~"warning|queued"}[10m])) > 0
+        for: 24h
+        labels:
+          severity: warning
+          service: sonarr
+        annotations:
+          summary: 'sonarr: a download has been stuck for a day.'
+          description: >-
+            Open the app's Activity, Queue page. Remove a download that has stopped and search
+            again. Import by hand one that the app refused, or remove it.
+
+      - alert: ArrQueueNeedsReview
+        expr: >-
+          sum(last_over_time(radarr_queue_total{job="exportarr", download_status=~"warning|error"}[10m])
+          or last_over_time(radarr_queue_total{job="exportarr", status=~"warning|queued"}[10m])) > 0
+        for: 24h
+        labels:
+          severity: warning
+          service: radarr
+        annotations:
+          summary: 'radarr: a download has been stuck for a day.'
+          description: >-
+            Open the app's Activity, Queue page. Remove a download that has stopped and search
+            again. Import by hand one that the app refused, or remove it.
+
+      - alert: ArrQueueNeedsReview
+        expr: >-
+          sum(last_over_time(lidarr_queue_total{job="exportarr", download_status=~"warning|error"}[10m])
+          or last_over_time(lidarr_queue_total{job="exportarr", status=~"warning|queued"}[10m])) > 0
+        for: 24h
+        labels:
+          severity: warning
+          service: lidarr
+        annotations:
+          summary: 'lidarr: a download has been stuck for a day.'
+          description: >-
+            Open the app's Activity, Queue page. Remove a download that has stopped and search
+            again. Import by hand one that the app refused, or remove it.
+
       # ProwlarrAppSyncFailing owns the application check, so this rule leaves it out.
       - alert: ArrHealthFailing
         expr: >-

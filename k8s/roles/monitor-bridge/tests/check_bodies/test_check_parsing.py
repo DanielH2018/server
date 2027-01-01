@@ -18,8 +18,11 @@ def test_env_file_reads_from_file_and_strips(tmp_path):
     f = tmp_path / "secret"
     # trailing newline from a rendered file must be stripped
     f.write_text("s3cret-token\n")
-    env = {"HA_TOKEN_FILE": str(f), "HA_TOKEN": "inline-should-be-ignored"}
-    assert load_config(env).HA_TOKEN == "s3cret-token"
+    env = {
+        "CF_ANALYTICS_TOKEN_FILE": str(f),
+        "CF_ANALYTICS_TOKEN": "inline-should-be-ignored",
+    }
+    assert load_config(env).CF_ANALYTICS_TOKEN == "s3cret-token"
 
 
 def test_env_file_missing_file_falls_back_to_env(tmp_path):
@@ -27,10 +30,10 @@ def test_env_file_missing_file_falls_back_to_env(tmp_path):
     # unguarded open() would fail the whole config build and silence every monitor over one
     # missing file.
     env = {
-        "HA_TOKEN_FILE": str(tmp_path / "does-not-exist"),
-        "HA_TOKEN": "inline-fallback",
+        "CF_ANALYTICS_TOKEN_FILE": str(tmp_path / "does-not-exist"),
+        "CF_ANALYTICS_TOKEN": "inline-fallback",
     }
-    assert load_config(env).HA_TOKEN == "inline-fallback"
+    assert load_config(env).CF_ANALYTICS_TOKEN == "inline-fallback"
 
 
 def test_parse_duration_units():

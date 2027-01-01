@@ -2,8 +2,8 @@
 
 A test states the answer each query gets instead of patching `bridge.net`:
 
-    src = FakeSources(get_json=lambda url, headers: {"records": [], "totalRecords": 0})
-    ok, msg = checks.service.check_arr_queue(cfg, src)
+    src = FakeSources(get_json=lambda url, headers: {"data": []})
+    ok, msg = checks.service.check_n8n(cfg, src)
 
 Each keyword is one `Sources` method, given as a callable taking that method's arguments
 WITHOUT `cfg` (the live object binds it). A method the test did not answer raises

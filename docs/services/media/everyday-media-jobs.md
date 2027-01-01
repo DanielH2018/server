@@ -11,10 +11,13 @@ about to be deleted. The Grafana board *Media Downloads* shows every download at
 
 ## A download is stuck
 
-A torrent that no longer downloads, and an album that fails to import, are removed or repaired by
-themselves after about 15 minutes. After that, open the app's **Activity → Queue** and read the
-message on the row. To try another copy, remove the row and tick *Blocklist release*.
-[What is repaired by itself](../../monitoring/alerting/autofix-bridge-actuators.md) has the rules.
+When something in an app's queue is stuck for a day, Discord gets one warning that names the app.
+Nothing repairs it by itself. Open the app's **Activity → Queue** and read the message on the row.
+
+- **The torrent no longer downloads.** To try another copy, remove the row and tick *Blocklist
+  release*.
+- **The app refused the import.** To take the files anyway, use the row's manual import. To try
+  another copy, remove the row and tick *Blocklist release*.
 
 ## A film, an episode or an album is missing
 

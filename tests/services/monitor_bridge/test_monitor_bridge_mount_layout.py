@@ -86,7 +86,6 @@ def _import_from(app: Path, module: str) -> subprocess.CompletedProcess:
     ("role", "volume", "entrypoint"),
     [
         ("monitor-bridge", "monitor-bridge-script", "cli"),
-        ("autofix-bridge", "autofix-bridge-script", "autofix"),
         ("longhorn-reconcile", "longhorn-reconcile-code", "longhorn_reconcile"),
         ("longhorn-seed", "longhorn-seed-code", "longhorn_seed"),
     ],

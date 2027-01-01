@@ -12,7 +12,6 @@ from docs.doc_values_lib.readers import (
     match,
     metrics_port,
     per,
-    phrase,
     rows,
     service_port,
     signed,
@@ -228,15 +227,6 @@ VALUES = rows(
                 _role("ical-proxy", "CLAUDE.md"),
                 r"refreshing every (\d+) min",
                 match(r'"REFRESH_INTERVAL", "value": "(\d+)"', per(60)),
-            ),
-        ],
-        _role("autofix-bridge", "builder.py"): [
-            (
-                _role("autofix-bridge", "CLAUDE.md"),
-                r"sidecar `DRY_RUN` \((\w+),",
-                match(
-                    r'"name": "DRY_RUN", "value": "(\w+)"', phrase({"false": "live"})
-                ),
             ),
         ],
         _role("slskd", "defaults/main.yml"): [

@@ -28,7 +28,7 @@ CENSUS_MEMBERS = frozenset(
     {
         ".claude/hooks/tests/bash_guards/test_block_footguns.py",
         "evals/tests/test_eval_cases.py",
-        "k8s/roles/autofix-bridge/tests/test_autofix.py",
+        "k8s/roles/monitor-bridge/tests/check_bodies/test_check_cli.py",
         "tests/repo/census_rows/test_census_rows_python.py",
     }
 )

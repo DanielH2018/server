@@ -31,9 +31,6 @@ _KNOWN_CREDENTIAL_FIELDS = frozenset(
         "DISCORD_GITOPS_WEBHOOK_URL",
         "SMTP_PASSWORD",
         "N8N_API_KEY",
-        "SONARR_API_KEY",
-        "RADARR_API_KEY",
-        "HA_TOKEN",
     }
 )
 

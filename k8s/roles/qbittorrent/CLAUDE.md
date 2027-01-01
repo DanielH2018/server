@@ -137,7 +137,7 @@ qBittorrent marks a file matching `*.exe`, `*.7z`, `*.iso` or another pattern in
 `k8s/roles/qbittorrent/files/desired_prefs.py:EXCLUDED_FILE_NAMES` "do not
 download" when a torrent is added. A fake episode that is only such a file then
 downloads and seeds nothing. Sonarr still flags the empty download, so
-`ArrQueueNeedsReview` still pages and a human still removes it. Sonarr's own list of rejected
+`ArrQueueNeedsReview` warns after a day and a person removes it. Sonarr's own list of rejected
 extensions is no way round that: it refuses `.zip`, `.7z`, `.rar` and `.iso` as entries. RAR
 volumes are on the list too, because nothing in this stack unpacks them, so a RAR release
 cannot be imported anyway

@@ -91,7 +91,6 @@ plugins:
         alert-runbooks.md: monitoring/alerting/alert-runbooks.md
         healthchecks-io-deadman.md: monitoring/alerting/healthchecks-io-deadman.md
         uptime-robot-monitors.md: monitoring/alerting/uptime-robot-monitors.md
-        autofix-bridge-actuators.md: monitoring/alerting/autofix-bridge-actuators.md
         observability-dashboards.md: monitoring/observability/observability-dashboards.md
         monitor-bridge-internals.md: monitoring/observability/monitor-bridge-internals.md
         monitor-bridge-checks.md: monitoring/observability/monitor-bridge-checks.md
@@ -220,7 +219,6 @@ not_in_nav: |
   hosts/k3s-node-plane-crons-and-incidents.md
   hosts/pi-host-tuning-record.md
   monitoring/alerting/alert-plane-rules.md
-  monitoring/alerting/autofix-bridge-actuators.md
   monitoring/observability/
   recovery/drills/
   reference/scripts.md

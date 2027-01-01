@@ -17,9 +17,7 @@ from secrets_mgmt.consumers import tree_consumers
 
 
 SONARR_KEY_CONSUMERS = {
-    "autofix-bridge": "k8s",
     "configarr": "k8s",
-    "monitor-bridge": "k8s",
     "sonarr": "k8s",
 }
 

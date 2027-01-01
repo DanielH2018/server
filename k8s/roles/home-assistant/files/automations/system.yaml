@@ -165,11 +165,11 @@
             alert_class: alert_chain
             recovery: true
 
-# Stamped every minute so last_changed stays fresh only while the scheduler runs; monitor-bridge
-# polls it.
+# Stamped every minute so last_changed stays fresh only while the scheduler runs; the
+# HomeAssistantAutomationsStalled rule reads it.
 - id: ha_heartbeat
   alias: HA heartbeat
-  description: Stamp input_datetime.ha_heartbeat every minute so monitor-bridge can detect a wedged automation engine.
+  description: Stamp input_datetime.ha_heartbeat every minute so Prometheus can detect a wedged automation engine.
   mode: single
   trigger:
     - platform: time_pattern
