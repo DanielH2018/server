@@ -28,10 +28,10 @@ Healthchecks.io when a DAG did not pass yesterday.
   row for a key the metric's `expected` names fails. An hour-long gap in one is logged and passes,
   because the source's own alert covers the outage. `daniel-pi5` is not expected, so its gaps show
   only in `max_gap_s`.
-- **The `cpu_temp_c` and `ups_load_w` history reaches back before those rows existed.** Each load
-  copies `prom.cpu_temp_daily` and `prom.ups_energy_daily` into `prom.series_daily`, and leaves a
-  row already there alone. A copied temperature row has no `avg`, and a copied UPS row has no
-  `min`, `max` or `p95`. A day's energy in kWh is the `ups_load_w` row's `avg * 24 / 1000`.
+- **A `ups_load_w` row gives the day's energy** in kWh as `avg * 24 / 1000`.
+- **Rows of December 30, 2026 and before miss some columns,** because they were copied from older
+  tables. A `cpu_temp_c` row has no `avg`, a `ups_load_w` row has no `min`, `max` or `p95`, and a
+  Home Assistant sensor row has no `p95`, `samples` or `max_gap_s`.
 - **The Home Assistant sensor rows are keyed by entity**, such as `temperature_f` and
   `energy_kwh`, and come from the `hass_*` series Prometheus scrapes, so no task signs in to Home
   Assistant. Temperatures are converted to Fahrenheit. `unavailable_s` is the time Prometheus
@@ -39,8 +39,7 @@ Healthchecks.io when a DAG did not pass yesterday.
   shows in `samples` and not there. A sensor offline all day holds a row with no value, and the
   day passes, because Home Assistant alerts on the device. A sensor Home Assistant exports
   nothing for fails the day. A plug's energy for a day is its `energy_kwh` `max` less that of the
-  previous day. Each load also copies `ha.sensor_daily` into these rows, which have no `p95`,
-  `samples` or `max_gap_s`.
+  previous day.
 - **The `speed_*` rows are the line's download, upload and ping**, one row per test server. The
   speed-test app and Prometheus keep about a month of results, so these rows are the only long
   record.

@@ -8,11 +8,9 @@ claims of the 41 the day held, and the GPU one keeps daniel-box, the one host wi
 
 import copy
 import json
-import sqlite3
 from datetime import date
 from pathlib import Path
 
-import pytest
 
 from dags.homelab_warehouse import prom_rollup as pr
 from dags.homelab_warehouse import prom_series as ps
@@ -173,50 +171,6 @@ def test_a_days_ups_energy_is_its_mean_watts_over_24_hours():
     assert row["key"] == "nut-exporter.homelab.svc:9199"
     assert row["min"] <= row["avg"] <= row["max"]
     assert 0 < row["avg"] * 24 / 1000 <= 900 * 24 / 1000
-
-
-def test_the_older_tables_rows_are_copied_once_and_their_missing_columns_are_null():
-    db = sqlite3.connect(":memory:")
-    db.execute("ATTACH DATABASE ':memory:' AS prom")
-    db.execute("ATTACH DATABASE ':memory:' AS ha")
-    create, _alter, *history = ps.SERIES_DDL
-    copies = [statement for statement in history if statement.startswith("INSERT")]
-    # sqlite has no schemas to create; the ATTACH above stands in for them.
-    for statement in (create, *(s for s in history if s.startswith("CREATE TABLE"))):
-        db.execute(statement)
-    db.execute(
-        "INSERT INTO ha.sensor_daily VALUES ('2026-11-14', 'sensor.behind_bed_energy', "
-        "'total', 80.0, 80.4, 80.9, 0.9, 120, 36)"
-    )
-    db.execute(
-        "INSERT INTO prom.cpu_temp_daily VALUES ('2026-11-01', 'daniel-box', 40, 80, 70, 1440, 0)"
-    )
-    db.execute(
-        "INSERT INTO prom.ups_energy_daily VALUES ('2026-11-01', 'nut', 4.8, 22.2, 900, 1400, 60)"
-    )
-
-    for statement in (*copies, *copies):
-        db.execute(statement)
-
-    assert db.execute(
-        'SELECT metric, key, "min", avg, "max", p95, samples, max_gap_s, unavailable_s'
-        " FROM prom.series_daily ORDER BY metric"
-    ).fetchall() == [
-        ("cpu_temp_c", "daniel-box", 40, None, 80, 70, 1440, 0, None),
-        (
-            "energy_kwh",
-            "sensor.behind_bed_energy",
-            80.0,
-            80.4,
-            80.9,
-            None,
-            None,
-            None,
-            36,
-        ),
-        ("ups_load_w", "nut", None, pytest.approx(200.0), None, None, 1400, 60, None),
-    ]
-    db.close()
 
 
 def test_a_host_that_joins_mid_day_passes_the_check():
