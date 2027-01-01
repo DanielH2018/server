@@ -108,6 +108,19 @@ class LandingHost:
             return None
         return None if done.returncode == _SSH_LOST else done
 
+    def open(self, command: str) -> subprocess.Popen[bytes] | None:
+        """Start `command` there, its output on pipes; None when ssh did not start."""
+        try:
+            return subprocess.Popen(
+                self.argv(command),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            )
+        except OSError:
+            return None
+
     def answers(self) -> bool:
         """Whether this host runs a command, asked up to `probe_tries` times."""
         for attempt in range(self.probe_tries):
@@ -318,29 +331,24 @@ class RemoteLanding:
                 str(limit_s),
             ]
         )
-        try:
-            proc = subprocess.Popen(
-                self._there.argv(command),
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                start_new_session=True,
-            )
-        except OSError:
-            return False, None
         tail = b""
-        with proc:
-            try:
-                assert proc.stdout and proc.stderr
-                for line in proc.stdout:
-                    if line.endswith(b"\n"):
-                        self._print(line)
-                    else:
-                        tail = line
-                said = proc.stderr.read().decode(errors="replace")
-            except BaseException:
-                proc.kill()
-                raise
+        proc = None
+        try:
+            with fresh.holds_off_signals():
+                proc = self._there.open(command)
+            if proc is None:
+                return False, None
+            assert proc.stdout and proc.stderr
+            for line in proc.stdout:
+                if line.endswith(b"\n"):
+                    self._print(line)
+                else:
+                    tail = line
+            said = proc.stderr.read().decode(errors="replace")
+        finally:
+            if proc:
+                with proc:
+                    proc.kill()
         report = _REPORT.search(said)
         if report and tail:
             self._print(tail + b"\n")

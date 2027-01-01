@@ -310,24 +310,26 @@ def land_fresh(
         env = {**os.environ, CHILD_ENV: "1"}
         # The caller's virtualenv, which `uv run` in the checkout warns about and ignores.
         env.pop("VIRTUAL_ENV", None)
+        child = None
         with dies_on_a_signal():
             try:
-                child = popen(
-                    [str(path / LAND_SH), *argv],
-                    env=env,
-                    pass_fds=(lock_fd,),
-                    # Its own process group, so `_stop_child` can kill the landing under `uv`.
-                    start_new_session=True,
-                )
+                with holds_off_signals():
+                    child = popen(
+                        [str(path / LAND_SH), *argv],
+                        env=env,
+                        pass_fds=(lock_fd,),
+                        # Its own process group, so `_stop_child` can kill the landing under `uv`.
+                        start_new_session=True,
+                    )
+                return child.wait()
             except OSError as exc:
                 raise CheckoutFailed(
                     f"could not start {LAND_SH} in its fresh checkout ({exc})"
                 ) from exc
-            try:
-                return child.wait()
             except Stopped as stop:
-                with holds_off_signals():
-                    _stop_child(child, stop.signum, stop_wait_s)
+                if child:
+                    with holds_off_signals():
+                        _stop_child(child, stop.signum, stop_wait_s)
                 raise
     finally:
         with holds_off_signals():
@@ -408,11 +410,13 @@ def _remove(
 
 @contextlib.contextmanager
 def holds_off_signals() -> Generator[None]:
-    """SIGTERM and SIGINT wait for the block to end, then raise `Stopped`.
+    """SIGTERM and SIGINT wait for the block to end, then arrive.
 
-    For a block that must run whole once begun: the wait on a stopped child, or the removal
-    of a checkout a child landing may still be using. A signal during an exception already
-    on its way out adds nothing, so only a block that ends normally raises.
+    For a block that must run whole once begun: the start of a process this one must stop, the
+    wait on a stopped child, or the removal of a checkout a child landing may still be using.
+    The signal goes to the handler from before the block: `dies_on_a_signal` raises `Stopped`,
+    and a block around this one holds it on. A signal during an exception already on its way
+    out adds nothing, so only a block that ends normally passes one on.
     """
     held: list[int] = []
 
@@ -428,7 +432,7 @@ def holds_off_signals() -> Generator[None]:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
     if held:
-        raise Stopped(held[0])
+        signal.raise_signal(held[0])
 
 
 @contextlib.contextmanager
