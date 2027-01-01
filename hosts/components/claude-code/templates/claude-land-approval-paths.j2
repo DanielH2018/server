@@ -19,8 +19,8 @@ hosts/components/claude-code/templates/claude-land@.service.j2
 hosts/components/claude-code/templates/50-claude-land.rules.j2
 hosts/components/claude-code/templates/claude-land-pins.j2
 hosts/components/claude-code/component.yml
-# A run lands its own fixes with nobody watching, so it must not raise its own caps or arm its own
-# trigger.
+# A triage run starts by itself with nobody watching, so it must not be able to raise its own caps or
+# arm its own trigger.
 hosts/components/claude-code/templates/claude-triage
 hosts/components/claude-code/templates/50-claude-triage.rules.j2
 hosts/components/claude-code/files/claude_triage_run.py
