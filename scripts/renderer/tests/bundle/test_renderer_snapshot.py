@@ -30,7 +30,7 @@ from renderer.renderer_lib.snapshot import (
 )
 
 TAG = "speedtest"
-UPSTREAM = "bento-pdf"
+UPSTREAM = "headlamp"
 
 
 def _render(tmp_path, tag: str, upstream: list[str]):

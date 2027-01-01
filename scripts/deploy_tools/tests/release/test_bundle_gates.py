@@ -1,6 +1,6 @@
 """`promote.py check-bundle`'s source and host gates, each a clean and flagged pair.
 
-Every fixture bundle publishes bento-pdf with a copy of its rendered routes
+Every fixture bundle publishes headlamp with a copy of its rendered routes
 (`_bundle_fixtures.py`), against a fixture inventory and a fixture `secrets/` directory whose
 files are empty, because the gates read the names only.
 
@@ -46,31 +46,31 @@ def inputs(tmp_path):
     return {"secrets_dir": tmp_path, "inventory": inventory}
 
 
-def _gates(tmp_path, inputs, files, published=("bento-pdf",), kinds=()):
+def _gates(tmp_path, inputs, files, published=("headlamp",), kinds=()):
     out = tmp_path / "out"
     write_bundle(files, out)
     return bundle_gates.gates(out, list(published), kinds=kinds, **inputs)
 
 
-def _bento(extra: Mapping[str, str] | None = None, host_domain: str = DOMAIN, **kw):
+def _headlamp(extra: Mapping[str, str] | None = None, host_domain: str = DOMAIN, **kw):
     return bundle(
-        {"bento-pdf": {"ingressroute.yaml": route(host_domain), **(extra or {})}}, **kw
+        {"headlamp": {"ingressroute.yaml": route(host_domain), **(extra or {})}}, **kw
     )
 
 
 def test_a_shell_reference_in_a_tag_without_post_build_is_clean(tmp_path, inputs):
     extra = {"configmap.yaml": CONFIGMAP.format(value='"${HOME}/x and $${email}"')}
-    assert _gates(tmp_path, inputs, _bento(extra)) == []
+    assert _gates(tmp_path, inputs, _headlamp(extra)) == []
 
 
 def _deferring(substitutes: AbstractSet[str] = frozenset()):
-    """bento-pdf with a deferred directory holding `${email}`: the second document of
-    `flux/bento-pdf.yaml` is `bento-pdf-deferred`, judged against its own directory."""
+    """headlamp with a deferred directory holding `${email}`: the second document of
+    `flux/headlamp.yaml` is `headlamp-deferred`, judged against its own directory."""
     deferred = {"configmap.yaml": CONFIGMAP.format(value='"${email}"')}
     return bundle(
         {
-            "bento-pdf": {"ingressroute.yaml": route(DOMAIN)},
-            "bento-pdf-deferred": deferred,
+            "headlamp": {"ingressroute.yaml": route(DOMAIN)},
+            "headlamp-deferred": deferred,
         },
         substitutes=substitutes,
     )
@@ -79,10 +79,10 @@ def _deferring(substitutes: AbstractSet[str] = frozenset()):
 def test_a_deferred_document_with_post_build_beside_the_cluster_vars_kind_is_clean(
     tmp_path, inputs
 ):
-    files = _deferring(substitutes={"bento-pdf-deferred"})
+    files = _deferring(substitutes={"headlamp-deferred"})
     files |= bundle({"cluster-vars": {}})
     files["cluster/cluster-vars/kustomization.yaml"] = CLUSTER_VARS
-    files["flux/kustomization.yaml"] = bundle({"bento-pdf": {}, "cluster-vars": {}})[
+    files["flux/kustomization.yaml"] = bundle({"headlamp": {}, "cluster-vars": {}})[
         "flux/kustomization.yaml"
     ]
     assert _gates(tmp_path, inputs, files, kinds={"cluster-vars"}) == []
@@ -93,8 +93,8 @@ def test_a_deferred_document_substituting_from_an_ungenerated_secret_is_flagged(
 ):
     """The red half of the clean case above: the same bundle without the cluster-vars kind,
     so only the deferred document's `substituteFrom` can fail it."""
-    assert _gates(tmp_path, inputs, _deferring(substitutes={"bento-pdf-deferred"})) == [
-        "source: the Kustomization bento-pdf-deferred in flux/bento-pdf.yaml substitutes "
+    assert _gates(tmp_path, inputs, _deferring(substitutes={"headlamp-deferred"})) == [
+        "source: the Kustomization headlamp-deferred in flux/headlamp.yaml substitutes "
         "from Secret/homelab-cluster-vars, which no secretGenerator in the bundle makes"
     ]
 
@@ -104,25 +104,25 @@ def test_a_deferred_document_without_post_build_over_a_secret_key_is_flagged(
 ):
     """The gate read only the file's first document and walked only `cluster/<tag>/`."""
     assert _gates(tmp_path, inputs, _deferring()) == [
-        "source: cluster/bento-pdf-deferred/configmap.yaml holds ${email}, a secret's "
-        "name, and the Kustomization bento-pdf-deferred in flux/bento-pdf.yaml has "
+        "source: cluster/headlamp-deferred/configmap.yaml holds ${email}, a secret's "
+        "name, and the Kustomization headlamp-deferred in flux/headlamp.yaml has "
         "no postBuild"
     ]
 
 
 def test_a_document_applying_a_path_outside_cluster_is_flagged(tmp_path, inputs):
-    files = _bento()
-    files["flux/bento-pdf.yaml"] = files["flux/bento-pdf.yaml"].replace(
-        "path: ./cluster/bento-pdf", "path: ./cluster/../flux"
+    files = _headlamp()
+    files["flux/headlamp.yaml"] = files["flux/headlamp.yaml"].replace(
+        "path: ./cluster/headlamp", "path: ./cluster/../flux"
     )
     assert _gates(tmp_path, inputs, files) == [
-        "source: could not examine the Kustomization bento-pdf in flux/bento-pdf.yaml: it "
+        "source: could not examine the Kustomization headlamp in flux/headlamp.yaml: it "
         "applies './cluster/../flux', which is no directory under cluster/"
     ]
 
 
 def test_a_published_tag_the_source_gate_cannot_examine_is_flagged(tmp_path, inputs):
-    found = _gates(tmp_path, inputs, _bento(), published=("bento-pdf", "sonarr"))
+    found = _gates(tmp_path, inputs, _headlamp(), published=("headlamp", "sonarr"))
     assert found == [
         "source: could not examine sonarr: it needs flux/sonarr.yaml and cluster/sonarr/"
     ]
@@ -135,24 +135,24 @@ def test_a_published_tag_the_source_gate_cannot_examine_is_flagged(tmp_path, inp
 )
 def test_a_route_that_ends_in_anything_else_is_flagged(tmp_path, inputs, host_domain):
     out = tmp_path / "out"
-    write_bundle(_bento(host_domain=host_domain), out)
-    found = bundle_gates.host(out, ["bento-pdf"], DOMAIN)
+    write_bundle(_headlamp(host_domain=host_domain), out)
+    found = bundle_gates.host(out, ["headlamp"], DOMAIN)
     assert (
-        "host: IngressRoute/homelab/bento-pdf in cluster/bento-pdf/ingressroute.yaml routes "
-        f"'bento-pdf.local.{host_domain}', which does not end in .{DOMAIN}"
+        "host: IngressRoute/homelab/headlamp in cluster/headlamp/ingressroute.yaml routes "
+        f"'headlamp.local.{host_domain}', which does not end in .{DOMAIN}"
     ) in found
 
 
-def test_a_published_bento_pdf_with_no_local_route_is_flagged(tmp_path, inputs):
-    files = bundle({"bento-pdf": {"configmap.yaml": CONFIGMAP.format(value="x")}})
+def test_a_published_headlamp_with_no_local_route_is_flagged(tmp_path, inputs):
+    files = bundle({"headlamp": {"configmap.yaml": CONFIGMAP.format(value="x")}})
     assert _gates(tmp_path, inputs, files) == [
-        "host: IngressRoute/homelab/bento-pdf, the gate's named member while bento-pdf is "
+        "host: IngressRoute/homelab/headlamp, the gate's named member while headlamp is "
         f"published, holds no Host rule ending in .local.{DOMAIN}"
     ]
 
 
 def test_a_secrets_directory_with_no_secret_fails_every_gate(tmp_path, inputs):
     empty = tmp_path / "empty"
-    assert _gates(tmp_path, {**inputs, "secrets_dir": empty}, _bento()) == [
+    assert _gates(tmp_path, {**inputs, "secrets_dir": empty}, _headlamp()) == [
         f"gates: {empty} names no secret"
     ]

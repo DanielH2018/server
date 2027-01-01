@@ -1248,7 +1248,7 @@ On 2026-12-15 daniel-server stopped first, and its pods moved to daniel-box. dan
 their images at 15:39:40-44 UTC, and the last line of its journal for that boot is at
 15:39:37. After boot, four of those pods failed:
 
-- bento-pdf: `no "events" section`
+- an nginx app: `no "events" section`
 - karakeep-chrome: `exec format error`
 - homepage and airflow-dag-processor: exit 0, with no output
 

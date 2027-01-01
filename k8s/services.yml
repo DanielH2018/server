@@ -76,12 +76,6 @@ containers_list:
         port: 6379
         from: [authelia]
         role_owned: true
-  - name: bento-pdf
-    hostname: "bento-pdf"
-    # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.
-    public_route: false
-    port: 8080
-    auth_tier: one_factor
   - name: texbrain
     hostname: "texbrain"
     # DECIDED: LAN-only by operator ruling 2026-12-24; WireGuard covers remote use.

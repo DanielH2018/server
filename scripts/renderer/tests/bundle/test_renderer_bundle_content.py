@@ -22,11 +22,11 @@ def _content(files: dict[str, str], tag: str) -> str | None:
 
 def test_a_tag_content_digest_moves_with_its_own_directory_alone():
     """#5338: C7's flux reference reads this, so a change to another tag must keep it."""
-    before = _bundle(_tag("bento-pdf"), _tag("peanut"))
-    other = _bundle(_tag("bento-pdf"), _tag("peanut", "changed"))
-    mine = _bundle(_tag("bento-pdf", "changed"), _tag("peanut"))
+    before = _bundle(_tag("headlamp"), _tag("peanut"))
+    other = _bundle(_tag("headlamp"), _tag("peanut", "changed"))
+    mine = _bundle(_tag("headlamp", "changed"), _tag("peanut"))
     assert (
-        _content(before, "bento-pdf") == json.loads(before[DIGESTS])["bento-pdf"]["own"]
+        _content(before, "headlamp") == json.loads(before[DIGESTS])["headlamp"]["own"]
     )
-    assert _content(other, "bento-pdf") == _content(before, "bento-pdf")
-    assert _content(mine, "bento-pdf") != _content(before, "bento-pdf")
+    assert _content(other, "headlamp") == _content(before, "headlamp")
+    assert _content(mine, "headlamp") != _content(before, "headlamp")

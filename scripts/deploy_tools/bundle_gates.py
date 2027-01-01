@@ -14,7 +14,7 @@ view:
   a published name whose file or directories it could not examine, so it never passes over
   nothing.
 - `host`: every `Host(...)` in an IngressRoute ends in `.<domain>`, the literal that
-  `estate/vars.yml` defines. While bento-pdf is published, its `.local.`
+  `estate/vars.yml` defines. While headlamp is published, its `.local.`
   route is the gate's named member, and a gate that finds no Host rule there fails.
 
 Each gate returns one line per problem, opening with the gate's name.
@@ -41,7 +41,7 @@ from renderer.renderer_lib.generated_secrets import generated_secrets
 from renderer.renderer_lib.placeholders import references
 
 # The gate asserts this member only while the tag is published.
-NAMED_ROUTE = ("bento-pdf", "homelab", "bento-pdf")
+NAMED_ROUTE = ("headlamp", "homelab", "headlamp")
 
 _HOST = re.compile(r"(?<![A-Za-z])Host\(([^)]*)\)")
 _KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

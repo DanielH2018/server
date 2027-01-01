@@ -61,10 +61,10 @@ def test_a_services_requests_sum_its_lan_public_and_api_routes_but_not_monitorin
 
 def test_a_route_no_client_has_requested_still_lists_its_service_at_zero():
     series = [_series(5, service=f"homelab-sonarr-{HASH}@kubernetescrd")]
-    routes = [("homelab", "sonarr"), ("homelab", "bento-pdf-public")]
+    routes = [("homelab", "sonarr"), ("homelab", "headlamp-public")]
     lines = usage.format_requests(series, routes, 86400)
     assert lines[0].startswith("Requests: 2 services, 1 with no request")
-    assert lines[3].split() == ["bento-pdf", "0", "0", "0", "0", "0"]
+    assert lines[3].split() == ["headlamp", "0", "0", "0", "0", "0"]
 
 
 @pytest.mark.parametrize(

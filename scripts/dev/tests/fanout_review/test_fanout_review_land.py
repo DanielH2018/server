@@ -208,12 +208,12 @@ RE_LAND = "land.sh --pr 4000 --arm-merge --await-merge --detach && cc-wait land 
 
 
 def _landing_log(verdict: str, rc: int, detail: str, hold: str = "") -> str:
-    """The last two lines land.sh prints for a PR whose own service is `bento-pdf`."""
+    """The last two lines land.sh prints for a PR whose own service is `headlamp`."""
     ledger = Ledger(pr="4000", t_start=0.0)
     if hold:
         ledger.merge_sha, ledger.cause = MERGED, Cause.PROMOTE_HELD
         ledger.hold_sha = hold.partition(" ")[0]
-        ledger.hold_owner = hold_owner(hold, ["bento-pdf"])
+        ledger.hold_owner = hold_owner(hold, ["headlamp"])
     outcome = Outcome(rc, detail, verdict)
     return f"{result_line(ledger, outcome)}\nVERDICT: {verdict} ({detail})"
 
@@ -236,7 +236,7 @@ def _landing_log(verdict: str, rc: int, detail: str, hold: str = "") -> str:
             "re-land after cc-wait landing-clear; unattributed, so the root coordinator",
         ),
         (
-            _landing_log("deploy-failed", 1, "held", f"{HELD} failed=bento-pdf"),
+            _landing_log("deploy-failed", 1, "held", f"{HELD} failed=headlamp"),
             1,
             True,
             "Applied it.",

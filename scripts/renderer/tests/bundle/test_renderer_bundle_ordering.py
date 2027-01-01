@@ -1,7 +1,7 @@
 """The generated `dependsOn`, the per-tag kinds and the reserved tag names (D4.2, D5.1a1).
 
 Most fixtures hand `_fixture_bundle.bundle` a fixture `Ordering`, so no role renders. The reserved-name
-refusal and the cycle refusal run the real CLI on littlelink and bento-pdf.
+refusal and the cycle refusal run the real CLI on littlelink and headlamp.
 
 Run: uv run pytest scripts/renderer/tests/bundle/test_renderer_bundle_ordering.py
 """
@@ -41,20 +41,20 @@ def test_a_deferred_document_in_a_role_created_namespace_waits_on_that_role():
 
 def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
     out = tmp_path / "out"
-    tags = ["bento-pdf", "littlelink"]
+    tags = ["headlamp", "littlelink"]
     code = homelab_render.cluster(
         out,
         tags,
         ordering=lambda: Ordering(
             deps={
-                "bento-pdf": ["littlelink"],
-                "littlelink": ["bento-pdf"],
+                "headlamp": ["littlelink"],
+                "littlelink": ["headlamp"],
                 "traefik": [],
             }
         ),
     )
     assert code == RENDER_REFUSED
-    assert "cycle, bento-pdf -> littlelink -> bento-pdf" in capsys.readouterr().err
+    assert "cycle, headlamp -> littlelink -> headlamp" in capsys.readouterr().err
     assert not out.exists() or list(out.iterdir()) == []
 
 
@@ -63,10 +63,10 @@ def test_a_tag_that_renders_a_traefik_object_waits_on_traefik(suffix):
     route = {
         "r.yaml": "apiVersion: traefik.io/v1alpha1\nkind: IngressRoute\nmetadata: {name: r}\n"
     }
-    directories = {tag: configmap() for tag in ("bento-pdf", "traefik", "zot")}
-    directories |= {f"{tag}{suffix}": route for tag in ("bento-pdf", "traefik")}
-    docs = _docs(Ordering(), ["bento-pdf", "traefik", "zot"], directories)
-    assert "traefik" in depends(docs["bento-pdf"])
+    directories = {tag: configmap() for tag in ("headlamp", "traefik", "zot")}
+    directories |= {f"{tag}{suffix}": route for tag in ("headlamp", "traefik")}
+    docs = _docs(Ordering(), ["headlamp", "traefik", "zot"], directories)
+    assert "traefik" in depends(docs["headlamp"])
     assert "traefik" not in depends(docs["traefik"])
     assert "traefik" not in depends(docs["zot"])
 
@@ -89,9 +89,9 @@ def test_an_entry_depends_on_what_it_declares_on_authelia_if_gated_or_on_all_if_
 
 
 def test_the_live_ordering_reads_the_dep_map_and_its_rules():
-    """bento-pdf is behind Authelia, so the dependency map gives it that edge."""
+    """headlamp is behind Authelia, so the dependency map gives it that edge."""
     ordering = cluster_mod.bundle_ordering()
-    assert "authelia" in ordering.deps["bento-pdf"]
+    assert "authelia" in ordering.deps["headlamp"]
     assert "netpol-baseline" in ordering.applies_last
     assert ordering.namespace_roles == {"observability": "observability"}
 
@@ -119,13 +119,13 @@ def test_the_render_refuses_a_reserved_tag_and_writes_nothing(
 
 
 def _every_kind() -> dict:
-    """Directories for `pihole` with every per-tag kind, and a plain `bento-pdf`."""
-    names = ["pihole", *(kind.name("pihole") for kind in TAG_KINDS), "bento-pdf"]
+    """Directories for `pihole` with every per-tag kind, and a plain `headlamp`."""
+    names = ["pihole", *(kind.name("pihole") for kind in TAG_KINDS), "headlamp"]
     return {name: configmap() for name in names}
 
 
 def test_a_tags_kinds_follow_it_in_its_file_in_suffix_order():
-    files = bundle(_every_kind(), ["bento-pdf", "pihole"])
+    files = bundle(_every_kind(), ["headlamp", "pihole"])
     docs = kustomizations({"flux/pihole.yaml": files["flux/pihole.yaml"]})
     assert list(docs) == [
         "pihole",
@@ -140,9 +140,9 @@ def test_a_tags_kinds_follow_it_in_its_file_in_suffix_order():
 
 def test_each_kustomization_orphans_its_objects_or_goes_with_its_role():
     directories = _every_kind() | {"flux": configmap(), "flux-deferred": configmap()}
-    docs = _docs(Ordering(), ["bento-pdf", "flux", "pihole"], directories)
+    docs = _docs(Ordering(), ["headlamp", "flux", "pihole"], directories)
     assert {n: doc["spec"].get("deletionPolicy") for n, doc in docs.items()} == {
-        "bento-pdf": None,
+        "headlamp": None,
         "pihole": None,
         "pihole-snapshot": None,
         "pihole-prepull": None,
@@ -164,13 +164,13 @@ def test_a_verify_kind_depends_on_its_tags_deferred_kustomization():
 
 def test_a_verify_kind_waits_on_the_last_kustomization_of_each_tag_it_names():
     """A named tag's `-deferred` stands in for it, and a name that is no k8s tag fails."""
-    directories = _every_kind() | {"bento-pdf-verify": {}}
-    ordering = Ordering(verify_after={"bento-pdf": ["pihole"]})
-    doc = _docs(ordering, ["bento-pdf", "pihole"], directories)["bento-pdf-verify"]
-    assert depends(doc) == ["bento-pdf", "pihole-deferred"]
-    ordering = Ordering(verify_after={"bento-pdf": ["pihole", "gone"]})
-    with pytest.raises(ValueError, match=r"bento-pdf-verify -> gone$"):
-        _docs(ordering, ["bento-pdf", "pihole"], directories)
+    directories = _every_kind() | {"headlamp-verify": {}}
+    ordering = Ordering(verify_after={"headlamp": ["pihole"]})
+    doc = _docs(ordering, ["headlamp", "pihole"], directories)["headlamp-verify"]
+    assert depends(doc) == ["headlamp", "pihole-deferred"]
+    ordering = Ordering(verify_after={"headlamp": ["pihole", "gone"]})
+    with pytest.raises(ValueError, match=r"headlamp-verify -> gone$"):
+        _docs(ordering, ["headlamp", "pihole"], directories)
 
 
 def test_crowdsec_verify_waits_on_the_rolled_traefik():
@@ -183,12 +183,12 @@ def test_crowdsec_verify_waits_on_the_rolled_traefik():
 
 
 def test_a_snapshot_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():
-    ordering = Ordering(deps={"pihole": ["bento-pdf", "traefik"], "traefik": []})
-    docs = _docs(ordering, ["bento-pdf", "pihole"], _every_kind())
+    ordering = Ordering(deps={"pihole": ["headlamp", "traefik"], "traefik": []})
+    docs = _docs(ordering, ["headlamp", "pihole"], _every_kind())
     for kind in ("snapshot", "prepull", "precheck"):
-        assert depends(docs[f"pihole-{kind}"]) == ["bento-pdf", "traefik"], kind
+        assert depends(docs[f"pihole-{kind}"]) == ["headlamp", "traefik"], kind
     assert depends(docs["pihole"]) == [
-        "bento-pdf",
+        "headlamp",
         "pihole-precheck",
         "pihole-prepull",
         "pihole-snapshot",

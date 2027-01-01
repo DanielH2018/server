@@ -8,7 +8,7 @@ Run: uv run pytest scripts/deploy_tools/tests/release/test_changed_set.py
 
 from deploy_tools.changed_set import UNCLASSIFIED, changed_set
 
-GRAPH = {"homelab": [], "bento-pdf": [], "sonarr": [], "cluster-vars": []}
+GRAPH = {"homelab": [], "headlamp": [], "sonarr": [], "cluster-vars": []}
 
 
 def digests(**footprints: str) -> dict:
@@ -22,106 +22,106 @@ def digests(**footprints: str) -> dict:
     }
 
 
-OLD = digests(bento_pdf="a", sonarr="s", cluster_vars="v", _unclassified="u")
+OLD = digests(headlamp="a", sonarr="s", cluster_vars="v", _unclassified="u")
 
 
 def test_a_footprint_that_differs_for_one_tag_changes_that_tag_alone():
-    new = digests(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
+    new = digests(headlamp="b", sonarr="s", cluster_vars="v", _unclassified="u")
     result = changed_set(new, OLD, GRAPH)
-    assert result.names == {"bento-pdf"} and not result.widened
+    assert result.names == {"headlamp"} and not result.widened
 
 
 def test_an_unclassified_change_counts_as_every_name():
-    new = digests(bento_pdf="a", sonarr="s", cluster_vars="v", _unclassified="u2")
+    new = digests(headlamp="a", sonarr="s", cluster_vars="v", _unclassified="u2")
     result = changed_set(new, OLD, GRAPH)
-    assert result.names == {"bento-pdf", "sonarr", "cluster-vars"}
+    assert result.names == {"headlamp", "sonarr", "cluster-vars"}
     assert "_unclassified" in result.widened
 
 
 def test_no_newer_digests_json_counts_as_every_listed_kustomization():
     result = changed_set(None, OLD, {**GRAPH, "radarr": []})
-    assert result.names == {"bento-pdf", "sonarr", "cluster-vars", "radarr"}
+    assert result.names == {"headlamp", "sonarr", "cluster-vars", "radarr"}
     assert result.widened
 
 
 def test_a_malformed_file_counts_as_every_name():
     result = changed_set(OLD, {"sonarr": {"own": "x"}}, GRAPH)
-    assert result.names == {"bento-pdf", "sonarr", "cluster-vars"}
+    assert result.names == {"headlamp", "sonarr", "cluster-vars"}
     assert result.widened == "the older digests.json is malformed"
 
 
 def test_a_dependent_of_a_changed_name_is_in_the_set():
-    graph = {**GRAPH, "bento-pdf": ["cluster-vars"], "sonarr": ["bento-pdf"]}
-    new = digests(bento_pdf="a", sonarr="s", cluster_vars="v2", _unclassified="u")
-    assert changed_set(new, OLD, graph).names == {"cluster-vars", "bento-pdf", "sonarr"}
+    graph = {**GRAPH, "headlamp": ["cluster-vars"], "sonarr": ["headlamp"]}
+    new = digests(headlamp="a", sonarr="s", cluster_vars="v2", _unclassified="u")
+    assert changed_set(new, OLD, graph).names == {"cluster-vars", "headlamp", "sonarr"}
 
 
 def test_an_added_name_is_in_the_set_and_a_removed_one_is_not():
-    new = digests(bento_pdf="a", radarr="r", cluster_vars="v", _unclassified="u")
+    new = digests(headlamp="a", radarr="r", cluster_vars="v", _unclassified="u")
     assert changed_set(new, OLD, GRAPH).names == {"radarr"}
 
 
 def test_a_suspended_kustomization_is_left_out():
-    new = digests(bento_pdf="b", sonarr="s2", cluster_vars="v", _unclassified="u")
-    assert changed_set(new, OLD, GRAPH, suspended={"sonarr"}).names == {"bento-pdf"}
+    new = digests(headlamp="b", sonarr="s2", cluster_vars="v", _unclassified="u")
+    assert changed_set(new, OLD, GRAPH, suspended={"sonarr"}).names == {"headlamp"}
 
 
 def test_a_deferred_dependent_no_digests_json_keys_is_in_the_set_and_not_direct():
     """D4's `<tag>-deferred` is a Kustomization, never a key of `digests.json`."""
-    graph = {**GRAPH, "bento-pdf-deferred": ["bento-pdf"]}
-    new = digests(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
+    graph = {**GRAPH, "headlamp-deferred": ["headlamp"]}
+    new = digests(headlamp="b", sonarr="s", cluster_vars="v", _unclassified="u")
     result = changed_set(new, OLD, graph)
-    assert result.names == {"bento-pdf", "bento-pdf-deferred"}
-    assert result.direct == {"bento-pdf"}
+    assert result.names == {"headlamp", "headlamp-deferred"}
+    assert result.direct == {"headlamp"}
 
 
 def test_a_dependent_the_newer_file_removes_is_not_in_the_set():
-    graph = {**GRAPH, "sonarr": ["bento-pdf"]}
-    new = digests(bento_pdf="b", cluster_vars="v", _unclassified="u")
-    assert changed_set(new, OLD, graph).names == {"bento-pdf"}
+    graph = {**GRAPH, "sonarr": ["headlamp"]}
+    new = digests(headlamp="b", cluster_vars="v", _unclassified="u")
+    assert changed_set(new, OLD, graph).names == {"headlamp"}
 
 
 def test_a_widened_set_takes_in_every_unkeyed_kustomization_and_is_all_direct():
-    graph = {**GRAPH, "bento-pdf-deferred": ["bento-pdf"]}
+    graph = {**GRAPH, "headlamp-deferred": ["headlamp"]}
     result = changed_set(OLD, None, graph)
-    assert result.names == {"bento-pdf", "sonarr", "cluster-vars", "bento-pdf-deferred"}
+    assert result.names == {"headlamp", "sonarr", "cluster-vars", "headlamp-deferred"}
     assert result.direct == result.names
 
 
 def _with_soak(**footprints: str) -> dict:
     """`digests` with `soak` beside the tags, each tag carrying `suspended` as D5.1a2 writes it."""
     found = digests(**footprints)
-    for name in ("bento-pdf", "sonarr"):
+    for name in ("headlamp", "sonarr"):
         found[name]["suspended"] = False
     return found
 
 
 SOAK_GRAPH = {**GRAPH, "soak": []}
 SOAK_OLD = _with_soak(
-    bento_pdf="a", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
+    headlamp="a", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
 )
 
 
 def test_soak_joins_a_set_that_holds_a_tag_as_a_direct_member():
     new = _with_soak(
-        bento_pdf="b", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
+        headlamp="b", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
     )
     result = changed_set(new, SOAK_OLD, SOAK_GRAPH)
-    assert result.names == result.direct == {"bento-pdf", "soak"}
+    assert result.names == result.direct == {"headlamp", "soak"}
 
 
 def test_soak_stays_out_of_a_set_that_holds_no_tag():
     new = _with_soak(
-        bento_pdf="a", sonarr="s", cluster_vars="v2", soak="k", _unclassified="u"
+        headlamp="a", sonarr="s", cluster_vars="v2", soak="k", _unclassified="u"
     )
     assert changed_set(new, SOAK_OLD, SOAK_GRAPH).names == {"cluster-vars"}
 
 
 def test_soak_stays_out_when_its_only_changed_tag_is_suspended():
     new = _with_soak(
-        bento_pdf="b", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
+        headlamp="b", sonarr="s", cluster_vars="v", soak="k", _unclassified="u"
     )
-    assert changed_set(new, SOAK_OLD, SOAK_GRAPH, {"bento-pdf"}).names == frozenset()
+    assert changed_set(new, SOAK_OLD, SOAK_GRAPH, {"headlamp"}).names == frozenset()
 
 
 def test_a_moved_tags_own_predecessor_kinds_join_the_set_as_direct_members():
@@ -131,20 +131,20 @@ def test_a_moved_tags_own_predecessor_kinds_join_the_set_as_direct_members():
     """
     graph = {
         **GRAPH,
-        "bento-pdf": ["bento-pdf-precheck", "bento-pdf-prepull", "sonarr-deferred"],
+        "headlamp": ["headlamp-precheck", "headlamp-prepull", "sonarr-deferred"],
         "sonarr-deferred": [],
-        "bento-pdf-precheck": [],
-        "bento-pdf-prepull": [],
-        "sonarr": ["sonarr-precheck", "bento-pdf"],
+        "headlamp-precheck": [],
+        "headlamp-prepull": [],
+        "sonarr": ["sonarr-precheck", "headlamp"],
         "sonarr-precheck": [],
     }
-    new = digests(bento_pdf="b", sonarr="s", cluster_vars="v", _unclassified="u")
+    new = digests(headlamp="b", sonarr="s", cluster_vars="v", _unclassified="u")
     result = changed_set(new, OLD, graph)
     # sonarr joins as a dependent, and its own precheck, whose files did not move, stays out.
     assert result.names == {
-        "bento-pdf",
-        "bento-pdf-precheck",
-        "bento-pdf-prepull",
+        "headlamp",
+        "headlamp-precheck",
+        "headlamp-prepull",
         "sonarr",
     }
-    assert result.direct == {"bento-pdf", "bento-pdf-precheck", "bento-pdf-prepull"}
+    assert result.direct == {"headlamp", "headlamp-precheck", "headlamp-prepull"}

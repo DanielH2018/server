@@ -206,14 +206,16 @@ below to what the builder returns, and checks the builder's list against the rol
 [Python Builds the Cluster Manifests](../adr/0046-python-builders-render-the-cluster-manifests.md)
 rules that a Python builder, `k8s/roles/<role>/builder.py`, renders each role's manifests, and
 that Jinja keeps the text payloads. A role with no builder renders nothing.
-`k8s/roles/bento-pdf/builder.py` is a whole example:
+`k8s/roles/texbrain/builder.py` is a whole example:
 
 ```python
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "deployment.yaml": [deployment(ctx)],
-        "ingressroute.yaml": edge.default_ingressroutes(ctx),
-        "networkpolicy.yaml": [edge.egress(ctx, "bento-pdf", internet=False)],
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx, rate_limit="rate-limit-many-files"
+        ),
+        "networkpolicy.yaml": [edge.egress(ctx, "texbrain", internet=False)],
         "service.yaml": [edge.default_service(ctx)],
     }
 ```

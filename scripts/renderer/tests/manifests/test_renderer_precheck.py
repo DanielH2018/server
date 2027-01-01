@@ -74,9 +74,9 @@ def test_a_rendered_precheck_directory_applies_before_its_tag_and_passes_check_b
 
 
 def _prechecking(namespace: str = "homelab") -> dict:
-    """Directories for `bento-pdf`, and for `pihole` with a precheck in `namespace`."""
+    """Directories for `headlamp`, and for `pihole` with a precheck in `namespace`."""
     return {
-        "bento-pdf": configmap(),
+        "headlamp": configmap(),
         "pihole": configmap(),
         "pihole-precheck": configmap(namespace),
     }
@@ -97,4 +97,4 @@ def test_a_precheck_in_a_namespace_its_own_tag_creates_fails_the_render():
     """The namespace would not exist before the precheck applies, so the edge is kept and cycles."""
     ordering = Ordering(namespace_roles={"homelab": "pihole"})
     with pytest.raises(ValueError, match="pihole-precheck -> pihole"):
-        bundle(_prechecking(), ["bento-pdf", "pihole"], ordering)
+        bundle(_prechecking(), ["headlamp", "pihole"], ordering)

@@ -29,8 +29,8 @@ from renderer.renderer_lib.bundle import (
 
 TIMEOUT = "600s"
 DIRECTORIES = {
-    "bento-pdf": {
-        "deployment.yaml": "kind: Deployment\nmetadata:\n  name: bento-pdf\n"
+    "headlamp": {
+        "deployment.yaml": "kind: Deployment\nmetadata:\n  name: headlamp\n"
         "  namespace: homelab\n"
     },
     "sonarr": {"deployment.yaml": "kind: Deployment\nmetadata:\n  name: sonarr\n"},
@@ -38,7 +38,7 @@ DIRECTORIES = {
         "ns.yaml": "kind: Namespace\nmetadata:\n  name: media\n",
     },
 }
-TAGS = ["bento-pdf", "sonarr"]
+TAGS = ["headlamp", "sonarr"]
 R1, R2 = "1" * 40, "2" * 40
 
 
@@ -99,11 +99,11 @@ def test_a_one_hour_critical_rule_lengthens_only_its_services_entry(tmp_path):
         tmp_path,
         _alert("Long", "1h", severity="critical", service="sonarr"),
         _alert("Verified", "20m", severity="warning", verify="true", service="sonarr"),
-        _alert("Short", "5m", severity="critical", service="bento-pdf"),
+        _alert("Short", "5m", severity="critical", service="headlamp"),
     )
     services = soak.service_map(TAGS, DIRECTORIES, soak.longest_for(rules))
     assert {tag: entry["for"] for tag, entry in services.items()} == {
-        "bento-pdf": 300,
+        "headlamp": 300,
         "sonarr": 3600,
     }
     assert soak.fleet_wait(services, 60) == 3600 + soak.SCRAPE_AND_EVAL_SECONDS
@@ -165,7 +165,7 @@ def test_a_shipped_verify_rule_gives_its_service_a_wait():
 
 def test_the_map_names_each_tags_namespaces_its_deferred_ones_included():
     services = soak.service_map(TAGS, DIRECTORIES, {})
-    assert services["bento-pdf"]["namespaces"] == ["homelab"]
+    assert services["headlamp"]["namespaces"] == ["homelab"]
     assert services["sonarr"]["namespaces"] == ["media"]
 
 
@@ -194,7 +194,7 @@ def test_the_wait_covers_a_slow_tags_own_timeout_and_w_follows(tmp_path):
     rules = _rules(
         tmp_path, _alert("Long", "1h", severity="critical", service="sonarr")
     )
-    others = [_ks("bento-pdf", "10m"), _ks("sonarr", "50m", "bento-pdf")]
+    others = [_ks("headlamp", "10m"), _ks("sonarr", "50m", "headlamp")]
     files = soak.soak_files(R1, TAGS, DIRECTORIES, rules=rules, kustomizations=others)
     wait, deadline, timeout = _budget(files)
     assert wait == promote_timeout(others) and wait > 60 * 60
@@ -209,15 +209,15 @@ def test_verify_waits_for_what_r_changed_and_then_as_long_as_the_job_may_judge(
 ):
     """`verify` recovers the Job's judging time from the `timeout` this render writes."""
     rules = _rules(
-        tmp_path, _alert("Long", "15m", severity="critical", service="bento-pdf")
+        tmp_path, _alert("Long", "15m", severity="critical", service="headlamp")
     )
-    others = [_ks("bento-pdf", "10m"), _ks("sonarr", slowest)]
+    others = [_ks("headlamp", "10m"), _ks("sonarr", slowest)]
     files = soak.soak_files(R1, TAGS, DIRECTORIES, rules=rules, kustomizations=others)
     wait, _, timeout = _budget(files)
     waited = promote_timeout(
-        [*others, _doc(files, "flux/soak.yaml")], {"bento-pdf", soak.SOAK}
+        [*others, _doc(files, "flux/soak.yaml")], {"headlamp", soak.SOAK}
     )
-    assert waited == promote_timeout(others, {"bento-pdf"}) + timeout - wait
+    assert waited == promote_timeout(others, {"headlamp"}) + timeout - wait
 
 
 @pytest.mark.parametrize("rollout, long", [("50m", True), ("1m", False)])
