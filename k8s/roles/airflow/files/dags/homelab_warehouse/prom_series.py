@@ -267,60 +267,11 @@ HA_AVAILABLE_QUERY = (
     + '"})'
 )
 
-# History that also sits in older tables of its own, which each load copies into
-# `SERIES_TABLE`. A row already there stays, and a column the old table lacks stays NULL.
-# The CREATEs let a warehouse without them run the copy. `WHERE true` keeps sqlite, which
-# the tests run it on, from reading `ON CONFLICT` as a join.
-OLD_UPS_TABLE = f"{SCHEMA}.ups_energy_daily"
-OLD_TEMP_TABLE = f"{SCHEMA}.cpu_temp_daily"
-OLD_SENSOR_TABLE = "ha.sensor_daily"
-
-
-def _copy_sensors(rollup: Rollup) -> str:
-    entities = ", ".join(f"'{entity}'" for entity in rollup.entities)
-    return (
-        f'INSERT INTO {SERIES_TABLE} (day, metric, key, "min", avg, "max", unavailable_s) '
-        f'SELECT day, \'{rollup.metric}\', entity_id, "min", avg, "max", unavailable_s '
-        f"FROM {OLD_SENSOR_TABLE} WHERE entity_id IN ({entities}) ON CONFLICT DO NOTHING"
-    )
-
-
-HISTORY_DDL = (
-    f"CREATE TABLE IF NOT EXISTS {OLD_UPS_TABLE} (day date NOT NULL, ups text NOT NULL, "
-    "kwh double precision NOT NULL, avg_load_pct double precision NOT NULL, "
-    "nominal_w double precision NOT NULL, samples integer NOT NULL, "
-    "max_gap_s integer NOT NULL, PRIMARY KEY (day, ups))",
-    f"CREATE TABLE IF NOT EXISTS {OLD_TEMP_TABLE} (day date NOT NULL, host text NOT NULL, "
-    "min_c double precision NOT NULL, max_c double precision NOT NULL, "
-    "p95_c double precision NOT NULL, samples integer NOT NULL, "
-    "max_gap_s integer NOT NULL, PRIMARY KEY (day, host))",
-    "CREATE SCHEMA IF NOT EXISTS ha",
-    f"CREATE TABLE IF NOT EXISTS {OLD_SENSOR_TABLE} (day date NOT NULL, "
-    "entity_id text NOT NULL, kind text NOT NULL, "
-    '"min" double precision NOT NULL, avg double precision NOT NULL, '
-    '"max" double precision NOT NULL, increase double precision, '
-    "changes integer NOT NULL, unavailable_s integer NOT NULL, "
-    "PRIMARY KEY (day, entity_id))",
-    f'INSERT INTO {SERIES_TABLE} (day, metric, key, "min", "max", p95, samples, max_gap_s) '
-    "SELECT day, 'cpu_temp_c', host, min_c, max_c, p95_c, samples, max_gap_s "
-    f"FROM {OLD_TEMP_TABLE} WHERE true ON CONFLICT DO NOTHING",
-    # The mean power over the day, so that avg * 24 / 1000 gives the stored kWh back.
-    f"INSERT INTO {SERIES_TABLE} (day, metric, key, avg, samples, max_gap_s) "
-    "SELECT day, 'ups_load_w', ups, kwh * 1000 / 24, samples, max_gap_s "
-    f"FROM {OLD_UPS_TABLE} WHERE true ON CONFLICT DO NOTHING",
-    *(_copy_sensors(rollup) for rollup in ROLLUPS if rollup.entities),
-)
 SERIES_DDL = (
     f"CREATE TABLE IF NOT EXISTS {SERIES_TABLE} (day date NOT NULL, metric text NOT NULL, "
     'key text NOT NULL, "min" double precision, avg double precision, '
     '"max" double precision, p95 double precision, samples integer, max_gap_s integer, '
     "unavailable_s integer, PRIMARY KEY (day, metric, key))",
-    # An existing table takes the shape above, which the copied rows need.
-    f'ALTER TABLE {SERIES_TABLE} ALTER COLUMN "min" DROP NOT NULL, '
-    'ALTER COLUMN avg DROP NOT NULL, ALTER COLUMN "max" DROP NOT NULL, '
-    "ALTER COLUMN p95 DROP NOT NULL, ALTER COLUMN samples DROP NOT NULL, "
-    "ALTER COLUMN max_gap_s DROP NOT NULL, ADD COLUMN IF NOT EXISTS unavailable_s integer",
-    *HISTORY_DDL,
 )
 
 
@@ -432,8 +383,7 @@ def series_problems(
                     row["key"],
                     gap // 60,
                 )
-            # A sensor offline all day, and a row copied from the older UPS table, hold no
-            # min or max.
+            # A sensor offline all day holds no min or max.
             if row["min"] is not None and not low <= row["min"] <= row["max"] <= high:
                 problems.append(
                     f"{day}: {name} {row['key']} {row['min']}-{row['max']} "
