@@ -8,9 +8,11 @@ reason a change to its config must not roll it (`opted_out`).
 A workload's value is one SHA-256 over:
 
 - each ConfigMap and Secret its pod template names through `envFrom`, `env[].valueFrom` or
-  `volumes`, from the tag's own placeholder-form render, re-serialised in canonical form, so a
-  YAML comment edit moves nothing. A pod reads only its own namespace, so a same-named object
-  in another namespace is no input;
+  `volumes`, from the tag's own placeholder-form render, re-serialised in canonical form. An
+  embedded file whose key ends in `.yaml` or `.yml` counts as its YAML parse events, so a
+  comment or layout edit moves nothing, in the manifest or in that file. Any other embedded
+  file, and one that does not parse, counts as its text. A pod reads only its own namespace,
+  so a same-named object in another namespace is no input;
 - the ciphertext digest of every secret key those ConfigMaps and Secrets reference as
   `${key}`, because the placeholder text does not move when the key rotates;
 - for a Secret the role lists in `render_sops_manifests`, the ciphertext digest of its secrets;
@@ -60,6 +62,8 @@ RELOADED_IN_PLACE = (
     "prometheus-config",
     "prometheus-rules",
 )
+# The parse-event fields that say how a YAML text is laid out, not what it sets.
+_LAYOUT = frozenset({"start_mark", "end_mark", "explicit", "flow_style"})
 
 
 def opted_out(tag: str, roles: Path = K8S_ROLES) -> dict[str, str]:
@@ -183,13 +187,11 @@ def restart_values(
                 continue
             held = set()
             if (kind, namespace, ref) in own:
-                canonical = json.dumps(
-                    own[(kind, namespace, ref)], sort_keys=True, separators=(",", ":")
-                )
-                inputs.append(f"{kind}/{ref}\0{canonical}")
+                doc = own[(kind, namespace, ref)]
+                inputs.append(f"{kind}/{ref}\0{_canonical(_settings(kind, doc))}")
                 # A ConfigMap can hold a secret placeholder too, as traefik's static config
                 # holds `${email}`; its text stays put when the key rotates.
-                held = set(references(canonical)) & keys
+                held = set(references(_canonical(doc))) & keys
             elif kind == "Secret" and ref in shipped:
                 inputs.append(f"{kind}/{ref}\0sops-manifest")
                 held = shipped[ref]
@@ -212,6 +214,40 @@ def restart_values(
             "reads"
         )
     return values
+
+
+def _canonical(value: object) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def _settings(kind: str, doc: dict) -> dict:
+    """ConfigMap or Secret `doc` with each embedded YAML file as what it sets."""
+    field = "data" if kind == "ConfigMap" else "stringData"
+    if not (files := doc.get(field)):
+        return doc
+    return {
+        **doc,
+        field: {
+            name: _events(text) if name.endswith((".yaml", ".yml")) else text
+            for name, text in files.items()
+        },
+    }
+
+
+def _events(text: str) -> object:
+    """The YAML parse events of `text`, or `text` itself when it does not parse.
+
+    Events keep each scalar's source text, tag and quoting and resolve no type, so two texts
+    with equal events read the same to a YAML 1.1 and a 1.2 reader, and no comment is in them.
+    """
+    try:
+        events = list(yaml.parse(text, Loader=yaml_fast.Loader))
+    except yaml.YAMLError:
+        return text
+    return [
+        [type(e).__name__, {k: v for k, v in vars(e).items() if k not in _LAYOUT}]
+        for e in events
+    ]
 
 
 def reloaded_in_place(kind: str, name: str) -> bool:
