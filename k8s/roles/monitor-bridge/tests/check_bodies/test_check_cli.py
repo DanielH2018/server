@@ -167,11 +167,11 @@ def test_the_registry_is_built_from_the_table_when_checks_is_none(capsys):
     body runs and the log names it.
     """
     wired = _silence([])
-    argv = ["--once", "--check", "arr_queue"]
+    argv = ["--once", "--check", "n8n"]
     assert cli.main(argv, env=wired["env"], checks=None, sources=wired["sources"]) == 0
     out = capsys.readouterr().out
     assert re.search(r"checks=1/\d+\)", out), out
-    assert re.search(r"^(OK  |DOWN) arr_queue - ", out, re.M), out
+    assert re.search(r"^(OK  |DOWN) n8n - ", out, re.M), out
 
 
 def test_check_flag_names_one_row_without_its_gate():
@@ -196,20 +196,18 @@ def test_a_rendered_key_missing_from_the_env_is_recorded_rather_than_defaulted()
     """A key the pod environment renders has no Python default, so its absence is a
     config fault main() reports, never a quiet fall back to a second copy of the value."""
     env = bridge_env()
-    del env["ARR_TITLE_HOLD_GRACE_H"]
+    del env["N8N_CONSECUTIVE_MAX"]
     cfg = load_config(env)
-    assert cfg.ARR_TITLE_HOLD_GRACE_H == 0
-    assert [
-        p for p in cfg.CONFIG_PROBLEMS if p.startswith("ARR_TITLE_HOLD_GRACE_H ")
-    ] == [
-        "ARR_TITLE_HOLD_GRACE_H is unset; templates/config/env.yaml.j2 renders it, so this env "
+    assert cfg.N8N_CONSECUTIVE_MAX == 0
+    assert [p for p in cfg.CONFIG_PROBLEMS if p.startswith("N8N_CONSECUTIVE_MAX ")] == [
+        "N8N_CONSECUTIVE_MAX is unset; templates/config/env.yaml.j2 renders it, so this env "
         "is not the one the pod gets"
     ]
 
 
 def test_main_reports_config_problems_and_exits_two(capsys):
     ran = []
-    wired = _silence(ran, ARR_TITLE_HOLD_GRACE_H="ninety")
+    wired = _silence(ran, N8N_CONSECUTIVE_MAX="ninety")
     assert cli.main(["--once"], **wired) == 2
     assert ran == []
-    assert "ARR_TITLE_HOLD_GRACE_H" in capsys.readouterr().err
+    assert "N8N_CONSECUTIVE_MAX" in capsys.readouterr().err

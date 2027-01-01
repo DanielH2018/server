@@ -1,85 +1,19 @@
-# The pod producers: autofix-bridge and every CronJob's runs.
-# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim. A pod exports
-# its verdict through a metrics endpoint rather than a textfile or a Pushgateway.
+# Every CronJob's runs.
+# Plain YAML, never Jinja: builder.py:prometheus_rules carries this file verbatim.
 #
-# TWO SOURCES. The cloudflare-ddns updater serves no metrics, so loki-homelab's homelab-logs.yaml
-# watches its log lines.
-# - autofix-bridge serves `homelab_check_*` on the `autofix-bridge` scrape job, the series shape
-#   of monitor-bridge's check exporter (bridge-exporter.yaml) and of the crowdsec sidecar's. Its
-#   one `check` is `arr-autoblock`.
-# - kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
-#   only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`. A CronJob
-#   that was never scheduled has neither, so `kube_cronjob_created` stands in for it.
+# kube-state-metrics exports each CronJob's `kube_cronjob_status_last_successful_time`, which
+# only moves when a run exits 0, and its `kube_cronjob_status_last_schedule_time`. A CronJob
+# that was never scheduled has neither, so `kube_cronjob_created` stands in for it. The
+# cloudflare-ddns updater serves no metrics, so loki-homelab's homelab-logs.yaml watches its log
+# lines.
 #
 # THE LITERALS. tests/services/alert_rules/test_pods_rule_literals.py holds every rendered
-# CronJob to what the CronJob rules assume, a run a day and a deadline under the hold, and
-# the autofix-bridge `check` literal to autofix.py.
+# CronJob to what these rules assume, a run a day and a deadline under the hold.
 #
-# `service` NAMES THE THING CHECKED (the DECIDED block in bridge-exporter.yaml). The autofix-bridge rules report on the remediation loop itself, so they
-# carry `autofix-bridge`, the deploy tag `probe.py health` gates on.
-#
-# NO `for:` ON A VERDICT RULE. A run that fails is a verdict, not a sample. The down, stale and absent rules hold 10m or 5m,
-# because a restart or a rolled kube-state-metrics leaves a gap that is not a fault.
+# The absent rules hold 5m, because a rolled kube-state-metrics leaves a gap that is not a fault.
 groups:
   - name: pods
     rules:
-      # Reports down when an *arr was unreachable, a mutation failed, or more than
-      # MAX_ACTIONS_PER_CYCLE items were eligible so it acted on none.
-      # A missing series is AutofixBridgeStale's.
-      - alert: ArrAutoBlockFailing
-        expr: homelab_check_success{job="autofix-bridge", check="arr-autoblock"} == 0
-        labels:
-          severity: warning
-          service: autofix-bridge
-        annotations:
-          summary: 'autofix-bridge: the last cycle failed.'
-          description: >-
-            The *arr auto-block loop reported down: Sonarr or Radarr was unreachable, a blocklist
-            or search call failed, or more than the per-cycle cap of queue items were eligible
-            at once, so it acted on none. Read the autofix-bridge pod's log in the homelab
-            namespace.
-      # A restart reads up 0 for a scrape or two and the pod has no readinessProbe, so the 10m hold
-      # rides it out.
-      # ScrapeTargetDown leaves the autofix-bridge job out, so this rule alone pages it.
-      - alert: AutofixBridgeDown
-        expr: up{job="autofix-bridge"} == 0 or absent(up{job="autofix-bridge"})
-        for: 10m
-        labels:
-          severity: critical
-          service: autofix-bridge
-        annotations:
-          summary: 'autofix-bridge: Prometheus cannot scrape the check exporter.'
-          description: >-
-            up{job="autofix-bridge"} has been 0 or missing for 10 minutes, so either the
-            autofix-bridge pod is down or the autofix-bridge scrape job is gone from
-            prometheus.yml. Read the pod's events and log in the homelab namespace.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autofixbridgedown
-      # Class-3 guard: a loop hanging behind a live HTTP thread keeps `up` at 1 and serves stale
-      # gauges. The deadline is three cycles from the exporter's start.
-      # `for: 10m` covers the first cycle after a restart, which has set the timestamp and not yet
-      # the success gauge. A dead exporter is AutofixBridgeDown's.
-      - alert: AutofixBridgeStale
-        expr: |
-          (
-            time() - homelab_check_last_run_timestamp_seconds{job="autofix-bridge"}
-            > homelab_check_deadline_seconds{job="autofix-bridge"}
-          )
-          or
-          (
-            absent(homelab_check_success{job="autofix-bridge"})
-            and on() (up{job="autofix-bridge"} == 1)
-          )
-        for: 10m
-        labels:
-          severity: critical
-          service: autofix-bridge
-        annotations:
-          summary: 'autofix-bridge: the loop has stopped recording its cycle verdict.'
-          description: >-
-            Read the autofix-bridge pod's log in the homelab namespace. The scrape works, but for 10
-            minutes the cycle's verdict has aged past its deadline or the exporter serves no
-            homelab_check_success, so the loop is hung or never completes a cycle.
-          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#autofixbridgestale
       # Every CronJob, bar those another rule judges: Longhorn's backup jobs and
       # longhorn-restore-drill are the backup checks', and configarr's deploy also syncs, which
       # no CronJob clock records (pod-producers.yaml). 3h outlasts every job's deadline, so a run

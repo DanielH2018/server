@@ -23,7 +23,6 @@ from checks import (
     cloudflare_ips,
     domain_registration,
     dotfiles_mac,
-    ha_http,
     healthchecks,
     notify,
     r2,
@@ -36,10 +35,6 @@ from checks import (
 # fmt: off
 CHECKS: tuple[PushCheck, ...] = (
     PushCheck(name="n8n", fn=service.check_n8n),
-    PushCheck(name="arr_queue", fn=service.check_arr_queue),
-    # Its own row, not an arm of cloudflare_ips_drift, whose failure would then hide behind the WAN gate.
-    PushCheck(name="ha_trusted_proxies", fn=ha_http.check_ha_trusted_proxies),
-    PushCheck(name="ha_repairs", fn=ha_http.check_ha_repairs),
     PushCheck(name="discord", fn=notify.check_discord, gate="wan_reachable", critical=True, runbook="monitoring/alerting/alert-runbooks"),
     # Posts its line itself, because a mute can cover any alert. Down only when that post fails.
     # WAN-gated: the gate covers the reboot transient.

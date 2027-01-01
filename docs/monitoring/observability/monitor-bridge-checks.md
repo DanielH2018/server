@@ -34,24 +34,6 @@ internals page lists which checks each gate suppresses.
   - **Access:** `n8n:5678` over `apps` with the `X-N8N-API-KEY` header, bypassing Authelia. An empty
     `N8N_API_KEY` disables the check. An unreachable API, or a reply with no `data` list, is
     `down`.
-- **`arr_queue`** watches the Sonarr and Radarr `/api/v3/queue`.
-  - **Down when** an item has `trackedDownloadStatus` `warning` or `error`, `trackedDownloadState`
-    `importBlocked` or `importFailed`, or `importPending` with `statusMessages`. The message names the
-    release and app. The check goes down on the cycle it sees the item, and the warning posts 15
-    minutes later. An item Sonarr holds only for a TBA title waits 48 hours.
-  - **To fix:** open the app's queue and review the release. A poisoned release can sit seeding with
-    nothing else reporting it.
-  - **An unreachable app** is `down` at once. A rollout of the app refuses connections for a while,
-    which the warning route's 15-minute wait covers.
-  - **Also down** on the first reply that has no `records` list or no `totalRecords`, or that holds
-    fewer records than `totalRecords` (`bridge/common.py:full_records`).
-  - **Sonarr's self-clearing title holds wait** `ARR_TITLE_HOLD_GRACE_H` (48). Sonarr applies "TBA
-    title and recently aired" itself and releases it when the title arrives, or 48h after the episode
-    aired. The wait applies only when every reason on the item is self-clearing, never to
-    `importFailed` or an `error` status, and not to an item with no readable `added` time.
-    autofix-bridge leaves such an item alone through the same `bridge/common.py:only_title_holds`.
-  - **Keys:** an empty `SONARR_API_KEY` or `RADARR_API_KEY` skips that app, and both empty disables
-    the check.
 - **`b2_reachable`** is the gate for the B2 checks. It calls `b2_authorize_account` (a Class C
   transaction) and then `b2_download_file_by_name` for a name that does not exist (Class B), because
   B2 caps the two classes separately, and separately from storage.
@@ -107,22 +89,6 @@ internals page lists which checks each gate suppresses.
   - **Down** on a difference, a page with fewer than 10 ranges or a fetch with no answer. **To fix:**
     update `cloudflare_ips`. The row clears one cycle later.
   - A success is cached for a day. An empty expected list disables it.
-- **`ha_trusted_proxies`** compares Home Assistant's stored HTTP settings, the `stable` slot of the
-  admin-only `http/config` websocket command, with `HA_TRUSTED_PROXIES_EXPECTED` (`k3s_pod_cidr` plus
-  `cloudflare_ips`).
-  - **Down** when a range is missing or extra, when `use_x_forwarded_for` or `ip_ban_enabled` is off,
-    or when the read fails, including on a non-admin token.
-  - HA keeps these values outside git, so this is the only check on them
-    (`k8s/roles/home-assistant/docs/platform.md`, *HTTP settings live in HA's storage*). After a
-    Cloudflare range change, this row stays red until HA's store follows.
-  - Its rule's `for: 10m` rides out an HA restart. An empty URL, token or list disables it.
-- **`ha_repairs`** reads Home Assistant's Repairs list over the websocket client the row
-  above uses, with the `repairs/list_issues` command.
-  - **Down** while a notice that nobody ignored is listed, or when the read fails. The DOWN line
-    names each notice's integration and issue. **To clear:** fix or ignore the notice under
-    Settings, Repairs.
-  - Its rule is a warning that repeats daily and never escalates. Its `for: 10m` rides out an HA
-    restart. An empty URL or token disables it.
 - **`healthchecks_drift`** compares the Healthchecks.io console with
   `monitor_bridge_healthchecks_expected`.
   [Healthchecks.io Missed-Run Alerts](../alerting/healthchecks-io-deadman.md) has the table and the
@@ -193,7 +159,9 @@ Checks on host files, metrics and logs are not bridge rows. These rules cover th
 | Error lines in workload logs | `WorkloadLogErrors` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 | The host-package builder stops fetching, or a commit of master is not built | `HostPackageBuilderStalled` in `files/rules/bridge-exporter.yaml` |
 | Home Assistant's automations stop running | `HomeAssistantAutomationsStalled` in `files/rules/bridge-exporter.yaml` |
+| A Home Assistant Repairs notice nobody fixed or ignored | `HomeAssistantRepairsOpen` in `files/rules/bridge-exporter.yaml`, from a sensor in Home Assistant |
 | The speed test stops, fails every run, or reads slow | `SpeedtestDegraded` in `files/rules/bridge-exporter.yaml` |
+| A download stuck for a day in Sonarr, Radarr or Lidarr | `ArrQueueNeedsReview` in `files/rules/arr-apps.yaml` |
 | A Prowlarr indexer fails for most of a week | `ProwlarrIndexersFailing` in `files/rules/arr-apps.yaml` |
 | Home Assistant bans an address | `HomeAssistantBannedAnAddress` in `k8s/roles/loki-homelab/files/rules/homelab-logs.yaml` |
 
@@ -208,7 +176,7 @@ because a 90% memory floor on a 456 MB box would fire with 45.6 MB free.
 ## Check mechanics, and what set each number
 
 - **The bridge holds no verdict back.** The `for: 10m` on a row's rule rides out the weekly reboot
-  and one bad cycle. `arr_queue` has none.
+  and one bad cycle.
 - Thresholds are env-tunable in `templates/config/env.yaml.j2`, the only place each value is written.
   A failed query or unreachable source makes a check `down` with a message, so a broken exporter does
   not read green.
@@ -251,7 +219,6 @@ line with `date -u` first.
 
 ## Why it works this way
 
-- **2026-07-01.** A poisoned fake-episode release sat in the Sonarr queue for a day with no page.
 - **2026-08-02.** B2 passed its transaction cap while checks of the last successful run stayed green
   for over nine hours. `b2_reachable` asks B2 directly.
 - **2026-08-30.** The B2 gate cached a DNS failure and stayed down 25 minutes after an 8-minute

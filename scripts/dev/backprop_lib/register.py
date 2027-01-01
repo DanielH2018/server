@@ -33,11 +33,11 @@ _RULED = frozenset({"not planned", "accepted", "refuted"})
 # Each signal's title suffix, keyed by the signal's CLI name. A title is `<name> (<scope>)<suffix>`.
 TITLE_SUFFIXES = {
     "alerts": " fires and clears past its weekly episode budget",
-    "autofix": " drives autofix-bridge blocklisting past its weekly budget",
     "hooks": " hooks report errors past their weekly budget",
     "landings": " ends landings across PRs past its weekly budget",
-    # No signal files this title. Its closed findings stay in the register, and without this row
-    # they would rule on another signal's gap.
+    # No signal files these two titles. Their closed findings stay in the register, and without
+    # these rows they would rule on another signal's gap.
+    "autofix": " drives autofix-bridge blocklisting past its weekly budget",
     "triage": " keeps falling with no triage route",
 }
 

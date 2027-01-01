@@ -78,7 +78,7 @@ A row names its gate in the
   inside the rule's `for: 10m`
   (`k8s/roles/monitor-bridge/tests/check_bodies/test_check_confirmed_down.py::test_one_refused_probe_clears_before_the_rule_pages`).
 - **The rule's `for: 10m` is the only hold.** A body reports a bad read at once, and the rule
-  rides out the weekly reboot and one bad cycle. `arr_queue` and the rows the test lists have none
+  rides out the weekly reboot and one bad cycle
   (`k8s/roles/monitor-bridge/tests/bridge_core/test_bridge_row_rules.py::test_every_rows_rule_follows_its_row`).
 
 ## Checks

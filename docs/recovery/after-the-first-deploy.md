@@ -21,20 +21,18 @@ still pending. A service the cluster does not run reports SKIP.
 
 ## Seed the Sonarr, Radarr and Prowlarr API keys
 
-configarr, monitor-bridge and autofix-bridge sign in with `sonarr_api_key`, `radarr_api_key` and
-`prowlarr_api_key`, but a fresh app generates its own random key at its first start. Paste the
-stored value into each app's Settings → General, or stop the container and write it into the
-`<ApiKey>` of `config.xml`. Without this step each consumer gets a 401 from an app that reports
-healthy.
+configarr signs in with `sonarr_api_key`, `radarr_api_key` and `prowlarr_api_key`, but a fresh
+app generates its own random key at its first start. Paste the stored value into each app's
+Settings → General, or stop the container and write it into the `<ApiKey>` of `config.xml`.
+Without this step configarr gets a 401 from an app that reports healthy.
 
-## Onboard Home Assistant and mint its three tokens
+## Onboard Home Assistant and mint its two tokens
 
 Follow `k8s/roles/home-assistant/SETUP.md`, *One-time setup*, for the onboarding, the Marketplace
-add-ons, the Zigbee pairing and the companion apps. Then mint three long-lived tokens under
+add-ons, the Zigbee pairing and the companion apps. Then mint two long-lived tokens under
 Profile → Security:
 
-- Under your own profile: `monitor_bridge_ha_token` and `claude_ha_token`. The first must belong
-  to an administrator.
+- Under your own profile: `claude_ha_token`.
 - Under a user named `readers`: `prometheus_ha_token`. Add the user under
   Settings → People → Users with **Administrator** off and **Can only log in from the local
   network** on, and sign in as it from the LAN. Prometheus calls Home Assistant from inside

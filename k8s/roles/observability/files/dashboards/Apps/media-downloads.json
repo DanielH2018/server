@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "What the media apps downloaded, imported, refused or repaired, newest first. The log lines are kept for 744 hours (31 days) in the homelab Loki, and the app problems for 30 days in Prometheus. A download that needs a person still alerts in Discord, through ArrQueueNeedsReview and ArrAutoBlockFailing.",
+  "description": "What the media apps downloaded, imported or refused, newest first. The log lines are kept for 744 hours (31 days) in the homelab Loki, and the app problems for 30 days in Prometheus. A download that needs a person still alerts in Discord, through ArrQueueNeedsReview once it has been stuck for a day.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -14,7 +14,7 @@
         "type": "loki",
         "uid": "bf4q19tuivta8e"
       },
-      "description": "autofix-bridge's actions, the downloads each app sent to qBittorrent, and imports that failed or were blocked. Sonarr and Radarr log no line for an import that worked; their own History pages list those.",
+      "description": "The downloads each app sent to qBittorrent, and imports that failed or were blocked. Sonarr and Radarr log no line for an import that worked; their own History pages list those.",
       "gridPos": {
         "h": 20,
         "w": 24,
@@ -33,16 +33,6 @@
         "wrapLogMessage": true
       },
       "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "bf4q19tuivta8e"
-          },
-          "expr": "{container=\"autofix-bridge\"} !~ \"^OK  |^autofix-bridge starting\" | line_format \"autofix: {{ __line__ }}\"",
-          "maxLines": 1000,
-          "queryType": "range",
-          "refId": "A"
-        },
         {
           "datasource": {
             "type": "loki",

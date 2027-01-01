@@ -1,9 +1,7 @@
-"""`pods.yaml` names the objects the roles render, and its CronJob rules fit every CronJob.
+"""The CronJob rules of `pods.yaml` fit every CronJob the roles render.
 
-The rule file is plain YAML, so each `check` label and job name is a literal that mirrors
-a rendered manifest or a constant in a script. A name that changed would leave a rule reading
-a series that no longer exists and staying quiet. The CronJob rules read every
-CronJob, so each rendered one must run daily, end inside the hold, and map to its role.
+The rules read every CronJob, so each rendered one must run daily, end inside the hold, and map
+to its role.
 `test_pod_producer_rule_literals.py` does the same for `pod-producers.yaml`.
 
 Run: uv run pytest tests/services/alert_rules/test_pods_rule_literals.py
@@ -18,7 +16,6 @@ from lib import yaml_fast
 from lib.json_types import as_object
 
 RULES = K8S_ROLES / "observability" / "files" / "rules" / "pods.yaml"
-AUTOFIX = K8S_ROLES / "autofix-bridge" / "files" / "autofix.py"
 MAPPING = K8S_ROLES / "observability" / "files" / "rules" / "workload-service.yaml"
 MUST_FIND = frozenset(
     {"karakeep-archive-pruner", "longhorn-seed", "n8n-export", "zot-tagger"}
@@ -41,27 +38,6 @@ def rendered(role: str, template: str) -> list[dict]:
 
 def expr(rules: dict[str, dict], alert: str) -> str:
     return " ".join(str(rules[alert]["expr"]).split())
-
-
-def object_problems(rules: dict[str, dict]) -> list[str]:
-    """Each rule fragment that disagrees with the role, manifest or script it mirrors."""
-    problems = []
-
-    def need(alert: str, fragments: list[str]) -> None:
-        problems.extend(
-            f"{alert}: expr lacks `{f}`"
-            for f in fragments
-            if f not in expr(rules, alert)
-        )
-
-    # autofix-bridge: the `check` label autofix.py exports, and the scrape job the entry renders.
-    [check] = re.findall(r'^CHECK = "([a-z-]+)"', AUTOFIX.read_text(), flags=re.M)
-    for alert in ("ArrAutoBlockFailing",):
-        need(alert, [f'check="{check}"', 'job="autofix-bridge"'])
-    for alert in ("AutofixBridgeDown", "AutofixBridgeStale"):
-        need(alert, ['job="autofix-bridge"'])
-
-    return problems
 
 
 def hold_seconds(hold: str) -> int:
@@ -150,10 +126,6 @@ def test_a_cronjob_the_rules_would_misjudge_is_flagged(
     assert problems and all(flagged in p for p in problems), problems
 
 
-def test_the_rules_name_what_the_roles_and_the_script_render():
-    assert object_problems(rules_by_name(RULES.read_text())) == []
-
-
 LOKI_RULES = K8S_ROLES / "loki-homelab" / "files" / "rules" / "homelab-logs.yaml"
 DDNS_LOG_RULES = {
     "CloudflareDdnsUpdateSilent": "cloudflare-ddns",
@@ -230,20 +202,3 @@ def test_the_cloudflare_ddns_failure_rule_matches_favonia_failures_on_the_update
     for deployment in DDNS_LOG_RULES.values():
         assert pods.fullmatch(f"{deployment}-5d8f7c9b4-x2x7q"), deployment
     assert "shadow" not in rule["labels"]
-
-
-@pytest.mark.parametrize(
-    ("old", "new", "alert"),
-    [
-        ('check="arr-autoblock"', 'check="arr-auto-block"', "ArrAutoBlockFailing"),
-    ],
-)
-def test_a_renamed_object_or_retuned_limit_is_flagged(old, new, alert):
-    text = RULES.read_text()
-    # Replace only inside the named rule, so a literal shared by two rules cannot hide it.
-    head, _, tail = text.partition(f"- alert: {alert}\n")
-    body, sep, rest = tail.partition("      - alert:")
-    assert old in body, (alert, old)
-    mutated = head + f"- alert: {alert}\n" + body.replace(old, new) + sep + rest
-    problems = object_problems(rules_by_name(mutated))
-    assert any(p.startswith(alert) for p in problems), problems

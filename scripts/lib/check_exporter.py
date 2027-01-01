@@ -13,8 +13,7 @@ Three transports carry the series, and each stays:
 1. `Exposition` below, an HTTP `/metrics` listener for a pod that runs periodic jobs. The
    listener is `MetricsEndpoint.serve`, which every exporter in a pod that mounts this file
    serves its body through. The crowdsec-jobs sidecar
-   (`k8s/roles/crowdsec/files/crowdsec_jobs.py`) and autofix-bridge
-   (`k8s/roles/autofix-bridge/files/autofix.py`) serve it, and each pod mounts this file at
+   (`k8s/roles/crowdsec/files/crowdsec_jobs.py`) serves it, and its pod mounts this file at
    `lib/check_exporter.py`.
 2. monitor-bridge's `k8s/roles/monitor-bridge/files/verdict_export.py`, which serves one row per
    check-table entry on its own `MetricsEndpoint` listener and imports the series from here.

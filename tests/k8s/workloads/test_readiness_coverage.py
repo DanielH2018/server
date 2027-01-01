@@ -80,7 +80,6 @@ _NO_READINESS = {
     "Service; UDP has no LISTEN state so tcpSocket is impossible anyway, and a connect "
     "probe would log a join attempt every cycle",
     # No Service fronts these; a livenessProbe restarts them and an Alertmanager rule pages.
-    ("autofix-bridge", "autofix-bridge"): "no Service; liveness plus AutofixBridgeDown",
     (
         "monitor-bridge",
         "monitor-bridge",

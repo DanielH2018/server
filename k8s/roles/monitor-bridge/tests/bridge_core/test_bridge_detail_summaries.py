@@ -19,13 +19,10 @@ RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 
 DETAIL_ROWS = frozenset(
     {
-        "arr_queue",
         "b2_storage",
         "cloudflare_ips_drift",
         "discord",
         "dotfiles_mac_test",
-        "ha_repairs",
-        "ha_trusted_proxies",
         "healthchecks_drift",
         "n8n",
         "r2_usage",

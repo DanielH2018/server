@@ -5,8 +5,7 @@ The rules file is hand-written, and this test joins it to `check_table.CHECKS`. 
 - exactly one rule selects its `check` label, with no `shadow` label;
 - severity follows the `critical` column, and `service` names the thing checked, never the
   bridge (operator ruling 2026-10-23);
-- the rule has `for: 10m` unless the row is in `UNHELD`, whose verdicts stand on one read
-  (operator rulings 2026-10-31 and 2026-11-02);
+- the rule has `for: 10m`;
 - `runbook_url` links the page the `runbook` column names. On `alert-runbooks` the anchor is
   the alert name, lowercased.
 
@@ -29,7 +28,6 @@ RULES = K8S_ROLES / "observability" / "files" / "rules" / "bridge-exporter.yaml"
 DOCS = "https://docs.daniel-hunter.com"
 # Two bridge cycles (operator ruling): a one-cycle blip must not fire.
 HOLD_FOR = "10m"
-UNHELD = frozenset({"arr_queue"})
 
 GATES = {"wan_reachable": "WANUnreachable", "b2_reachable": "B2Unreachable"}
 
@@ -86,10 +84,9 @@ def row_problems(rule_groups: dict[str, list[dict]]) -> list[str]:
             problems.append(f"{row.name}: service must name the thing checked")
         if "shadow" in labels:
             problems.append(f"{row.name}: {alert} carries a shadow label")
-        want_for = None if row.name in UNHELD else HOLD_FOR
-        if rule.get("for") != want_for:
+        if rule.get("for") != HOLD_FOR:
             problems.append(
-                f"{row.name}: {alert} has for={rule.get('for')!r}, want {want_for!r}"
+                f"{row.name}: {alert} has for={rule.get('for')!r}, want {HOLD_FOR!r}"
             )
         if row.is_gate and alert != GATES[row.name]:
             problems.append(
@@ -114,7 +111,7 @@ def test_every_check_a_bridge_rule_selects_is_a_row():
         for rule in rules
         for check in re.findall(r'check="(\w+)"', rule["expr"])
     }
-    assert "ha_repairs" in selected
+    assert "n8n" in selected
     assert selected - {row.name for row in CHECKS} == set()
 
 
@@ -147,10 +144,9 @@ MUTATIONS = {
     "a held rule loses its for": ("n8n", _drop("for")),
     "the WAN gate loses its for": ("wan_reachable", _drop("for")),
     "a WAN dependent gets a shorter for": ("discord", _set("for", "5m")),
-    "an unheld rule gains a for": ("arr_queue", _set("for", "5m")),
-    "service names the bridge": ("arr_queue", _label("service", "monitor-bridge")),
+    "service names the bridge": ("n8n", _label("service", "monitor-bridge")),
     "severity ignores critical": ("discord", _label("severity", "warning")),
-    "a rule gains shadow": ("ha_repairs", _label("shadow", "true")),
+    "a rule gains shadow": ("n8n", _label("shadow", "true")),
     "a gate's rule is renamed": ("b2_reachable", _set("alert", "B2Down")),
     "runbook_url links another page": (
         "healthchecks_drift",
@@ -159,7 +155,7 @@ MUTATIONS = {
         ),
     ),
     "a rule without a runbook column gains a runbook_url": (
-        "ha_repairs",
+        "cloudflare_ips_drift",
         lambda rule: rule["annotations"].update(
             runbook_url=f"{DOCS}/monitoring/alerting/alert-runbooks/"
         ),

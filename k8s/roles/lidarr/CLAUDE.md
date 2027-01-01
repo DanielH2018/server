@@ -181,11 +181,11 @@ serves read-only (`k8s/roles/navidrome/defaults/main.yml:navidrome_k8s_media_sub
   and `ArrHealthFailing` in `k8s/roles/observability/files/rules/arr-apps.yaml` has nothing to
   page on. To check a list, press Test on it, or read Lidarr's log for the errors above.
 
-## Stalled downloads belong to autofix-bridge; this role ships none of it
+## A person clears a stuck download; nothing repairs it
 
-autofix-bridge's Lidarr actuator removes a torrent whose swarm is dead, so Lidarr blocklists
-the release and searches again (`k8s/roles/autofix-bridge/files/lidarr_stalls.py`).
-`k8s/roles/autofix-bridge/CLAUDE.md` holds its contract, and this role ships none of it.
+Lidarr keeps a torrent whose swarm is dead, and an album it refused to import, until somebody
+removes it. `ArrQueueNeedsReview` in `k8s/roles/observability/files/rules/arr-apps.yaml` warns
+after a day.
 
 ## Rolling back Lidarr
 

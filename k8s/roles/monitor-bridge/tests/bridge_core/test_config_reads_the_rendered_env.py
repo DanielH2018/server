@@ -34,7 +34,7 @@ def test_no_rendered_key_carries_a_second_default_in_python():
     rendered = set(bridge_env())
     reads = _reads()
     # Named members, so a parser rename that empties `_reads()` fails here, not silently.
-    assert ("config_service.py", "ARR_TITLE_HOLD_GRACE_H", False) in reads
+    assert ("config_service.py", "N8N_CONSECUTIVE_MAX", False) in reads
     assert ("config_io.py", "SMTP_HOST", True) in reads
     doubled = sorted(
         (m, k) for m, k, has_default in reads if has_default and k in rendered

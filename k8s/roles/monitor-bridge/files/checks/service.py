@@ -1,8 +1,6 @@
-"""Service checks for monitor-bridge.
+"""The n8n check for monitor-bridge.
 
-Covers n8n and the *arrs.
-
-Slice 7 of the check.py split. Reads config as `cfg.X`, queries through its `src` argument
+Reads config as `cfg.X`, queries through its `src` argument
 (`bridge.sources.Sources`, which a test replaces with a fake) and keeps the n8n streaks on
 `src.state` (`bridge.streaks.State`), which every fake carries zeroed.
 """
@@ -11,13 +9,11 @@ from datetime import datetime, timezone
 
 from bridge.config import Config
 from bridge.sources import Sources
-from bridge.common import sanitize
 from bridge.parsing import parse_duration
-from bridge.types import CheckResult, as_object
+from bridge.types import as_object
 from verdicts.service import (
     n8n_update_streaks,
     n8n_verdict,
-    queue_warnings,
 )
 
 
@@ -61,75 +57,3 @@ def check_n8n(
     return n8n_verdict(
         streaks, cfg.N8N_CONSECUTIVE_MAX, cfg.N8N_SYSTEMIC_STREAK, cfg.N8N_SYSTEMIC_MAX
     )
-
-
-def check_arr_queue(
-    cfg: Config, src: Sources, now: datetime | None = None
-) -> tuple[bool, str]:
-    """Sonarr/Radarr queue warning/blocked-import watchdog (see queue_warnings).
-
-    Empty SONARR_API_KEY/RADARR_API_KEY independently skip that app (like the multi-webhook
-    Discord check); both empty -> disabled (stays up), like check_n8n.
-
-    An unreachable *arr API is caught here, so the message and the row's detail name the app.
-
-    The queue verdict is ungraced: a poisoned release sitting in the queue
-    is not a transient, and delaying it is what this check exists to prevent.
-    A reply that is not a full page is ungraced too: queue_warnings raises, and the check reads
-    down on that cycle. pageSize=250 is ample for a homelab queue.
-
-    The ONE exception to that ungraced queue verdict is Sonarr's self-clearing title hold,
-    held for `ARR_TITLE_HOLD_GRACE_H`. It is not a fault waiting to be diagnosed:
-    Sonarr applies it and releases it itself, and the four conditions that turn the hold off are
-    in queue_warnings.
-
-    `src.get_json` is the *arr boundary; a test hands in a fake. `now` is the injectable clock
-    the title-hold grace is measured against; None means real time.
-    """
-    apps = [
-        (
-            "Sonarr",
-            cfg.SONARR_URL
-            + "/api/v3/queue?includeUnknownSeriesItems=true&pageSize=250",
-            cfg.SONARR_API_KEY,
-        ),
-        (
-            "Radarr",
-            # includeUnknownMovieItems is Radarr's spelling of Sonarr's includeUnknownSeriesItems;
-            # both default FALSE and hide the unmapped queue items this check is for.
-            cfg.RADARR_URL + "/api/v3/queue?includeUnknownMovieItems=true&pageSize=250",
-            cfg.RADARR_API_KEY,
-        ),
-    ]
-    configured = [a for a in apps if a[2]]
-    if not configured:
-        return True, "arr queue monitoring disabled (no API keys)"
-    offenders = []
-    for app_name, url, api_key in configured:
-        try:
-            data = src.get_json(url, headers={"X-Api-Key": api_key})
-        except Exception as e:
-            return CheckResult(
-                False,
-                "%s unreachable: %s" % (app_name, e),
-                ["%s unreachable" % app_name],
-            )
-        offenders.extend(
-            queue_warnings(
-                data,
-                app_name,
-                now,
-                cfg.ARR_TITLE_HOLD_GRACE_H,
-            )
-        )
-    if offenders:
-        desc = "; ".join(
-            "[%s] %s — %s" % (app, sanitize(title), sanitize(reason))
-            for app, title, reason in offenders[:5]
-        )
-        return CheckResult(
-            False,
-            "%d queue item(s) need review: %s" % (len(offenders), desc),
-            ["%s: %s" % (app, sanitize(title)) for app, title, _ in offenders],
-        )
-    return True, "queue clean (%s)" % ", ".join(a[0] for a in configured)
