@@ -52,8 +52,7 @@ bootstrap anchor. `host_python_version` therefore stays one line of the form
 - **A clean render does not prove a move is safe.** A key that a template reads with a default
   changes the output with no error. Compare the rendered bytes, and run the whole test suite for a
   branch that the live render does not take.
-- **A comment can render into a manifest.** Editing a comment in an embedded script restarts the
-  workload. One in an embedded `.yaml` or `.yml` file does not.
+- **A comment can render into a manifest.** Editing a comment in such a file restarts the workload.
 - **An installed program reads the layout it was built with.** A host package installs after its
   merge. Land a reader that accepts both layouts before you move a file it reads.
 - **A gate that lists paths can fail open.** `land_renovate_pr.py`, `cluster_pins.py`,

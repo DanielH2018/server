@@ -139,6 +139,8 @@ session:
     password: '{{ authelia_redis_password }}'
     database_index: 0
 {% endif %}
+{# A Jinja comment, not YAML: a YAML comment in this file changes the rendered Secret and
+   restarts the pod. #}
 # The portal answers on ONE name per scope — auth.local.<domain> on the LAN, auth.<domain>
 # publicly — and both are the session cookies' authelia_url, which OIDC authorize
 # redirects through.

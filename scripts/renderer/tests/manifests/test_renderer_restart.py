@@ -8,8 +8,6 @@ this module carries a shard weight. pihole's and observability's stamps are in
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
 """
 
-import json
-
 import pytest
 
 from lib import secret_store, yaml_fast
@@ -64,54 +62,6 @@ def _values(source=SOURCE, comment="", quiet=()):
 
 def test_the_checksum_stays_put_for_a_comment_edit():
     assert _values(comment="# a reworded comment\n") == _values()
-
-
-def _embedded(name: str, text: str) -> str:
-    """The value of a Deployment that reads a ConfigMap holding `text` as file `name`."""
-    configmap = {
-        "apiVersion": "v1",
-        "kind": "ConfigMap",
-        "metadata": {"name": "c"},
-        "data": {name: text},
-    }
-    deployment = DEPLOYMENT.format(name="one", secret="c").replace(
-        "secretKeyRef", "configMapKeyRef"
-    )
-    files = {"config.yaml": json.dumps(configmap), "deploy.yaml": deployment}
-    return restart_values("fixture", {"f": files}, KEYS, SOURCE)["one"]
-
-
-CONFIG = "port: 80\nrun: |\n  # step\n  go\n"
-
-
-def test_the_checksum_stays_put_for_a_comment_edit_in_an_embedded_yaml_file():
-    commented = "# why\n\nport: 80  # http\nrun: |\n  # step\n  go\n"
-    assert _embedded("app.yml", commented) == _embedded("app.yml", CONFIG)
-
-
-@pytest.mark.parametrize(
-    "old, new",
-    [
-        ("port: 80", "port: 81"),
-        ("port: 80", 'port: "80"'),
-        ("port: 80", "port: !!str 80"),
-        ("  # step", "  # another step"),
-    ],
-    ids=["value", "quoting", "tag", "comment-line-in-a-block-scalar"],
-)
-def test_the_checksum_moves_for_a_settings_edit_in_an_embedded_yaml_file(old, new):
-    assert _embedded("app.yml", CONFIG.replace(old, new)) != _embedded(
-        "app.yml", CONFIG
-    )
-
-
-@pytest.mark.parametrize(
-    "name, text",
-    [("app.yml", "a: [\n"), ("run.sh", "port: 80\n")],
-    ids=["unparsable-yaml", "script"],
-)
-def test_the_checksum_moves_for_a_comment_edit_in_a_file_read_as_text(name, text):
-    assert _embedded(name, "# why\n" + text) != _embedded(name, text)
 
 
 def test_a_key_missing_from_source_is_flagged():

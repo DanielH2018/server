@@ -1333,10 +1333,6 @@ does not also change the dependent's render.
 The renderer stamps `checksum/restart` on the pod template of each Deployment, DaemonSet and
 StatefulSet that reads a ConfigMap or Secret of its own role. The value covers those objects and
 the ciphertext of each secret they use, so a rotated key rolls every workload that reads it. A
-comment or layout edit does not move the value, in a manifest or in an embedded `.yaml` or `.yml`
-file. A comment edit in any other embedded file, such as a script, does move it. The
-`checksum/config` annotation of some observability workloads hashes its ConfigMap as text, so a
-comment edit there still rolls the pod (`k8s/roles/observability/CLAUDE.md`). A
 builder opts a workload out with `NO_RESTART`, which needs a reason. A pod that names a Secret or
 ConfigMap of another role fails
 `scripts/renderer/tests/manifests/test_renderer_restart.py`, unless `OUTSIDE_SECRETS` lists it.
