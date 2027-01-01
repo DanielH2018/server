@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/networking.py
-generated_at: 2026-12-31 01:27 UTC
-generated_sha: ce19b0b5e4
+generated_at: 2027-01-01 16:15 UTC
+generated_sha: 167fafb666
 ---
 
 ??? note "Generated page: how to change it"
@@ -39,7 +39,7 @@ The route each service answers on, where it is reachable from, and the middlewar
 | homelab-mcp | `mcp.local.<domain>` (no browser page, LAN only) | LAN only | `rate-limit` |
 | homepage | <span class="fqdn" data-host="homepage">homepage.&lt;domain&gt;</span> · <span class="fqdn" data-host="homepage.local">homepage.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | jellyfin | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | LAN + public | `rate-limit` |
-| jupyterlab | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia`, `jupyterlab-strip-authorization` |
+| jupyterlab | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` (not on public `/api/trpc/`, `/api/assets`, `/api/health`), `csp-karakeep` |
 | karma | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | lidarr | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
@@ -49,7 +49,7 @@ The route each service answers on, where it is reachable from, and the middlewar
 | longhorn-ui | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | maintainerr | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
-| navidrome | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` (not on public `/rest/`) |
+| navidrome | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` (not on `/rest/`) |
 | observability | <span class="fqdn" data-host="grafana">grafana.&lt;domain&gt;</span> · <span class="fqdn" data-host="grafana.local">grafana.local.&lt;domain&gt;</span> | LAN + public | `rate-limit`, `authelia` |
 | peanut | <span class="fqdn" data-host="peanut.local">peanut.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
 | pihole | <span class="fqdn" data-host="pihole.local">pihole.local.&lt;domain&gt;</span> (LAN only) | LAN only | `rate-limit`, `authelia` |
@@ -69,4 +69,4 @@ The route each service answers on, where it is reachable from, and the middlewar
 
 ## Reading the middleware column
 
-`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present unless the inventory entry sets `auth_exempt`, and it is what makes a request meet the SSO gate. A path listed as `not on public` skips that gate, because its callers hold no session, and the app checks them itself. The column leaves out `session-strip`, which removes the sign-in cookies on every route but the portal's. **An Authelia redirect fires in the middleware, before Traefik proxies to the workload** — so a 302 from a route proves the edge is up, and nothing about whether the backend is healthy.
+`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present unless the inventory entry sets `auth_exempt`, and it is what makes a request meet the SSO gate. A path listed as `not on` skips that gate, because its callers hold no session, and the app checks them itself. `not on public` means the public name alone skips it. The column leaves out `session-strip`, which removes the sign-in cookies on every route but the portal's. **An Authelia redirect fires in the middleware, before Traefik proxies to the workload** — so a 302 from a route proves the edge is up, and nothing about whether the backend is healthy.

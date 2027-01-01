@@ -21,7 +21,7 @@ from docs.catalog_lib.route_facts import (
     built_manifest_texts,
     has_page,
     has_route,
-    open_paths,
+    open_paths_note,
     reachability,
     route_cell,
     route_label,
@@ -211,5 +211,5 @@ def auth_tier(entry: dict[str, Any], route: str) -> str:
         return "none (no route)" if route == NO_ROUTE else "no Authelia"
     policy = entry.get("auth_tier")
     tier = f"Authelia {policy}" if policy else "Authelia"
-    skipped = open_paths(entry)
-    return f"{tier}, not on public {', '.join(skipped)}" if skipped else tier
+    note = open_paths_note(entry)
+    return f"{tier}, {note}" if note else tier

@@ -99,11 +99,21 @@ def extra_middlewares(role_dir: Path) -> dict[str, bool]:
     }
 
 
-def open_paths(entry: Mapping[str, Any]) -> tuple[str, ...]:
-    """The path prefixes that skip Authelia on the public name of a service it gates."""
-    if entry.get("public_route") is False:
-        return ()
-    return tuple(entry.get("bridge_bypass_prefixes") or ())
+def open_paths_note(entry: Mapping[str, Any], quote: str = "") -> str:
+    """The note on the paths of a service Authelia gates that skip it, such as `not on /rest/`.
+
+    It reads `not on public …` when the public name alone skips the gate, and is empty when no
+    path does. `quote` goes on both sides of each path.
+    """
+    local = entry.get("bridge_bypass_local")
+    if entry.get("public_route") is False and not local:
+        return ""
+    paths = ", ".join(
+        f"{quote}{path}{quote}" for path in entry.get("bridge_bypass_prefixes") or ()
+    )
+    if not paths:
+        return ""
+    return f"not on {paths}" if local else f"not on public {paths}"
 
 
 class _Page(NamedTuple):

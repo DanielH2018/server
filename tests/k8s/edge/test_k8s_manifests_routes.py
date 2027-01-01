@@ -106,6 +106,29 @@ def test_grafana_obeys_the_entrys_public_route():
     assert routes(public_route=False) == ["grafana"]
 
 
+def test_bridge_bypass_local_opens_the_prefix_on_the_local_name():
+    entry = next(c for c in _k8s_entries() if c["name"] == "navidrome")
+    context = _role_context("navidrome", k8s_public_route=False)
+
+    def specs(**keys) -> dict[str, dict]:
+        item = {**context, "container_item": {**entry, **keys}}
+        built = edge.default_ingressroutes(
+            item, rate_limit="lan-limit", public_rate_limit="public-limit"
+        )
+        return {doc["metadata"]["name"]: doc["spec"] for doc in built}
+
+    assert list(specs(bridge_bypass_local=False)) == ["navidrome"]
+    found = specs()
+    assert list(found) == ["navidrome", "navidrome-local-rest"]
+    [route] = found["navidrome-local-rest"]["routes"]
+    assert route["match"] == (
+        f"Host(`navidrome.local.{context['domain']}`) && PathPrefix(`/rest/`)"
+    )
+    assert route["priority"] == 100
+    assert [m["name"] for m in route["middlewares"]] == ["lan-limit", "session-strip"]
+    assert found["navidrome-local-rest"]["tls"] == found["navidrome"]["tls"]
+
+
 def test_only_a_route_with_a_host_names_a_tls_option_and_none_is_called_default():
     """Traefik registers a TLSOption named `default` as its global default, so a route that names
     it, like one that names an absent option, builds no router."""

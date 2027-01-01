@@ -9,7 +9,7 @@ to its web UI and to Subsonic clients.
 - **Applied by:** Flux, through `promote`; `land.sh --tags=navidrome` gates the rollout
 - **Image:** `ghcr.io/navidrome/navidrome` (`navidrome_k8s_image`)
 - **Route:** `navidrome.<domain>` · `navidrome.local.<domain>`, Authelia one_factor, not on
-  public /rest/
+  /rest/
 - **Claims:** `navidrome-data` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local))
 <!-- /generated_from -->
@@ -41,15 +41,17 @@ to its web UI and to Subsonic clients.
 - **The first account created in the web UI becomes the admin.** Authelia gates the UI, so
   only a signed-in user can reach that form, but create the admin right after a fresh
   `navidrome-data`.
-- **`/rest/` skips Authelia on the public name only.** Subsonic clients cannot pass
-  forward-auth, so `bridge_bypass_prefixes` renders a `navidrome-public-rest` route, and
-  navidrome checks each request's username and token itself. Point an app at
-  `navidrome.<domain>`; the `.local.` name still sends `/rest/` through Authelia. Each user
+- **`/rest/` skips Authelia on both names.** Subsonic clients cannot pass forward-auth, so
+  `bridge_bypass_prefixes` renders a `navidrome-public-rest` route, `bridge_bypass_local`
+  adds a `navidrome-local-rest` one, and navidrome checks each request's username and token
+  itself. An app can use either name, and `navidrome.local.<domain>` keeps the music on the
+  home network. The app must use its Subsonic or OpenSubsonic server type: a "Navidrome"
+  type calls `/auth/login` and `/api/`, which stay behind Authelia on both names. Each user
   needs a password set in navidrome for the app to log in with.
 - **Never enable navidrome's reverse-proxy auth** (`ND_EXTAUTH_TRUSTEDSOURCES`,
   `ND_EXTAUTH_USERHEADER`, or their older names `ND_REVERSEPROXYWHITELIST` and
   `ND_REVERSEPROXYUSERHEADER`). Navidrome honours the user header on `/rest/` too, so on the
-  unauthenticated route anyone could name any user
+  unauthenticated routes anyone could name any user
   (`tests/services/media/test_navidrome_manifests.py::test_navidrome_trusts_no_user_header_while_rest_skips_authelia`).
 - **A wrong password on `/rest/` answers HTTP 200.** The Subsonic protocol reports the failure
   in the body, so CrowdSec's status-based scenarios never see a failed login there. The edge

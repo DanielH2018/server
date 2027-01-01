@@ -95,6 +95,7 @@ def service_model() -> "type[pydantic.BaseModel]":
         "auth_tier": (str | None, None),
         "claude_access": (claude_access | None, None),
         "bridge_bypass_prefixes": (strings, None),
+        "bridge_bypass_local": (bool | None, None),
         "probe": (bool | None, None),
         "metrics": (mappings, None),
         "homepage_widget": (bool | None, None),

@@ -52,10 +52,13 @@ def test_a_builder_roles_own_middlewares_are_read_from_its_render():
     assert rf.extra_middlewares(K8S_ROLES / "karma") == {}
 
 
-def test_a_lan_only_entry_has_no_open_path():
+def test_the_open_path_note_says_which_names_skip_the_login():
     entry = k8s_entries()["navidrome"]
-    assert rf.open_paths(entry) == ("/rest/",)
-    assert rf.open_paths({**entry, "public_route": False}) == ()
+    public_only = {**entry, "bridge_bypass_local": False}
+    assert rf.open_paths_note(entry) == "not on /rest/"
+    assert rf.open_paths_note({**entry, "public_route": False}) == "not on /rest/"
+    assert rf.open_paths_note(public_only) == "not on public /rest/"
+    assert rf.open_paths_note({**public_only, "public_route": False}) == ""
 
 
 def test_an_api_only_entry_has_no_page_despite_its_host_rule():

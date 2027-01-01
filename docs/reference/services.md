@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/service_catalog.py
-generated_at: 2026-12-31 01:27 UTC
-generated_sha: ce19b0b5e4
+generated_at: 2027-01-01 16:15 UTC
+generated_sha: 167fafb666
 ---
 
 ??? note "Generated page: how to change it"
@@ -43,7 +43,7 @@ generated_sha: ce19b0b5e4
 | jellyfin | pinned daniel-box | <span class="fqdn" data-host="jellyfin">jellyfin.&lt;domain&gt;</span> · <span class="fqdn" data-host="jellyfin.local">jellyfin.local.&lt;domain&gt;</span> | no Authelia: TV and phone apps cannot complete a web SSO flow | weekly -> B2 (default target); not Longhorn (media-local) |
 | jupyterlab | prefers daniel-server | <span class="fqdn" data-host="jupyter.local">jupyter.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | weekly -> B2 (default target) |
 | k3s-pi | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
-| karakeep | free: karakeep-archive-pruner; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep-time-tagger, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /api/trpc/, /api/assets, /api/health | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
+| karakeep | free: karakeep-archive-pruner, karakeep-tagger; prefers daniel-server: karakeep-chrome, karakeep-meilisearch, karakeep | <span class="fqdn" data-host="karakeep">karakeep.&lt;domain&gt;</span> · <span class="fqdn" data-host="karakeep.local">karakeep.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /api/trpc/, /api/assets, /api/health | no backup (StorageClass longhorn-nobackup); weekly -> B2 (default target) |
 | karma | free | <span class="fqdn" data-host="karma">karma.&lt;domain&gt;</span> · <span class="fqdn" data-host="karma.local">karma.local.&lt;domain&gt;</span> | Authelia two_factor | no PVC (stateless) |
 | lidarr | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="lidarr">lidarr.&lt;domain&gt;</span> · <span class="fqdn" data-host="lidarr.local">lidarr.local.&lt;domain&gt;</span> | Authelia one_factor | no backup (listed in k3s_longhorn_nobackup_volumes); not Longhorn (media-local); weekly -> B2 (default target) |
 | littlelink | prefers daniel-server | <span class="fqdn" data-host="www">www.&lt;domain&gt;</span> · <span class="fqdn" data-host="www.local">www.local.&lt;domain&gt;</span> | no Authelia: the public landing page | no PVC (stateless) |
@@ -57,11 +57,11 @@ generated_sha: ce19b0b5e4
 | longhorn-ui | no pods in its render | <span class="fqdn" data-host="longhorn.local">longhorn.local.&lt;domain&gt;</span> (LAN only) | Authelia two_factor | no PVC (stateless) |
 | maintainerr | prefers daniel-server | <span class="fqdn" data-host="maintainerr">maintainerr.&lt;domain&gt;</span> · <span class="fqdn" data-host="maintainerr.local">maintainerr.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target) |
 | media-volume | no pods in its render | no route (infra role) | none (no route) | not Longhorn (media-local) |
-| metallb | free: controller; every untainted node: speaker | no route (infra role) | none (no route) | no PVC (stateless) |
+| metallb | free: controller; pinned daniel-box: speaker | no route (infra role) | none (no route) | no PVC (stateless) |
 | monitor-bridge | pinned daniel-box | no route (infra role) | none (no route) | no PVC (stateless) |
 | mosquitto | pinned daniel-box | no route (infra role) | none (no route) | no backup (StorageClass longhorn-nobackup) |
-| n8n | free: n8n-export; prefers daniel-box: n8n-runners, n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target); daily -> R2 |
-| navidrome | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | Authelia one_factor, not on public /rest/ | weekly -> B2 (default target); not Longhorn (media-local) |
+| n8n | free: n8n-export; prefers daniel-server: n8n-runners, n8n | <span class="fqdn" data-host="n8n">n8n.&lt;domain&gt;</span> · <span class="fqdn" data-host="n8n.local">n8n.local.&lt;domain&gt;</span> | Authelia two_factor | weekly -> B2 (default target); daily -> R2 |
+| navidrome | pinned daniel-box (local PV media-data) | <span class="fqdn" data-host="navidrome">navidrome.&lt;domain&gt;</span> · <span class="fqdn" data-host="navidrome.local">navidrome.local.&lt;domain&gt;</span> | Authelia one_factor, not on /rest/ | weekly -> B2 (default target); not Longhorn (media-local) |
 | netpol-baseline | no pods in its render | no route (infra role) | none (no route) | no PVC (stateless) |
 | node-exporter | every untainted node | no route (infra role) | none (no route) | no PVC (stateless) |
 | nut | pinned daniel-server | no route (infra role) | none (no route) | no PVC (stateless) |
