@@ -35,13 +35,6 @@ RATE_LIMIT_PROFILES = [
 # network, up to a /56, and each device picks its own addresses in it. `ipv6Subnet` needs an
 # `ipStrategy`, which finds no address on a direct connection, so no `.local.` route may name it.
 LOGIN_PUBLIC = "rate-limit-login-proxied"
-# Named by no route; the revision after the one that moved the routes deletes them.
-RETIRED = [
-    ("rate-limit-proxied", 300, 150),
-    ("rate-limit-public-livesync-proxied", 6000, 600),
-    ("rate-limit-tft-assistant", 3000, 1500),
-    ("rate-limit-tft-assistant-proxied", 3000, 1500),
-]
 
 # The TLS floor and ciphers of `modern`, which `cloudflare-origin-pull` shares.
 _TLS_FLOOR: Manifest = {
@@ -105,7 +98,6 @@ def _rate_limits(ctx: Context) -> list[Manifest]:
     return [
         *(limiter(*profile, CLIENT) for profile in RATE_LIMIT_PROFILES),
         limiter(LOGIN_PUBLIC, *profiles["rate-limit-login"], network),
-        *(limiter(*profile, CLIENT) for profile in RETIRED),
     ]
 
 
