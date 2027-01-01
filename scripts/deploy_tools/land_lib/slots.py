@@ -4,8 +4,7 @@ Every landing polls GitHub on one shared token from its merge to its verdict: ma
 promotion, the hosts and the health gate. The slots bound how many do that at once. Before
 the merge the landing turn (`turn.py`) is the bound: only the landing that holds it polls its
 PR's CI. So a landing takes a slot after its merge and its step 1, and holds it to its
-verdict. A landing whose step 1 ends it, such as a docs-only PR or one whose grading moves to a
-fresh checkout, takes none. A landing whose promotion gates no tag gives its slot up before its
+verdict. A landing whose step 1 ends it, such as a docs-only PR, takes none. A landing whose promotion gates no tag gives its slot up before its
 verdict (`Landing.give_up_slot`, `promotion.wait_on_promotion`) and polls on without one, so the
 next landing takes it.
 

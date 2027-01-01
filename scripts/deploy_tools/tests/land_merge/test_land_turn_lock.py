@@ -1,4 +1,4 @@
-"""The landing turn's lock, handing it over, and the PR lock.
+"""The landing turn's lock, keeping it through a renewal, and the PR lock.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_turn_lock.py
 """
@@ -45,7 +45,7 @@ def test_the_lock_file_is_readable_by_every_user_whatever_the_umask(tmp_path):
     assert lock.stat().st_mode & 0o777 == 0o644
 
 
-def test_a_turn_given_up_is_free_while_a_handed_copy_of_it_stays_open(tmp_path):
+def test_a_turn_given_up_is_free_while_another_copy_of_it_stays_open(tmp_path):
     lock = tmp_path / "turn.lock"
     held = turn.try_take(lock)
     assert held is not None
@@ -57,24 +57,7 @@ def test_a_turn_given_up_is_free_while_a_handed_copy_of_it_stays_open(tmp_path):
     os.close(copy)
 
 
-def test_a_landing_that_hands_its_turn_over_leaves_it_locked(tmp_path, landing):
-    lock = tmp_path / "turn.lock"
-    ln, _ = landing(Fakes())
-    ln.tools = replace(ln.tools, try_turn=lambda: turn.try_take(lock))
-
-    def hand_over_in_turn() -> None:
-        with turn.held(ln) as take_turn:
-            assert take_turn("")[0]
-            ln.hand_over_turn("its code lags master")
-
-    with pytest.raises(turn.HandOver) as raised:
-        hand_over_in_turn()
-    assert turn.try_take(lock) is None
-    os.close(raised.value.fd)
-    assert turn.try_take(lock) is not None
-
-
-def test_a_landing_handed_the_turn_holds_it_at_once_until_it_ends(
+def test_a_renewed_landing_holds_its_turn_at_once_until_it_ends(
     tmp_path, landing, monkeypatch
 ):
     lock = tmp_path / "turn.lock"
@@ -89,16 +72,6 @@ def test_a_landing_handed_the_turn_holds_it_at_once_until_it_ends(
     assert [c for c in calls if c[0] == "try_turn"] == []
     assert fresh.TURN_FD_ENV not in os.environ
     assert turn.try_take(lock) is not None
-
-
-def test_a_landing_handed_the_turn_never_hands_it_on(tmp_path, landing, monkeypatch):
-    handed = turn.try_take(tmp_path / "turn.lock")
-    assert handed is not None
-    monkeypatch.setenv(fresh.TURN_FD_ENV, str(handed.fd))
-    ln, _ = landing(Fakes())
-    with turn.held(ln) as take_turn:
-        take_turn("")
-        assert ln.hand_over_turn("master moved again") is None
 
 
 def _live_landing(pr: str) -> pr_lock.Held:

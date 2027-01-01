@@ -106,7 +106,6 @@ from dev.fanout_lib.review.review_land import (
     PR_CI_RED,
     Landing,
     out_of_time,
-    release,
 )
 from dev.fanout_lib.review.review_land import report as landing_report
 from dev.fanout_lib.review.review_record import (
@@ -292,16 +291,13 @@ class Pipeline(BatchRun):
     def _landed(self, landing: Landing, stopped: dict | None) -> dict:
         """The batch's final report after its last landing, resuming for a verdict that needs it."""
         self.record.verdict = landing.line or f"none (exit {landing.rc})"
-        try:
-            if stopped:
-                return stopped
-            if landing.resumes and self.session:
-                log_dir = str(batch_log_dir(self.worktree))
-                prompt = apply_prompt(self.record.pr, landing, log_dir)
-                return self._claude("apply", self._resume(), prompt).report
-            return landing_report(self.record.pr, landing)
-        finally:
-            release(self.run, self.worktree, landing)
+        if stopped:
+            return stopped
+        if landing.resumes and self.session:
+            log_dir = str(batch_log_dir(self.worktree))
+            prompt = apply_prompt(self.record.pr, landing, log_dir)
+            return self._claude("apply", self._resume(), prompt).report
+        return landing_report(self.record.pr, landing)
 
     @drops_hooks
     def run_resume(self, pr: str, line: str, landed: str) -> dict:

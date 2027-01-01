@@ -21,11 +21,9 @@ NEXT_RERUN = "rerun"
 NEXT_FOLLOW_LAND = "follow:land"
 REFUSED = "refused"
 PROMOTE_HELD = "promote-held"
-# The refusals that clear with no act by anyone: the lander's checkout catches up with master, or a
-# failed read is made again.
-TRANSIENT_CAUSES = frozenset(
-    {Cause.CHECKOUT_BEHIND, Cause.MASTER_MOVED, Cause.READ_FAILED}
-)
+# The refusals that clear with no act by anyone: the landing tests the newer master, or a failed
+# read is made again.
+TRANSIENT_CAUSES = frozenset({Cause.MASTER_MOVED, Cause.READ_FAILED})
 HOLD_OWN = "own"
 HOLD_OTHER = "other"
 # The verdicts whose `NEXT` row is `done`, for a reader that goes by the verdict alone.
@@ -89,8 +87,8 @@ def park_line(result: Mapping[str, str], verdict_line: str = "") -> str:
       (`land_lib/pr_lock.py`, `next=follow:land`). That landing's verdict is the PR's, and the
       line quotes the command that waits on it;
     - one refused before its merge for a reason a re-run clears (`refused` with
-      `next=rerun`: a landing rule of `land_lib/slots.py`, cause `master-moved`,
-      `checkout-behind` or `read-failed`), which merged nothing;
+      `next=rerun`: a landing rule of `land_lib/slots.py`, cause `master-moved`
+      or `read-failed`), which merged nothing;
     - one that merged and ended `deploy-failed` behind a `DEPLOY_HOLD` whose failed names are
       not this PR's services. A hold that names no failure, or a PR with no service, parks
       too, marked `unattributed` for the root coordinator.

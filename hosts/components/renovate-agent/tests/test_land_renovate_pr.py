@@ -190,22 +190,11 @@ def test_a_stale_base_refusal_names_the_head_for_the_runner_to_replace(tmp_path)
     assert result.startswith(f"REFUSED: stale base at {HEAD}: VERDICT: refused (")
 
 
-NEEDED = "d" * 40
-
-
-@pytest.mark.parametrize(
-    "cause, mark",
-    [
-        (Cause.HEAD_STALE, f"REFUSED: stale base at {HEAD}: "),
-        (Cause.CHECKOUT_BEHIND, f"REFUSED: landing code behind {NEEDED} at {HEAD}: "),
-    ],
-)
-def test_the_lander_marks_each_cause_land_sh_gives_a_retryable_refusal(cause, mark):
+def test_the_lander_marks_the_cause_land_sh_gives_a_stale_base():
     """`result_line` writes the line the lander parses."""
-    printed = result_line(
-        Ledger("3340", 0.0, cause=cause, needs=NEEDED), Outcome(1, "why")
-    )
-    assert lander.refusal_mark(printed, HEAD) == mark
+    ledger = Ledger("3340", 0.0, cause=Cause.HEAD_STALE)
+    printed = result_line(ledger, Outcome(1, "why"))
+    assert lander.refusal_mark(printed, HEAD) == f"REFUSED: stale base at {HEAD}: "
 
 
 @pytest.mark.parametrize(

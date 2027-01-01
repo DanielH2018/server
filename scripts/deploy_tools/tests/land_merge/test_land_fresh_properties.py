@@ -1,4 +1,4 @@
-"""A child landing's ledger starts where its parent's stood when it handed off.
+"""A renewed landing's ledger starts where it stood at the renewal.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_fresh_properties.py
 """
@@ -19,39 +19,39 @@ _SECONDS = st.integers(min_value=0, max_value=10**6)
     turn_wait=st.none() | _SECONDS,
     batch=st.none() | _SECONDS,
     batched=st.none() | _SECONDS,
-    child_start=_SECONDS,
+    renewed_at=_SECONDS,
 )
-def test_a_child_ledger_holds_its_parents_elapsed_time_and_waits(
-    elapsed, turn_wait, batch, batched, child_start
+def test_a_renewed_ledger_holds_the_elapsed_time_and_waits_so_far(
+    elapsed, turn_wait, batch, batched, renewed_at
 ):
-    parent = Ledger(
+    before = Ledger(
         pr="7",
         t_start=0.0,
         turn_wait=turn_wait,
         batch=batch,
         batched=batched,
     )
-    child = Ledger(pr="7", t_start=float(child_start))
+    renewed = Ledger(pr="7", t_start=float(renewed_at))
     with pytest.MonkeyPatch.context() as m:
-        m.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, float(elapsed)))
-        fresh.inherit_ledger(child)
-    assert (child.inherited_s, child.t_start) == (elapsed, child_start)
+        m.setenv(fresh.LEDGER_ENV, fresh.ledger_so_far(before, float(elapsed)))
+        fresh.inherit_ledger(renewed)
+    assert (renewed.inherited_s, renewed.t_start) == (elapsed, renewed_at)
     assert (
-        child.turn_wait,
-        child.batch,
-        child.batched,
+        renewed.turn_wait,
+        renewed.batch,
+        renewed.batched,
     ) == (turn_wait, batch, batched)
 
 
-@given(elapsed=_SECONDS, merged_ago=st.none() | _SECONDS, child_start=_SECONDS)
-def test_a_child_stopped_at_its_start_needs_a_rerun_exactly_when_its_parent_saw_the_merge(
-    elapsed, merged_ago, child_start
+@given(elapsed=_SECONDS, merged_ago=st.none() | _SECONDS, renewed_at=_SECONDS)
+def test_a_renewed_landing_stopped_at_its_start_needs_a_rerun_exactly_when_it_saw_the_merge(
+    elapsed, merged_ago, renewed_at
 ):
     merged = None if merged_ago is None else float(elapsed - merged_ago)
-    parent = Ledger(pr="7", t_start=0.0, t_merged=merged)
-    child = Ledger(pr="7", t_start=float(child_start))
+    before = Ledger(pr="7", t_start=0.0, t_merged=merged)
+    renewed = Ledger(pr="7", t_start=float(renewed_at))
     with pytest.MonkeyPatch.context() as m:
-        m.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, float(elapsed)))
-        fresh.inherit_ledger(child)
-    assert child.t_merged == (None if merged_ago is None else child_start - merged_ago)
-    assert child.ending(1).next == ("" if merged_ago is None else Next.RERUN)
+        m.setenv(fresh.LEDGER_ENV, fresh.ledger_so_far(before, float(elapsed)))
+        fresh.inherit_ledger(renewed)
+    assert renewed.t_merged == (None if merged_ago is None else renewed_at - merged_ago)
+    assert renewed.ending(1).next == ("" if merged_ago is None else Next.RERUN)

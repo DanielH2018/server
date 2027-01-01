@@ -17,6 +17,7 @@ from _land_fakes import Fakes
 from deploy_tools.land_lib import (
     batch_github,
     batch_members,
+    fresh,
     line,
     slots,
     turn,
@@ -389,25 +390,30 @@ def test_a_batch_github_refuses_partway_leaves_the_landing_its_own_pr(
     assert "could not form a landing batch" in capsys.readouterr().out
 
 
-def test_landing_code_older_than_masters_hands_the_turn_to_a_fresh_landing(
+def test_landing_code_older_than_masters_is_renewed_with_the_turn_kept(
     batch_of, tmp_path
 ):
     # Master's landing code changed while this landing waited for the turn.
-    ln, hub, the_line = batch_of(
-        drafts=("7",), fakes=Fakes(stale_code=["scripts/deploy_tools/land.py"])
-    )
-    ln.tools = replace(ln.tools, try_turn=lambda: turn.try_take(tmp_path / "turn.lock"))
-    with pytest.raises(turn.HandOver) as handed:
+    ln, hub, the_line = batch_of(drafts=("7",), fakes=Fakes(behind=True))
+    lock = tmp_path / "turn.lock"
+    ln.tools = replace(ln.tools, try_turn=lambda: turn.try_take(lock))
+    with pytest.raises(fresh.Renew) as renewal:
         land(ln)
-    os.close(handed.value.fd)
+    assert turn.try_take(lock) is None
+    assert renewal.value.turn_fd is not None
+    os.close(renewal.value.turn_fd)
+    # None: the renewed landing goes on with this one's own arguments.
+    assert renewal.value.argv is None
     assert hub.stacked == {} and hub.batch_prs == [] and hub.merged == []
     assert standing(the_line) == [("7", head_of("7"))]
 
 
-def test_older_landing_code_with_a_turn_it_cannot_hand_over_forms_no_batch(batch_of):
-    ln, hub, the_line = batch_of(
-        drafts=("7",), fakes=Fakes(stale_code=["scripts/deploy_tools/land.py"])
-    )
+def test_landing_code_git_cannot_compare_forms_no_batch_and_renews_nothing(
+    batch_of, tmp_path
+):
+    """A renewed landing would meet the same failure and renew again, without end."""
+    ln, hub, the_line = batch_of(drafts=("7",), fakes=Fakes(behind=None))
+    ln.tools = replace(ln.tools, try_turn=lambda: turn.try_take(tmp_path / "turn.lock"))
     land(ln)
     assert hub.stacked == {} and hub.batch_prs == []
     assert hub.merged == [OWN]

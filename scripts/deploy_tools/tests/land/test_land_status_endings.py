@@ -75,12 +75,12 @@ def test_a_stopped_landing_of_an_unmerged_pr_needs_nothing(tmp_path):
     assert _ended(tmp_path) == [("aborted", "")]
 
 
-def test_a_continued_landing_stopped_at_its_first_read_ends_its_parents_record(
+def test_a_renewed_landing_stopped_at_its_first_read_ends_its_earlier_record(
     tmp_path, monkeypatch
 ):
     records = tmp_path / line.DIR_NAME
     landing(records, "999", "daniel-box", [(State.HANDED_OFF, NOW - 60)])
     parent = Ledger(pr="999", t_start=0.0)
-    monkeypatch.setenv(fresh.LEDGER_ENV, fresh.parent_ledger(parent, 0.0))
+    monkeypatch.setenv(fresh.LEDGER_ENV, fresh.ledger_so_far(parent, 0.0))
     _stopped_landing(records, arm=True, gh_json=_stop)
     assert _ended(tmp_path) == [("aborted", "")]

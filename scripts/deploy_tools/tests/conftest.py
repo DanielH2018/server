@@ -41,6 +41,9 @@ LAND_ENV_KNOBS = (
 def _no_inherited_land_env(monkeypatch, tmp_path):
     """Clear the `LAND_*` knobs a caller's environment would otherwise decide a test with.
 
+    `LAND_HERE` is set, so `land.main` and `land.sh` run the landing itself where they would
+    start it from a checkout of the real origin/master.
+
     The unattended renovate agent runs with `LAND_REQUIRE_AUTHOR=app/renovate`
     (`renovate-agent.service.j2`), and every `git commit` it makes runs the prek `pytest`
     hook under that environment. The stubbed `gh` reports the author as `<unknown>`, so
@@ -54,6 +57,7 @@ def _no_inherited_land_env(monkeypatch, tmp_path):
     """
     for name in LAND_ENV_KNOBS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(options.HERE_ENV, "1")
     # The default gate root is under the real home.
     monkeypatch.setenv(tools.GATE_TMP_ROOT_ENV, str(tmp_path / "land-gate-root"))
 

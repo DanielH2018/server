@@ -215,14 +215,14 @@ def test_a_deferral_naming_the_updater_s_start_command_needs_the_operator():
     built = _fetch([_published("homelab-daniel-pi0", AFTER)])
     _, line, _ = _wait(UNARMED, built, _clock(_at(12, 0)))
     assert "verdict=deferred cause=updater-not-due " in line
-    assert " next=operator " in line
+    assert " next=operator" in line
 
 
 def test_a_held_reconcile_records_its_cause_and_needs_the_operator():
     held = _fetch([_published("homelab-daniel-pi0", AFTER)], reconcile_ok="0")
     _, line, _ = _wait(UNARMED, held, _clock(_at(12, 0)))
     assert "verdict=deploy-failed cause=reconcile-held " in line
-    assert " next=operator " in line
+    assert " next=operator" in line
 
 
 def test_a_deferral_past_the_host_s_deadline_is_done():
@@ -230,14 +230,14 @@ def test_a_deferral_past_the_host_s_deadline_is_done():
     clock = _clock(_at(12, 0), _at(12, 30), _at(12, 32))
     _, line, _ = _wait(_pi(), built, clock)
     assert "verdict=deferred cause=- " in line
-    assert " next=done " in line
+    assert " next=done" in line
 
 
 def test_an_unbuilt_host_s_next_action_is_a_builder_repair():
     stale = _fetch([_published("homelab-daniel-pi0", BEFORE)])
     _, line, _ = _wait(UNARMED, stale, _clock(_at(12, 0)))
     assert "verdict=unbuilt cause=- exit=75 " in line
-    assert " next=fix-builder-and-rerun " in line
+    assert " next=fix-builder-and-rerun" in line
 
 
 def test_a_shared_package_target_is_unbuilt_on_the_shared_package_not_its_own():

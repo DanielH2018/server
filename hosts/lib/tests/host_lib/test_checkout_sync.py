@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 
 import checkout_sync as cs
-import checkout_wait
 from _host_packages import installed_check_list
 from lib.proc_testing import fake_bin
 
@@ -197,21 +196,6 @@ def test_an_unstaged_edit_listed_first_is_named_whole(lab, capsys):
     (lab.checkout / "base").write_text("edited")
     assert lab.sync().main() == 0
     assert "(untracked files count): base" in capsys.readouterr().out
-
-
-def test_the_renovate_runner_reads_the_commit_a_run_left_the_checkout_on(lab):
-    """`checkout_wait.py` reads the textfile, because its user cannot read the checkout."""
-    lab.ci[lab.push("a")] = GREEN
-    stray = lab.checkout / "stray"
-    stray.write_text("stray")
-    lab.sync().main()
-    text = (lab.textfiles / cs.PROM).read_text()
-    assert checkout_wait.parse_checkout(text) == (lab.base, "dirty")
-    stray.unlink()
-    lab.sync().main()
-    text = (lab.textfiles / cs.PROM).read_text()
-    assert checkout_wait.parse_checkout(text) == (lab.head(), "")
-    assert lab.head() != lab.base
 
 
 def test_an_up_to_date_run_still_syncs_the_venv_exactly(lab):

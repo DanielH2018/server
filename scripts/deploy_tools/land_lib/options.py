@@ -47,6 +47,8 @@ DEADLINE_ENV = "LAND_DEADLINE"
 WINDOW_GRACE_ENV = "LAND_WINDOW_GRACE"
 # `0` turns off testing the drafts in the line with the turn holder's own PR.
 BATCH_ENV = "LAND_BATCH"
+# `1` lands from the checkout `land.sh` was called in (`fresh.py`).
+HERE_ENV = "LAND_HERE"
 # The settings another host's land.sh sent with this landing, comma-separated (`remote.py`).
 SENT_KNOBS_ENV = "LAND_SENT_KNOBS"
 _SHA = re.compile(r"[0-9a-f]{40}")
@@ -68,6 +70,7 @@ ENV_KNOBS = (
     DEADLINE_ENV,
     WINDOW_GRACE_ENV,
     BATCH_ENV,
+    HERE_ENV,
 )
 
 
@@ -169,8 +172,6 @@ class Options:
     log_dir: str = ""
     # `--regate <pr>`: re-run a merged pin bump's gates and re-post its status, no landing.
     regate: bool = False
-    # `--fresh`: land from a checkout of origin/master made for this run (`land_lib/fresh.py`).
-    fresh: bool = False
     # `--status`: print the landing queue and the turn's locks (`land_lib/status.py`), no landing.
     status: bool = False
 
@@ -248,13 +249,6 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         help="fork the landing into a logfile this script names, and return",
     )
     parser.add_argument(
-        "--fresh",
-        action="store_true",
-        help="land from a detached checkout of origin/master this run makes and removes, "
-        "whatever this checkout holds; a landing whose own code is older than master's "
-        "does so without the flag",
-    )
-    parser.add_argument(
         "--log-dir",
         default="",
         help="with --detach: where to write the log (default: $CLAUDE_JOB_DIR/tmp)",
@@ -266,19 +260,17 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
     )
     ns = parser.parse_args(argv)
     _refuse_lost_knobs(parser)
-    if ns.regate and (
-        ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.fresh
-    ):
+    if ns.regate and (ns.arm_merge or ns.await_merge or ns.tags or ns.detach):
         parser.error(
             "--regate re-runs the gates for a merged PR and nothing else; drop "
-            "--arm-merge, --await-merge, --tags, --detach and --fresh"
+            "--arm-merge, --await-merge, --tags and --detach"
         )
     if ns.status and (
-        ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.fresh or ns.since
+        ns.arm_merge or ns.await_merge or ns.tags or ns.detach or ns.since
     ):
         parser.error(
-            "--status only reads; drop --arm-merge, --await-merge, --tags, --since, "
-            "--detach and --fresh"
+            "--status only reads; drop --arm-merge, --await-merge, --tags, --since "
+            "and --detach"
         )
     return Options(
         pr=ns.regate or ns.pr or "",
@@ -303,5 +295,4 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         primary=_primary_from_env(),
         detach=ns.detach,
         log_dir=ns.log_dir,
-        fresh=ns.fresh,
     )

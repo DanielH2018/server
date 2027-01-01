@@ -926,9 +926,9 @@ of the user who runs the lander, which is where every coordinator runs.
   `claim` flag.
 - **2026-11-19.** A batch holds its files while its unit is active or its PR is open. Holding
   them until `clean` would refuse launches on files nobody is editing.
-- **2026-11-20.** A landing from a stale worktree re-runs itself from a fresh checkout, because a
-  coordinator's locked worktree never follows master (`docs/deploy/landing/landing.md`, *Before
-  the merge, a stale checkout re-runs the landing from a fresh one without asking*).
+- **2026-11-20.** A landing does not run its caller's landing code, because a coordinator's locked
+  worktree never follows master (`docs/deploy/landing/landing.md`, *Every landing runs from its own
+  checkout of `origin/master`*).
 - **2026-11-20.** Telling the root to start a project is the launch approval. The brief quotes the
   operator's words that named the project, so a reader can check them. A brief with no quoted
   words, a project the root chose itself, or grouping rules wider than the standing ones still
