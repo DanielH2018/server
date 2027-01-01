@@ -17,7 +17,7 @@ and frozen; `plane` is a read-only property over it:
 
 | Phase | Reads | Writes |
 |---|---|---|
-| `merge.arm_merge` | `opts.require_author` | `direct_merge_subject`; `ledger.t_merged`, for a PR already merged |
+| `merge.arm_merge` | `opts.require_author`, `opts.clear_deploy_hold` | `direct_merge_subject`; `ledger.t_merged`, for a PR already merged |
 | `merge.await_merge` | `opts.merge_timeout`, `opts.merge_poll`, `opts.turn_poll`, the head's pins (the pin gate) | `ledger.t_merged`, on its own merge call |
 | `classify.resolve` | `opts.pr` | `merge_sha`, `ledger.t_merged`, `ledger.merge_sha` |
 | `classify.grade_with_masters_code` (it may renew the landing) | `merge_sha`, `opts.await_merge`, `opts.since`, `tools.behind` | -- |
@@ -28,7 +28,7 @@ and frozen; `plane` is a read-only property over it:
 | `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start` | `give_up_slot` |
 | `ci.wait_master_ci` | `merge_sha`, `opts.ci_timeout` | `ledger.t_ci` |
 | `host_wait.host_targets` (in step 2, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
-| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `opts.primary`, `merge_sha` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
+| `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `opts.primary`, `merge_sha`, `opts.clear_deploy_hold` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `hold_note`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
 | `host_wait.wait_for_hosts` (step 4) | `host_targets`, `merge_sha`, `opts.pr`, `opts.primary` | -- |
 | `health_verdict.health` | `resolved_tags`, `host_targets`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 
@@ -123,6 +123,8 @@ def run(ln: Landing) -> Outcome:
         if outcome.cause:
             ln.ledger.cause = outcome.cause
         notes = list(ln.warnings)
+        if ln.opts.clear_deploy_hold:
+            notes.append(ln.hold_note)
         if outcome.verdict == Verdict.SETTLED:
             notes += owed_check.notes(ln)
         outcome.add_notes(notes)

@@ -13,7 +13,7 @@
 | `deploy-failed` | any other | `operator` | The promotion failed. Report what the verdict names to the operator and stop. |
 | `deploy-failed` | `reconcile-held` | `operator` | A host's failed reconcile holds its updates. If this PR's host package is at fault, land the fix: a held host installs a newer version by itself, once per version. Otherwise report the host and its `--clear-hold` command, which needs root, and stop. |
 | `deploy-failed` | `tag-miss` | `fix-and-rerun` | No k8s entry declares a tag named on `--tags`. Correct the tag and re-run land.sh. |
-| `deploy-failed` | `promote-held` | `wait:landing-clear` | DEPLOY_HOLD holds promotion. For a `failed=` hold this PR caused, write the fix and land it as `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*, says. Otherwise name the hold, stop, and re-run land.sh when `cc-wait landing-clear` ends 0. |
+| `deploy-failed` | `promote-held` | `wait:landing-clear` | DEPLOY_HOLD holds promotion. For a `failed=` hold this PR caused, write the fix and land it with `--clear-deploy-hold`. Otherwise name the hold, stop, and re-run land.sh when `cc-wait landing-clear` ends 0. |
 | `deploy-failed` | `soak-failed` | `operator` | The soak failed on the promoted revision. Report the services that the kubectl command in the landing's log names, and stop. |
 | `needs-manual-apply` | any other | `apply-by-hand` | Landed but not live. Read every remediation line in the landing's log, not only the first: one PR can need two. |
 | `merge-conflict` | any other | `fix-and-rerun` | The PR conflicts with master. Rebase, push and re-run. |
@@ -24,7 +24,7 @@
 | `ci-timeout` | any other | `rerun` | Master CI did not finish in time. Nothing deployed; re-run the same command. |
 | `ci-unproven` | any other | `dispatch-and-rerun` | GitHub never ran CI for the merge commit, so a re-run alone never converges. If no commit after it has run CI, run `gh workflow run ci.yml --ref master`. Once the tip is green, dispatch promote for it as the verdict says, then re-run land.sh. |
 | `refused` | any other | `fix-and-rerun` | The landing stopped before deploying anything. The detail says why; fix that and re-run. |
-| `refused` | `exit 75` | `rerun` | A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run `cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for the hold, follow `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*. |
+| `refused` | `exit 75` | `rerun` | A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run `cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for a `failed=` hold, re-run now with `--clear-deploy-hold`. |
 | `refused` | `landing-live` | `follow:land` | Another landing of this PR is running. Wait on it with the `cc-wait land` command in the verdict, and start no second one. |
 | `refused` | `master-moved` | `rerun` | Master moved past what this landing had tested. The PR needs no fix: re-run the same command. |
 | `refused` | `read-failed` | `rerun` | A GitHub read or a fetch still failed after its retries. The PR needs no fix: re-run the same command. |

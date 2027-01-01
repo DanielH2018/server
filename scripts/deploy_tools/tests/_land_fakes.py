@@ -23,7 +23,7 @@ from deploy_tools.land_lib.health_gate import GateResult
 from deploy_tools.land_lib import fresh, landing as landing_mod
 from deploy_tools.land_lib import pr_json
 from _land_host_fakes import host_fakes
-from _land_pin_fakes import pin_fakes
+from _land_pin_fakes import hold_fakes, pin_fakes
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
 from lib.json_types import JsonValue
@@ -94,6 +94,9 @@ class Fakes:
     # A list of DEPLOY_HOLD values is read one per call, the last repeating.
     deploy_hold: str | None | Exception | list[str | None] = "none"
     last_good: str | None | Exception = LAST_GOOD
+    # The digest each tag of the manifests artifact names; a tag absent here does not exist.
+    published: dict[str, str | Exception] = field(default_factory=dict)
+    kustomizations: list[dict[str, Any]] | Exception = field(default_factory=list)
     # The first-parent commits in (last-good, tip], oldest first, as `git rev-list` prints them.
     walk: list[str] = field(default_factory=list)
     # What each `runbook_gates.py <set>` run answers: (exit code, output).
@@ -440,7 +443,9 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         gate=gate,
         snapshot=snapshot,
         declared_at=lambda ref, primary: f.declared_at,
-        flux=FluxReads(land_wait, pin_fakes(f, calls), k8s_tags_at),
+        flux=FluxReads(
+            land_wait, pin_fakes(f, calls), hold_fakes(f, calls), k8s_tags_at
+        ),
         behind=lambda commit: f.behind,
         fresh_landing=in_checkout("fresh_landing"),
         renew=in_checkout("renew"),

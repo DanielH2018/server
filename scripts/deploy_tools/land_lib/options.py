@@ -141,6 +141,8 @@ class Options:
     ci_timeout: int = CI_TIMEOUT_S
     await_merge: bool = False
     arm_merge: bool = False
+    # This PR is the fix for the deploy that DEPLOY_HOLD holds (`hold_clear.py`).
+    clear_deploy_hold: bool = False
     # The PR author `--arm-merge` insists on; "" arms any author's PR.
     require_author: str = ""
     # The landing policy (`policy.py`); both "" leave it off.
@@ -244,6 +246,12 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         help="check the PR, then merge it directly once CI is green (needs --await-merge)",
     )
     parser.add_argument(
+        "--clear-deploy-hold",
+        action="store_true",
+        help="this PR fixes the failed deploy that DEPLOY_HOLD holds: merge it only when the "
+        "cluster is back on last-good, and clear the hold once the merge commit is green",
+    )
+    parser.add_argument(
         "--detach",
         action="store_true",
         help="fork the landing into a logfile this script names, and return",
@@ -281,6 +289,7 @@ def parse_args(argv: list[str] | None, description: str) -> Options:
         ci_timeout=ns.ci_timeout,
         await_merge=ns.await_merge,
         arm_merge=ns.arm_merge,
+        clear_deploy_hold=ns.clear_deploy_hold,
         require_author=_require_author_from_env(),
         require_branch_prefix=os.environ.get(REQUIRE_BRANCH_PREFIX_ENV) or "",
         approval_paths=os.environ.get(APPROVAL_PATHS_ENV) or "",

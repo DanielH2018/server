@@ -106,12 +106,13 @@ lists the sentence for every verdict and cause, and says how each wait works.
 
 - **A settled landing still owes a check.** Run the one the verdict names after `check owed:`, which
   is the PR body's `Check after the deploy:` line. With none named, exercise the thing you changed.
-- **A set `DEPLOY_HOLD` stops the landing.** Clear it yourself only for `<commit> failed=<names>`, once
-  the cluster is back on `last-good` and you hold the tested fix
+- **A set `DEPLOY_HOLD` stops the landing.** When the PR is the fix for a
+  `<commit> failed=<names>` hold, add `--clear-deploy-hold` to the command: the landing checks the
+  hold, clears it and says so on the verdict, which you report to the operator
   ([Clearing a hold](../../../docs/deploy/flux-deploy-plane.md#clearing-a-hold)). Otherwise stop and
   name the hold.
 - **A landing that ended before the merge or the promotion re-runs safely.** `land.sh` deploys
-  nothing itself: `promote` and Flux do.
+  nothing itself: `promote` and Flux do. Keep every flag, `--clear-deploy-hold` included.
 - **To find why CI went red,** run `ghread run failures --pr <n>` or `ghread run failures <run-id>`.
   It prints each failed job's test IDs and error lines in about 1 KB, where
   `ghread run logs --failed` prints 40 KB to 380 KB.

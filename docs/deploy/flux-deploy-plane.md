@@ -54,23 +54,31 @@ Find the value in this table, do what its row says, then clear.
 | `<commit> suspended-changed=<tags>` | Nothing moved. | Merge a commit that reverts the change or resumes the tag, then clear. A clear without one holds again. |
 | A word that someone set | Nothing moved. | Ask whoever set it. Before you resume a suspended tag, follow [Break Glass](../recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag). |
 
-**An agent session clears a `<commit> failed=<names>` hold itself, without asking**, when all
-three of these are true:
-
-- **The cluster is back.** `probe.py landing` prints `last-good: the same digest as prod`.
-- **The fix or the revert is ready.** Its pull request holds nothing else, and its CI is green. A
-  draft runs no CI, so run `gh pr ready <n>` first.
-- **The fix goes in first.** The clear and the landing are one command, and the session lands
-  nothing else until the fix has settled:
+**An agent session clears a `<commit> failed=<names>` hold itself, without asking**, and only
+with this command. The pull request it names is the fix or the revert, and holds nothing else:
 
 ```bash
-gh variable set DEPLOY_HOLD --body none -R DanielH2018/server && ./scripts/deploy_tools/land.sh --pr <fix PR> --arm-merge --await-merge --detach && cc-wait land <fix PR>
+./scripts/deploy_tools/land.sh --pr <fix PR> --arm-merge --await-merge --clear-deploy-hold --detach && cc-wait land <fix PR>
 ```
 
-The session tells the operator each time: the hold's value, the fix and the verdict. After a
-failed promotion `decide` tries the newest commit first
-(`scripts/deploy_tools/promote_lib/serial.py:groups`), so the fix deploys instead of the failed
-commit. No gate checks these three conditions.
+The landing checks three conditions (`scripts/deploy_tools/land_lib/hold_clear.py`):
+
+- **The cluster is back.** `prod` and `last-good` name the same bundle. Flux has applied it to
+  `homelab` and to each failed name, and each is Ready.
+- **The fix is tested.** The landing merges only a green head, and clears the hold only after
+  CI on master is green for the merge.
+- **The fix goes in first.** The hold bars every other pull request that changes a service until
+  the fix is published. The landing then sets `DEPLOY_HOLD` to `none` and dispatches `promote` for
+  the fix. An earlier clear could deploy the failed commit again, because `decide` promotes the
+  newest commit that is published and green.
+
+Any other hold, or a read that fails, makes the landing merge nothing and leaves the hold. When a
+condition stops holding after the merge, the hold stays and the landing ends `promote-held`. The
+same command then goes on from there. The verdict line says whether the hold was cleared, which
+commit it named and why. The session tells the operator each time.
+
+A fix that changes a forward-only pin still needs `DEPLOY_HOLD` at `none` before it merges, so the
+operator clears the hold for it.
 
 **Every other hold is the operator's to clear**: `unverified`, `stateful=`,
 `suspended-changed=`, a commit alone, and a word that someone set. So is a `failed=` hold whose
@@ -120,7 +128,7 @@ then land the revert:
 ```
 
 **While a hold stands**, `land.sh` refuses the revert. For a `failed=` hold that the cluster was
-reset from, clear it and land the revert in one command (*Clearing a hold*). For any other hold
+reset from, add `--clear-deploy-hold` to that command (*Clearing a hold*). For any other hold
 the operator merges the revert by hand (**operator-only**):
 
 1. Open the revert as a ready pull request, not a draft, and wait for green checks.
@@ -1086,8 +1094,8 @@ The `block-footguns` hook (`.claude/hooks/_deploy_plane_rule.py`) treats each wr
 - **Setting a hold** stops promotion, so an agent session may run it without asking. Read the
   variable first: a set over a standing hold replaces the SHA and names it records, which
   `land.sh` and the reset check read.
-- **Clearing a hold** raises no prompt either. [Clearing a hold](#clearing-a-hold) says which
-  holds a session may clear.
+- **Clearing a hold** raises no prompt either. A session clears one through
+  `land.sh --clear-deploy-hold`, which checks it ([Clearing a hold](#clearing-a-hold)).
 - **Writing `PROD_DIGEST`** raises a permission prompt.
 - **Moving a tag** is denied outright.
 

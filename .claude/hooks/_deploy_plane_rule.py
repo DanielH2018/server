@@ -7,7 +7,8 @@
   `prod` from the deploy-pipeline exporter (contracts.md, C2).
 
 DECIDED: a `DEPLOY_HOLD` write gets no verdict, a clear included (operator, 2027-01-01). Who may
-clear which hold is a written rule: docs/deploy/flux-deploy-plane.md, *Clearing a hold*.
+clear which hold is a written rule (docs/deploy/flux-deploy-plane.md, *Clearing a hold*), and
+`land.sh --clear-deploy-hold` checks it for a session.
 
 `TAG_MOVES` is exported because the hook's binary gate reads it.
 """

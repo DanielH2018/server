@@ -76,6 +76,7 @@ from deploy_tools.land_lib import (
     closing_refs,
     failing_checks,
     gh_read,
+    hold_clear,
     line,
     pin_gate,
     policy,
@@ -270,6 +271,8 @@ def arm_merge(ln: Landing) -> None:
             1,
         )
     _leave_for_a_direct_merge(ln, subject)
+    if ln.opts.clear_deploy_hold:
+        hold_clear.refuse(ln)
 
 
 def _mark_ready(ln: Landing) -> None:
@@ -416,7 +419,7 @@ def take(
     # A failed read stores nothing, so the rule inside the turn reads again.
     ln.transitions.kind, _ = slots.kind_of(ln, head)
     try:
-        return take_turn(head if draft else "")
+        return take_turn(head if draft and not ln.lands_alone else "")
     except Outcome:
         if drafted:
             stale_base.ready_again(ln)
@@ -667,6 +670,8 @@ def _call(ln: Landing, take_turn: TakeTurn, action: act.Action) -> act.Observati
         case act.RejoinInTurn(head=head, conflicting=conflicting):
             return act.Answer(stale_base.rejoin_in_turn(ln, head, conflicting))
         case act.RefuseBeforeMerge(head=head):
+            if ln.opts.clear_deploy_hold:
+                hold_clear.refuse(ln)
             slots.refuse_before_merge(ln, head)
         case act.GatePins(head=head):
             return act.PinsGated(tuple(pin_gate.gate_before_merge(ln, head)))

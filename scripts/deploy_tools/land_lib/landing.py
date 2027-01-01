@@ -123,8 +123,11 @@ class Landing:
         self.batched_s = 0
         # The seconds `merge.await_merge` took to merge the PR, the wait for the turn included.
         self.merge_wait_s = 0
-        # Set once a batch that tested this landing's PR was not green: it forms no batch.
-        self.lands_alone = False
+        # Set once a batch that tested this landing's PR was not green, and for a fix that
+        # clears a hold: it forms no batch.
+        self.lands_alone = opts.clear_deploy_hold
+        # What `--clear-deploy-hold` did, which the verdict line carries.
+        self.hold_note = "this landing did not clear DEPLOY_HOLD"
         self.split_members: list[Any] = []
         # Frees this landing's slot before its verdict; `slots.held` sets it while one is held.
         self.give_up_slot: Callable[[], None] = lambda: None

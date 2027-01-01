@@ -37,7 +37,7 @@ from typing import assert_never
 
 
 from deploy_tools.await_ci import promote_command
-from deploy_tools.land_lib import stopped_promotion
+from deploy_tools.land_lib import hold_clear, stopped_promotion
 from deploy_tools.land_lib.landing import Landing
 from deploy_tools.land_lib.transitions import KUSTOMIZATIONS
 from deploy_tools.land_lib.outcome import (
@@ -173,6 +173,8 @@ def wait_on_promotion(ln: Landing) -> None:
             f"nothing applies it until the next merge. Dispatch it with {promote_command(sha)}, "
             "then re-run",
         )
+    if ln.opts.clear_deploy_hold:
+        hold_clear.clear(ln)
     say(f"waiting until a promotion covers {sha[:12]}{named}")
     # DECIDED: 2026-11-28, the operator's ruling on #10538. A landing whose changed set reads
     # `homelab` alone gives its slot up and waits on to its verdict, so the next landing takes

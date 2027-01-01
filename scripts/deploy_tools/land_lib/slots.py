@@ -182,6 +182,9 @@ def _why(rule: Rule, asked: QueueState) -> str:
 def _read(ln: Landing, lock: Locker, asked: QueueState, fact: Fact) -> QueueState:
     """`asked` with `fact` read. A read that fails reads as the value that bars nothing."""
     match fact:
+        case Fact.HOLD if ln.opts.clear_deploy_hold:
+            # `hold_clear.refuse` judged the hold just before.
+            return replace(asked, hold="")
         case Fact.HOLD:
             hold = live_limit.fail_open(
                 lambda: pin_gate.hold_problem(ln.tools.flux.pins.hold())

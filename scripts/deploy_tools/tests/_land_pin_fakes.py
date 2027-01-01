@@ -1,10 +1,12 @@
-"""The pin gate's fakes for `build_tools`: no landing test reads DEPLOY_HOLD or runs a gate set.
+"""The pin gate's and the hold clear's fakes for `build_tools`: no landing test reads DEPLOY_HOLD,
+the registry or the cluster, or runs a gate set.
 
 `Fakes.pins`, `Fakes.deploy_hold`, `Fakes.last_good` and `Fakes.gates` are what each read
 answers, and each call lands in the shared `calls` list. A list is read one entry per call, the
 last entry repeating.
 """
 
+from deploy_tools.land_lib.hold_reads import HoldReads, applied
 from deploy_tools.land_lib.pin_reads import PinReads
 from lib.cluster_pin import Pin
 
@@ -37,3 +39,21 @@ def pin_fakes(f, calls: list) -> PinReads:
         last_good=answer("last_good", f.last_good),
         run_gates=answer("run_gates", f.gates),
     )
+
+
+def hold_fakes(f, calls: list) -> HoldReads:
+    """The reads that stand in for `hold_reads`: `f.published` by tag, and `f.kustomizations`."""
+
+    def digest(tag):
+        calls.append(("digest", (tag,), {}))
+        answer = f.published.get(tag)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def kustomizations():
+        if isinstance(f.kustomizations, Exception):
+            raise f.kustomizations
+        return applied(f.kustomizations)
+
+    return HoldReads(digest=digest, kustomizations=kustomizations)
