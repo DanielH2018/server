@@ -8,7 +8,7 @@ Two objects here are needed before Flux can run. Flux's
 own controllers name `homelab-critical`
 (`tests/k8s/flux/test_flux_priority_classes_come_from_cluster_base.py::test_every_flux_priority_class_is_built_in_or_rendered_here`),
 and the read-only kubeconfig
-(`hosts/components/k3s-server/templates/k3s-readonly-kubeconfig.j2`) carries the token this
+(`hosts/components/k3s-node/templates/k3s-readonly-kubeconfig.j2`) carries the token this
 Secret holds.
 
 ## At a glance
@@ -26,7 +26,7 @@ Secret holds.
   (**operator-only**). `tests/k8s/flux/test_plumbing_tags_never_prune.py::test_a_plumbing_tag_is_never_pruned`
   holds the flag.
 - **A rename of the identity also changes daniel-box's package.** Its kubeconfig and audit
-  policy (`hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
+  policy (`hosts/components/k3s-node/` and `hosts/components/k3s-server/`) read the same two keys, and a changed audit policy
   takes a k3s restart.
 - **`k3s_readonly_crd_api_groups` lives in this role's defaults.** It keeps its `k3s_` name
   because the key's readers are in this role alone. `headlamp_k8s_crd_api_groups` holds

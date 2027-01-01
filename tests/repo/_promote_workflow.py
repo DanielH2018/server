@@ -42,7 +42,6 @@ RESET_SKIP = "!inputs.reset_to_last_good"
 # Replaces the implicit success(), which a skipped ancestor fails. Not always(), which would
 # also move `prod` on a cancelled run.
 STATUS_CHECK = "!cancelled()"
-PUBLISHED = "needs.publish.result == 'success'"
 PROMOTED = "needs.promote.result == 'success'"
 # `tag` moves `prod` only when `decide` said so.
 VERDICT_GATE = "needs.promote.outputs.verdict == 'promote'"
@@ -53,7 +52,7 @@ ONCE_MOVED = ("always()", MOVED_GATE)
 # What a job's `if` must hold beside the guards every job carries.
 CLAUSES = {
     "contexts": (RESET_SKIP,),
-    "promote": (STATUS_CHECK, PUBLISHED),
+    "promote": (STATUS_CHECK,),
     "tag": (STATUS_CHECK, PROMOTED, VERDICT_GATE),
     "verify": ONCE_MOVED,
     "verdict-status": ONCE_MOVED,

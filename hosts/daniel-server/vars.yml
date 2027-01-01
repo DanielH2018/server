@@ -4,7 +4,7 @@ server_ip: 10.0.0.161
 # wlo1's metric-600 route is the fallback and wins only via ignore_routes_with_linkdown on this
 # link.
 k3s_node_static_link: enp88s0
-# The installer's wifi file joins it first; the k3s-agent fallback netplan merges on top.
+# The installer's wifi file joins it first; the k3s-node fallback netplan merges on top.
 k3s_node_wifi_link: wlo1
 ssh_config_path: /etc/ssh/sshd_config
 # Public half of the ubuntu user's id_ed25519, which land.sh reaches daniel-box's turn lock with. A
@@ -30,7 +30,7 @@ claude_code_update_after: daniel-box
 claude_code_fleet_memory_high: 24G
 # The hard limit is daniel-box's alone.
 claude_code_fleet_memory_max: infinity
-# Derived per k3s_kubepods_memory_low in hosts/components/k3s-server/defaults/main.yml (14-day rss
+# Derived per k3s_kubepods_memory_low in hosts/components/k3s-node/defaults/main.yml (14-day rss
 # peaks).
 k3s_kubepods_memory_low: 8G
 k3s_memory_low: 1G

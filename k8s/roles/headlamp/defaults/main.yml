@@ -6,10 +6,6 @@ headlamp_k8s_image: ghcr.io/headlamp-k8s/headlamp:v0.47.0@sha256:184b32c5df4ee13
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
 
-headlamp_k8s_cpu_limit: "500m"
-headlamp_k8s_mem_limit: 256Mi
-headlamp_k8s_cpu_request: "20m"
-headlamp_k8s_mem_request: 64Mi
 # The upstream image's uid/gid (charts/headlamp/templates/deployment.yaml runs 100:101).
 headlamp_k8s_uid: 100
 headlamp_k8s_gid: 101

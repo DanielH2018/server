@@ -1,73 +1,14 @@
-# daniel-server's host package. It ships reconcile, the secrets unit and the enable link for
-# homelab-updater.timer, which arms the host's unattended updates. The timer keeps the shared
-# schedule: daniel-server ships no drop-in on it. `updater-poll` starts the updater within about a
-# minute of a publish, and the timer is its fallback.
-#
-# Each secret this tree names is in its own file under secrets/values/.
-#
-# The host settings ship as the same components as daniel-pi0: apt's unattended upgrades,
-# the sshd drop-ins, the kernel, journald, limits and login hardening, the scans
-# (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
-# maintenance timers (host-maintenance: the weekly reboot, apt autoremove and dpkg purge; this
-# host has no Docker, and no fwupd per the DECIDED marker at its has_fwupd) and ufw
-# (ssh-firewall). check-lib ships the textfile library the scans and the maintenance wrapper
-# source, and host-lib the Python modules claude-code's and checkout-sync's scripts import. The
-# reboot reads one more credential, `healthchecks_ping_key`.
+# daniel-server's host package: a k3s agent that also runs the etcd restore drill's VMs. Each
+# component's own file says what it ships, and this file holds what only this host has. Each secret
+# it names is in its own file under secrets/values/.
 #
 # `k3s-gates` is here because the k3s-agent Plan's `prepare` runs /usr/lib/homelab/k3s_gates.py
-# from the host's root.
+# from the host's root. `worktree-sweep` and `checkout-sync` are here because fan-out batches run in
+# this host's primary checkout too.
 #
-# `k3s-agent` carries the agent's same-path files: registries.yaml, the logging drop-in, its
-# logrotate file and the log file's tmpfiles.d entry, the join rules declared `keep`, the
-# multipath drop-in, the inotify key and the address pin, whose wifi half reads `wifi_ssid` and
-# `wifi_password`, and the read-only kubeconfig, which reads `k3s_readonly_token`. It ships the
-# first k3s-agent.service drop-in, so the package marks k3s-agent.service `windowed` and
-# reconcile never restarts it. A change to those files goes live at
-# the agent's next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart. The
-# component is forward-only. The `hypervisor` component carries the weekly etcd restore drill and
-# its libvirt state, and reads the `r2_*` keys.
-#
-# `claude-code` ships the agent user and the Claude Code setup, and
-# `failure-alert` the page its oneshots name. Both need `discord_alert_webhook`, and the agent's gh
-# login needs `claude_code_agent_gh_token`.
-#
-# `worktree-sweep` is the weekly removal of merged worktrees and unreachable objects that
-# daniel-box also runs: fan-out batches run in this host's primary checkout too.
-#
-# `checkout-sync` fast-forwards this host's primary checkout to the newest green master commit
-# every 10 minutes, as daniel-box's does, so the sweep reads the pruner's policy from a checkout
-# that follows master. It reads CI with `homelab_builder_github_token`.
-#
-# `uv`, `vale`, `flux` and `dyff` put the homelab-tools binaries on PATH as /usr/bin/uv, /usr/bin/vale,
-# /usr/bin/flux and /usr/bin/dyff, and `worktree-holders` ships the scan's socket. The dotfiles repo owns the
-# per-user uv, prek and Python, and the cluster-node procedure runs `prek install`.
-#
-# `gh-quota` ships the GitHub spend ledger that scripts/lib/gh.py and ghread record into
-# (docs/deploy/ci/github-quota.md), as on daniel-box.
-#
-# The host baseline: `host-hardening` ships the sudo cache, auditd's rules, the module blacklist,
-# the apport drop-in and the base packages; `rsyslog-filter` ships the info filter.
-# No file needs a credential. The `unattended-upgrades` component above applies the regular
-# updates pocket, this host has no Docker to hold, and no homelab origin is allowed.
-#
-# `pi-resolver` ships /etc/resolv.conf, Pi-hole first and a public resolver behind it, and the
-# host's own line in /etc/hosts, as on daniel-pi0.
-#
-# `pi-ssh-name` gives every user the names `daniel-pi0` and `daniel-pi5`: the /etc/hosts lines and
-# each Pi's pinned host key, as on daniel-box. daniel-pi5 accepts no key of this host.
-#
-# `k3s-overlay-guard` keeps the pod and Service ranges off the physical links, as
-# on every k3s node.
-#
-# `host-pod-egress` records host connections to pod and Service addresses, as on daniel-box.
-#
-# `tmp-on-disk` keeps /tmp on the root filesystem, emptied at boot, as on daniel-box.
+# k3s-agent.service is `windowed`, so reconcile never restarts the agent, and a changed setting goes
+# live at its next start: the Sunday weekly reboot, a SUC upgrade, or a hand restart.
 description: daniel-server's homelab host package
-# The agent's uid differs per host, so its users entry and login-slice cap sit here.
-component: claude-code
-users:
-  # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
-  - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
 # daniel-box's machine key, usable only from daniel-box. The regexp matches the key itself, so the
 # arm rewrites the line already there instead of adding a second, unpinned one.
 lines:
@@ -75,7 +16,7 @@ lines:
     line: 'from="{{ hosts["daniel-box"].server_ip }}" {{ hosts["daniel-box"].ssh_machine_key }} daniel-box-machine'
     regexp: '{{ hosts["daniel-box"].ssh_machine_key.split()[1] | replace("+", "[+]") }}'
     mode: "0600"
-components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, pi-resolver, k3s-gates, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, k3s-apparmor, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
+components: [reconcile, updater-poll, secrets-unit, nut-secondary, apt-github-cli, unattended-upgrades, sshd, host-tuning, pi-resolver, k3s-gates, k3s-node, k3s-agent, wifi-standby, k3s-overlay-guard, host-pod-egress, failure-alert, claude-code, sops, check-lib, host-lib, hypervisor, integrity-scans, aide-scan, accounting, host-maintenance, ssh-firewall, worktree-sweep, checkout-sync, uv, vale, flux, dyff, worktree-holders, gh-quota, host-hardening, rsyslog-filter, pi-ssh-name, tmp-on-disk]
 # Flannel sends pod traffic between two agents directly, so each admits the other's VXLAN.
 # `keep`, like the k3s-agent component's rules: no revert deletes it. The peer sends no kubelet
 # scrape, because its taint keeps metrics-server and Prometheus off it.
@@ -85,11 +26,7 @@ ufw:
     - {id: k3s-agent-peer-wifi-vxlan, spec: "allow from {{ hosts['daniel-pi5'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-pi5'].k3s_node_wifi_standby_address | default('') | length > 0"}
 units:
   k3s-agent.service: {policy: windowed}
-credentials:
-  - healthchecks_ping_key
 maintainer_scripts: [preinst, postinst, prerm]
-enable:
-  homelab-updater.timer: timers.target
 # pyproject.toml forces PyYAML's C extension, so an interpreter PyYAML ships no wheel for builds it
 # from source.
 depends:
@@ -98,11 +35,3 @@ files:
   # Flow control off on enp88s0: the I225-LM neither honours nor sends PAUSE frames. udev applies
   # .link at device appearance, so it goes live next boot; a live apply would bounce the link.
   - {src: network/50-homelab-enp88s0.link, dst: /usr/lib/systemd/network/50-homelab-enp88s0.link, activate: reboot}
-  # The agent's login-session slice, capped like the Remote Control unit (claude-code component).
-  - src: "component:templates/login-slice-caps.conf.j2"
-    dst: /usr/lib/systemd/system/user-900.slice.d/homelab-claude-caps.conf
-    when: claude_code_agent_user_enabled
-  # The agent's user manager, so its units are OOM-killed before a pod (claude-code component).
-  - src: "component:templates/fleet-user-manager-oom.conf.j2"
-    dst: /usr/lib/systemd/system/user@900.service.d/homelab-claude-fleet-oom.conf
-    when: claude_code_agent_user_enabled

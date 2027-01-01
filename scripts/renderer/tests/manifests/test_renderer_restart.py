@@ -8,6 +8,8 @@ this module carries a shard weight. pihole's and observability's stamps are in
 Run: uv run pytest scripts/renderer/tests/manifests/test_renderer_restart.py
 """
 
+import json
+
 import pytest
 
 from lib import secret_store, yaml_fast
@@ -62,6 +64,54 @@ def _values(source=SOURCE, comment="", quiet=()):
 
 def test_the_checksum_stays_put_for_a_comment_edit():
     assert _values(comment="# a reworded comment\n") == _values()
+
+
+def _embedded(name: str, text: str) -> str:
+    """The value of a Deployment that reads a ConfigMap holding `text` as file `name`."""
+    configmap = {
+        "apiVersion": "v1",
+        "kind": "ConfigMap",
+        "metadata": {"name": "c"},
+        "data": {name: text},
+    }
+    deployment = DEPLOYMENT.format(name="one", secret="c").replace(
+        "secretKeyRef", "configMapKeyRef"
+    )
+    files = {"config.yaml": json.dumps(configmap), "deploy.yaml": deployment}
+    return restart_values("fixture", {"f": files}, KEYS, SOURCE)["one"]
+
+
+CONFIG = "port: 80\nrun: |\n  # step\n  go\n"
+
+
+def test_the_checksum_stays_put_for_a_comment_edit_in_an_embedded_yaml_file():
+    commented = "# why\n\nport: 80  # http\nrun: |\n  # step\n  go\n"
+    assert _embedded("app.yml", commented) == _embedded("app.yml", CONFIG)
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("port: 80", "port: 81"),
+        ("port: 80", 'port: "80"'),
+        ("port: 80", "port: !!str 80"),
+        ("  # step", "  # another step"),
+    ],
+    ids=["value", "quoting", "tag", "comment-line-in-a-block-scalar"],
+)
+def test_the_checksum_moves_for_a_settings_edit_in_an_embedded_yaml_file(old, new):
+    assert _embedded("app.yml", CONFIG.replace(old, new)) != _embedded(
+        "app.yml", CONFIG
+    )
+
+
+@pytest.mark.parametrize(
+    "name, text",
+    [("app.yml", "a: [\n"), ("run.sh", "port: 80\n")],
+    ids=["unparsable-yaml", "script"],
+)
+def test_the_checksum_moves_for_a_comment_edit_in_a_file_read_as_text(name, text):
+    assert _embedded(name, "# why\n" + text) != _embedded(name, text)
 
 
 def test_a_key_missing_from_source_is_flagged():
@@ -160,7 +210,6 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
 
 
 def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tmp_path):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     assert homelab_render.cluster(tmp_path, ["cloudflare-ddns"]) == RENDER_OK
     found = _annotations(tmp_path, "cloudflare-ddns")
     assert set(found) == {"cloudflare-ddns"}
@@ -171,13 +220,10 @@ def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tm
 # (tag, kind, name), each with its reason. `checksum/restart` cannot see such an object, so a
 # change to it rolls nothing; an entry here accepts that for its pod.
 OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
-    ("crowdsec", "ConfigMap", "kube-root-ca.crt"): (
-        "D5. The crowdsec-jobs sidecar's projected token volume reads the cluster CA from the "
+    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
+        "D5. The traefik container's projected token volume reads the cluster CA from the "
         "ConfigMap the API server publishes in every namespace. No role renders it, and its "
         "ca.crt changes only when the cluster CA is rotated, which is a rebuild."
-    ),
-    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
-        "The traefik container's projected token volume reads the cluster CA as crowdsec's does."
     ),
     ("coredns", "ConfigMap", "coredns-custom"): (
         "H1.4. An optional volume from k3s's manifest. No role renders it, none exists live "
@@ -260,7 +306,6 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
 
     pihole-exporter is the named member: it reads `pihole_password` from pihole's `pihole-env`.
     """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#It holds no credential of its own
     secrets = {
         as_object(obj.get("metadata") or {}, "metadata").get("name"): (
             t.tag,

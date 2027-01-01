@@ -2,7 +2,7 @@
 
 homelab-log-forwarder.service runs as a dynamic user with no capability and its own AppArmor
 profile. If its user may not read a log, or the profile lacks a rule, the unit stays active and
-ships nothing. The unit tests run rsyslogd without the sandbox, so this check runs the installed
+ships nothing, or outlasts its stop until systemd kills it. The unit tests run rsyslogd without the sandbox, so this check runs the installed
 unit: a host log, a sign-in in auditd's log with the owner and mode auditd gives it, a warning in the
 journal, and an HTTPS server under the push URL's name that stands in for Loki.
 """
@@ -52,17 +52,22 @@ def unpushed(pushed: str) -> list[str]:
     return [log for log, line in SHIPPED.items() if line not in pushed]
 
 
-def problems(pushed: str, label: str, opened: dict[str, bool]) -> list[str]:
+def problems(
+    pushed: str, label: str, opened: dict[str, bool], stopped: str
+) -> list[str]:
     """What is wrong with a forwarder that ran under its sandbox.
 
     Args:
         pushed: Every body the stand-in Loki took.
         label: The AppArmor label of the running rsyslogd.
         opened: Whether a root process under the profile could open each path.
+        stopped: The unit's `Result` after a stop.
     """
     found = [f"{UNIT} pushed no line of {log}" for log in unpushed(pushed)]
     if not label.startswith(PROFILE):
         found.append(f"{UNIT} runs as {label.strip()!r}, not under {PROFILE}")
+    if stopped != "success":
+        found.append(f"{UNIT} ended its stop with the result {stopped!r}")
     found += [f"{PROFILE} refuses {log}" for log in (LOG, AUDIT_LOG) if not opened[log]]
     found += [f"{PROFILE} admits {path}" for path in OFF_LIMITS if opened[path]]
     return found
@@ -103,8 +108,8 @@ def expect_forwarder_ships(c: Container) -> None:
     """The installed forwarder pushes a line of each log it ships, and its profile holds.
 
     Raises:
-        CaseFailed: A log's line did not arrive within 60 seconds, or the profile admits or refuses the
-            wrong file.
+        CaseFailed: A log's line did not arrive within 60 seconds, the profile admits or refuses the
+            wrong file, or the unit did not stop when asked.
     """
     _start_loki(c)
     now = datetime.now(UTC)
@@ -131,7 +136,11 @@ def expect_forwarder_ships(c: Container) -> None:
     opened = {
         path: _confined(c, f": < {path}") for path in (LOG, AUDIT_LOG, *OFF_LIMITS)
     }
-    found = problems(pushed, label, opened)
+    # systemd kills a unit that outlasts its stop, and `Result` then reads `timeout`.
+    c.ok(f"systemctl stop {UNIT}")
+    stopped = c.sh(f"systemctl show -P Result {UNIT}").stdout.strip()
+    c.ok(f"systemctl start {UNIT}")
+    found = problems(pushed, label, opened, stopped)
     # The helper runs these two only when Loki refuses a push.
     _confined(c, "sleep 0 && logger -p daemon.warning -t confined probe")
     if "probe" not in c.sh("journalctl -q -t confined").stdout:

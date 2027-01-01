@@ -242,8 +242,10 @@ def default_ingressroutes(
     rate_limit: str = "rate-limit",
     native_lb: bool = False,
     public_middlewares: Sequence[str] = (),
-    pre_auth_middlewares: Sequence[str] = (),
     sticky: bool = False,
+    service: str = "",
+    same_origin_only: bool = False,
+    public_rate_limit: str = "",
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -251,7 +253,7 @@ def default_ingressroutes(
     route carries its rate limit and the Authelia forward-auth middleware, unless the entry
     carries `auth_exempt`. The public routes render while `k8s_public_route` is on and the
     entry does not set `public_route: false`. The public host route is a second object
-    because its rate-limit keying and its TLS options differ, and each is per object. Each
+    because its TLS options differ, and they are per object. Each
     of the entry's `bridge_bypass_prefixes` then adds a public route for that path with no
     forward-auth, for callers that hold no session.
 
@@ -259,161 +261,121 @@ def default_ingressroutes(
         ctx: The role's render context.
         extra_middlewares: The role's own Middleware names, applied to each host route
             after the rate limit and Authelia.
-        rate_limit: The host routes' rate-limit profile, as `ingressroutes` takes it. Each
-            bypass route names its `-proxied` twin.
-        native_lb: Send each host route to the Service's cluster IP, as `ingressroutes`
-            does.
-        public_middlewares: Middleware names applied after those on the public host route
-            only, as `ingressroutes` takes them.
-        pre_auth_middlewares: The role's own Middleware names, applied to each host route
-            between the rate limit and Authelia, as `ingressroutes` takes them.
-        sticky: Keep each browser on one pod, as `ingressroutes` does.
-    """
-    entry = ctx["container_item"]
-    name, domain, namespace = entry["name"], ctx["domain"], ctx["k8s_namespace"]
-    hostname = entry.get("hostname", name)
-    public = ctx["k8s_public_route"] and entry.get("public_route", True)
-    services = [{"name": name, "port": entry["port"]}]
-    proxied = f"{rate_limit}-proxied"
-    host_routes = ingressroutes(
-        ctx,
-        name,
-        hostname,
-        entry["port"],
-        namespace,
-        public,
-        extra_middlewares,
-        rate_limit,
-        native_lb,
-        public_middlewares,
-        pre_auth_middlewares,
-        sticky,
-    )
-    bypass_routes = [
-        {
-            "apiVersion": "traefik.io/v1alpha1",
-            "kind": "IngressRoute",
-            "metadata": {
-                "name": f"{name}-public-{prefix.strip('/').replace('/', '-')}",
-                "namespace": namespace,
-            },
-            "spec": {
-                "entryPoints": ["https"],
-                "routes": [
-                    {
-                        "kind": "Rule",
-                        "match": f"Host(`{hostname}.{domain}`) && PathPrefix(`{prefix}`)",
-                        "priority": 100,
-                        "middlewares": [{"name": proxied}, {"name": "session-strip"}],
-                        "services": services,
-                    }
-                ],
-                # The public host route's option: Traefik disables every router of a
-                # host whose routers name different options.
-                "tls": route_tls(ctx, "cloudflare-origin-pull"),
-            },
-        }
-        for prefix in (entry.get("bridge_bypass_prefixes") or () if public else ())
-    ]
-    return [*host_routes, *bypass_routes]
-
-
-def ingressroutes(
-    ctx: Context,
-    name: str,
-    hostname: str,
-    port: int,
-    namespace: str,
-    public: bool,
-    extra_middlewares: Sequence[str] = (),
-    rate_limit: str = "rate-limit",
-    native_lb: bool = False,
-    public_middlewares: Sequence[str] = (),
-    pre_auth_middlewares: Sequence[str] = (),
-    sticky: bool = False,
-    same_origin_only: bool = False,
-) -> list[Manifest]:
-    """The host routes to the Service `name`: the `.local.` route, then the public one.
-
-    Each route carries its rate limit and the Authelia forward-auth middleware, unless the
-    role's entry carries `auth_exempt`. The public route is a second object because its
-    rate-limit keying and its TLS options differ, and each is per object.
-
-    Args:
-        ctx: The role's render context.
-        name: The Service's name, which also names the routes.
-        hostname: The host label, without the domain.
-        port: The Service port.
-        namespace: The namespace of the Service and the routes. A route outside
-            `k8s_namespace` needs its own copy of each Middleware and TLSOption it names.
-        public: Whether to write the public route.
-        extra_middlewares: The role's own Middleware names, applied to each route after
-            the rate limit and Authelia.
-        rate_limit: A profile of `k8s/roles/traefik/builder_lib/middlewares.py:RATE_LIMIT_PROFILES`.
-            The `.local.` route names it as given, and the public route its `-proxied` twin.
-        native_lb: Send each route to the Service's cluster IP, so kube-proxy picks the
+        rate_limit: The host routes' profile, one of
+            `k8s/roles/traefik/builder_lib/middlewares.py:RATE_LIMIT_PROFILES`.
+        native_lb: Send each host route to the Service's cluster IP, so kube-proxy picks the
             endpoint. Traefik picks the pod itself by default and skips one that is not
             serving, whatever the Service's `publishNotReadyAddresses` says.
         public_middlewares: Middleware names applied after `extra_middlewares` on the
-            public route only, such as an ipAllowList the `.local.` callers would fail.
-        pre_auth_middlewares: The role's own Middleware names, applied to each route after
-            the rate limit and before Authelia, such as one that deletes a request header
-            Authelia's forward-auth would refuse.
+            public host route only, such as an ipAllowList the `.local.` callers would fail.
         sticky: Set a cookie that keeps each browser on the pod that first answered it,
             until that pod stops serving. It has no effect with `native_lb`.
+        service: The Service behind the routes, which also names them. Empty is the entry's
+            own `name`.
         same_origin_only: Match a request only when it has no `Origin` header or its route's
             own origin, WebSocket upgrades included.
+        public_rate_limit: The profile of the public routes. Empty is `rate_limit`.
     """
-    domain = ctx["domain"]
+    entry = ctx["container_item"]
+    name, domain, namespace = (
+        service or entry["name"],
+        ctx["domain"],
+        ctx["k8s_namespace"],
+    )
+    hostname = entry.get("hostname", entry["name"])
+    public = ctx["k8s_public_route"] and entry.get("public_route", True)
+    backend = {"name": name, "port": entry["port"]}
+    public_limit = public_rate_limit or rate_limit
     cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
-    service = {
-        "name": name,
-        "port": port,
+    host_backend = {
+        **backend,
         **({"nativeLB": True} if native_lb else {}),
         **({"sticky": {"cookie": cookie}} if sticky else {}),
     }
-    routes = [(f"{hostname}.local.{domain}", rate_limit, "", "modern", [])]
-    if public:
-        routes.append(
-            (
-                f"{hostname}.{domain}",
-                f"{rate_limit}-proxied",
-                "-public",
-                "cloudflare-origin-pull",
-                [{"name": m} for m in public_middlewares],
-            )
-        )
     # DECIDED: no retry middleware in the default chain; a route has no per-route opt-out, and a
     # retry replays a POST body a terminating backend already consumed.
     middlewares = [
-        *({"name": middleware} for middleware in pre_auth_middlewares),
-        *_session_middlewares(ctx["container_item"]),
+        *_session_middlewares(entry),
         *({"name": middleware} for middleware in extra_middlewares),
     ]
-    return [
-        {
+    public_only = [{"name": middleware} for middleware in public_middlewares]
+
+    def route(
+        suffix: str, rule: Manifest, chain: list[Manifest], to: Manifest, tls: str
+    ) -> Manifest:
+        return {
             "apiVersion": "traefik.io/v1alpha1",
             "kind": "IngressRoute",
             "metadata": {"name": f"{name}{suffix}", "namespace": namespace},
             "spec": {
                 "entryPoints": ["https"],
                 "routes": [
-                    {
-                        "kind": "Rule",
-                        **_host_match(host, same_origin_only),
-                        "middlewares": [
-                            {"name": limiter},
-                            *middlewares,
-                            *host_only,
-                        ],
-                        "services": [service],
-                    }
+                    {"kind": "Rule", **rule, "middlewares": chain, "services": [to]}
                 ],
-                "tls": route_tls(ctx, tls_option),
+                "tls": route_tls(ctx, tls),
             },
         }
-        for host, limiter, suffix, tls_option, host_only in routes
+
+    routes = [
+        route(
+            "",
+            _host_match(f"{hostname}.local.{domain}", same_origin_only),
+            [{"name": rate_limit}, *middlewares],
+            host_backend,
+            "modern",
+        )
     ]
+    if not public:
+        return routes
+    host = f"{hostname}.{domain}"
+    routes.append(
+        route(
+            "-public",
+            _host_match(host, same_origin_only),
+            [{"name": public_limit}, *middlewares, *public_only],
+            host_backend,
+            "cloudflare-origin-pull",
+        )
+    )
+    for prefix in entry.get("bridge_bypass_prefixes") or ():
+        rule = f"Host(`{host}`) && PathPrefix(`{prefix}`)"
+        routes.append(
+            route(
+                f"-public-{prefix.strip('/').replace('/', '-')}",
+                {"match": rule, "priority": 100},
+                [{"name": public_limit}, {"name": "session-strip"}],
+                backend,
+                # The public host route's option: Traefik disables every router of a host
+                # whose routers name different options.
+                "cloudflare-origin-pull",
+            )
+        )
+    return routes
+
+
+def alias_service(ctx: Context, name: str, target: str, port: int) -> Manifest:
+    """The Service `name` in `k8s_namespace` that stands for a Service of another namespace.
+
+    A route and the Middlewares and TLSOptions it names must share a namespace, so a route to
+    a Service elsewhere dials an alias. Traefik follows it because its static config sets
+    `allowExternalNameServices`, and it needs the cluster's DNS to do so.
+
+    Args:
+        ctx: The role's render context.
+        name: The alias's name.
+        target: The Service and its namespace, such as `grafana.observability`.
+        port: The port of the target Service.
+    """
+    return {
+        "apiVersion": "v1",
+        "kind": "Service",
+        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
+        "spec": {
+            "type": "ExternalName",
+            "externalName": f"{target}.svc.cluster.local",
+            "ports": [{"port": port}],
+        },
+    }
 
 
 def _session_middlewares(entry: Mapping[str, Any]) -> list[Manifest]:
@@ -450,6 +412,7 @@ def monitoring_route(
     path_prefix: str,
     client_cidrs: Sequence[str],
     door: str = "",
+    method: str = "",
 ) -> Manifest:
     """The `.local.` route that lets a caller with no login session reach `path_prefix`.
 
@@ -464,6 +427,7 @@ def monitoring_route(
             process as its node's `cni0` or `flannel.1` address.
         door: A suffix that names a second route of the same entry, such as `-push`, which
             has its own path and callers.
+        method: The one HTTP method admitted. Empty admits every method.
 
     Raises:
         ValueError: No client is admitted, which Traefik rejects as `&& ()`.
@@ -475,6 +439,7 @@ def monitoring_route(
         raise ValueError("a monitoring route admits at least one client CIDR")
     # One ClientIP() per CIDR: a two-argument call 404s every source.
     clients = " || ".join(f"ClientIP(`{cidr}`)" for cidr in client_cidrs)
+    methods = f" && Method(`{method}`)" if method else ""
     return {
         "apiVersion": "traefik.io/v1alpha1",
         "kind": "IngressRoute",
@@ -487,7 +452,7 @@ def monitoring_route(
             "routes": [
                 {
                     "kind": "Rule",
-                    "match": f"Host(`{host}`) && PathPrefix(`{path_prefix}`) && ({clients})",
+                    "match": f"Host(`{host}`) && PathPrefix(`{path_prefix}`){methods} && ({clients})",
                     "priority": 100,
                     "middlewares": [{"name": "rate-limit"}, {"name": "session-strip"}],
                     "services": [{"name": name, "port": entry["port"]}],

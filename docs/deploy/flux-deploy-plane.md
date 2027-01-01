@@ -1031,7 +1031,11 @@ of a promotion, and the header of `.github/workflows/promote.yml` describes ever
    `render` do that work after it.
 1. `publish` checks out no repository code. It pushes the bundle as `sha-<commit>` and signs
    it with cosign, under a certificate that names the workflow's own identity.
-1. `promote` runs `promote.py decide`, read-only. `decide` walks master from its tip back to
+1. `promote` starts beside `publish`, so its setup overlaps the upload. It runs
+   `promote.py decide`, read-only. `decide` first waits for this run's `publish` job, and ends as
+   `error` when that job failed. It repeats a read of a bundle that fails for about half a
+   minute, because it reads the registry right after the push
+   (`scripts/deploy_tools/promote_lib/own_bundle.py:patient`). `decide` then walks master from its tip back to
    `prod`'s commit and takes the first commit that is published, signed and green in CI, and
    that loses no object without a declaration (*Removing an object on purpose*). A serial
    commit changes that order (*A serial commit deploys alone*). `decide` prints
@@ -1329,6 +1333,10 @@ does not also change the dependent's render.
 The renderer stamps `checksum/restart` on the pod template of each Deployment, DaemonSet and
 StatefulSet that reads a ConfigMap or Secret of its own role. The value covers those objects and
 the ciphertext of each secret they use, so a rotated key rolls every workload that reads it. A
+comment or layout edit does not move the value, in a manifest or in an embedded `.yaml` or `.yml`
+file. A comment edit in any other embedded file, such as a script, does move it. The
+`checksum/config` annotation of some observability workloads hashes its ConfigMap as text, so a
+comment edit there still rolls the pod (`k8s/roles/observability/CLAUDE.md`). A
 builder opts a workload out with `NO_RESTART`, which needs a reason. A pod that names a Secret or
 ConfigMap of another role fails
 `scripts/renderer/tests/manifests/test_renderer_restart.py`, unless `OUTSIDE_SECRETS` lists it.

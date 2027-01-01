@@ -83,7 +83,7 @@ mistake in the source appears only when Traefik starts.
 
 **The bouncer reports no usage metrics, on purpose.** Nothing in the cluster reads them, so the
 Middleware sets `metricsUpdateIntervalSeconds: 0`. The `DECIDED: no usage-metrics ticker` comment
-in `k8s/roles/traefik/builder_lib/middlewares.py` holds the ruling. To turn them on, open an issue
+in `k8s/roles/traefik/defaults/main.yml` holds the ruling. To turn them on, open an issue
 first. The change needs a restart of the Traefik pod, not only a Middleware edit, and a watch of
 the CrowdSec API's `GET /v1/decisions/stream` log for gaps of 600s or 1200s. An old release had a
 fault there that delayed bans.
@@ -104,16 +104,18 @@ A request through Cloudflare reaches Traefik from one of Cloudflare's own addres
 adds the visitor's address at the right-hand end of the `X-Forwarded-For` header. A visitor can
 write anything to the left of it, so only the rightmost entry can be trusted.
 
+`cloudflare-realip` writes the visitor's address into `X-Real-Ip` too. Traefik drops an `X-Real-Ip`
+that any other source sends and writes the address of the connection there. Each rate limit counts by
+that header, so one limit serves a public and a home name
+(`k8s/roles/traefik/builder_lib/middlewares.py:CLIENT`).
+
 The access log's `ClientHost` field holds that whole chain, because Traefik writes the field before
 `cloudflare-realip` runs. From a source that is not Cloudflare, Traefik drops the header and logs
-the address of the connection. Two readers take the rightmost entry:
+the address of the connection. The CrowdSec agent beside Traefik takes the rightmost entry,
+through the `crowdsecurity/traefik-logs` parser from hub version 1.5. The agent takes the hub's
+newest version at each start with internet.
 
-- The CrowdSec agent beside Traefik, through the `crowdsecurity/traefik-logs` parser from hub
-  version 1.5. The agent takes the hub's newest version at each start with internet.
-- `k8s/roles/crowdsec/files/remote_allowlist.py:authenticated_clients`, so the allowlist holds the
-  same address CrowdSec would ban.
-
-**A test that sends `X-Forwarded-For` straight from a trusted source proves nothing about either
+**A test that sends `X-Forwarded-For` straight from a trusted source proves nothing about that
 reader.** It skips the entry Cloudflare adds, so its leftmost entry is also its rightmost.
 
 ## Only Cloudflare can open a public name
@@ -125,8 +127,9 @@ name asks for no certificate, because a LAN or WireGuard client has none.
 - Cloudflare shows the certificate because the zone has Authenticated Origin Pulls on. That is a
   setting in Cloudflare's console, which
   [External Dependencies](external-dependencies.md#cloudflare) lists.
-- `scripts/renderer/builders/route_copies.py` renders the `cloudflare-origin-pull` TLSOption and
-  the Secret it checks against. The Secret holds Cloudflare's published certificate authority, which
+- The traefik role renders the `cloudflare-origin-pull` TLSOption
+  (`k8s/roles/traefik/builder_lib/middlewares.py:edge_middlewares`) and the Secret it checks
+  against (`k8s/roles/traefik/builder_lib/configs.py:origin_pull_ca`). The Secret holds Cloudflare's published certificate authority, which
   expires on 2029-11-01.
 - `scripts/renderer/builders/edge.py:default_ingressroutes` renders each service's public and
   `.local.` names as two objects, `<name>-public` and `<name>`. Only the public one names the option.
@@ -135,8 +138,9 @@ name asks for no certificate, because a LAN or WireGuard client has none.
 
 - Every router on one host must name the same option, in the same namespace. If they differ,
   `core.strictTLSOptions` makes Traefik disable them all, and the host stops answering.
-- Traefik looks up the option and its Secret in the route's own namespace, so `observability` holds
-  its own copies for `grafana`.
+- Traefik looks up the option and its Secret in the route's own namespace, so every route is in
+  `homelab`. A route to a Service elsewhere, such as `grafana`, dials an alias
+  (`scripts/renderer/builders/edge.py:alias_service`).
 
 A request whose host name does not match the name in its handshake gets a 421, so nobody can avoid
 the certificate by handshaking as a LAN name.
@@ -153,6 +157,11 @@ answers 200 the whole time.
 Traefik records which TLS options a connection uses once, at the handshake. A client that connects
 while its host has no route gets the default options, and Traefik then answers 421 to every request
 on that connection. Only a new connection clears it.
+
+A route that changes to other TLS options has the same effect. Cloudflare keeps its connections to
+Traefik open, so a public name can answer 421 on and off until each old connection has been idle for
+3 minutes or Traefik restarts. Send no repeated checks to that name meanwhile, because each one keeps
+its connection open. Reverting the change starts the same fault again.
 
 The request never reaches a service, so the per-service error alerts stay quiet.
 `TraefikRouter421` posts a warning when one route keeps answering 421 for 10 minutes.

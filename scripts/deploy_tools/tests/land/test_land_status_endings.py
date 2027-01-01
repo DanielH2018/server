@@ -40,7 +40,6 @@ def _ended(tmp_path) -> list[tuple[str, str]]:
 
 
 def test_a_rerun_stopped_at_its_first_read_leaves_the_earlier_ending_standing(tmp_path):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     records = tmp_path / line.DIR_NAME
     landing(records, "999", "daniel-box", [(State.GRADING, NOW - 400)]).end(
         Verdict.UNHEALTHY, Ending(next=Next.OPERATOR)

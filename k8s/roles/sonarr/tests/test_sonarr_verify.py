@@ -308,7 +308,7 @@ def test_a_rejected_key_fails_the_job_without_printing_it(script_dir):
 def test_a_deployment_change_renames_the_job():
     """A new sonarr image changes the Deployment, so Flux runs the renamed Job again."""
     names = [
-        _job(_flip({"k8s_built_image_tags": {"sonarr": tag}}))["metadata"]["name"]
+        _job(_flip({"sonarr_k8s_image": f"sonarr:{tag}"}))["metadata"]["name"]
         for tag in ("sha-000000000000", "sha-111111111111")
     ]
     assert names[0] != names[1]

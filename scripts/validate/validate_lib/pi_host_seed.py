@@ -35,8 +35,10 @@ import base64
 
 UFW_SYSCTL = "/etc/ufw/sysctl.conf"
 SSHD = "/usr/sbin/sshd"
-# The two lines Ubuntu ships uncommented, which the Pi's package rewrites to 1.
-UFW_STOCK = "net/ipv4/conf/default/log_martians=0\\nnet/ipv4/conf/all/log_martians=0\\n"
+# The two lines an earlier package version wrote, which the Pi's package puts back to 0.
+UFW_BEFORE = (
+    "net/ipv4/conf/default/log_martians=1\\nnet/ipv4/conf/all/log_martians=1\\n"
+)
 AUDITD_STUB = "[Service]\\nType=oneshot\\nRemainAfterExit=yes\\nExecStart=/bin/true\\n"
 EXPORTER_DROPIN = "[Service]\\nExecStart=\\nExecStart=/bin/sleep infinity\\n"
 WIREGUARD_DROPIN = "[Service]\\nExecStart=\\nExecStart=/bin/true\\nExecStop=\\n"
@@ -107,7 +109,7 @@ def seed_pi_host(c: Container) -> None:
         encoded = base64.b64encode(source.encode()).decode()
         c.ok(f"echo {encoded} | base64 -d > {path} && chmod 0755 {path}")
     c.ok(
-        f"mkdir -p /etc/ufw && [ -e {UFW_SYSCTL} ] || printf '{UFW_STOCK}' > {UFW_SYSCTL}"
+        f"mkdir -p /etc/ufw && [ -e {UFW_SYSCTL} ] || printf '{UFW_BEFORE}' > {UFW_SYSCTL}"
     )
     c.ok(
         f"[ -e {SSHD} ] || printf '#!/bin/sh\\nexit 0\\n' > {SSHD} && chmod 0755 {SSHD}"

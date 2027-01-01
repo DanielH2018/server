@@ -54,7 +54,6 @@ INTERNET = {
         (None, "qbittorrent", 8080),
         (None, "radarr", 7878),
         (None, "sonarr", 8989),
-        (None, "traefik", 8443),
     },
     "tft-assistant": set(),
 }

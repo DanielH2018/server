@@ -43,9 +43,7 @@ FLARESOLVERR = k8s_image("ghcr.io/flaresolverr/flaresolverr", "prowlarr", tag="v
 DIGEST_RULE = "Digest bumps on the k8s plane"
 
 # A k8s image update with no release timestamp raises instead of pending forever.
-QBITTORRENT = k8s_base_image(
-    "lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2."
-)
+QBITTORRENT = k8s_image("lscr.io/linuxserver/qbittorrent", "qbittorrent", tag="_v2.")
 NO_TIMESTAMP_DIGESTS = [
     k8s_image("favonia/cloudflare-ddns", "cloudflare-ddns", tag="."),
 ]
@@ -197,7 +195,7 @@ SETUP_UV = Dep(
     "github-actions",
 )
 ALPINE_BASE = k8s_base_image("alpine", "valheim", tag="3.")
-RADARR_BASE = k8s_base_image("lscr.io/linuxserver/radarr", "radarr")
+HA_BASE = k8s_base_image("lscr.io/linuxserver/homeassistant", "home-assistant")
 PYTHON_BASE = k8s_base_image("python", "homelab-mcp", tag="-slim")
 N8N_IMAGE = k8s_image("n8nio/n8n", "n8n", tag="stable")
 DATED_ROWS = [
@@ -234,8 +232,8 @@ DATED_ROWS = [
     *(
         Row(f"undated-{d.name}-{u}", d, u, "minimumReleaseAge", None)
         for d, u in (
-            (RADARR_BASE, "patch"),
-            (RADARR_BASE, "digest"),
+            (HA_BASE, "patch"),
+            (HA_BASE, "digest"),
             (N8N_IMAGE, "digest"),
             (k8s_image("ghcr.io/autobrr/qui", "qui"), "major"),
             (PYTHON_BASE, "minor"),
@@ -345,7 +343,6 @@ ROWS = [
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r.id)
 def test_each_row_resolves_as_the_table_says(row: Row) -> None:
-    # fact: .claude/skills/renovate-prs/SKILL.md#0. An update with no PR is still an update
     assert resolve(row) == row.expected
 
 

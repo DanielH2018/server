@@ -107,11 +107,6 @@ hypervisor_etcd_drill_fence_deadline: 90
 # refuses the host. No NetworkPolicy reaches the API server, and the address never moves.
 hypervisor_etcd_drill_fence_service_url: https://10.43.0.1/version
 
-# Plan deadline after the bundle is published: a ~10 minute server upgrade plus pulls and restart.
-hypervisor_suc_rehearsal_helper_path: "{{ hypervisor_etcd_drill_share_dir }}/suc_rehearsal.py"
-hypervisor_suc_rehearsal_guest_script_path: "{{ hypervisor_etcd_drill_share_dir }}/suc-rehearsal-guest-run.sh"
-hypervisor_suc_rehearsal_deadline: 2400
-
 # Step deadline covers one detached step (venv, three packages, AIDE baseline).
 # Ready deadline bounds the check after k3s.service starts.
 hypervisor_bootstrap_drill_guest_script_path: "{{ hypervisor_etcd_drill_share_dir }}/bootstrap-drill-guest-run.sh"

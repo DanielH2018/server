@@ -57,7 +57,6 @@ def _hook_misses(files: str, paths) -> list[str]:
 
 
 def test_the_lint_hook_fires_on_exactly_the_instruction_files():
-    # fact: .claude/rules/facts.md#Commands
     hooks = [
         hook
         for repo in tomllib.loads((REPO / "prek.toml").read_text())["repos"]

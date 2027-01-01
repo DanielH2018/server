@@ -5,23 +5,11 @@ freshrss_k8s_cache_image: nginx:alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e0
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the freshrss-snapshot Job before each revision and an operator revert to it after a failed one"
 k8s_autodeploy_snapshot_pvcs: [freshrss-config]
-freshrss_k8s_cpu_limit: "1"
-freshrss_k8s_mem_limit: 512Mi
-freshrss_k8s_cpu_request: "100m"
-freshrss_k8s_mem_request: 64Mi
-freshrss_k8s_cache_cpu_limit: "500m"
-freshrss_k8s_cache_mem_limit: 128Mi
-freshrss_k8s_cache_cpu_request: "50m"
-freshrss_k8s_cache_mem_request: 16Mi
-
-freshrss_k8s_claim: freshrss-config
-freshrss_k8s_storage_class: longhorn
-freshrss_k8s_size: 2Gi
 
 k8s_claims:
-  - name: "{{ freshrss_k8s_claim }}"
-    storage_class: "{{ freshrss_k8s_storage_class }}"
-    size: "{{ freshrss_k8s_size }}"
+  - name: freshrss-config
+    storage_class: longhorn
+    size: 2Gi
 
 # The FreshRSS settings git records, as dotted paths into data/config.php (`system`) and each
 # data/users/<user>/config.php (`user`). The config-check init container prints a key pinned to

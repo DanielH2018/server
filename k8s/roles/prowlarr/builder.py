@@ -6,9 +6,6 @@ from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
 FLARESOLVERR = "flaresolverr"
-TMP = "prowlarr-tmp"
-# The uid and gid that own `prowlarr-config`, which nothing else mounts.
-UID, GID = 911, 1001
 FS_APP = "flaresolverr-app"
 FS_TMP = "flaresolverr-tmp"
 SYNCED_APPS = ("sonarr", "radarr", "lidarr")
@@ -52,85 +49,20 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 
 
 def deployment(ctx: Context) -> Manifest:
-    port = ctx["container_item"]["port"]
-    ping = {"path": "/ping", "port": port, "httpHeaders": servarr.PROBE_HOST_HEADER}
-    container = {
-        "name": "prowlarr",
-        "image": ctx["prowlarr_k8s_image"],
-        "imagePullPolicy": "IfNotPresent",
-        "ports": [{"containerPort": port}],
-        **servarr.process("prowlarr", UID, GID),
-        "env": [
-            {"name": "TZ", "value": ctx["tz"]},
-            # The image points TMPDIR at /run/prowlarr-temp, which only its init makes. The
-            # scheduled backup copies the whole database there before zipping it.
-            {"name": "TMPDIR", "value": "/tmp"},
-            *servarr.log_env(ctx),
-            *servarr.login_env(ctx),
-            servarr.allowed_hosts_env(ctx),
-        ],
-        "volumeMounts": [
-            {"name": "prowlarr-config", "mountPath": "/config"},
-            {"name": TMP, "mountPath": "/tmp"},
-        ],
-        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
-        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
-        "readinessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
-        "resources": workload.container_resources(
-            cpu_limit=ctx["prowlarr_k8s_cpu_limit"],
-            mem_limit=ctx["prowlarr_k8s_mem_limit"],
-            cpu_request=ctx["prowlarr_k8s_cpu_request"],
-            mem_request=ctx["prowlarr_k8s_mem_request"],
-        ),
-    }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "prowlarr", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
-            # waits for a volume the old pod has not released.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
-            "selector": {"matchLabels": {"app": "prowlarr"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "prowlarr", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # fsGroup makes an empty config claim writable, which nothing else does.
-                    # No media mount: prowlarr never reads library files, so it gets no write
-                    # access to them.
-                    **workload.pod_shell("homelab-standard", fs_group=GID),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [
-                        container,
-                        servarr.exportarr(ctx, "prowlarr"),
-                    ],
-                    "volumes": [
-                        {
-                            "name": "prowlarr-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["prowlarr_k8s_claim"]
-                            },
-                        },
-                        {"name": TMP, "emptyDir": {}},
-                        servarr.exportarr_volume(ctx),
-                    ],
-                },
-            },
-        },
-    }
+    # No media claim: prowlarr never reads library files, so it gets no write access to them.
+    return servarr.deployment(
+        ctx,
+        "prowlarr",
+        rollout_timeout=ROLLOUT_TIMEOUT,
+        config_claim=ctx["prowlarr_k8s_claim"],
+        # 911 and 1001 own `prowlarr-config`, which nothing else mounts.
+        ids=(911, 1001),
+        prefer_node="daniel-server",
+        cpu_limit="1",
+        mem_limit="1024Mi",
+        cpu_request="100m",
+        mem_request="320Mi",
+    )
 
 
 def flaresolverr(ctx: Context) -> Manifest:
@@ -166,75 +98,57 @@ def flaresolverr(ctx: Context) -> Manifest:
             {"name": FS_APP, "mountPath": "/app"},
             {"name": FS_TMP, "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": probe,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        # Liveness gives a queue of solves 5 minutes, because the solver answers it from the same
+        # server. Readiness takes a busy copy out of the Service sooner.
+        **workload.probes({"httpGet": probe}, live_timing={"failureThreshold": 10}),
+        # A burst of overlapping solves OOM-kills the pod at 1024Mi.
         "resources": workload.container_resources(
-            cpu_limit=ctx["prowlarr_k8s_fs_cpu_limit"],
-            mem_limit=ctx["prowlarr_k8s_fs_mem_limit"],
-            cpu_request=ctx["prowlarr_k8s_fs_cpu_request"],
-            mem_request=ctx["prowlarr_k8s_fs_mem_request"],
+            cpu_limit="2", mem_limit="2048Mi", cpu_request="100m", mem_request="512Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": FLARESOLVERR, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # A surge runs two pods behind one Service mid-rollout. Prowlarr's sessionless
-            # request.get and request.post calls leave no per-pod state, so that is
-            # inferred safe; upstream's docs do not say.
+    return workload.deployment(
+        ctx,
+        FLARESOLVERR,
+        # A surge runs two pods behind one Service mid-rollout. Prowlarr's sessionless
+        # request.get and request.post calls leave no per-pod state, so that is
+        # inferred safe; upstream's docs do not say.
+        {
             **workload.spec_shell("RollingUpdate", max_surge=1, max_unavailable=0),
             "replicas": 1,
             # A cold pull of this image takes 8m54s, inside prowlarr's rollout budget.
             "progressDeadlineSeconds": _seconds(ROLLOUT_TIMEOUT),
-            "selector": {"matchLabels": {"app": FLARESOLVERR}},
-            "template": {
-                "metadata": {
-                    "labels": {
-                        "app": FLARESOLVERR,
-                        # The baseline is additive and would admit traefik, prometheus and
-                        # the node CIDRs beside the fence that admits only prowlarr.
-                        "netpol-baseline-exempt": "true",
-                    }
-                },
-                "spec": {
-                    **workload.pod_shell("homelab-standard"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    # undetected_chromedriver patches /app/chromedriver in place, and HOME is
-                    # /app, so the app tree is a seeded emptyDir.
-                    "initContainers": [
-                        workload.seed_from_image_init(
-                            ctx,
-                            "seed-app",
-                            ctx["prowlarr_k8s_flaresolverr_image"],
-                            {FS_APP: "/app"},
-                        )
-                    ],
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "flaresolverr-config",
-                            "emptyDir": {"sizeLimit": "1Gi"},
-                        },
-                        # Chrome's cache and config under HOME.
-                        {"name": FS_APP, "emptyDir": {"sizeLimit": "1Gi"}},
-                        # The cap on the Chrome profile, which undetected_chromedriver makes
-                        # with mkdtemp, and Xvfb's socket: runaway growth would put the node
-                        # under ephemeral-storage pressure and evict other pods.
-                        {"name": FS_TMP, "emptyDir": {"sizeLimit": "1Gi"}},
-                    ],
-                },
-            },
         },
-    }
+        {
+            **workload.pod_shell("homelab-standard"),
+            **workload.node_affinity_preference("daniel-server"),
+            # undetected_chromedriver patches /app/chromedriver in place, and HOME is
+            # /app, so the app tree is a seeded emptyDir.
+            "initContainers": [
+                workload.seed_from_image_init(
+                    ctx,
+                    "seed-app",
+                    ctx["prowlarr_k8s_flaresolverr_image"],
+                    {FS_APP: "/app"},
+                )
+            ],
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "flaresolverr-config",
+                    "emptyDir": {"sizeLimit": "1Gi"},
+                },
+                # Chrome's cache and config under HOME.
+                {"name": FS_APP, "emptyDir": {"sizeLimit": "1Gi"}},
+                # The cap on the Chrome profile, which undetected_chromedriver makes
+                # with mkdtemp, and Xvfb's socket: runaway growth would put the node
+                # under ephemeral-storage pressure and evict other pods.
+                {"name": FS_TMP, "emptyDir": {"sizeLimit": "1Gi"}},
+            ],
+        },
+        # The baseline is additive and would admit traefik, prometheus and
+        # the node CIDRs beside the fence that admits only prowlarr.
+        labels={"netpol-baseline-exempt": "true"},
+    )
 
 
 def flaresolverr_fence(ctx: Context) -> Manifest:
@@ -333,7 +247,7 @@ def app_keys(ctx: Context) -> list[Manifest]:
         deadline=300,
         ttl=ctx["prowlarr_k8s_app_keys_job_ttl_seconds"],
         starting_deadline=600,
-        labels={"app": "prowlarr-verify", "netpol-baseline": "enforced"},
+        labels={"app": "prowlarr-verify"},
         job_labels=False,
         # A rerun tests each entry again and writes only a key Prowlarr still rejects.
         retries=1,

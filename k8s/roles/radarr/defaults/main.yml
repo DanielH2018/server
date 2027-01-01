@@ -1,9 +1,5 @@
 ---
-# Built by promote's `images` job from templates/Dockerfile.j2, whose FROM pins the LSIO base. The
-# content tag is computed from the build inputs, so a base bump is a Renovate PR on the Dockerfile.
-image_builder_builds:
-  - image_builder_name: radarr
-    image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
+radarr_k8s_image: lscr.io/linuxserver/radarr:7.1.2.11103-ls333@sha256:19c62708aa10459ab1a71261e0b3d4827f619a08a6b0d9b10deea854b587f25a
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the radarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: radarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan"
@@ -12,22 +8,15 @@ k8s_autodeploy_snapshot_pvcs: [radarr-config]
 # 30 M. longhorn, not longhorn-nobackup: radarr.db holds the library and the absolute
 # root-folder paths.
 radarr_k8s_claim: radarr-config
-# longhorn: backed up; excluding it would leave one frozen restore point.
-radarr_k8s_storage_class: longhorn
-radarr_k8s_size: 2Gi
 
 # The whole /data tree: hardlink import from torrents/ to media/ needs one mount spanning both.
 radarr_k8s_media_claim: media-data
 
-radarr_k8s_cpu_limit: "1"
-radarr_k8s_mem_limit: 1024Mi
-radarr_k8s_cpu_request: "100m"
-radarr_k8s_mem_request: 128Mi
-
+# longhorn: backed up; excluding it would leave one frozen restore point.
 k8s_claims:
   - name: "{{ radarr_k8s_claim }}"
-    storage_class: "{{ radarr_k8s_storage_class }}"
-    size: "{{ radarr_k8s_size }}"
+    storage_class: longhorn
+    size: 2Gi
 
 render_secrets:
   # Radarr's own API key: radarr offers no scoped read-only key.

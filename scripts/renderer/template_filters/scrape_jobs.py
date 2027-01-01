@@ -25,10 +25,11 @@ A `metrics` item is a mapping with these keys:
 - `service`: the Service name in the target. Defaults to the entry's `name`.
 - `path`: the `metrics_path`, when it is not `/metrics`.
 - `params`: the job's query `params`, a mapping of parameter name to a list of strings.
+- `drop`: an RE2 regex over whole metric names. Prometheus stores no metric that matches.
 
-A job needing auth, relabeling or pod discovery stays hand-written in the template. An unknown
-key raises rather than being ignored, so a `basic_auth:` written here fails the render instead of
-rendering a job without it.
+A job needing auth, any other relabeling or pod discovery stays hand-written in the template. An
+unknown key raises rather than being ignored, so a `basic_auth:` written here fails the render
+instead of rendering a job without it.
 
 `lib.guard_jinja_env` registers each so a `ValueError` reaches the operator as a `FilterError`
 prefixed with the filter's name.
@@ -38,7 +39,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 _REQUIRED = ("job",)
-_OPTIONAL = ("port", "service", "path", "params")
+_OPTIONAL = ("port", "service", "path", "params", "drop")
 
 
 def _items(entry: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -93,7 +94,7 @@ def scrape_jobs(
     """One plain scrape job per `metrics` item of `containers_list`, in list order.
 
     Each job is a dict with `job`, `target` (`<service>.<namespace>.svc:<port>`) and, when the
-    item sets them, `path` and `params`.
+    item sets them, `path`, `params` and `drop`.
 
     Raises ValueError on a malformed item, or when two items name the same job.
     """
@@ -112,7 +113,7 @@ def scrape_jobs(
                 "job": name,
                 "target": f"{service}.{namespace}.svc:{_port(entry, item)}",
             }
-            for key in ("path", "params"):
+            for key in ("path", "params", "drop"):
                 if key in item:
                     job[key] = item[key]
             jobs.append(job)

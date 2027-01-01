@@ -161,7 +161,6 @@ def test_headlamp_binds_only_to_read_only_cluster_roles():
 def test_headlamp_binds_the_oidc_group_alone():
     """A signed-in browser reads as the OIDC Group, so a binding without it is an empty list
     behind a login that succeeded. Named, so a lost binding fails as well."""
-    # fact: k8s/roles/headlamp/CLAUDE.md#Bind a grant to the OIDC Group, which is the identity a browser reads the cluster as
     group = _role_context("headlamp")["headlamp_k8s_oidc_group"]
     subjects = {
         doc["metadata"]["name"]: doc["subjects"]

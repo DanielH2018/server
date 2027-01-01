@@ -2,7 +2,7 @@
 #
 # etcd-drill-prepare: make what the drill guest needs and a package cannot ship.
 #
-# Runs as root before each drill, and an operator runs it before a hand `--rehearse-suc`. Each step
+# Runs as root before each drill, and an operator runs it before a hand run. Each step
 # reads the state first, so a run that finds everything in place changes nothing. HOMELAB_ROOT
 # prefixes every path it writes, for the tests.
 set -euo pipefail
@@ -29,6 +29,12 @@ virsh=(virsh --connect qemu:///system)
 if grep -qE 'Active:\s+yes' < <("${virsh[@]}" net-info default 2> /dev/null); then
     "${virsh[@]}" net-destroy default
 fi
+
+# The filter comes first, because a guest's interface names it. The orchestrator starts the network
+# for a run and stops it at the end, so nothing starts it at boot.
+"${virsh[@]}" nwfilter-define "$template_dir/staging-nwfilter.xml"
+"${virsh[@]}" net-define "$template_dir/staging-network.xml"
+"${virsh[@]}" net-autostart {{ hypervisor_staging_net_name }} --disable
 
 # DECIDED: pin the checksum even though `current` rotates, so a guest is never built from an image
 # nobody reviewed. A host with no copy fails here once upstream rotates: re-pin it then.

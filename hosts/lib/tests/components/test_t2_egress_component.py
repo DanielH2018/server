@@ -172,7 +172,6 @@ def test_both_sessions_send_their_traffic_through_the_proxy(box):
 
 def test_the_triage_kubeconfig_names_the_api_by_the_hosts_lan_address(box, tmp_path):
     """B3-1: no loopback port stays open to the session; the API goes through the proxy."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     host_vars: dict = as_object(
         yaml_fast.safe_load(host_vars_file("daniel-box").read_text()), "daniel-box vars"
     )
@@ -238,7 +237,6 @@ def test_each_session_uid_is_refused_everything_after_its_trace_and_the_proxy(bo
 
 def test_each_session_uid_reaches_the_otlp_collector_by_its_pre_dnat_address(box):
     """The collector's port is a hostPort, so the hook sees the pod's address, not loopback."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     context = role_context(CLAUDE_CODE)
     host, port = (
         context["observability_otlp_host_ip"],
@@ -346,8 +344,6 @@ def test_a_write_or_an_unlisted_read_is_refused_is_flagged(box):
 
 def test_each_session_unit_checks_its_own_uid_is_fenced_before_it_starts(box, box_off):
     """I4: the check runs as root before the session, and goes with the flag."""
-    # fact: docs/claude/sessions/claude-code-host-units.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
-    # fact: hosts/components/claude-code/CLAUDE.md#Autonomous-role contract (`claude-triage@`, a session started by a monitor episode)
     for unit, uid in SESSION_UIDS.items():
         line = f"ExecStartPre=+/usr/lib/homelab/t2-egress/t2-egress-check {uid}\n"
         assert line in rendered(box, unit), unit

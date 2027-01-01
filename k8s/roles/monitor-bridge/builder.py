@@ -156,33 +156,25 @@ def deployment(ctx: Context, checks_port: int) -> Manifest:
         },
         {"name": "monitor-bridge-tmp", "emptyDir": {}},
     ]
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # One evaluator at a time: streak state is in-process, and two pods would
-            # interleave contradictory verdicts.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # Without fsGroup the root-owned 0440 credential files are unreadable
-                    # to the non-root uid and file-mounted checks self-disable.
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], NAME),
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    # Pinned off daniel-server, so its drain never takes alerting down.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    "containers": [container],
-                    "volumes": volumes,
-                },
-            },
+    return workload.deployment(
+        ctx,
+        NAME,
+        # One evaluator at a time: streak state is in-process, and two pods would
+        # interleave contradictory verdicts.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # Without fsGroup the root-owned 0440 credential files are unreadable
+            # to the non-root uid and file-mounted checks self-disable.
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], NAME),
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+                non_root=True,
+            ),
+            # Pinned off daniel-server, so its drain never takes alerting down.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            "containers": [container],
+            "volumes": volumes,
         },
-    }
+    )

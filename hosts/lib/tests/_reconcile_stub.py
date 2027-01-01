@@ -36,7 +36,7 @@ State keys:
         must change. `ufw default` sets it and logs itself to "defaults". `ufw status verbose`
         prints the policies only while active, as ufw does. "before_input" is what
         `iptables -S ufw-before-input` prints, and defaults to the chain before.rules loads.
-    users, sysusers, expired, libvirt, conffiles: the users, libvirt and lines arms' state,
+    users, sysusers, expired, conffiles: the users and lines arms' state,
         documented in `_reconcile_arms_stub.py`, which also holds those arms' commands.
 """
 

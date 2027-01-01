@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "One NFL season from the sports-db store: its games with kickoff time, win probability and score, team EPA, a QB leaderboard, and a player's weekly passing, usage and PPR points. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_player_week and nfl_pbp loads from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
+  "description": "One NFL season from the sports-db store: its games with kickoff time, win probability and score, team EPA, a QB leaderboard, and a player's weekly passing, usage and PPR points. The sports_dbt DAG rebuilds the nfl_mart tables after Airflow's nightly nfl_pbp load from nflverse (https://github.com/nflverse/nflverse-data); docs/services/sports-analytics.md. Play-by-play: nflverse, CC BY 4.0.",
   "editable": true,
   "id": null,
   "panels": [
@@ -11,7 +11,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "warehouse"
       },
-      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_player_week loads at 11:00 UTC and nfl_pbp at 11:15 UTC every day, in season and out, and sports_dbt builds once nfl_pbp has loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means the panels that read the marts show them as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
+      "description": "Hours since the sports_dbt DAG last rebuilt the NFL marts and its check passed, read from the warehouse's meta.check_log. nfl_pbp loads at 11:15 UTC every day, in season and out, and sports_dbt builds once it has loaded, so a healthy board reads under 24 hours by early afternoon UTC. It turns red at 27 hours: one day of cadence plus three hours for the loads and their retries. Red means the panels that read the marts show them as they stood at the last good build. A DAG with no recorded pass reads red \"never built\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -91,7 +91,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "sports"
       },
-      "description": "Games of the newest loaded season that were played more than 2 days ago and have no score in nfl.game. It reads 0 while the nflverse schedule keeps up. A higher count means the source stopped, or the nightly load did. It reads red \"no games loaded\" when the season has no rows. It does not see play-by-play that stops while the schedule stays fresh.",
+      "description": "Games of the newest season under way or finished that were played more than 2 days ago and have no score in nfl.game. It reads 0 while the nflverse schedule keeps up. A higher count means the source stopped, or the nightly load did. It reads red \"no games loaded\" when the season has no rows. It does not see play-by-play that stops while the schedule stays fresh.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -159,7 +159,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT CASE WHEN count(*) > 0 THEN\n    count(*) FILTER (WHERE gameday < current_date - 2 AND home_score IS NULL)\n  END AS \"Past games with no score\"\nFROM nfl.game\nWHERE season = (SELECT max(season) FROM nfl.game)",
+          "rawSql": "SELECT CASE WHEN count(*) > 0 THEN\n    count(*) FILTER (WHERE gameday < current_date - 2 AND home_score IS NULL)\n  END AS \"Past games with no score\"\nFROM nfl.game\nWHERE season = (SELECT max(season) FROM nfl.game WHERE gameday < current_date - 2)",
           "refId": "A"
         }
       ],
@@ -776,7 +776,7 @@
             "lineWidth": 2,
             "pointSize": 6,
             "showPoints": "always",
-            "spanNulls": false
+            "spanNulls": true
           },
           "decimals": 2
         },
@@ -851,7 +851,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT week, qb_epa_per_dropback AS \"EPA per dropback\", cpoe AS \"CPOE\", dropbacks AS \"Dropbacks\"\nFROM nfl_mart.qb_week\nWHERE season = $season AND passer_id = '$player'\nORDER BY week",
+          "rawSql": "SELECT week, qb_epa_per_dropback AS \"EPA per dropback\", cpoe AS \"CPOE\", dropbacks AS \"Dropbacks\"\nFROM (SELECT DISTINCT week FROM nfl.game WHERE season = $season AND gameday <= current_date + 7) w\nLEFT JOIN (SELECT * FROM nfl_mart.qb_week WHERE season = $season AND passer_id = '$player') q USING (week)\nORDER BY week",
           "refId": "A"
         }
       ],
@@ -923,10 +923,10 @@
           "type": "grafana-postgresql-datasource",
           "uid": "sports"
         },
-        "definition": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
+        "definition": "SELECT season FROM nfl.player_week UNION SELECT season FROM nfl.game WHERE gameday <= current_date + 7 ORDER BY 1 DESC",
         "label": "Season",
         "name": "season",
-        "query": "SELECT DISTINCT season FROM nfl.player_week ORDER BY season DESC",
+        "query": "SELECT season FROM nfl.player_week UNION SELECT season FROM nfl.game WHERE gameday <= current_date + 7 ORDER BY 1 DESC",
         "refresh": 1,
         "sort": 0,
         "type": "query"

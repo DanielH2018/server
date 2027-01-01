@@ -258,8 +258,6 @@ def test_a_doc_citing_a_renamed_test_is_flagged(tmp_path):
 
 
 def test_every_cited_test_exists():
-    # fact: .claude/rules/facts.md#Sections and the citation grammar
-    # fact: .claude/rules/python-layout.md#A check retires when its subject does
     missing = [
         m.removeprefix(f"{REPO.as_posix()}/") for m in missing_tests(NODE_CORPUS)
     ]

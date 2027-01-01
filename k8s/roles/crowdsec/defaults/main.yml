@@ -1,13 +1,12 @@
 ---
-# Log-parsing agents live next to the logs, as sidecars in the traefik and authelia pods.
+# The log-parsing agent lives next to the log, as a sidecar in the traefik pod.
 
 # crowdsec_k8s_sidecar_agents / crowdsec_k8s_lapi_port / crowdsec_k8s_appsec_port live in
 # k8s/vars.yml — the app pods' sidecars and traefik's bouncer middleware consume them too, and
 # role defaults are invisible across roles.
 
-# The engine and the traefik and authelia sidecars run this one image: upstream's,
-# with the rules baked in, so a start needs no internet. The other two roles name it through their
-# `image_builder_uses`.
+# The engine and the traefik sidecar run this one image: upstream's, with the rules baked in, so a
+# start needs no internet. traefik names it through its `image_builder_uses`.
 image_builder_builds:
   - image_builder_name: crowdsec
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"
@@ -17,22 +16,18 @@ image_builder_builds:
 k8s_autodeploy: false
 k8s_autodeploy_reason: "platform — LAPI/AppSec/decision engine every bouncer queries; a failed deploy can open or close traffic unpredictably fleet-wide. COUPLING NOTE for a future promotion: crowdsec-db also holds LAPI machine registrations; a revert past an agent registration leaves that agent's stored password valid but the machine unknown"
 
-# Decision DB + hub state. Small: decisions are rows, the hub is megabytes.
-crowdsec_k8s_claim: crowdsec-db
-crowdsec_k8s_storage_class: longhorn
-crowdsec_k8s_size: 1Gi
-
 k8s_claims:
-  - name: "{{ crowdsec_k8s_claim }}"
-    storage_class: "{{ crowdsec_k8s_storage_class }}"
-    size: "{{ crowdsec_k8s_size }}"
+  # Decision DB + hub state. Small: decisions are rows, the hub is megabytes.
+  - name: crowdsec-db
+    storage_class: longhorn
+    size: 1Gi
 
 # Includes the two transitive deps `cscli hub upgrade` never installs, and two AppSec starter
 # collections (NOT the full OWASP CRS). The image bakes these in, for the readers' containers too:
 # tests/services/crowdsec/test_crowdsec_image_bakes_every_rule.py holds each reader's list inside
 # this one, because an offline container exits on a collection the image lacks.
 crowdsec_k8s_collections: >-
-  crowdsecurity/linux crowdsecurity/traefik LePresidente/authelia crowdsecurity/http-cve
+  crowdsecurity/linux crowdsecurity/traefik crowdsecurity/http-cve
   crowdsecurity/whitelist-good-actors crowdsecurity/appsec-virtual-patching
   crowdsecurity/appsec-generic-rules
 
@@ -43,21 +38,8 @@ crowdsec_k8s_baked_parsers: crowdsecurity/jellyfin-whitelist
 # the lapi-register initContainer.
 crowdsec_k8s_engine_machine: engine-local
 
-crowdsec_k8s_cpu_limit: "1"
-crowdsec_k8s_mem_limit: 512Mi
-crowdsec_k8s_cpu_request: 100m
-crowdsec_k8s_mem_request: 128Mi
-
-# The budget of `crowdsec-prepull`. It covers the engine pod's three images down to 1.0 MB/s.
+# The budget of `crowdsec-prepull`. It covers the engine pod's images down to 1.0 MB/s.
 flux_prepull_timeout: 600s
-
-# Sized at twice the peak of the overlapping allowlist and AppSec runs, because an OOM kill takes
-# the whole pod out of Ready. Read the peak with
-# `probe.py metric 'container_memory_working_set_bytes{container="crowdsec-jobs"}'`.
-crowdsec_k8s_jobs_cpu_limit: "500m"
-crowdsec_k8s_jobs_mem_limit: 512Mi
-crowdsec_k8s_jobs_cpu_request: "10m"
-crowdsec_k8s_jobs_mem_request: 144Mi
 
 # The /64 is visible only on daniel-box's host network, so the crowdsec-home-ips CronJob runs there
 # and writes both halves to the ConfigMap; the crowdsec-jobs sidecar syncs the allowlist from it.

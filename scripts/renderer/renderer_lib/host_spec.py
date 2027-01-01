@@ -23,7 +23,6 @@ from renderer.renderer_lib.key_models import key_errors, keys_model
 
 # The keys a package and a component share: what one directory installs.
 _UNIT_KEYS = (
-    "component",
     "credentials",
     "defaults",
     "depends",
@@ -37,7 +36,9 @@ _UNIT_KEYS = (
 _PACKAGE_KEYS = ("components", "description", "maintainer_scripts", "tools", "tools_on")
 
 # A `hosts/components/<name>/component.yml`.
-ComponentFile = keys_model("ComponentFile", (*_UNIT_KEYS, "checks", *RETRY_KEYS))
+ComponentFile = keys_model(
+    "ComponentFile", (*_UNIT_KEYS, "checks", "component", *RETRY_KEYS)
+)
 # A `hosts/<host>/package.yml` or `hosts/packages/<pkg>/package.yml`.
 PackageFile = keys_model("PackageFile", (*_UNIT_KEYS, *_PACKAGE_KEYS))
 

@@ -461,7 +461,9 @@ and keeps the arm numbers its history gave them:
   `dependsOn` edge onto another tag, and its own render moves in the same PR. An edge onto a
   shared kind or a per-tag kind such as `<tag>-snapshot` does not count, so a role's first
   secret or first claim is one PR. A tag that becomes flux-owned in
-  the PR is not judged, because its Kustomization is born with its edges. **To split an arm-2
+  the PR is not judged, because its Kustomization is born with its edges. netpol-baseline may
+  gain its edge onto that tag in the same PR, so a new service and the fence that admits it
+  land together. **To split an arm-2
   refusal, land the edge alone first**, then the change.
 - **Arm 3, removals.** A flux-owned object dropped without a `Removes-Object:` trailer, a whole
   tag's objects included (`docs/deploy/flux-deploy-plane.md`, *Retiring a flux-owned service*).

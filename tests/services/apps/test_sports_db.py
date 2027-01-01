@@ -23,7 +23,6 @@ def _doc(kind: str, name: str) -> dict:
 
 
 def test_the_fence_admits_airflow_tasks_notebooks_and_grafana_on_5432_only():
-    # fact: k8s/roles/sports-db/CLAUDE.md#Three callers, one fence
     [rule] = _doc("NetworkPolicy", "sports-db-callers")["spec"]["ingress"]
     own, grafana = rule["from"]
 

@@ -48,7 +48,6 @@ def page_env(ctx: Context) -> list[Manifest]:
 
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
-    root = {"path": "/", "port": port}
     container = {
         "name": "littlelink",
         "image": ctx["littlelink_k8s_image"],
@@ -58,42 +57,20 @@ def deployment(ctx: Context) -> Manifest:
         "env": page_env(ctx),
         # Defensive cover for Node's os.tmpdir under a read-only rootfs.
         "volumeMounts": [{"name": "littlelink-tmp", "mountPath": "/tmp"}],
-        "readinessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": {"path": "/", "port": port}}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["littlelink_k8s_cpu_limit"],
-            mem_limit=ctx["littlelink_k8s_mem_limit"],
-            cpu_request=ctx["littlelink_k8s_cpu_request"],
-            mem_request=ctx["littlelink_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "littlelink", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "littlelink"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "littlelink", "netpol-baseline": "enforced"}
-                },
-                "spec": {
-                    # No runAsUser on purpose: the image's own default user serves this page.
-                    **workload.pod_shell("homelab-best-effort"),
-                    **workload.node_affinity_preference("daniel-server"),
-                    "containers": [container],
-                    "volumes": [{"name": "littlelink-tmp", "emptyDir": {}}],
-                },
-            },
+    return workload.deployment(
+        ctx,
+        "littlelink",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # No runAsUser on purpose: the image's own default user serves this page.
+            **workload.pod_shell("homelab-best-effort"),
+            **workload.node_affinity_preference("daniel-server"),
+            "containers": [container],
+            "volumes": [{"name": "littlelink-tmp", "emptyDir": {}}],
         },
-    }
+    )

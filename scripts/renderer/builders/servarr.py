@@ -1,8 +1,6 @@
 """The shapes the *arr apps share: their Deployment and exportarr sidecar.
 
-sonarr, radarr and lidarr call `deployment`. prowlarr writes its own Deployment, because it
-mounts no media and prefers a node, and takes the sidecar, the direct start, the login env,
-the Allowed Hosts env and the log env from here.
+sonarr, radarr, lidarr and prowlarr call `deployment`.
 """
 
 import copy
@@ -29,39 +27,43 @@ def deployment(
     *,
     rollout_timeout: str,
     config_claim: str,
-    media_claim: str,
     cpu_limit: object,
     mem_limit: object,
     cpu_request: object,
     mem_request: object,
+    media_claim: str | None = None,
+    ids: tuple[int, int] | None = None,
+    prefer_node: str | None = None,
     additional_metrics: bool = False,
     api_key_secret: str | None = None,
     mediacover_dest: str | None = None,
     backups_claim: str | None = None,
 ) -> Manifest:
-    """The Deployment of one library manager: the app, its exportarr sidecar and two claims.
+    """The Deployment of one *arr app: the app, its exportarr sidecar and its claims.
 
     The config claim mounts at `/config` and the shared media tree at `/data`. The app's
     database stores absolute in-container paths, so a media tree mounted anywhere else still
     loads the library and fails every import.
 
-    The root filesystem is read-only, where the LSIO init skips its `PUID` usermod and every
-    `DOCKER_MODS` entry. So the pod runs the role's built image, which bakes the estate's
-    uid and gid into abc.
+    The pod runs the app's own program on the upstream image (`process`), on a read-only
+    root, as the uid that owns the config claim. `fsGroup` names its gid, so the kubelet makes
+    an empty claim writable.
 
     Args:
         ctx: The role's render context. The port is its entry's.
-        app: `sonarr`, `radarr` or `lidarr`. The object's name, both labels, the container,
-            the config volume, the `<APP>__*` env keys, the exportarr subcommand and
-            the built image's name derive from it.
+        app: `sonarr`, `radarr`, `lidarr` or `prowlarr`. The object's name, both labels, the
+            container, the config volume, the `<APP>__*` env keys, the exportarr subcommand,
+            the `<app>_k8s_image` pin and the program's path derive from it.
         rollout_timeout: The role's rollout budget, such as `360s`. It becomes
             `progressDeadlineSeconds`, so the deadline moves with Flux's wait.
         config_claim: The claim that holds the app's database.
-        media_claim: The shared media claim.
         cpu_limit: The app container's CPU limit.
         mem_limit: The app container's memory limit.
         cpu_request: The app container's CPU request.
         mem_request: The app container's memory request.
+        media_claim: The shared media claim, or None for an app that reads no library file.
+        ids: The uid and gid that own the config claim. None takes the estate's.
+        prefer_node: The node the pod prefers.
         additional_metrics: Turn on the sidecar's slow collectors (`exportarr`).
         api_key_secret: The Secret whose `api_key` the app adopts as its own API key through
             `<APP>__AUTH__APIKEY`. A fresh app would otherwise mint a key the SOPS copy does
@@ -74,6 +76,7 @@ def deployment(
             is backed up while the config claim need not be.
     """
     port = ctx["container_item"]["port"]
+    uid, gid = ids or (int(ctx["puid"]), int(ctx["pgid"]))
     prefix = app.upper()
     ping: Manifest = {
         "path": "/ping",
@@ -85,21 +88,19 @@ def deployment(
         key_env = [
             workload.secret_env(f"{prefix}__AUTH__APIKEY", api_key_secret, "api_key")
         ]
+    media_mounts: list[Manifest] = []
+    media_volumes: list[Manifest] = []
+    if media_claim is not None:
+        media_mounts = [{"name": "media", "mountPath": "/data"}]
+        media_volumes = [workload.claim_volume("media", media_claim)]
     mounts = [
         {"name": f"{app}-config", "mountPath": "/config"},
-        {"name": "media", "mountPath": "/data"},
-        {"name": f"{app}-run", "mountPath": "/run"},
+        *media_mounts,
         {"name": f"{app}-tmp", "mountPath": "/tmp"},
     ]
     volumes = [
-        {
-            "name": f"{app}-config",
-            "persistentVolumeClaim": {"claimName": config_claim},
-        },
-        {"name": "media", "persistentVolumeClaim": {"claimName": media_claim}},
-        # Memory because s6 expects a tmpfs at /run; it counts against the memory limit.
-        # kubelet makes it root-owned, which keeps the LSIO init out of its non-root mode.
-        {"name": f"{app}-run", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
+        workload.claim_volume(f"{app}-config", config_claim),
+        *media_volumes,
         {"name": f"{app}-tmp", "emptyDir": {}},
         exportarr_volume(ctx),
     ]
@@ -113,27 +114,16 @@ def deployment(
         )
     if backups_claim is not None:
         mounts.append({"name": f"{app}-backups", "mountPath": "/config/Backups"})
-        volumes.append(
-            {
-                "name": f"{app}-backups",
-                "persistentVolumeClaim": {"claimName": backups_claim},
-            }
-        )
+        volumes.append(workload.claim_volume(f"{app}-backups", backups_claim))
     container = {
         "name": app,
-        "image": workload.built_image(ctx, app),
+        "image": ctx[f"{app}_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{"containerPort": port}],
-        # The s6 privilege-drop set, with KILL so root's s6 can signal abc: without it the pod
-        # runs out its whole grace and is killed with its database open.
-        "securityContext": workload.hardened_security_context(
-            add=["CHOWN", "SETUID", "SETGID", "FOWNER", "DAC_OVERRIDE", "KILL"],
-        ),
+        **process(app, uid, gid),
         "env": [
-            # Still read: the init re-owns /config to abc on every start.
-            *workload.lsio_env(ctx),
-            {"name": "S6_READ_ONLY_ROOT", "value": "1"},
-            # The image points TMPDIR at /run/<app>-temp, on the memory-backed /run. The
+            {"name": "TZ", "value": ctx["tz"]},
+            # The image points TMPDIR at /run/<app>-temp, which only its init makes. The
             # scheduled backup copies the whole database there before zipping it.
             {"name": "TMPDIR", "value": "/tmp"},
             *log_env(ctx),
@@ -144,18 +134,9 @@ def deployment(
         # The database stores absolute in-container paths, so a media tree mounted anywhere
         # but /data still loads the library and fails every import.
         "volumeMounts": mounts,
-        # 6x the slowest boot seen (31 s), so it cannot kill a migration; liveness waits for it.
-        "startupProbe": {"httpGet": ping, "periodSeconds": 10, "failureThreshold": 18},
-        "readinessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": ping,
-            "initialDelaySeconds": 60,
-            "periodSeconds": 30,
-        },
+        # 6x the slowest boot seen (31 s), so it cannot kill a migration. The roles'
+        # ROLLOUT_TIMEOUT counts on it.
+        **workload.probes({"httpGet": ping}, start_seconds=180),
         "resources": workload.container_resources(
             cpu_limit=cpu_limit,
             mem_limit=mem_limit,
@@ -163,37 +144,38 @@ def deployment(
             mem_request=mem_request,
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": app, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
-            # waits for a volume the old pod has not released. Two instances would also
-            # double-run the import jobs.
+    return workload.deployment(
+        ctx,
+        app,
+        # The config claim is ReadWriteOnce, so a rolling update deadlocks: the new pod
+        # waits for a volume the old pod has not released. Two instances would also
+        # double-run the import jobs.
+        {
             **workload.spec_shell("Recreate"),
             "replicas": 1,
             "progressDeadlineSeconds": int(rollout_timeout.removesuffix("s")),
-            "selector": {"matchLabels": {"app": app}},
-            "template": {
-                "metadata": {"labels": {"app": app, "netpol-baseline": "enforced"}},
-                "spec": {
-                    # No fsGroup: the image chowns /config itself, and an fsGroup would make
-                    # the kubelet chown the whole media volume on every mount.
-                    **workload.pod_shell("homelab-standard"),
-                    "containers": [
-                        container,
-                        exportarr(ctx, app, additional_metrics),
-                    ],
-                    "volumes": volumes,
-                },
-            },
         },
-    }
+        {
+            # fsGroup makes an empty config claim writable, which nothing else does.
+            # `pod_shell` writes OnRootMismatch with it, so the kubelet never walks
+            # the media volume, whose root already carries the estate gid.
+            **workload.pod_shell("homelab-standard", fs_group=gid),
+            **(
+                workload.node_affinity_preference(prefer_node)
+                if prefer_node is not None
+                else {}
+            ),
+            "containers": [
+                container,
+                exportarr(ctx, app, additional_metrics),
+            ],
+            "volumes": volumes,
+        },
+    )
 
 
 def process(app: str, uid: int, gid: int) -> Manifest:
-    """The container keys that start `app`'s own program as `uid`, without the image's init.
+    """The container keys that start the *arr `app`'s program as `uid`, without the image's init.
 
     The LSIO init starts as root, re-owns `/config` to its own user and drops to it for the
     app. A process that starts as the uid that already owns `/config` needs none of that.

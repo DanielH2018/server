@@ -65,43 +65,21 @@ own memory ceiling ([below](#the-weekly-upgrade)).
 `/var/log` is on the SD card, as on daniel-pi5. The logs add at most about 0.3 GB a day to the 2 GB
 the card takes, and they survive a power cut.
 
-**HISTORY — Log2Ram kept `/var/log` in RAM until the restart of 2027-01-03.** The Pi had already run 11
-weeks of 2026 without it, and the card's error count stayed 0. The tool and the size limits around it
-caused 14 faults, so do not bring it back to spare the card.
+**HISTORY — Log2Ram kept `/var/log` in RAM until 2026-12-31.** The Pi had already run 11 weeks of 2026
+without it, and the card's error count stayed 0. The tool and the size limits around it caused 14
+faults, so do not bring it back to spare the card.
 
-Until that restart Log2Ram still runs. Its drop-in holds a condition that is false, so no later boot
-starts it, and its stop at the shutdown syncs the logs to the card with the script at
-`/usr/lib/homelab/log2ram`. That script drops `--sparse` from upstream's `rsync` calls, because
-`--sparse` with `--inplace` corrupts rotated `.gz` files. Never restart `log2ram.service` by hand:
-it unmounts `/var/log` under its writers.
+The journal holds up to 200 MB (`60-homelab-pi.conf`). Process accounting and auditd run with their
+packages' own limits. `lastcomm` and `ausearch` read them; see [Security Tools](security-tools.md).
 
-| Log | Cap |
-|---|---|
-| journal | `SystemMaxUse=40M`, `SystemMaxFiles=40`, `SystemMaxFileSize=1M` |
-| process accounting (`pacct`) | `rotate 3` and `size 10M`, about 27 MB at the peak |
-| auditd | `max_log_file = 4`, `num_logs = 3`, 12 MB in all |
+auditd stops logging when a write finds less than 50 MB free, and only a restart resumes it. The unit
+stays `active` the whole time, and no alert reads whether auditd still writes. `PiDiskFull` covers the
+space it needs.
 
-- **pacct rotates by size.** `logrotate.timer` runs hourly so that the check happens.
-- **Every cap is a cap, never a disable.** `lastcomm` and `ausearch` are triage tools in
-  [Security Tools](security-tools.md).
-
-### auditd thresholds
-
-auditd stops logging when a write finds less free space than `admin_space_left`, and only a restart
-resumes it. The unit stays `active` the whole time. The packaged thresholds, 75 and 50 MB, suit a
-disk. On 2026-11-13 the tmpfs had under 50 MB free for 42% of the week, its 30-day low was 13 MB,
-and auditd had logged 74.9 of 283.6 hours.
-
-| Setting | Value | Effect |
-|---|---|---|
-| `space_left` | `10` | Under the 30-day low. |
-| `admin_space_left` | `5` | Must be the smaller number, or auditd refuses to start. |
-| `admin_space_left_action` | `ROTATE` | Drops the oldest log file and keeps logging. |
-
-`disk_full_action` and `disk_error_action` stay `SUSPEND`, so a full tmpfs still stops the log.
-
-No alert reads whether auditd still writes. On a tmpfs that filled, it once stopped unseen; on the
-card, `PiDiskFull` covers the space it needs.
+The switch set the journal's numbering back once, so `journalctl` sorted the running boot before older
+ones and the log forwarder stopped sending journal lines. The archives from before the switch moved to
+`/var/log/journal-2026`; read them with `sudo journalctl -D /var/log/journal-2026`. That directory can
+go from 2027-02-01.
 
 ## Watchdog
 
@@ -149,8 +127,6 @@ reboot restarts what it upgraded. A security update waits up to six days. The dr
 - **To remove the memory ceiling**, set `MemoryHigh=infinity` in that drop-in.
 - The caps make a heavy run longer, and it holds the apt lock for longer. The updater's
   `homelab-reconcile --wait-for-apt` waits behind that lock.
-- The drop-in runs `systemctl reload log2ram.service` first, so a reset during the run keeps the
-  day's logs up to that point.
 
 The Pi also sets `Unattended-Upgrade::MinimalSteps "false"`, so the run installs in one `dpkg` step.
 With the default, unattended-upgrades re-solves the apt cache before each small step, and each solve

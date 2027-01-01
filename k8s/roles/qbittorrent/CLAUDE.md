@@ -10,8 +10,8 @@ modcache and the prefs Job work, and lists the outages behind them.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
-- **Images:** `ghcr.io/danielh2018/qbittorrent` (built here), `lscr.io/linuxserver/wireguard`
-  (`k8s_wireguard_image`)
+- **Images:** `lscr.io/linuxserver/qbittorrent` (`qbittorrent_k8s_image`),
+  `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `qbittorrent.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** `qbittorrent-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
   (media-local)), `qbittorrent-modcache` (no backup (StorageClass longhorn-nobackup))
@@ -86,17 +86,15 @@ the pod's default route.
   digits, which no Flux placeholder can carry as a string. `render_sops_manifests` therefore
   lists `mullvad-account-secret.yaml`, the bundle carries the account as an encrypted file, and
   the `qbittorrent` Kustomization renders `decryption`.
-- **The qbittorrent container's root filesystem is read-only, and the image sets abc's uid.**
-  On a read-only root the LinuxServer init skips the `usermod` that applies `PUID`. The
-  torrents tree on `media-data` is owned by the estate uid with mode 2775 or 2755, so
-  qBittorrent must run as that uid to write a download. `templates/Dockerfile.j2` therefore
-  sets abc's uid and gid from the estate's `puid` and `pgid` at build time.
-  The sidecar's egress gate fences the `PUID` env, which names the same uid. Changing
-  either in the estate takes an image rebuild, which a content-tag change triggers. `/run` is
-  a Memory emptyDir and `/tmp` a disk emptyDir; upstream's init and qBittorrent write nothing
-  else outside `/config` and the torrents mount.
-  `tests/services/apps/test_arr_apps_run_read_only.py` holds both halves. The LSIO base pin
-  lives in the Dockerfile's `FROM`, so a base bump is a Renovate PR on that file.
+- **The qbittorrent container runs `qbittorrent-nox` itself, as the estate uid, on the upstream
+  image.** The image's init does nothing the pod needs. The torrents tree on `media-data` is owned
+  by the estate uid with mode 2775 or 2755, so qBittorrent must run as that uid to write a
+  download. The sidecar's egress gate fences the `PUID` env, which must name the same uid
+  (`tests/services/media/test_qbittorrent_sidecar_resets_the_netns.py`). The pod's `fsGroup` is
+  what makes an empty config claim writable. On such a claim qBittorrent starts from its own
+  defaults and prints a temporary WebUI password in its log. The root filesystem is read-only and
+  `/tmp` is a disk emptyDir. `tests/services/apps/test_arr_apps_run_read_only.py` holds both. The
+  image pin is `qbittorrent_k8s_image` in `defaults/main.yml`.
 - **The wireguard sidecar's root filesystem stays writable**
   (`scripts/renderer/builders/wireguard.py:sidecar`). The base image's `/docker-mods` stage
   finds `/` mounted read-only and skips every `DOCKER_MODS` entry, Mullvad's included, so
@@ -122,9 +120,9 @@ the command in `docs/services/media/qbittorrent-vpn-and-prefs.md`, *The mod cach
 
 ## Throughput settings live on the PVC, not in this role
 
-Of qBittorrent's own settings, the role sets only `WEBUI_PORT` and `TORRENTING_PORT`
-(`k8s/roles/qbittorrent/builder.py:deployment`), beside the LinuxServer user
-env. No throughput setting reaches the container from the role. Connection limits and hashing
+Of qBittorrent's own settings, the role sets only the `--webui-port` and `--torrenting-port`
+arguments (`k8s/roles/qbittorrent/builder.py:deployment`). No throughput setting reaches the
+container from the role. Connection limits and hashing
 threads live in `qBittorrent.conf` on the `qbittorrent-config`
 PVC, so **a WebUI change to any of them is live state no render reproduces and a volume restore
 silently reverts.**

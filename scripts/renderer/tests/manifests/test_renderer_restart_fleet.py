@@ -107,7 +107,6 @@ def _observability_values(edit: bool) -> dict[str, str]:
 
 def test_a_board_rule_or_scrape_config_edit_moves_no_restart_value():
     """Grafana and Prometheus re-read these ConfigMaps in place."""
-    # fact: k8s/roles/observability/CLAUDE.md#One config change, one restart
     before = _observability_values(edit=False)
     after = _observability_values(edit=True)
     assert set(before) == OBSERVABILITY_STAMPED
@@ -128,7 +127,6 @@ def _loki_homelab_values(edited_file: str | None) -> dict[str, str]:
 
 def test_a_log_rule_edit_moves_no_restart_value():
     """The ruler re-reads its rule directory, which only a whole-directory mount refreshes."""
-    # fact: k8s/roles/loki-homelab/CLAUDE.md#A rules edit restarts nothing, and the ruler keeps the old rules when a file does not parse
     assert _loki_homelab_values("rules-configmap.yaml") == _loki_homelab_values(None)
 
     (tag,) = render_placeholders(["loki-homelab"], secret_store.names()).tags

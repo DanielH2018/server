@@ -193,7 +193,7 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=287,
+        min_matches=283,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -326,7 +326,7 @@ ROWS = (
             Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),
             Subject("builder.py", 'doc["spec"]["path"] = "./cluster/x"\n'),
         ),
-        min_matches=149,
+        min_matches=147,
         must_find=frozenset(
             {
                 "k8s/templates/Dockerfile-sports-python.j2",
@@ -382,7 +382,6 @@ _IDS = [row.name for row in ROWS]
 
 @pytest.mark.parametrize("row", ROWS, ids=_IDS)
 def test_census_row_holds_on_the_tree(row: Census):
-    # fact: .claude/skills/homelab-review/SKILL.md#2. Prime from memory FIRST (the signal-booster — do this before dispatching)
     problems = check(row)
     assert not problems, "\n".join(problems)
 

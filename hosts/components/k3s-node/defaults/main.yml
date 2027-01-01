@@ -1,0 +1,73 @@
+---
+
+# Alloy tails this one literal on every node.
+k3s_log_file: /var/log/k3s.log
+
+# The admin kubeconfig is root 0640 and sudo needs a TTY; k3s_readonly_sa_name gives unattended
+# read-only access. An agent has no admin kubeconfig: it names the server's apiserver, not its own
+# proxy on 6444, so kubectl answers while k3s-agent is down.
+k3s_readonly_kubeconfig_server: "https://{{ '127.0.0.1' if inventory_hostname == 'daniel-box' else hosts['daniel-box'].server_ip }}:6443"
+# The file carrying the CA for that endpoint's certificate (kubeconfig or PEM); the kubeconfig
+# oneshot waits for it.
+k3s_readonly_kubeconfig_ca_source: "{{ '/etc/rancher/k3s/k3s.yaml' if inventory_hostname == 'daniel-box' else '/var/lib/rancher/k3s/agent/server-ca.crt' }}"
+
+# The link that carries server_ip, pinned statically so k3s starts while the gateway's DHCP is down;
+# empty removes the pin.
+# Set it only once the gateway keeps server_ip out of its DHCP pool.
+k3s_node_static_link: ""
+
+# Fallback WiFi uplink using SOPS `wifi_ssid`/`wifi_password`; routes at metric 600 behind the
+# pinned link's 100. Empty removes it.
+k3s_node_wifi_link: ""
+
+# Weight 1-10000, only under contention: a starved etcd costs the controller-manager its lease,
+# exiting k3s.
+# 1000 is ten times a sibling's share (default 100); it does not rank system.slice at the root
+# cgroup.
+k3s_cpu_weight: 1000
+
+# kubelet sets kubepods.slice's weight from allocatable CPU: 625 on 16 cores, 313 on 8.
+# Re-derive this when a node gains cores; 1000 sits above both (systemd's default 100 starves etcd).
+k3s_system_slice_cpu_weight: 1000
+
+# The kernel reclaims a cgroup below its memory.low only after every unprotected cgroup. Each value
+# is the plane's peak of anon + kernel memory, rounded up to 0.5 GiB: protection above the working
+# set would shield cache the fleet needs. hosts/daniel-server/vars.yml holds that node's values.
+# MemoryLow picks the reclaim victim. It creates no MemAvailable and does not steer the OOM killer.
+# docs/claude/sessions/claude-code-rc-caps.md has the derivation.
+# DECIDED: MemoryLow on the homelab plane, beside the fleet's own hard limit, so reclaim takes the
+# Claude fleet's pages first. No MemoryMin: a hard floor turns fleet pressure into a global OOM.
+k3s_kubepods_memory_low: 10G
+# Own claim for k3s, else it shares system.slice's protection with the docs-refresh site build in
+# proportion to usage.
+# DECIDED: 2560M stays (operator, 2026-12-25, #12842), though its peak rounds up to 3G, because k3s
+# passes 2560M only briefly and by a small margin. Contradict this with a peak from normal running.
+k3s_memory_low: 2560M
+# system.slice: k3s's 2560M + other units' steady anon + 0.5 GiB kernel. A child's protection never
+# exceeds its parent's.
+k3s_system_slice_memory_low: 3G
+
+# Kubelet's graceful node shutdown, rendered into kubelet.conf.d on each k3s node. Here rather
+# than in component.yml's `defaults:`, because k3s-server and k3s-agent ship that file and a
+# borrowing component reads only this one. Without it every shutdown of a node logs out Longhorn's iSCSI
+# sessions under mounted ext4 filesystems: open-iscsi's stop runs logout-all.sh while the pods
+# still hold the mounts, and the journals abort. kubelet instead stops the workloads first, so their volumes unmount while Longhorn still serves them,
+# then Longhorn, then the system-critical pods.
+#
+# kubelet takes that lock only when logind's delay covers the groups' sum, which the logind
+# drop-in in component.yml's `files:` sets. Without the drop-in the shutdown manager fails at every k3s
+# start. To see that it holds, run `systemd-inhibit --list`, which names a kubelet `shutdown`
+# lock in `delay` mode.
+#
+# Each group opens at its priority and runs to the next one. 1000000000 is the value of
+# Longhorn's `longhorn-critical` PriorityClass, and 2000000000 is Kubernetes'
+# system-cluster-critical; system-node-critical (2000001000) lands in that last group.
+# ENFORCED: hosts/tests/k3s/test_k3s_server_component.py.
+#
+# DECIDED: 90 seconds in total, because the UPS chain cannot give more: an FSD at low runtime (nut
+# `ups.conf.j2`) can leave only four minutes, and a slow stop waits two more after the pods. A
+# group's seconds are its ceiling, because kubelet moves on once the group's pods have stopped.
+k3s_graceful_shutdown:
+  - {priority: 0, seconds: 45}
+  - {priority: 1000000000, seconds: 30}
+  - {priority: 2000000000, seconds: 15}

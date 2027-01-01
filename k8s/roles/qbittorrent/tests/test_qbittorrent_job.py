@@ -144,7 +144,6 @@ def test_traffic_leaving_in_the_clear_fails_the_job(webui, cache, capsys):
 
 
 def test_no_external_address_within_the_wait_fails_the_tunnel_check(webui):
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     webui.external = ""
     ui = qbittorrent_job.WebUI(webui.url)
     ui.login("admin", "hunter2")
@@ -173,7 +172,6 @@ def test_a_modcache_with_no_tarball_fails_the_job(webui, tmp_path, capsys):
 
 
 def test_a_modcache_lock_beside_a_tarball_warns_and_passes(cache):
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The modcache, and the lock file it can leave behind
     (cache / "wireguard-mullvad.lock").write_text("")
     lines = qbittorrent_job.modcache(str(cache))
     assert lines[1].startswith(
@@ -190,7 +188,6 @@ def test_a_rejected_login_fails_the_job_after_one_attempt(webui, cache, capsys):
 
 def test_a_second_apply_writes_nothing(webui, capsys):
     """The `homelab/rerun-safe` test: a second run of the mutation Job writes no preference."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     webui.prefs |= {"connection_speed": 30, "preallocate_all": False}
     env = _env(webui, job="apply-prefs")
     assert qbittorrent_job.main([], env) == 0
@@ -234,7 +231,6 @@ def test_qbittorrents_fence_admits_both_job_pods_on_the_webui_port(
     flipped, flipped_tag
 ):
     """The caller census: each Job dials the WebUI, which the role-owned fence guards."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (policy,) = [
         doc
         for doc in manifest_docs(flipped_tag.files)
@@ -257,7 +253,6 @@ def test_the_verify_job_mounts_the_claim_the_sidecar_caches_the_mod_on(
     flipped, flipped_tag
 ):
     """The Job reads the cache where the sidecar writes it, so a tarball there is on the volume."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#The Flux Jobs of `builder.py:verify`
     (deployment,) = [
         doc for doc in manifest_docs(flipped_tag.files) if doc["kind"] == "Deployment"
     ]
@@ -319,7 +314,6 @@ def _add_a_field_to_the_key_secret(role) -> None:
 )
 def test_a_change_that_rolls_the_pod_renames_both_jobs(edit, tmp_path):
     """Each rolls qbittorrent through `checksum/restart` and leaves the Deployment's text alone."""
-    # fact: k8s/roles/qbittorrent/CLAUDE.md#Throughput settings live on the PVC, not in this role
     before = _verify_docs_of_a_copy(tmp_path / "a")
     after = _verify_docs_of_a_copy(tmp_path / "b", edit)
     assert len(_roll_digests(before)) == 1

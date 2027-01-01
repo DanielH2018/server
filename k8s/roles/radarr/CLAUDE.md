@@ -8,7 +8,7 @@ when both paths share one mount.
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
 - **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
-- **Images:** `ghcr.io/danielh2018/radarr` (built here), `alpine` (`k8s_alpine_image`),
+- **Images:** `lscr.io/linuxserver/radarr` (`radarr_k8s_image`), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
 - **Route:** `radarr.<domain>` · `radarr.local.<domain>`, Authelia one_factor
 - **Claims:** `radarr-config` (weekly -> B2 (default target)), `media-data` (not Longhorn
@@ -20,9 +20,9 @@ when both paths share one mount.
 - **Port:** 7878
 - **Persists:** `radarr-config` PVC (`longhorn`, ~30Mi) — `radarr.db` holds the library and
   absolute root-folder paths. Also mounts `media-data` (`radarr_k8s_media_claim`), shared RWX.
-- **The root filesystem is read-only, and the image built from `templates/Dockerfile.j2` sets
-  abc's uid** to the estate's, so radarr can import into the estate-owned movie folders.
-  `k8s/roles/sonarr/CLAUDE.md` has the detail, since the Deployment shape is shared.
+- **The pod starts Radarr directly as the estate's uid, on a read-only root**, so it can import
+  into the estate-owned movie folders. `k8s/roles/sonarr/CLAUDE.md` has the detail, since the
+  Deployment shape is shared.
 - Flux applies this tag only after the authelia, media-volume and traefik Kustomizations are
   Ready. The Deployment is `Recreate`, so a change that rolls it takes the service down briefly.
 - **The `radarr-snapshot` Job snapshots `radarr-config` before each revision applies**.
@@ -32,8 +32,8 @@ when both paths share one mount.
   because the failed image may already have migrated the database. Nothing reverts the claim
   on its own: the operator follows the revert runbook in `docs/recovery/drills/volume-snapshot-drills.md`.
   `k8s_autodeploy: true` still lets Renovate automerge the image bump, which is safe for the
-  same reason: a bad swap can be reverted to the snapshot. The bump is the Dockerfile's `FROM`
-  line, and `renovate.json` has a `dockerfile`-manager rule for radarr that automerges it.
+  same reason: a bad swap can be reverted to the snapshot. The bump is
+  `radarr_k8s_image` in `defaults/main.yml`.
 - **`media-data` is neither snapshotted nor reverted.** A revert of the config volume can desync import/rename history from files left in place, recoverable by a library
   rescan.
 - **Its snapshot and rollout.** The `radarr-snapshot` Job takes the pre-apply snapshot, and
@@ -59,6 +59,5 @@ when both paths share one mount.
 ## Editing
 
 - Manifest: `k8s/roles/radarr/builder.py`. Its Deployment is one call to
-  `scripts/renderer/builders/servarr.py:deployment`, which sonarr and lidarr call too.
-  Change the body there; change an argument here. `servarr.py`'s docstring says why
-  prowlarr is not a caller.
+  `scripts/renderer/builders/servarr.py:deployment`, which sonarr, lidarr and prowlarr call
+  too. Change the body there; change an argument here.

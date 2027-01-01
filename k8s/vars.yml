@@ -77,7 +77,6 @@ k8s_wireguard_location: us-qas
 # :6060.
 crowdsec_k8s_sidecar_agents:
   traefik: k8s-traefik-agent
-  authelia: k8s-authelia-agent
 crowdsec_k8s_lapi_port: 8080
 crowdsec_k8s_appsec_port: 7422
 zigbee_pan_id: 6754
@@ -137,13 +136,14 @@ k8s_rollout_stabilise_seconds: 60
 # means N simultaneous Longhorn detach/attach cycles; widen only against a measured run.
 k8s_rollout_batch_width: 5
 
-# Global: traefik must list it as a watched namespace, or its IngressRoutes are silently ignored.
+# Traefik watches `k8s_namespace` alone, so a route written here answers 404. A route to one of
+# its Services lives in `k8s_namespace` and dials an alias.
 k8s_observability_namespace: observability
 # The uid of Grafana's `loki-homelab` datasource, which holds pod logs. It must equal the uid in
 # observability's grafana-datasources.yaml.j2: a wrong one shows nothing, with no error
 # (tests/deploy/test_deploy_annotations.py).
 k8s_loki_homelab_uid: bf4q19tuivta8e
-# Fixed by the upstream manifest; traefik must list it among watched namespaces.
+# Fixed by the upstream manifest.
 k8s_longhorn_namespace: longhorn-system
 # Infrastructure APIs opt out per route with `public_route: false` on their entry.
 k8s_public_route: true

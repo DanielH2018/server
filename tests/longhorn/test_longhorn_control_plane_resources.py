@@ -50,7 +50,6 @@ def _upstream(target: tuple) -> dict:
 
 
 def test_the_manager_daemonset_rolls_one_pod_at_a_time():
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     # The manager pods serve the admission webhook; upstream's `maxUnavailable: 100%` replaces both
     # at once, failing claim dry runs. One pod down at a time keeps the other serving.
     patches = [d for path in sorted(PATCHES.glob("*.y*ml")) for d in _docs(path)]
@@ -81,7 +80,6 @@ def _request(key: str) -> dict:
 
 
 def test_the_csi_setting_requests_the_defaults_values_for_every_csi_component():
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     # Exact equality: longhorn-manager compares each entry with the live `resources`, so an extra
     # `limits: {}` rolls the object every tick.
     sidecar = _request("k3s_longhorn_csi_sidecar_memory_request")
@@ -108,7 +106,6 @@ def _env(workload: dict, container: str) -> dict:
 
 
 def test_the_driver_deployer_patch_sets_every_csi_sidecar_replica_count():
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     (doc,) = _docs(PATCHES / "longhorn-driver-deployer.yaml")
     names = {
         f"CSI_{sidecar}_REPLICA_COUNT"
@@ -156,7 +153,6 @@ BOUNDED = {"requests": {"cpu", "memory"}, "limits": {"cpu", "memory"}}
 def test_each_patched_container_sets_what_upstream_leaves_empty(
     patch: str, container: str, shape: dict
 ) -> None:
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     (doc,) = _docs(PATCHES / f"{patch}.yaml")
     # Upstream's own value: a refresh that sets one fails here, since the two would merge.
     assert _resources(_upstream(_target_of(doc)), container) is None
@@ -165,7 +161,6 @@ def test_each_patched_container_sets_what_upstream_leaves_empty(
 
 
 def test_the_global_manager_patch_runs_fewer_replicas_than_upstream():
-    # fact: k8s/roles/longhorn/CLAUDE.md#The patches hold the values; a class with a secret parameter needs two patches removed first
     (doc,) = _docs(PATCHES / "longhorn-global-manager.yaml")
     upstream = _upstream(_target_of(doc))["spec"]["replicas"]
     assert upstream == 3

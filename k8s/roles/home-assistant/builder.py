@@ -1,7 +1,7 @@
 """home-assistant's manifests: its config trees, its Secret, its Deployment and its routes."""
 
 from renderer.builders import edge, workload
-from renderer.builders.payload import payload, role_file
+from renderer.builders.payload import opaque_secret, payload, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.service_tier import tier_priority_class
 
@@ -34,7 +34,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "configmap.yaml": configmaps(ctx),
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, rate_limit="rate-limit-tft-assistant"
+            ctx, rate_limit="rate-limit-many-files"
         ),
         "secret.yaml": [secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],
@@ -60,16 +60,11 @@ def configmaps(ctx: Context) -> list[Manifest]:
 
 
 def secret(ctx: Context) -> Manifest:
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {
-            "name": "home-assistant-secrets",
-            "namespace": ctx["k8s_namespace"],
-        },
-        "type": "Opaque",
-        "stringData": {"secrets.yaml": payload(ctx, "config/secrets.yaml.j2")},
-    }
+    return opaque_secret(
+        ctx,
+        "home-assistant-secrets",
+        {"secrets.yaml": payload(ctx, "config/secrets.yaml.j2")},
+    )
 
 
 def _install_script() -> str:
@@ -176,63 +171,48 @@ def deployment(ctx: Context) -> Manifest:
             "periodSeconds": 30,
             "timeoutSeconds": 5,
         },
+        # The working set peaks near 1.2 GiB, so 2Gi leaves room for recorder growth. Don't trim
+        # the recorder further to buy headroom; purge_keep_days is already 7.
         "resources": workload.container_resources(
-            cpu_limit=ctx["home_assistant_k8s_cpu_limit"],
-            mem_limit=ctx["home_assistant_k8s_mem_limit"],
-            cpu_request=ctx["home_assistant_k8s_cpu_request"],
-            mem_request=ctx["home_assistant_k8s_mem_request"],
+            cpu_limit="1", mem_limit="2Gi", cpu_request="100m", mem_request="640Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "home-assistant", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # Recreate is load-bearing: the claim is RWO, and two HAs on one MQTT broker
-            # and recorder must never coexist.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "home-assistant"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "home-assistant", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "home-assistant",
+        # Recreate is load-bearing: the claim is RWO, and two HAs on one MQTT broker
+        # and recorder must never coexist.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            # DECIDED: every Deployment of a home-critical entry is pinned to
+            # k8s_primary_node, because Traefik and pihole run there for their MetalLB
+            # VIPs, so the house already stops working when that node goes down.
+            "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
+            **workload.pod_shell(
+                tier_priority_class(ctx["services"], "home-assistant")
+            ),
+            "initContainers": [config_install],
+            "containers": [container],
+            "volumes": [
+                *(
+                    {"name": f"{name}-files", "configMap": {"name": name}}
+                    for name, _, _, _ in TREES
+                ),
+                {
+                    "name": "home-assistant-config-secrets",
+                    "secret": {"secretName": "home-assistant-secrets"},
                 },
-                "spec": {
-                    # DECIDED: every Deployment of a home-critical entry is pinned to
-                    # k8s_primary_node, because Traefik and pihole run there for their MetalLB
-                    # VIPs, so the house already stops working when that node goes down.
-                    "nodeSelector": {"kubernetes.io/hostname": ctx["k8s_primary_node"]},
-                    **workload.pod_shell(
-                        tier_priority_class(ctx["services"], "home-assistant")
-                    ),
-                    "initContainers": [config_install],
-                    "containers": [container],
-                    "volumes": [
-                        *(
-                            {"name": f"{name}-files", "configMap": {"name": name}}
-                            for name, _, _, _ in TREES
-                        ),
-                        {
-                            "name": "home-assistant-config-secrets",
-                            "secret": {"secretName": "home-assistant-secrets"},
-                        },
-                        {
-                            "name": "home-assistant-config",
-                            "persistentVolumeClaim": {
-                                "claimName": ctx["home_assistant_k8s_claim"]
-                            },
-                        },
-                        {"name": "home-assistant-cache", "emptyDir": {}},
-                        # Memory because s6 expects a tmpfs at /run; it counts against the
-                        # memory limit. kubelet makes it root-owned, which keeps the LSIO init
-                        # out of its non-root mode.
-                        {
-                            "name": RUN,
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        {"name": TMP, "emptyDir": {}},
-                    ],
+                workload.claim_volume("home-assistant-config"),
+                {"name": "home-assistant-cache", "emptyDir": {}},
+                # Memory because s6 expects a tmpfs at /run; it counts against the
+                # memory limit. kubelet makes it root-owned, which keeps the LSIO init
+                # out of its non-root mode.
+                {
+                    "name": RUN,
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-            },
+                {"name": TMP, "emptyDir": {}},
+            ],
         },
-    }
+        labels={"netpol-baseline": "enforced"},
+    )

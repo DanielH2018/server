@@ -119,7 +119,6 @@ def _records(tmp_path) -> Path:
 def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path),
         "4242",
@@ -150,7 +149,6 @@ def test_a_batch_its_pr_and_its_landing_are_one_row_in_the_landing_stage_is_clea
 def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
     make_app,
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     body = make_app(board_fails=(1, "manifest locked")).change_view.changes()
     assert "manifest locked" in body["batches_unavailable"]
     (row,) = body["changes"]
@@ -164,7 +162,6 @@ def test_a_failed_batch_read_is_named_and_leaves_the_pr_row_is_flagged(
 def test_an_ended_landing_names_the_next_action_its_record_gives_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path), "4242", "daniel-server", [(State.TESTING, NOW - 400)]
     ).end(
@@ -178,14 +175,12 @@ def test_an_ended_landing_names_the_next_action_its_record_gives_is_clean(
         "operator",
         NEXT_LABELS[Next.OPERATOR],
     )
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     assert (row["tone"], row["needs_action"]) == ("warn", True)
 
 
 def test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_flagged(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _landing(
         _records(tmp_path), "4242", "daniel-box", [(State.TESTING, NOW - 400)]
     ).end(Verdict.PR_CI_RED)
@@ -196,7 +191,6 @@ def test_a_record_that_names_no_next_action_is_ruled_by_its_verdicts_tone_is_fla
 def test_a_landing_that_died_after_its_merge_waits_on_a_rerun_is_flagged(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     for pr, state, t_merged in (("78", State.MERGED, 1.0), ("79", State.TESTING, None)):
         died = Ledger(pr=pr, t_start=0.0, t_merged=t_merged)
         _landing(_records(tmp_path), pr, "daniel-box", [(state, NOW - 400)]).end(
@@ -280,8 +274,6 @@ UNHEALTHY = Ending("", ("sonarr", "radarr"), Next.FIX_AND_RERUN)
 def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _ended(tmp_path, "70", Verdict.PR_CI_RED, Ending("", (), Next.FIX_AND_RERUN))
     _ended(tmp_path, "71", Verdict.DEPLOY_FAILED, HELD)
     _ended(tmp_path, "73", Verdict.DEFERRED, TIMED_OUT)
@@ -297,7 +289,6 @@ def test_a_closed_pr_and_a_merged_one_prod_holds_need_nothing_is_clean(
 def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagged(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     github = {"70": "CLOSED"}
     app = _left_app(make_app, github, unpromoted_s=0)
     app.land_status._cache_s = 0
@@ -331,7 +322,6 @@ def test_a_reopened_pr_is_asked_about_again_once_a_newer_landing_fails_is_flagge
 def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_its_merge_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     entered = [(State.MERGED, NOW - 600), (State.MASTER_CI, NOW - 400)]
     _landing(_records(tmp_path), "74", "daniel-box", entered).end(
         Verdict.CI_RED, Ending("", ("sonarr",), Next.WAIT_LANDING_CLEAR)
@@ -344,8 +334,6 @@ def test_a_merged_ci_red_pr_clears_once_prod_holds_a_green_commit_pushed_after_i
 def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_is_flagged(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
     _ended(
         tmp_path, "75", Verdict.SETTLED, Ending("", ("sonarr",), Next.DONE), NOW - 100
@@ -358,7 +346,6 @@ def test_a_merged_pr_that_came_up_unhealthy_keeps_its_flag_though_prod_holds_it_
 def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     _ended(tmp_path, "72", Verdict.UNHEALTHY, UNHEALTHY)
     settled = Ending("", ("radarr", "sonarr", "lidarr"), Next.DONE)
     _ended(tmp_path, "75", Verdict.SETTLED, settled, NOW - 100)
@@ -370,7 +357,6 @@ def test_a_merged_unhealthy_pr_clears_once_a_later_landing_of_its_tags_settles_i
 def test_an_unhealthy_pr_clears_once_a_later_landing_settles_the_tag_that_failed_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Needs attention
     radarr_down = replace(UNHEALTHY, failed=("radarr",))
     _ended(tmp_path, "72", Verdict.UNHEALTHY, radarr_down)
     settled = Ending("", ("radarr",), Next.DONE)
@@ -383,7 +369,6 @@ def test_an_unhealthy_pr_clears_once_a_later_landing_settles_the_tag_that_failed
 def test_a_landed_change_the_pr_list_dropped_gets_its_title_and_needs_nothing_is_clean(
     tmp_path, make_app
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     _landing(
         _records(tmp_path), "77", "daniel-server", [(State.GRADING, NOW - 400)]
     ).end("settled")

@@ -21,7 +21,6 @@ def _pihole_deployments() -> dict[str, dict]:
 
 
 def test_two_instances_are_rendered():
-    # fact: k8s/roles/pihole/CLAUDE.md#pihole — LAN DNS resolver, running two instances
     assert set(_pihole_deployments()) == INSTANCES
 
 
@@ -30,7 +29,6 @@ def test_both_instances_are_selected_by_the_dns_service():
 
     The web Service also pins to `instance: pihole`, so it does not select pihole-2.
     """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#Both instances, and why that is the whole point
     dns_selector = next(
         doc["spec"]["selector"]
         for _role, _tpl, doc in rendered_role_docs("pihole")
@@ -47,7 +45,6 @@ def test_instances_do_not_share_a_volume():
     """Assert the claim each instance mounts, not just that the two differ — swapping the
     claim names (moving pihole onto pihole-etc-2) would also pass a uniqueness-only check
     and put the live instance on a blank volume."""
-    # fact: k8s/roles/pihole/CLAUDE.md#At a glance
     claim_by_instance = {}
     for name, dep in _pihole_deployments().items():
         for vol in dep["spec"]["template"]["spec"].get("volumes", []):

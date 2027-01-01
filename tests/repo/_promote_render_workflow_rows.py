@@ -55,7 +55,8 @@ PROMOTE_RENDER_ROWS = (
             reason=(
                 "`contexts` hands the bundle on when a signed bundle records every image, and "
                 "`render` does after `images` otherwise. Both run the render-bundle action, so "
-                "both run its checks. `publish` accepts a skipped `render` only on `contexts`' "
+                "both run its checks. `promote` starts beside `publish`, on the same clause, and "
+                "`decide` waits for that job. `publish` accepts a skipped `render` only on `contexts`' "
                 "own word: without that clause it would push nothing or run on a failed render. "
                 "`contexts` reads the known digests from the newest bundle cosign verifies, and "
                 "`render` takes the map `images` settled."
@@ -66,6 +67,15 @@ PROMOTE_RENDER_ROWS = (
                 a_publish_job_that_does_not_need_render=lambda wf: wf["jobs"][
                     "publish"
                 ].update(needs="contexts"),
+                a_promote_that_starts_before_an_image_build_ends=lambda wf: wf["jobs"][
+                    "promote"
+                ].update(needs="contexts"),
+                a_promote_that_runs_whatever_render_did=remove_from(
+                    "promote", "needs.render.result == 'success'"
+                ),
+                a_decide_that_waits_for_no_publish=lambda wf: step_by(
+                    wf, "promote", id="decide"
+                ).update(run="promote.py decide"),
                 a_publish_that_runs_whatever_render_did=remove_from(
                     "publish", "needs.render.result == 'success'"
                 ),

@@ -23,7 +23,6 @@ def _config() -> dict:
 
 
 def test_every_repository_keeps_the_held_tags_and_the_four_newest_versions():
-    # fact: k8s/roles/zot/CLAUDE.md#Notable
     (policy,) = _config()["storage"]["retention"]["policies"]
     assert policy["repositories"] == ["**"]
     newest = {"mostRecentlyPushedCount": 4}
@@ -34,7 +33,6 @@ def test_every_repository_keeps_the_held_tags_and_the_four_newest_versions():
 
 
 def test_anyone_may_read_and_only_the_writer_may_write():
-    # fact: k8s/roles/zot/CLAUDE.md#Notable
     http = _config()["http"]
     (rule,) = http["accessControl"]["repositories"].values()
     assert rule["anonymousPolicy"] == ["read"]
@@ -51,7 +49,6 @@ def _tagger_env(cronjob: dict) -> dict[str, str]:
 
 
 def test_a_new_pin_outlives_its_wait_for_a_keep_tag_when_every_image_changes_at_once():
-    # fact: docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md#Consequences
     docs = [doc for _, _, doc in rendered_docs()]
     (cronjob,) = [
         d

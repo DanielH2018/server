@@ -2,7 +2,7 @@
 # over the node's addresses when the cable drops. CLAUDE.md beside this file has the mechanism.
 #
 # `k3s_node_wifi_standby_address` in the host's vars.yml is the switch, and the default "" ships
-# nothing. The same variable changes the wifi netplan file (k3s-server and k3s-agent) and limits
+# nothing. The same variable changes the wifi netplan file (k3s-node) and limits
 # MetalLB to the primary node's wired link (k8s/roles/metallb/builder.py).
 #
 # To turn it off, empty the variable and restart the host. Dropping the sysctl file does not reset

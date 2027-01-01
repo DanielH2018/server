@@ -120,5 +120,5 @@ repo-root `CLAUDE.md` for shared conventions.
 ## Editing
 
 - Manifests: `builder.py`. The Service and the IngressRoute come from `scripts/renderer/builders/edge.py:default_service` and `scripts/renderer/builders/edge.py:default_ingressroutes`, off the containers_list entry.
-- Image pin, Renovate stance, resources, uid and the claim: `defaults/main.yml`.
+- Image pin, Renovate stance, uid and the claim: `defaults/main.yml`.
 - Read its alert: `uv run python scripts/diagnostics/probe.py monitors` lists it while it fires.

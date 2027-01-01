@@ -46,8 +46,8 @@ scrapes it through observability's `blackbox-ingress` job, one target per routed
 ## Editing
 
 - Modules: `files/blackbox.yml`, carried by `k8s/roles/blackbox-exporter/builder.py:configmap` with the domain placeholder
-  in the `dns_a_homepage` query name replaced by the LAN domain, so an
-  edit, a comment included, moves the restart checksum and rolls the pod. Check one with
+  in the `dns_a_homepage` query name replaced by the LAN domain. A change to a setting moves the
+  restart checksum and rolls the pod; a comment edit does not. Check one with
   `blackbox_exporter --config.check --config.file=files/blackbox.yml`.
 - Manifests: `k8s/roles/blackbox-exporter/builder.py`. The Service renders from `scripts/renderer/builders/edge.py:default_service`, off the containers_list entry. No IngressRoute: callers reach it in-cluster by Service name.
-- Image pin, automerge stance, resources and uid: `defaults/main.yml`.
+- Image pin, automerge stance and uid: `defaults/main.yml`.

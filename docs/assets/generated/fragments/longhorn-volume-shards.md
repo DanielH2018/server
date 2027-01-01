@@ -31,8 +31,7 @@
 | `code-server-config` | None | — | — |
 | `lidarr-config` | None | — | — |
 | `slskd-config` | None | — | — |
-| `vault-mcp-vault` | None | — | — |
-| `vault-mcp-db` | None | — | — |
+| `vault-mcp-data` | None | — | — |
 | `sports-db-data-19` | None | — | — |
 | `alertmanager-data` | None | — | — |
 | `authelia-redis-data` | None | — | — |

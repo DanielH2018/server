@@ -5,8 +5,7 @@ does not resolve, an ambiguous marker), a retired lock a stale branch brought ba
 shape the section parser reads as something the author did not mean (two sections under one
 heading text, a fence with no closing marker), or prose naming a host the inventory no longer
 holds. A warning is a habit the spec asks writers to
-drop but a machine cannot judge (a number that may or may not be a count, a test with no
-backref). ``fact_status.py lint`` exits non-zero on errors only.
+drop but a machine cannot judge (a number that may or may not be a count). ``fact_status.py lint`` exits non-zero on errors only.
 """
 
 import re
@@ -18,7 +17,7 @@ from pathlib import Path
 from lib.inventory_lists import host_names
 from lib.git import git
 
-from .atoms import Ambiguous, backrefs, hash_atom
+from .atoms import Ambiguous, hash_atom
 from .citations import (
     GENERATED_BLOCK,
     HISTORY_MARKER,
@@ -40,7 +39,6 @@ RULES = frozenset(
         "dir-without-slash",
         "unresolved-atom",
         "ambiguous-marker",
-        "one-way-test",
         "date-as-verification",
         "duplicate-heading",
         "unbalanced-fence",
@@ -50,7 +48,7 @@ RULES = frozenset(
         "vanished-identifier",
     }
 )
-WARN_RULES = frozenset({"one-way-test", "version-as-fact"})
+WARN_RULES = frozenset({"version-as-fact"})
 
 _FENCE_MARK = re.compile(r"```")
 
@@ -199,14 +197,6 @@ def lint_sections(
                             sec.key,
                             "renovate-pin",
                             f"`{c.raw}` is a value Renovate bumps; cite `{c.path}` and name the key in prose",
-                        )
-                    )
-                elif c.form == "test" and sec.key not in backrefs(c, repo):
-                    out.append(
-                        _f(
-                            sec.key,
-                            "one-way-test",
-                            f"`{c.raw}` carries no `# fact: {sec.key}`",
                         )
                     )
             for m in _DATE_CLAIM.finditer(sec.body):
