@@ -994,11 +994,6 @@ workflow export, and the Airflow warehouse, the only copy of the daily
 history its sources have dropped. The [Daily Backups to R2, Weekly to B2](../adr/0007-backup-tiering-r2-daily-b2-weekly.md) record lists each addition. These volumes are in R2 only, so a B2 account failure (cap,
 billing, key revocation) does not take them with it.
 
-The leftover volume of the retired Vaultwarden app is on no tier list. The
-`longhorn-reconcile` job keeps an unlisted claim's group and target, so the volume stays in the
-daily job and on R2 until the operator deletes its claim
-([Retiring a flux-owned service](../deploy/flux-deploy-plane.md#retiring-a-flux-owned-service)).
-
 To list what is actually routed where, rather than trusting this table:
 
 ```bash

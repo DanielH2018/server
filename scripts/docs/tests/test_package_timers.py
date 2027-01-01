@@ -5,7 +5,6 @@ Run: uv run pytest scripts/docs/tests/test_package_timers.py
 
 from types import SimpleNamespace
 
-
 from docs.catalog_lib import package_timers as p
 
 UNITS = "/usr/lib/systemd/system"
