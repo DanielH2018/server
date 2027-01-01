@@ -26,7 +26,10 @@ def test_the_summary_is_posted_whole_or_marked_as_cut(summary):
     result = json.dumps({"type": "result", "result": summary})
     outcome = al.parse_run(result, 0, False)
     _, *quoted = al.render_digest(
-        outcome, {"server": al.delta([], [], {})}, "host", "/log"
+        outcome,
+        {"server": al.Delta(resolved=(1,), remaining=(), opened=())},
+        "host",
+        "/log",
     )
 
     assert len(quoted) <= 3

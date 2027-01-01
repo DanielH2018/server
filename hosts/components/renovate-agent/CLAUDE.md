@@ -3,7 +3,8 @@
 A daily systemd timer that spends one headless Claude Code session
 (`claude -p "/renovate-prs"`) on the open Renovate PRs of this repo and of
 `DanielH2018/dotfiles`, then posts a Discord digest that names each PR as `server#N` or
-`dotfiles#N`. Its digest is the only report of what is open and what needs manual work.
+`dotfiles#N`. A clean run that moved no PR posts nothing. Its digest is the only report of what
+needs manual work.
 `homelab-daniel-box` ships it. The session can neither push nor merge: it nominates a PR, and a
 lander lands it.
 
@@ -113,7 +114,7 @@ the caps or the schedule cannot quietly widen it.
   (`hosts/tests/repo_crons/test_renovate_agent_unit.py::test_an_inventory_value_moves_no_cap`).
   `docs/repo/renovate/renovate-agent-bounds-and-digest.md` has why each is the var it is and why the budget
   must never be the one that binds.
-- **Required evidence:** a Discord digest whose headline is the before/after PR delta, and which
+- **Required evidence:** for a run that moved a PR or met a problem, a Discord digest whose headline is the before/after PR delta, and which
   names each PR the runner retried with how the retry ended, plus the
   `renovate-agent.prom` verdict, written only on exit 0 to node_exporter's textfile directory
   from a root-run `ExecStartPost`: the agent's own user has no write there and must

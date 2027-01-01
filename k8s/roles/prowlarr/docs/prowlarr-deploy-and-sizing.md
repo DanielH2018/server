@@ -33,7 +33,7 @@ one failure can produce 429s for hours with no new line in its log.
 - **A larger CPU or memory limit does not shorten a slow solve.** At the timeouts on 2026-12-11,
   peak CPU was 0.0002 cores of a 2-core limit, and memory peaked at 1.57 GiB of 2048Mi.
 
-When every indexer is down for an hour, `ArrHealthFailing` pages.
+When every indexer is down for a day, `ArrHealthFailing` pages.
 
 ## How the role deploys
 

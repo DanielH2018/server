@@ -434,6 +434,18 @@ def test_workload_log_errors_judges_its_three_kinds_of_container_apart():
     assert 'container="soularr"' in soularr and soularr.endswith("> 60")
 
 
+def test_host_log_errors_leaves_out_a_kill_at_a_cgroups_own_limit():
+    expr = _loki_rule_exprs()["homelab-logs.yaml HostLogErrors"]
+    [left_out] = re.findall(r'!= "([^"]+)"', expr)
+    [pattern] = re.findall(r"\|~ `([^`]+)`", expr)
+    cgroup, host = (
+        f"{start}: Killed process 4242 (node)"
+        for start in ("Memory cgroup out of memory", "Out of memory")
+    )
+    assert re.search(pattern, cgroup) and left_out in cgroup
+    assert re.search(pattern, host) and left_out not in host
+
+
 def test_a_loki_rule_on_an_undeclared_container_is_flagged():
     expr = 'count_over_time({container="uptime-kuma2"} |= "x" [3h])'
     assert _undeclared_containers({"r": expr}) == {

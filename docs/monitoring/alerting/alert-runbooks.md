@@ -45,7 +45,7 @@ the warning and `escalated_service` its service.
 - Fix the warning itself: the Karma link in the notification lists it with its own
   description and runbook. This alert resolves when the warning does.
 - A warning that holds by design takes the rule label `escalate: "false"`, which stops the
-  escalation. Its rule then repeats daily instead of every 6 hours.
+  escalation.
 - To silence one escalation, match `escalated_from` in the silence.
 
 Seven warnings from the log store reach this alert too: `LokiSecurityLogSilent`,
@@ -807,8 +807,8 @@ The retention sweep failed, so the files it prunes stay on disk until a run succ
 
 ### `OtelSweepWatchFailed`
 
-The daily telemetry check exited non-zero on daniel-box. Exit 1 means it has a finding, listed
-under `FINDINGS:` in the journal. Any other exit means the run itself failed.
+The daily telemetry check exited non-zero on daniel-box, and it had also failed 25 hours earlier.
+Exit 1 means it has a finding, listed under `FINDINGS:` in the journal. Any other exit means the run itself failed.
 
 - Run `journalctl --user -u otel-sweep-watch.service` as the user in the `check` label. Each
   finding names its cause.
@@ -821,8 +821,8 @@ under `FINDINGS:` in the journal. Any other exit means the run itself failed.
 
 ### `OtelSavingsRollupFailed`
 
-The day's telemetry savings rollup was not appended on daniel-box. The next successful run
-fills every missed day that Loki still holds, so the alert needs no hand repair of the data.
+The telemetry savings rollup was not appended on daniel-box, today or the day before. The next
+successful run fills every missed day that Loki still holds, so the alert needs no hand repair of the data.
 
 - Run `journalctl --user -u otel-savings-rollup.service` as the user in the `check` label.
 - To clear the alert before the next night's run, fix the cause, then run

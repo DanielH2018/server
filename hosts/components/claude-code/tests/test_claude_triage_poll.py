@@ -269,17 +269,15 @@ def test_armed_mode_starts_a_run_and_shadow_mode_only_logs_it(tmp_path, mode) ->
 
 
 @pytest.mark.parametrize("gate", ["hold", "muted"])
-def test_a_firing_hold_alert_or_the_reboot_window_starts_no_run(tmp_path, gate) -> None:
+def test_a_deploy_hold_or_the_reboot_window_starts_no_run(tmp_path, gate) -> None:
     config = write_config(tmp_path)
     alerts = falls("Memory")
-    if gate == "hold":
-        alerts += falls("DeployHoldActive")
-    else:
+    if gate == "muted":
         window = REBOOT | {"REBOOT_WEEKDAY": "4", "REBOOT_HOUR": "18"}  # T0's own
         with open(config, "a") as f:
             f.writelines(f"{key}={value}\n" for key, value in window.items())
     started = []
-    read = reads([], alerts)
+    read = reads([], alerts, hold=gate == "hold")
     assert poll_once(config, read, started) == 0  # the baseline
     assert poll_once(config, read, started) == 0
     assert started == []

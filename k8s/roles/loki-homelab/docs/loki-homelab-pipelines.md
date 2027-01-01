@@ -101,7 +101,7 @@ read them:
 
 | Alert | What fires it |
 |---|---|
-| `HostLogErrors` | syslog's fatal-pattern lines, counted per machine and program over 6h |
+| `HostLogErrors` | syslog's fatal-pattern lines, counted per machine and program over 6h, without the kernel's kills at a cgroup's own memory limit |
 | `HostOutOfMemoryKill` | the first host-wide out-of-memory kill, on daniel-pi0 too through its journal.log arm |
 | `HostFilesystemRemountedReadOnly` | the first ext4 error or read-only remount, over a 1h range that outlasts the weekly reboot's mute; a remount during an unmount does not count |
 

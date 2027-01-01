@@ -390,10 +390,20 @@ def render_digest(
     `retried` pairs each PR that landed on a retry with the causes it was retried for; a failed
     retry is in `unlanded`. `unsynced` holds the verdict of each dotfiles landing that the primary
     checkout did not follow.
+
+    The list is empty for a clean run with nothing to report: every repository was read, no PR
+    left the open set, no nomination failed, and the session was denied nothing and named no
+    harness problem (operator ruling, 2027-01-01).
     """
+    landed, unsynced, unlanded = list(landed), list(unsynced), list(unlanded)
     known = {repo: d for repo, d in moved.items() if d is not None}
     unknown = [repo for repo, d in moved.items() if d is None]
     resolved = _of(known, "resolved")
+    left = resolved + _of(known, "closed") + _of(known, "unread")
+    failures = unknown + unlanded + unsynced + list(outcome.denials)
+    failures += harness_problems(outcome.summary)
+    if outcome.ok and not (left or landed or failures):
+        return []
     if not outcome.ok:
         head = f"🚨 renovate-agent FAILED on {host} — {outcome.error}"
     elif resolved:

@@ -68,6 +68,8 @@ PROM_AGE_QUERY = 'time() - process_start_time_seconds{job="prometheus"}'
 # grace period.
 ALERTS_SETTLE_S = 1200
 HOLD_ALERT = "DeployHoldActive"
+# The gate reads the gauge, because HOLD_ALERT fires only once a hold is 12 hours old.
+HOLD_QUERY = 'homelab_deploy_hold_active{job="deploy-pipeline"} == 1'
 EPISODE_MAX = 63
 # The POLL_ROUTES profile that opens nothing.
 NO_PROFILE = "none"
@@ -147,6 +149,7 @@ def read_all(
     queries = {
         "alerts": ALERTS_QUERY,
         "prom_age": PROM_AGE_QUERY,
+        "hold": HOLD_QUERY,
     }
     for i, base in enumerate(urls):
         found = {}
@@ -447,9 +450,7 @@ def main(
         down, hold, unknown = None, False, set()
     else:
         down = down_keys(found["alerts"])
-        hold = any(
-            a.get("metric", {}).get("alertname") == HOLD_ALERT for a in found["alerts"]
-        )
+        hold = bool(found["hold"])
         unknown = unknown_sources(found)
     state, episodes = step(
         state,

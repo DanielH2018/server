@@ -1307,9 +1307,9 @@ tests:
         values: '0x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="nut-monitor.service"}'
         values: '1x15'
-      - series: 'homelab_check_info{check="claude-pipeline-timeline", unit="homelab-claude-pipeline-timeline", about="Joins GitHub, journals and review records into one timeline. Down means a source was unreadable.", instance="daniel-box", job="node", origin="daniel-box"}'
+      - series: 'homelab_check_info{check="board-probe", unit="homelab-board-probe", about="Reads the board. Down means a source was unreadable.", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '1x15'
-      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-pipeline-timeline.service"}'
+      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-board-probe.service"}'
         values: '1x15'
       - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-server", job="node", origin="daniel-server", unit="systemd-fsck@dev-disk-by\\x2duuid-1.service"}'
         values: '1x15'
@@ -1339,10 +1339,10 @@ tests:
               origin: daniel-box
               severity: warning
               service: daniel-box
-              unit: homelab-claude-pipeline-timeline.service
+              unit: homelab-board-probe.service
             exp_annotations:
-              summary: 'daniel-box: homelab-claude-pipeline-timeline.service has failed.'
-              description: "Joins GitHub, journals and review records into one timeline. Down means a source was unreadable. Read `journalctl -u homelab-claude-pipeline-timeline.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-claude-pipeline-timeline.service`."
+              summary: 'daniel-box: homelab-board-probe.service has failed.'
+              description: "Reads the board. Down means a source was unreadable. Read `journalctl -u homelab-board-probe.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-board-probe.service`."
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
           - exp_labels:
               check: systemd-units
@@ -1389,8 +1389,6 @@ tests:
         values: '0x5'
       - series: 'homelab_check_success{check="retention-sweep@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x5'
-      - series: 'homelab_check_success{check="otel-sweep-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
-        values: '0x5'
       - series: 'homelab_check_success{check="claude-transcript-scan@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '0x5'
       - series: 'homelab_check_success{check="claude-transcript-scan@claude", instance="daniel-box", job="node", origin="daniel-box"}'
@@ -1402,8 +1400,6 @@ tests:
       - series: 'homelab_check_exit_status{check="claude-transcript-scan@ubuntu", instance="daniel-server", job="node", origin="daniel-server"}'
         values: '3x5'
       - series: 'homelab_check_success{check="claude-transcript-scan@claude", instance="daniel-server", job="node", origin="daniel-server"}'
-        values: '0x5'
-      - series: 'homelab_check_success{check="otel-savings-rollup@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
         values: '0x5'
     alert_rule_test:
       - eval_time: 2m
@@ -1486,7 +1482,49 @@ tests:
                 retention-sweep@ubuntu on daniel-server wrote verdict 0. As the user after the
                 `@`, run `journalctl --user -u retention-sweep.service -p err`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
-      - eval_time: 2m
+  # A job that serves only Claude's own tools fires once it has failed for 25 hours, a run in
+  # between included, and not on the first day. A job and a check that failed 5 hours ago for the
+  # first time stay quiet.
+  - interval: 5m
+    input_series:
+      - series: 'homelab_check_success{check="otel-sweep-watch@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x320'
+      - series: 'homelab_check_success{check="otel-savings-rollup@ubuntu", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x320'
+      - series: 'homelab_check_success{check="otel-savings-rollup@claude", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '1x250 0x70'
+      - series: 'homelab_check_success{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box"}'
+        values: '0x320'
+      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-claude-pipeline-timeline.service"}'
+        values: '1x280 stale _x3 1x40'
+      - series: 'homelab_systemd_unit_failed{check="systemd-units", instance="daniel-box", job="node", origin="daniel-box", unit="homelab-docs-refresh.service"}'
+        values: '_x250 1x70'
+    alert_rule_test:
+      - eval_time: 24h
+        alertname: SystemdUnitsFailed
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: OtelSweepWatchFailed
+        exp_alerts: []
+      - eval_time: 24h
+        alertname: OtelSavingsRollupFailed
+        exp_alerts: []
+      - eval_time: 26h
+        alertname: SystemdUnitsFailed
+        exp_alerts:
+          - exp_labels:
+              check: systemd-units
+              instance: daniel-box
+              job: node
+              origin: daniel-box
+              severity: warning
+              service: daniel-box
+              unit: homelab-claude-pipeline-timeline.service
+            exp_annotations:
+              summary: 'daniel-box: homelab-claude-pipeline-timeline.service has failed.'
+              description: "Read `journalctl -u homelab-claude-pipeline-timeline.service -n 50` on daniel-box, fix the cause, then run `sudo systemctl reset-failed homelab-claude-pipeline-timeline.service`."
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#systemdunitsfailed
+      - eval_time: 26h
         alertname: OtelSweepWatchFailed
         exp_alerts:
           - exp_labels:
@@ -1503,7 +1541,7 @@ tests:
                 error such as an expired login, an unreachable host or Loki, or a failed run. As
                 the user after the `@`, run `journalctl --user -u otel-sweep-watch.service`.
               runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
-      - eval_time: 2m
+      - eval_time: 26h
         alertname: OtelSavingsRollupFailed
         exp_alerts:
           - exp_labels:

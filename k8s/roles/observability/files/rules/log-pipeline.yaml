@@ -119,8 +119,10 @@ groups:
             sum(homelab:first_error:count15m{job="otel-collector-internal"}) > 0
           )
           and on() (up{job="otel-collector-internal"} == 1)
-        for: 5m
-        # One loss fires for 10 minutes, and a warning waits 15 before its first message.
+        # DECIDED: one loss keeps the expression true for 15 minutes, so only a loss that goes on
+        # reaches 30 (operator ruling, 2027-01-01).
+        for: 30m
+        # A loss that stops soon after still outlasts a warning's `group_wait`.
         keep_firing_for: 20m
         labels:
           severity: warning

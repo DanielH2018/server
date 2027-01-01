@@ -11,19 +11,20 @@
 groups:
   - name: deploy-pipeline
     rules:
-      # A hold stops every promotion until the operator clears it; the 15m hold rides over a hold
-      # that settle writes and the next run clears.
-      # `escalate` sends it to Alertmanager's daily repeat.
+      # A hold stops every promotion until the operator clears it.
+      # DECIDED: only a hold older than 12 hours posts, because the deploy page shows one at once
+      # and a landing that sets one is watched (operator ruling, 2027-01-01). The age comes from its
+      # gauge, so a Prometheus restart or a missed scrape does not restart the 12 hours.
       - alert: DeployHoldActive
-        expr: homelab_deploy_hold_active{job="deploy-pipeline"} == 1
-        for: 15m
+        expr: homelab_deploy_hold_age_seconds{job="deploy-pipeline"} > 12 * 3600
+        for: 5m
         labels:
           severity: warning
           service: deploy-pipeline
           escalate: "false"
         annotations:
           summary: >-
-            deploy-pipeline: the repository variable DEPLOY_HOLD has held promotion for 15 minutes.
+            deploy-pipeline: the repository variable DEPLOY_HOLD has held promotion for 12 hours.
           description: >-
             DEPLOY_HOLD reads something other than none, so promote moves prod nowhere. Read it with
             `gh variable get DEPLOY_HOLD` and run `probe.py landing`; docs/deploy/flux-deploy-plane.md says
@@ -31,8 +32,8 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#clearing-a-hold
       # A green master commit that prod lacks, more than 2 hours after it went green, with no
       # hold to explain it: promote is not running, or its runs end without moving prod. The
-      # first `and on()` drops the alert while a hold stands, which DeployHoldActive already
-      # pages. The second drops it inside the weekly reboot's no-promotion window, where
+      # first `and on()` drops the alert while a hold stands, which DeployHoldActive pages
+      # once it lasts. The second drops it inside the weekly reboot's no-promotion window, where
       # promote.py decide defers every promotion on purpose. The exporter derives that
       # gauge from the weekly_reboot_* variables, so this file holds no literal hour. The
       # `unless` keeps the alert quiet for 30 minutes after the window ends. A daniel-box timer

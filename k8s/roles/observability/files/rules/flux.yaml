@@ -53,12 +53,12 @@ groups:
           runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#recovering-flux-by-hand
       # The max by() drops the labels that change while an object stays unhealthy. A failing
       # Kustomization's Ready flips between False and Unknown on every retry, and a label change
-      # starts a new series, which would restart the 15-minute hold each time. The
+      # starts a new series, which would restart the hold each time. The
       # OCIRepository arms name `homelab` and `last-good`, the base the soak Job diffs against,
       # so a stalled base pages as the source does. Neither arm names the drill's verify-drill,
       # which is meant to read Ready=False, so it never fires. An absent `ready` label, before
       # the first condition is written, also reads as not Ready.
-      # The `soak` Kustomization waits on its Job, which runs past 15 minutes on a busy
+      # The `soak` Kustomization waits on its Job, which can outlast the hold on a busy
       # revision, and reads Ready=Unknown (Progressing) the whole time. Its own arm skips
       # Unknown. The Job's activeDeadlineSeconds sits below the Kustomization's `timeout`, so
       # a stuck soak ends as a failed health check, Ready=False, and pages through that arm.
@@ -72,6 +72,8 @@ groups:
       # scrape. It names the root Kustomization alone, the one object that exists whenever Flux is
       # installed. Its alert carries no exported_namespace, which is how the annotations tell
       # the two cases apart.
+      # DECIDED: the hold is an hour, because a landing leaves a Kustomization not Ready for most of
+      # one while `land.sh` watches it (operator ruling, 2027-01-01).
       - alert: FluxNotReady
         expr: >-
           (
@@ -86,18 +88,18 @@ groups:
           )
           or
           (absent(gotk_resource_info{customresource_kind="Kustomization", name="homelab"}) and on() (up{job="kube-state-metrics"} == 1))
-        for: 15m
+        for: 1h
         labels:
           severity: warning
           service: flux
         annotations:
           summary: >-
             flux: {{ if $labels.exported_namespace }}the {{ $labels.customresource_kind }} {{
-            $labels.name }} has not been Ready for 15 minutes.{{ else }}kube-state-metrics has
-            exported no gotk_resource_info for the root Kustomization for 15 minutes.{{ end }}
+            $labels.name }} has not been Ready for an hour.{{ else }}kube-state-metrics has
+            exported no gotk_resource_info for the root Kustomization for an hour.{{ end }}
           description: >-
             {{ if $labels.exported_namespace }}The {{ $labels.customresource_kind }} {{ $labels.name }}
-            in {{ $labels.exported_namespace }} is not Ready after 15 minutes; read its conditions.
+            in {{ $labels.exported_namespace }} is not Ready after an hour; read its conditions.
             {{- else }}kube-state-metrics exports no gotk_resource_info for {{ $labels.name }}; read
             its log.{{ end }}
           runbook_url: https://docs.daniel-hunter.com/deploy/flux-deploy-plane/#alerts

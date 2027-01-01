@@ -251,6 +251,7 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: warning
+              shadow: "true"
             exp_annotations:
               summary: 'daniel-box: a Claude Code cgroup logged a oom_kill memory event.'
               description: "daniel-box/fleet had 1 `oom_kill` memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit."
@@ -266,6 +267,7 @@ tests:
               origin: daniel-box
               service: daniel-box
               severity: warning
+              shadow: "true"
             exp_annotations:
               summary: 'daniel-box: a Claude Code cgroup logged a oom_kill memory event.'
               description: "daniel-box/fleet had 1 `oom_kill` memory events in the last hour. The kernel killed something in that cgroup or a hard cap was hit."

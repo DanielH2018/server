@@ -41,6 +41,8 @@ THROUGH_THE_REBOOT = {
     "KubernetesRbacChangedOutsideFlux",
     "NotesAccessAnswered",
 }
+# Rules kept on record alone: each carries `shadow` and posts nothing.
+ON_RECORD = {"ClaudeCgroupMemoryEvent"}
 # Any other matcher operator raises in `_matches` rather than reading as no match.
 MATCHER = re.compile(r'^(\w+)(=~|=)"([^"]*)"$')
 
@@ -299,17 +301,11 @@ PAGING = {
             *(rule_sets(file) for file, _ in ROUTED),
         )
         for name, labels in sets.items()
-        if labels != WATCHDOG
+        if labels != WATCHDOG and "shadow" not in labels
     },
 }
 DEPLOY_HOLD, _ = PAGING["DeployHoldActive/deploy-pipeline"]
-# Written out, because no rule carries `shadow`: `row_problems` flags one that does.
-SHADOW = {
-    "alertname": "RuleOnTrial",
-    "severity": "warning",
-    "shadow": "true",
-    "service": "daniel-box",
-}
+SHADOW = rule_sets("hosts.yaml")["ClaudeCgroupMemoryEvent/daniel-box"]
 
 
 def rendered_alertmanager() -> dict:
@@ -492,6 +488,20 @@ def test_the_jobs_that_page_from_their_own_hook_reach_only_the_blackhole():
     assert not_blackholed({**failed, "unit": "apt-daily.service"}) == WARNING_RECEIVERS
 
 
+def test_each_claude_job_that_waits_a_day_is_shipped_and_no_security_job_waits():
+    [rule] = [
+        r
+        for r in rules_of("host-checks.yaml")
+        if r["alert"] == "SystemdUnitsFailed" and r["labels"]["service"] == HOSTS[0]
+    ]
+    [pattern] = re.findall(r'unit=~"([^"]+)"', rule["expr"])
+    waiting = {job for job in shipped_jobs() if re.fullmatch(pattern, job)}
+    names = set(re.split(r"[|()]", pattern.removesuffix("[.]service")))
+    for name in names - {"", "homelab-", "claude-"}:
+        assert any(job.endswith(f"{name}.service") for job in waiting), name
+    assert not [job for job in waiting if re.search("guardrail|scan|triage", job)]
+
+
 # Written out rather than read from health-gate-drill.yaml: the drill deletes that rule and keeps
 # the route.
 DRILL = {
@@ -549,7 +559,7 @@ def row_problems(rules: list[dict], critical: list[str]) -> list[str]:
     problems = [
         f"{rule['alert']} carries shadow, so it pages nobody"
         for rule in rules
-        if "shadow" in rule["labels"]
+        if "shadow" in rule["labels"] and rule["alert"] not in ON_RECORD
     ]
     if not paging:
         problems.append("no paging rule")

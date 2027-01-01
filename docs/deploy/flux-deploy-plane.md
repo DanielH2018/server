@@ -294,13 +294,12 @@ Alertmanager. Every rule carries `service="flux"`.
       target for a controller with no pod, so no rule that reads `up == 0` sees that loss. This rule
       carries no shadow label.
 - **`FluxNotReady`, warning.** A Kustomization, or the `OCIRepository` `homelab`, has had a
-  Ready condition other than `True` for 15 minutes. So has the `OCIRepository` `last-good`. The
-  rule names those two sources, so the verify drill's `verify-drill`, which is meant to read
-  Ready=False, never fires it. The `soak`
-  Kustomization reads Ready=Unknown for as long as its Job runs, which passes 15 minutes on
-  a busy revision, so the rule fires for `soak` only on Ready=False. The Job's deadline sits
-  below the Kustomization's `timeout`, so a stuck soak ends Ready=False and fires it. The rule also
-  fires when kube-state-metrics has been scraped for 15 minutes with no `gotk_resource_info`
+  Ready condition other than `True` for an hour, longer than most landings take. So has the
+  `OCIRepository` `last-good`. The rule names those two sources, so the verify drill's
+  `verify-drill`, which is meant to read Ready=False, never fires it. The `soak` Kustomization
+  reads Ready=Unknown for as long as its Job runs, so the rule fires for `soak` only on
+  Ready=False. The Job's deadline sits below the Kustomization's `timeout`, so a stuck soak ends Ready=False and fires it. The rule also
+  fires when kube-state-metrics has been scraped for an hour with no `gotk_resource_info`
   series for the root Kustomization. That loss would otherwise leave this rule and
   `FluxSuspended` quiet. Its alert carries no `exported_namespace`, and its description
   points at the kube-state-metrics log. Read that log for a Forbidden or a
@@ -373,9 +372,9 @@ Every rule carries `service="deploy-pipeline"`. That value names no deploy tag, 
 `probe.py health` gate reads these alerts, and a standing hold cannot fail the `flux` role's
 gate.
 
-- **`DeployHoldActive`, warning.** A hold has stood for 15 minutes, so `promote` moves `prod`
-  nowhere. Alertmanager repeats it every 24 hours while the hold stands, not every 6. Read
-  the hold with `probe.py landing`, and clear it as [Clearing a hold](#clearing-a-hold) says.
+- **`DeployHoldActive`, warning.** A hold has stood for 12 hours, so `promote` moves `prod`
+  nowhere. The deploy page shows a hold at once. Read the hold with `probe.py landing`, and
+  clear it as [Clearing a hold](#clearing-a-hold) says.
 - **`PromotionStalled`, warning.** A green master commit that `prod` lacks went green more
   than 2 hours ago, and no hold stands. Either `promote` is not running, or its runs end
   without moving `prod`, such as a run that never settles and leaves every later run
@@ -385,7 +384,7 @@ gate.
   ([A promotion that never settles](#a-promotion-that-never-settles)). After a move, `reconcile`
   dispatches a run for master's newest green commit, so that commit does not wait for the
   next merge. A hold silences this alert, because
-  `DeployHoldActive` already pages that state. The reboot window silences it too, because
+  `DeployHoldActive` pages that state once it lasts. The reboot window silences it too, because
   `promote` defers inside it on purpose and the run dispatched at its end promotes. The alert
   stays quiet for 30 minutes after the window ends, which covers that run's build and verify.
 - **`ProdMovedOutsidePromote`, critical.** `prod`'s digest has differed from `PROD_DIGEST` for

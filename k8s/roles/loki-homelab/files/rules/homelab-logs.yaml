@@ -104,8 +104,10 @@ groups:
             reads Ready. Read that container's log in loki-homelab to see the lines.
       # 6h window: an hourly cron failing every run reaches 4 Tracebacks, so `> 3` pages on it but
       # not on one failure. Syslog only: authlog's sudo `COMMAND=` lines echo arguments.
+      # DECIDED: a kill at a cgroup's own memory limit is left out (operator ruling, 2027-01-01).
+      # ContainerOOMKilled names the app it stops.
       - alert: HostLogErrors
-        expr: sum by (machine, program) (count_over_time({job="syslog", machine!="daniel-pi0"} |~ `(?i)(panic:|fatal|traceback|out of memory)` [6h])) > 3
+        expr: sum by (machine, program) (count_over_time({job="syslog", machine!="daniel-pi0"} != "Memory cgroup out of memory" |~ `(?i)(panic:|fatal|traceback|out of memory)` [6h])) > 3
         labels:
           severity: warning
           service: host-syslog
