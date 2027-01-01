@@ -43,6 +43,38 @@ def test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll():
     assert sim.sleeps == 0
 
 
+@pytest.mark.parametrize(
+    ("published", "ended"),
+    [
+        ({M: digests(bento_pdf="a"), P: digests(bento_pdf="a")}, ("unchanged", ())),
+        (
+            {M: digests(bento_pdf="b"), P: digests(bento_pdf="a")},
+            ("deploy-failed", ("bento-pdf",)),
+        ),
+    ],
+    ids=["no-service-changed", "a-service-changed"],
+)
+def test_a_hold_is_judged_by_what_the_merge_changed_once_its_bundle_is_out(
+    published, ended
+):
+    sim = Sim(
+        polls=[at(P, "bento-pdf", "texbrain")],
+        holds=[f"{P} failed=texbrain"],
+        published=published,
+        published_from_poll=2,
+    )
+    result = sim.wait(services=())
+    assert (result.verdict, result.tags) == ended
+    assert sim.sleeps == 2
+
+
+def test_a_hold_whose_merge_never_publishes_ends_deploy_failed():
+    sim = Sim(polls=[at(P, "texbrain")], holds=[f"{P} failed=texbrain"])
+    result = sim.wait(services=())
+    assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
+    assert sum(sim.slept) == promote_wait.HOLD_PUBLISH_WAIT_S
+
+
 @pytest.mark.parametrize("suspended", [True, False])
 def test_a_suspended_tag_ends_the_wait_at_once_where_unsuspended_it_gives_up(suspended):
     """The red half is the same fixture with the tag not suspended: nothing applies M, so the
