@@ -250,7 +250,6 @@ nav:
       - Networking: reference/networking.md
       - Secrets: reference/secrets.md
       - Scheduled Jobs: reference/crons.md
-      - State of the Lab: reference/state.md
       - Repo Size: reference/size.md
   - Decisions:
       - All Decisions: adr/index.md

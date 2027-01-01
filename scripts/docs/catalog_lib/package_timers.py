@@ -7,23 +7,20 @@ renderer reads only the secrets' names.
 Typical usage example:
 
     for timer in package_timers():
-        print(timer.unit, timer.host, cadence_minutes(timer.triggers))
+        print(timer.unit, timer.host, timer.triggers)
 """
 
 import functools
-import re
 from dataclasses import dataclass
 from pathlib import Path as _Path
 from pathlib import PurePosixPath
 
 from lib import yaml_fast
 from lib.json_types import as_list, as_object, as_object_list
-from lib.systemd_timer import calendar_fires, span_s, timer_settings
+from lib.systemd_timer import timer_settings
 from renderer.renderer_lib import host as host_mode
 
 UNIT_DIR = PurePosixPath("/usr/lib/systemd/system")
-_MINUTES_BY_CALENDAR_WORD = {"weekly": 10080.0, "daily": 1440.0, "hourly": 60.0}
-_ONE_WEEKDAY = re.compile(r"[A-Z][a-z]{2} \*-\*-\* \S+( \S+)?")
 
 
 @dataclass(frozen=True)
@@ -170,26 +167,3 @@ def package_timers(hosts_root: _Path = host_mode.HOSTS) -> tuple[PackageTimer, .
         )
         timers.extend(host_timers(host, own, shared, declared))
     return tuple(timers)
-
-
-def cadence_minutes(triggers: dict[str, list[str]]) -> float | None:
-    """The approximate interval between a timer's fires, None for a shape it cannot size.
-
-    Args:
-        triggers: A `PackageTimer.triggers` map.
-    """
-    for key in ("OnUnitActiveSec", "OnUnitInactiveSec"):
-        if key in triggers:
-            return span_s(triggers[key][0]) / 60
-    calendars = triggers.get("OnCalendar")
-    if not calendars:
-        return None
-    expression = calendars[0]
-    if expression in _MINUTES_BY_CALENDAR_WORD:
-        return _MINUTES_BY_CALENDAR_WORD[expression]
-    if _ONE_WEEKDAY.fullmatch(expression):
-        return 10080.0
-    try:
-        return 1440.0 / len(calendar_fires(expression))
-    except ValueError:
-        return None

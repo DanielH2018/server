@@ -6,9 +6,9 @@ The drill, the `longhorn-restore-drill` CronJob, writes its state to the ConfigM
 holds `last-success`, `candidates`, `excluded_oversize` and `excluded_nopvc` as text, `seen.<pvc>`
 as the epoch the drill first saw a candidate, `success.<pvc>` as the epoch of that candidate's
 last passing drill, and `failing.<pvc>` as the epoch of its first retry since that pass. Checks 7,
-8 and 13, runbook_gates_lib/longhorn_upgrade.py and scripts/docs/reference/state.py all read
-through `from_configmap`, so the readers cannot disagree on what the drill recorded. An absent ConfigMap, or one with no `last-success`, is a
-drill that has never passed, and every reader reports it as one.
+8 and 13 and runbook_gates_lib/longhorn_upgrade.py all read through `from_configmap`, so the
+readers cannot disagree on what the drill recorded. An absent ConfigMap, or one with no
+`last-success`, is a drill that has never passed, and every reader reports it as one.
 """
 
 import datetime as _dt

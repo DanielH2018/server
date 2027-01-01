@@ -1,8 +1,0 @@
----
-k8s_autodeploy: true
-k8s_autodeploy_reason: "one claim that re-applies unchanged; no image pin and no workload"
-
-k8s_claims:
-  - name: vaultwarden-data
-    storage_class: longhorn
-    size: 1Gi

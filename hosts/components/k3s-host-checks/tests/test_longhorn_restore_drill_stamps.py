@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The restore drill's stamp ConfigMap, as checks 7, 8 and 13, the upgrade gate and the state page read it.
+"""The restore drill's stamp ConfigMap, as checks 7, 8 and 13 and the upgrade gate read it.
 
 They all read through `from_configmap`. An absent ConfigMap, or one with no `last-success`, is a
 drill that has never passed.

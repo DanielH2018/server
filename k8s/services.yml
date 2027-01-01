@@ -488,9 +488,6 @@ containers_list:
     auth_tier: one_factor
     claude_access: {level: read_only, post_reads: ['^/hub/[a-z]+/negotiate(\?|$)']}
     no_backup_claims: {slskd-config: settings and transfer history; downloads live on media-data}
-  - name: vaultwarden
-    # The claim alone: the app is retired (k8s/roles/vaultwarden/CLAUDE.md).
-    r2_backup_claims: [vaultwarden-data]
   - name: airflow
     # Holds the only copy of the daily history its sources have dropped.
     r2_backup_claims: [airflow-postgres-data-19]
