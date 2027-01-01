@@ -20,9 +20,9 @@ A trim runs at 06:10 UTC, after both backup windows. The daily lock sweep runs a
 A volume's `spec.backupTargetName` says which store its backups land in. Restoring an R2 volume
 means selecting the `r2` target, not `default`
 ([Longhorn disaster recovery](../../recovery/longhorn-disaster-recovery.md)). R2 holds the TLS
-material, the SSO store, the leftover volume of the retired Vaultwarden app, the two home-automation stores, n8n's workflow export
-and the Airflow warehouse, so they survive a failure of the whole B2 account: a cap, a billing
-fault or a revoked key. The warehouse holds
+material, the SSO store, the two home-automation stores, n8n's workflow export,
+the Airflow warehouse and the leftover `vaultwarden-data` volume, which no tier list names. They
+survive a failure of the whole B2 account: a cap, a billing fault or a revoked key. The warehouse holds
 the only copy of the daily history its sources have dropped
 ([Daily Backups to R2, Weekly to B2](../0007-backup-tiering-r2-daily-b2-weekly.md)).
 
