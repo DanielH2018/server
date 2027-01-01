@@ -1,14 +1,17 @@
 {#
-  Homepage's calendar merges every refetch into its state and drops nothing until the page
-  reloads, so a long-open tab shows a checked-off or rescheduled task on its old day as well
-  as its new one. This reloads the page when the operator returns to a tab whose last load
-  is older than one calendar refetch (5 min). It asks Homepage first, so a tab that wakes before
-  the network does keeps its page instead of loading the browser's offline page.
+  Every 5 minutes this refreshes each widget in place. Most widgets, and the weather, fetch again
+  only when the window fires `focus`, so the script fires one. Homepage's own config check runs on
+  it too, so an open tab reloads after a Homepage restart.
 
-  It also refreshes every widget each 5 minutes. Most widgets, and the weather, fetch again
-  only when the window fires `focus`, so the script fires one. `reloadOnReturn` ignores that
-  event, or each refresh would reload the page. Homepage's own config check runs on it too, so
-  an open tab reloads after a Homepage restart.
+  The calendar also has to start empty. It merges every refetch into its state and drops nothing,
+  so it would show a checked-off or rescheduled task on its old day as well as its new one.
+  Homepage keys a tile by its name, and a tile whose key changes mounts again. So after each timed
+  refresh the script adds a space to the calendar's name in Homepage's tile list, or takes it off
+  again. The page collapses the space, and the widget's requests use another copy of the name.
+  The list waits for the calendar's feeds, because a tile that mounts earlier starts from the old
+  ones. Only the timer asks for this: clicking a day in an unfocused window fires `focus` too, and
+  the new tile opens on today. A hidden tab fetches nothing, so it gets its turn when it is next
+  shown.
 
   It also opens a link on its `<name>.local.<domain>` host while the browser is on the LAN. One
   answer from Jellyfin's /health decides for every link, because every `.local.` host is the
@@ -19,10 +22,8 @@
   The probe runs on load and when the tab becomes visible, never on `focus`: a browser may ask
   permission to reach the local network, and closing that prompt fires `focus`.
 
-  It also keeps the last good page on screen until the next one arrives. Firefox fails every
-  unfinished request the moment a reload starts, about a second before the new page, and each
-  widget draws a failed request as an error. So a request that fails while the page is leaving
-  stays pending. Any other failed request asks Homepage's own health route, which decides:
+  It also decides what a failed request means before a widget draws it as an error. It asks
+  Homepage's own health route:
 
   - A redirect or a 401 is Authelia's, so the tab goes to the sign-in page, once. The mark that
     stops a second trip outlives the reload, and a signed-in answer clears it.
@@ -36,23 +37,63 @@
   Flux substitutes ${...} in this Secret, so the script must never contain a dollar-brace.
 #}
 (function () {
-  var STALE_AFTER_MS = 5 * 60 * 1000;
   var REFRESH_EVERY_MS = 5 * 60 * 1000;
-
-  function reloadOnReturn(doc, win, now, reload) {
-    var loadedAt = now();
-    function onReturn(event) {
-      if (!event.isTrusted) return;
-      if (doc.visibilityState === "visible" && now() - loadedAt >= STALE_AFTER_MS) {
-        reload();
-      }
-    }
-    doc.addEventListener("visibilitychange", onReturn);
-    win.addEventListener("focus", onReturn);
-  }
+  var CALENDAR_ID = "my-calendar";
+  var CALENDAR_FEED = "service=Calendar&";
+  // Lets Homepage's requests start, and its answers reach the widgets.
+  var SETTLE_MS = 100;
 
   function refreshWidgets(win) {
+    var ask = win.fetch;
+    var feeds = [];
+    var due = false;
+    var renamed = false;
+
+    function settle() {
+      return new Promise(function (resolve) {
+        win.setTimeout(resolve, SETTLE_MS);
+      });
+    }
+
+    function tileList(response) {
+      if (!renamed) return response;
+      return response.text().then(function (text) {
+        var groups = JSON.parse(text, function (_, value) {
+          if (value && value.id === CALENDAR_ID) value.name += " ";
+          return value;
+        });
+        return new Response(JSON.stringify(groups));
+      });
+    }
+
+    function feedsArrive() {
+      return settle()
+        .then(function () {
+          return Promise.allSettled(feeds.splice(0));
+        })
+        .then(settle);
+    }
+
+    win.fetch = function (path) {
+      var request = ask.apply(null, arguments);
+      if (String(path).includes(CALENDAR_FEED)) {
+        feeds.push(
+          request.then(function (response) {
+            return response.clone().text();
+          })
+        );
+      }
+      if (path !== "/api/services") return request;
+      if (!due) return request.then(tileList);
+      due = false;
+      return feedsArrive().then(function () {
+        renamed = !renamed;
+        return request.then(tileList);
+      });
+    };
+
     win.setInterval(function () {
+      due = true;
       win.dispatchEvent(new Event("focus"));
     }, REFRESH_EVERY_MS);
   }
@@ -111,25 +152,19 @@
   var HOLD_FOR_MS = 10 * 1000;
   var ASK_AGAIN_MS = 1000;
 
-  // Returns the reload that `reloadOnReturn` calls.
   function guardRequests(win) {
     var ask = win.fetch.bind(win);
-    var leaving = false;
     var asking = null;
+    var leaving = false;
 
-    function leave() {
-      if (leaving) return;
-      leaving = true;
-      win.setTimeout(function () {
-        leaving = false;
-      }, HOLD_FOR_MS);
-      win.location.reload();
-    }
-
+    // Says whether the tab is on its way to the sign-in page.
     function signInOnce() {
-      if (win.sessionStorage.getItem(SIGN_IN_KEY)) return;
+      if (leaving) return true;
+      if (win.sessionStorage.getItem(SIGN_IN_KEY)) return false;
       win.sessionStorage.setItem(SIGN_IN_KEY, "1");
-      leave();
+      leaving = true;
+      win.location.reload();
+      return true;
     }
 
     // A deadline, not a count of tries: a hung Homepage refuses nothing for minutes.
@@ -166,8 +201,7 @@
         asking = askHealth().then(function (answer) {
           asking = null;
           if (answer === "signed in") win.sessionStorage.removeItem(SIGN_IN_KEY);
-          if (answer === "signed out") signInOnce();
-          return answer;
+          return answer === "signed out" && signInOnce() ? "leaving" : answer;
         });
       }
       return asking;
@@ -181,31 +215,22 @@
     }
 
     function send(args, isRetry) {
-      function failed(error) {
-        if (leaving) return hold(error);
-        if (isRetry) throw error;
-        return whoAnswers().then(function (answer) {
-          if (leaving) return hold(error);
-          if (answer !== "signed in") throw error;
-          return send(args, true);
-        });
-      }
-
-      return ask.apply(null, args).then(function (response) {
-        // A reload also cuts off an answer whose body is still arriving.
-        var read = response.json.bind(response);
-        response.json = function () {
-          return read().catch(function (error) {
-            return failed(error).then(function (again) {
-              return again.json();
-            });
+      return ask.apply(null, args).then(
+        function (response) {
+          if (response.status !== 401) return response;
+          return whoAnswers().then(function (answer) {
+            return answer === "leaving" ? hold(new Error("signed out")) : response;
           });
-        };
-        if (response.status !== 401) return response;
-        return whoAnswers().then(function () {
-          return leaving ? hold(new Error("signed out")) : response;
-        });
-      }, failed);
+        },
+        function (error) {
+          if (isRetry) throw error;
+          return whoAnswers().then(function (answer) {
+            if (answer === "leaving") return hold(error);
+            if (answer !== "signed in") throw error;
+            return send(args, true);
+          });
+        }
+      );
     }
 
     win.fetch = function (_, init) {
@@ -213,26 +238,18 @@
       return init && init.method ? ask.apply(null, arguments) : send(arguments, false);
     };
     whoAnswers();
-
-    return function () {
-      whoAnswers().then(function (answer) {
-        if (answer !== "unreachable") leave();
-      });
-    };
   }
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      reloadOnReturn: reloadOnReturn,
-      STALE_AFTER_MS: STALE_AFTER_MS,
       refreshWidgets: refreshWidgets,
       preferLan: preferLan,
       guardRequests: guardRequests,
     };
   } else {
-    refreshWidgets(window);
     // Before guardRequests wraps fetch: the LAN probe fails on every other network.
     preferLan(document, window.fetch.bind(window));
-    reloadOnReturn(document, window, Date.now, guardRequests(window));
+    guardRequests(window);
+    refreshWidgets(window);
   }
 })();
