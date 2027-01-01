@@ -18,6 +18,7 @@ landing's words:
 | gave-up | `deferred` | `promote-timeout` | 75 |
 | not run, because the merge's promotion stopped before its CI passed | `deferred` | `promote-stopped` | 75 |
 | gave-up, no kubectl or kubeconfig | `deferred` | `gate-unreadable` | 75 |
+| unchanged: a hold is set and the PR changes no service | `nothing-to-deploy`, or the next steps when a host package changed | -- | 0 |
 | suspended | `nothing-to-deploy`, or the next steps when a host package changed | -- | 0 |
 | suspended, with a plane or other hosts owed | `needs-manual-apply` | -- | 1 |
 
@@ -205,6 +206,8 @@ def wait_on_promotion(ln: Landing) -> None:
     match result.verdict:
         case WaitVerdict.SETTLED:
             say(f"promoted: {result.detail}")
+            return
+        case WaitVerdict.UNCHANGED:
             return
         # A changed host package still goes to the host wait, and a plane owed a hand ends
         # `needs-manual-apply`.

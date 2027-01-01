@@ -2,7 +2,7 @@
 
 `cc-wait landing-clear` runs this through `.claude/wait-sources/landing-clear`. A session that
 stopped on a red master CI or a set `DEPLOY_HOLD` waits here and resumes its landing once
-neither holds. Clearing the hold stays the operator's decision; this only waits for it.
+neither holds. This only waits for the clear and never makes it.
 
     landing_clear.py --describe   # terminal states, as JSON
     landing_clear.py              # the state now, one JSON line

@@ -1,4 +1,4 @@
-"""The census row holding the review skills to a ledger listing that resolves for either user."""
+"""The census row holding the review skill to a ledger listing that resolves for either user."""
 
 import re
 
@@ -6,9 +6,7 @@ from _row_table import Census, Subject, lines_matching, text_lacks
 
 LEDGER_GLOB = '"$HOME"/.claude/projects/-*-server/memory'
 _LITERAL_STORE_PATH = re.compile(r"\.claude/projects/-home-[a-z]+-server/")
-_LEDGER_LISTING_SKILLS = frozenset(
-    {".claude/skills/homelab-review/SKILL.md", ".claude/skills/ha-review/SKILL.md"}
-)
+_LEDGER_LISTING_SKILLS = frozenset({".claude/skills/ha-review/SKILL.md"})
 _names_a_literal_store = lines_matching(_LITERAL_STORE_PATH)
 _lacks_the_glob = text_lacks(LEDGER_GLOB, "lists ledgers through the glob")
 

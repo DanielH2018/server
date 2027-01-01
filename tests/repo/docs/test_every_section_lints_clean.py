@@ -28,7 +28,7 @@ def test_the_walk_reaches_every_doc_it_must():
     assert any(k.startswith("CLAUDE.md#") for k in keys)
     assert any(k.startswith("k8s/roles/traefik/CLAUDE.md#") for k in keys)
     assert any(k.startswith(".claude/rules/facts.md#") for k in keys)
-    assert any(k.startswith(".claude/skills/homelab-review/SKILL.md#") for k in keys)
+    assert any(k.startswith(".claude/skills/ha-review/SKILL.md#") for k in keys)
     assert any(k.startswith(".claude/agents/skeptic.md#") for k in keys)
 
 

@@ -1,8 +1,7 @@
 """ADRs and `# DECIDED:` markers must reference each other, in both directions.
 
 WHY THIS IS A TEST. `# DECIDED:` markers sit at the lines they govern, and
-`.claude/skills/homelab-review/SKILL.md` step 3 greps them before a reviewer flags anything
-in a role. An ADR set that referenced those only by convention would be a second registry
+a reviewer greps them before flagging anything in a role (`docs/adr/template.md`). An ADR set that referenced those only by convention would be a second registry
 drifting from the first -- which is the failure ADRs exist to prevent.
 
 WHAT IS NOT CHECKED. A marker without an ADR is fine and common: an ADR exists only when

@@ -43,8 +43,8 @@ a gate the repo requires, so nothing downstream notices either way.
      template afterwards and rewrites the body to fit it, which was 40 of the PR body edits
      read for #3963. Denying the create moves the fit to before the PR exists.
 
-  7. An OCI tag move is denied, and a write that clears `DEPLOY_HOLD` or writes `PROD_DIGEST`
-     asks the operator. Setting a hold passes; `_deploy_plane_rule.py` has the rule.
+  7. An OCI tag move is denied, and a `PROD_DIGEST` write asks the operator.
+     `_deploy_plane_rule.py` has the rule.
 
   8. `gh pr create` without `--draft`. The PR opens ready, spends a CI run before its landing
      and can never join a landing batch (`docs/deploy/ci/ci-throughput.md`, *Who opens a
@@ -74,7 +74,7 @@ from _hook_common import (
     split_stages,
     strip_shell_keywords,
 )
-from _deploy_plane_rule import TAG_MOVES, deploy_plane_variable_ask, tag_move_problem
+from _deploy_plane_rule import TAG_MOVES, prod_digest_ask, tag_move_problem
 
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 # The checkout on the REMOTE host: the guard fires on `ssh daniel-<host> git ...`, and each
@@ -568,7 +568,7 @@ def decide(
 ) -> tuple[str, str] | tuple[None, None]:
     """The (decision, reason) pair for `command`, or (None, None).
 
-    A `deny` carries what `problem` found, and an `ask` what `deploy_plane_variable_ask` found.
+    A `deny` carries what `problem` found, and an `ask` what `prod_digest_ask` found.
     An `ask` is also emitted where the splitter cannot read a command naming a rule's binary,
     since a non-ok parse is a refusal, never "nothing here". It is gated on `could_fire` as
     `block-protected-bash.py` gates its own on a writer shape: a guard that prompts on every
@@ -595,7 +595,7 @@ def decide(
     if found:
         return "deny", found
     stages = (stage for _, run_stages in runs for stage in run_stages)
-    asked = next(filter(None, map(deploy_plane_variable_ask, stages)), None)
+    asked = next(filter(None, map(prod_digest_ask, stages)), None)
     return ("ask", asked) if asked else (None, None)
 
 

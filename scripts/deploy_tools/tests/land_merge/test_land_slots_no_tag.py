@@ -15,7 +15,6 @@ import pytest
 from _land_fakes import Fakes, make_landing
 from _land_wait_fakes import M, P, Sim, at, digests
 from deploy_tools.land_lib import promotion, slots
-from deploy_tools.land_lib.outcome import Outcome, Verdict
 from deploy_tools.promote_lib import wait as promote_wait
 
 _UNCHANGED = {M: digests(sonarr="s"), P: digests(sonarr="s")}
@@ -69,12 +68,10 @@ def test_a_landing_that_may_gate_a_tag_keeps_its_slot(sim):
     assert held == [True]
 
 
-def test_a_homelab_only_landing_without_its_slot_still_ends_deploy_failed_on_a_hold():
+def test_a_homelab_only_landing_gives_its_slot_up_before_a_hold_ends_its_wait():
     sim = Sim(
         polls=[at(P)], holds=["none", "held by the operator"], published=_UNCHANGED
     )
     held = []
-    with pytest.raises(Outcome) as ended:
-        _wait_in_a_slot(sim, held)
-    assert ended.value.verdict == Verdict.DEPLOY_FAILED
+    _wait_in_a_slot(sim, held)
     assert held == [False]

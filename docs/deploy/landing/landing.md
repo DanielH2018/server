@@ -277,8 +277,7 @@ command once the rule clears. `queue_machine.schedule` owns the rules, as one pu
 
 The window's rule counts only the landings that hold a slot. A landing gives its slot up once
 `promote_lib/wait.py:land_wait` reads its merge commit's `digests.json` and the changed set reads
-`homelab` alone, because it gates no tag. It waits on to its verdict without the slot, and
-still ends `deploy-failed` on a hold or a failed promotion. A landing whose changed set names
+`homelab` alone, because it gates no tag. It waits on to its verdict without the slot. A landing whose changed set names
 a tag, or is not read yet, or is widened because a `digests.json` is missing or unreadable,
 keeps its slot. The operator ruled this on 2026-11-28
 ([#10538](https://github.com/DanielH2018/server/issues/10538)).
@@ -418,10 +417,13 @@ a later commit removed. It ends in one of these ways:
   `verify` then holds R (`docs/recovery/drills/volume-snapshot-drills.md`, *Choosing the
   branch*). The wait goes on past a failure that the `soak` Kustomization's `Ready` condition
   does not confirm, such as one a replaced `kustomize-controller` pod posted.
-- **`deploy-failed`, cause `promote-held`.** `DEPLOY_HOLD` reads anything but `none`. Clearing
-  it is the operator's decision. The line names the held SHA and says whether a failed name is
+- **`deploy-failed`, cause `promote-held`.** `DEPLOY_HOLD` reads anything but `none`.
+  [Clearing a hold](../flux-deploy-plane.md#clearing-a-hold) says who may clear it. The line names the held SHA and says whether a failed name is
   one of this PR's services.
-- **`nothing-to-deploy`, exit 0.** Every tag Flux applies for the PR is suspended in the merge
+- **`nothing-to-deploy`, exit 0, during a hold.** The merge commit changes no service, so
+  `DEPLOY_HOLD` keeps nothing of it back. When the merge commit's bundle is not published yet, the
+  wait polls up to `promote_lib/wait.py:HOLD_PUBLISH_WAIT_S` for it before it judges the hold.
+- **`nothing-to-deploy`, exit 0, for a suspended tag.** Every tag Flux applies for the PR is suspended in the merge
   commit's `digests.json`. The suspend takes hold only once `last-good` carries it, so check
   that `probe.py landing` shows `last-good` at or past the merge commit. When only some tags are
   suspended, the wait settles on the rest. When the PR also owes a hand apply, the landing ends
@@ -677,7 +679,7 @@ gate. So the re-run is what verifies the merge, and it needs a promotion to wait
 - When master has taken a later merge since the hold, that merge starts the
   promotion and the re-run settles on it.
 - When nothing has merged since, the re-run waits `LAND_WAIT_TIMEOUT_S` and ends `deferred`,
-  cause `promote-timeout`. The operator who clears the hold also dispatches `promote` for the
+  cause `promote-timeout`. Whoever clears the hold also dispatches `promote` for the
   tip, as *Clearing a hold* in `docs/deploy/flux-deploy-plane.md` says:
   `gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>`.
 

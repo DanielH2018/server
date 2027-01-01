@@ -17,8 +17,7 @@ a session loads before it edits one of these files.
   (`scripts/lib/facts/citations.py:has_prose`). The counts come from
   `.claude/logs/instructions.log` in the primary checkout and its rotated `.1`, so the span
   the report prints is usually days, not the window, and a checkout with no log ranks every
-  section at 0 reads. The freshness reviewer
-  (`.claude/agents/homelab-docs-freshness-reviewer.md`) reads this ranking. Next, the report
+  section at 0 reads. Next, the report
   ranks the docs delivered as a head by their `form=head` rows, which is the order a trim
   should follow. Last, it prints the instruction bytes each session loaded. `--json` prints
   the same as one object. `scripts/lib/facts/report.py` says where each count comes from.

@@ -83,8 +83,9 @@ blocks.
 - Master CI is red. Pending is not a reason to stop, because `land.sh` waits on it.
 - The change is docs- or tests-only: `land.sh` ends `nothing-to-deploy`
   (`scripts/deploy_tools/tests/land/test_land_pipeline.py::test_the_real_classifier_derives_nothing_from_a_docs_only_path`).
-- The `DEPLOY_HOLD` repository variable reads anything but `none`. Clearing the hold is the
-  operator's decision.
+- The `DEPLOY_HOLD` repository variable reads anything but `none`. Clear it yourself only for
+  `<commit> failed=<names>`, when you hold the tested fix, as *Clearing a hold* in
+  `docs/deploy/flux-deploy-plane.md` says. Every other hold is the operator's to clear.
 - A classifier denial. Report the denied command; do not reach for a bypass flag.
 
 If the weekly reboot's no-promotion window refused the PR, re-run `land.sh` after the window.

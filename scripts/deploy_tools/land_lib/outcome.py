@@ -216,7 +216,7 @@ HINTS: dict[Verdict, tuple[str, str]] = {
     ),
     Verdict.DEPLOY_FAILED: (
         "bad",
-        "The deploy failed. Cause promote-held is the operator's DEPLOY_HOLD to clear. "
+        "The deploy failed. Cause promote-held is a set DEPLOY_HOLD. "
         "The verdict line names any other cause.",
     ),
     Verdict.NEEDS_MANUAL_APPLY: (
@@ -307,8 +307,9 @@ STEPS: dict[tuple[str, str | int | None], str] = {
         "No k8s entry declares a tag named on `--tags`. Correct the tag and re-run land.sh."
     ),
     (Verdict.DEPLOY_FAILED, Cause.PROMOTE_HELD): (
-        "DEPLOY_HOLD holds promotion, and only the operator decides to clear it. Name the hold "
-        "and stop. Re-run land.sh when `cc-wait landing-clear` ends 0."
+        "DEPLOY_HOLD holds promotion. For a `failed=` hold this PR caused, write the fix and land "
+        "it as `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*, says. Otherwise name the "
+        "hold, stop, and re-run land.sh when `cc-wait landing-clear` ends 0."
     ),
     (Verdict.DEPLOY_FAILED, Cause.SOAK_FAILED): (
         "The soak failed on the promoted revision. Report the services that the kubectl "
@@ -326,7 +327,7 @@ STEPS: dict[tuple[str, str | int | None], str] = {
     (Verdict.REFUSED, LAND_GAVE_UP): (
         "A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run "
         "`cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for the "
-        "hold, the operator merges it by hand."
+        "hold, follow `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*."
     ),
     (Verdict.REFUSED, Cause.LANDING_LIVE): (
         "Another landing of this PR is running. Wait on it with the `cc-wait land` command in "

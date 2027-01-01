@@ -157,16 +157,16 @@ def test_missing_role_path_is_flagged():
 
 def test_no_case_cites_a_missing_role_path():
     cited = {f: json.loads(f.read_text()) for f in _all_case_files()}
-    # A scan that matches nothing would pass vacuously. homelab-cicd-reviewer/002 quotes a live
-    # littlelink file, and homelab-container-reviewer/001 marks notesdb as a new role.
+    # A scan that matches nothing would pass vacuously. issue-fanout/001 cites live
+    # roles, and new-k8s-service/001 marks ledger as a new role.
     paths, _ = cited_role_paths(
-        cited[CASES_DIR / "homelab-cicd-reviewer/002-frozenset-latest-accepted.json"]
+        cited[CASES_DIR / "issue-fanout/001-triage-grouping.json"]
     )
-    assert "k8s/roles/littlelink/defaults/main.yml" in paths
+    assert "k8s/roles/sonarr/builder.py" in paths
     _, marked = cited_role_paths(
-        cited[CASES_DIR / "homelab-container-reviewer/001-named-volume-unbacked.json"]
+        cited[CASES_DIR / "new-k8s-service/001-scaffold-not-copy.json"]
     )
-    assert "notesdb" in marked
+    assert "ledger" in marked
     missing = {
         str(f.relative_to(CASES_DIR)): sorted(missing_role_paths(obj))
         for f, obj in cited.items()
@@ -264,8 +264,6 @@ NO_CASE = {
     "cannot fetch; a pasted page grades XPath writing, not the skill",
     "z2m-device-setting": "its whole effect is an authenticated MQTT publish to a live device; "
     "a hermetic run has no broker and nothing to grade but a command string",
-    "homelab-docs-freshness-reviewer": "its job is reading the tree at HEAD to confirm a doc "
-    "line still holds; a pasted fixture replaces that reading, so a case grades another task",
 }
 _ISSUE_REF_RE = re.compile(r"#\d+")
 SKILLS_DIR = REPO / ".claude" / "skills"

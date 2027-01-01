@@ -21,13 +21,15 @@ the operator's view.
   `land.sh` derives no k8s tag from paths since D6.12, so the changed set alone names them.
   D3.4's `--also` went in the same PR: a `cluster-vars` change moves the footprint of every
   substituting tag, so the changed set already holds them.
-- It polls every POLL_S seconds until one of four outcomes:
+- It polls every POLL_S seconds until one of five outcomes:
     settled        Every expected Kustomization is Ready, and its
                    `status.lastAppliedOriginRevision` names a commit R that is M or descends
                    from it. When the set holds `soak`, R also carries a `flux/soak` `success`
                    (D5.3b3).
-    deploy-failed  DEPLOY_HOLD holds a value other than `none`. Cause `promote-held`. Or
-                   R carries a `flux/soak` `failure` or `error`, read before `verify` writes
+    deploy-failed  DEPLOY_HOLD holds a value other than `none`. Cause `promote-held`. With
+                   no `services` and `sha-<M>` not published, the wait first polls up to
+                   HOLD_PUBLISH_WAIT_S for it, because only M's file says what the hold
+                   keeps back. Or R carries a `flux/soak` `failure` or `error`, read before `verify` writes
                    the hold. Cause `soak-failed`. Two failures keep the wait going instead.
                    One is read once `homelab` has moved to a descendant of R: a later
                    revision superseded R's soak (D7.2), and R's own verdict comes from it.
@@ -46,6 +48,8 @@ the operator's view.
                    The suspend PR ends this way. Cause `promote-suspended`. Some suspended,
                    the wait settles on the rest; one M changed while suspended at both ends
                    is left to `decide`'s hold.
+    unchanged      DEPLOY_HOLD holds a value, and M's changed set is `homelab` alone with no
+                   `services`: the hold keeps nothing of M's back.
 - While a verification of an earlier commit P is in flight, M's `decide` waits on it rather
   than promoting, for up to IN_FLIGHT_WAIT_S. So each poll that reads `prod` differing from
   `last-good` at a strict ancestor of M moves the deadline to LAND_WAIT_TIMEOUT_S past that
@@ -147,6 +151,10 @@ LAND_WAIT_TIMEOUT_S = 2 * PROMOTE_TIMEOUT_S
 # green master commit, so the nearest published ancestor is usually M's first parent.
 ANCESTOR_WALK_MAX = 50
 
+# How long a set hold waits for `sha-<M>`, which alone says whether the hold keeps anything of
+# M's back. `promote` publishes it within a few minutes of the merge commit's green CI.
+HOLD_PUBLISH_WAIT_S = 10 * 60
+
 DIGESTS_FILE = "digests.json"
 HOLD_CAUSE = "promote-held"
 TIMEOUT_CAUSE = "promote-timeout"
@@ -211,6 +219,7 @@ class WaitVerdict(StrEnum):
     DEPLOY_FAILED = "deploy-failed"
     GAVE_UP = "gave-up"
     SUSPENDED = "suspended"
+    UNCHANGED = "unchanged"
 
 
 @dataclass(frozen=True)
@@ -221,7 +230,7 @@ class WaitResult:
         verdict: how the wait ended.
         cause: HOLD_CAUSE or SOAK_CAUSE beside `deploy-failed`, TIMEOUT_CAUSE or
             UNREADABLE_CAUSE beside `gave-up`, SUSPENDED_CAUSE beside `suspended`, "" beside
-            `settled`.
+            `settled` and `unchanged`.
         detail: why, in one sentence.
         revision: R, the commit `homelab` applied, for `settled`.
         widened: why the set was every name, or "" when the digests decided it.
@@ -328,8 +337,8 @@ def hold_detail(hold: str, services: list[str] | None = None) -> str:
     elif read.rest:
         detail += f" ({read.rest})"
     return (
-        f"{detail}. That SHA may contain this merge or predate it. Clearing the hold is "
-        f"the operator's decision, and an agent's clear asks them first: `gh variable set {HOLD_VARIABLE} --body none -R {forge_state.REPOSITORY}`"
+        f"{detail}. That SHA may contain this merge or predate it. "
+        "docs/deploy/flux-deploy-plane.md, *Clearing a hold*, says who may clear it and how"
     )
 
 
@@ -340,7 +349,7 @@ class _Expected:
         self._reads = reads
         self._merge = merge
         # True once `sha-<M>` was found or its read failed; the reads are not repeated after.
-        self._final = False
+        self.final = False
         self._new: object | None = None
         self._old: object | None = None
         self._why = f"sha-{merge} is not published yet"
@@ -352,11 +361,11 @@ class _Expected:
         try:
             new = self._reads.digests(self._merge)
         except READ_ERRORS as err:
-            self._final, self._why = True, f"M's {DIGESTS_FILE}: {err}"
+            self.final, self._why = True, f"M's {DIGESTS_FILE}: {err}"
             return
         if new is None:
             return
-        self._final, self._new = True, new
+        self.final, self._new = True, new
         try:
             ancestor = self._reads.published_ancestor(self._merge)
             if ancestor is None:
@@ -400,7 +409,7 @@ class _Expected:
 
     def changes(self, items: list[dict]) -> ChangedSet:
         """The changed set against the Kustomizations `items` lists, `ROOT` excluded."""
-        if not self._final:
+        if not self.final:
             self._read()
         depends_on, suspended = kustomization_graph(items)
         if self._old is None:
@@ -470,7 +479,9 @@ def land_wait(
 ) -> WaitResult:
     """Poll until a promotion covers `merge`, DEPLOY_HOLD holds, or `timeout_s` passes.
 
-    The first poll reads before any sleep, so a hold set before the merge ends the wait there.
+    The first poll reads before any sleep. A hold set before the merge ends the wait there when
+    M's changed set is read or `services` names a tag, and at most HOLD_PUBLISH_WAIT_S later
+    otherwise.
 
     Args:
         reads: the facts it reads.
@@ -485,7 +496,7 @@ def land_wait(
             first poll inside the window adds the window's remaining seconds, up to this.
         on_root_alone: called on each poll that reads M's changed set as `homelab` alone,
             unwidened, with no `services`, so the wait gates no tag. The wait goes on after
-            the call, and still ends `deploy-failed` on a hold.
+            the call, and ends `unchanged` on a hold.
         on_ready: called on each poll that reads the Kustomizations, with how many of
             those it waits on are settled and how many it waits on.
     """
@@ -503,7 +514,7 @@ def land_wait(
     tags = own = sorted(set(services))
     while True:
         line = ""
-        soak_only = False
+        soak_only = root_alone = False
         try:
             items = reads.kustomizations()
         except KubectlSetupError as err:
@@ -524,7 +535,8 @@ def land_wait(
             # own.
             own = tags if not cs.widened else sorted(services)
             widened, paused = cs.widened, expected.suspended(tags)
-            if not (cs.widened or cs.names or services):
+            root_alone = not (cs.widened or cs.names or services)
+            if root_alone:
                 on_root_alone()
             # Every tag the wait covers is suspended, so nothing of M is left to wait on.
             all_paused = bool(paused) and set(paused) == set(tags)
@@ -598,7 +610,22 @@ def land_wait(
             hold = forge_state.parse_hold(reads.hold()).reason
         except READ_ERRORS as err:
             hold, line = None, f"{line}; {HOLD_VARIABLE} could not be read: {err}"
-        if hold is not None:
+        if hold is not None and root_alone:
+            return WaitResult(
+                WaitVerdict.UNCHANGED,
+                detail=f"{merge[:8]} changes no service, so {HOLD_VARIABLE} keeps nothing of "
+                "it back",
+            )
+        unpublished = not (services or expected.final)
+        if (
+            hold is not None
+            and unpublished
+            and reads.clock() < started + HOLD_PUBLISH_WAIT_S
+        ):
+            line += (
+                f"; {HOLD_VARIABLE} is set, and sha-{merge[:8]} says what it keeps back"
+            )
+        elif hold is not None:
             return WaitResult(
                 WaitVerdict.DEPLOY_FAILED,
                 HOLD_CAUSE,
