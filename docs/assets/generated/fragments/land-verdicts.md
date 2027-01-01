@@ -27,6 +27,7 @@
 | `refused` | `exit 75` | `rerun` | A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run `cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for the hold, the operator merges it by hand. |
 | `refused` | `landing-live` | `follow:land` | Another landing of this PR is running. Wait on it with the `cc-wait land` command in the verdict, and start no second one. |
 | `refused` | `master-moved` | `rerun` | Master moved past what this landing had tested. The PR needs no fix: re-run the same command. |
+| `refused` | `checkout-behind` | `rerun` | The lander unit's checkout is older than master. The PR needs no fix: re-run once homelab-checkout-sync has brought it to the commit `needs` names. |
 | `refused` | `read-failed` | `rerun` | A GitHub read or a fetch still failed after its retries. The PR needs no fix: re-run the same command. |
 | `refused` | `needs-approval` | `operator` | The PR's head waits for the operator's review. Report it and stop. |
 | `handoff-timeout` | any other | `rerun` | The landing may still be running. Re-run the same command; it waits on the lander unit again, or names the live landing. |
@@ -40,4 +41,4 @@
 | 75 | `LAND_GAVE_UP` | gave up waiting — a budget elapsed, no promotion covered the merge in time, the health gate could not grade, or no host package containing the merge is published, or another landing of the PR is live, so no landing started. |
 | 77 | `LAND_NEEDS_APPROVAL` | the landing policy needs the operator's approval of the head, and nothing merged. |
 
-The landing annotation names one of 17 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `promote-stopped`, `gate-unreadable`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.
+The landing annotation names one of 18 causes beside a verdict: `tag-miss`, `promote-held`, `promote-timeout`, `promote-stopped`, `gate-unreadable`, `outside-diff`, `soak-failed`, `landing-live`, `reconcile-held`, `updater-not-due`, `own-red`, `master-moved`, `head-stale`, `checkout-behind`, `read-failed`, `needs-approval`, `pr-closed`, `invalid-cause`.

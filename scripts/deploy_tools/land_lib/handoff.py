@@ -69,6 +69,7 @@ def refused_flags(opts: Options) -> list[str]:
         for flag, value in (
             ("--tags", opts.tags),
             ("--since", opts.since),
+            ("--fresh", opts.fresh),
         )
         if value
     ]

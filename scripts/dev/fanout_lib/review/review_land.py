@@ -11,7 +11,14 @@ the login profile, and the unit does not. The `claude` agent user's profile sets
 `LAND_HANDOFF_UNIT` on each host, without which its `land.sh` tries to merge as a user that
 cannot.
 
-A REFUSAL THAT CLEARS BY ITSELF is landed again here, up to `LAND_ATTEMPTS` times.
+A REFUSAL THAT CLEARS BY ITSELF is landed again here, up to `LAND_ATTEMPTS` times. The agent
+user's landing runs daniel-box's own checkout and refuses as `checkout-behind` until
+`homelab-checkout-sync` brings it up to master, which takes a master CI run and a pass of that
+10-minute timer.
+
+DECIDED: `land.sh` runs from a fresh detached worktree at the target's base, not the batch
+worktree, because `land.sh` refuses to run once master has changed its own landing code since
+the batch was launched.
 
 PARKING. A landing that another PR's `DEPLOY_HOLD` stopped is neither this batch's to fix
 nor a question for a person: `land_result.park_line` reads it from the `LAND-RESULT:` line, and the batch
@@ -20,6 +27,7 @@ unit's run time and keep its memory reservation. The sub-coordinator that owns t
 re-lands it after `cc-wait landing-clear`.
 """
 
+import subprocess
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -42,6 +50,7 @@ from dev.fanout_lib.land_result import (
     reland_command,
 )
 from dev.fanout_lib.review.processes import Runner
+from lib.git import past_a_fetch_race
 
 LAND_SH = Path("scripts") / "deploy_tools" / "land.sh"
 RESUME_VERDICTS = frozenset(
@@ -57,8 +66,8 @@ LAND_MARGIN_S = 90 * 60
 # A wait started with less than this left on the unit's run time could be cut off mid-wait.
 WAIT_MARGIN_S = 600
 TAIL_LINES = 40
-# Each refusal posts to Discord (`homelab-claude-land@.service`'s OnFailure), so the pauses are few
-# and long.
+# Each refusal posts to Discord (`homelab-claude-land@.service`'s OnFailure), so few long pauses
+# cover the checkout's catch-up better than many short ones.
 LAND_ATTEMPTS = 3
 LAND_RETRY_PAUSE_S = 900
 
@@ -76,6 +85,9 @@ class Landing:
         line: the whole VERDICT line, "" when the log holds none.
         tail: the last lines of the landing's log, or of land.sh's output when it refused.
         wait: the command that resumes the wait, for a landing still running at the deadline.
+        checkout: the fresh checkout `land.sh` ran from, set only for a verdict in
+            `RESUME_VERDICTS`, whose resumed implementer re-lands from it. The caller
+            removes it with `release` once that session ends.
         result: the fields of the log's `LAND-RESULT:` line, empty when it holds none.
     """
 
@@ -84,6 +96,7 @@ class Landing:
     line: str = ""
     tail: str = ""
     wait: str = ""
+    checkout: Path | None = None
     result: Mapping[str, str] = field(default_factory=dict)
 
     @property
@@ -111,25 +124,60 @@ def _newest_log(log_dir: Path, pr: str) -> Path | None:
     return logs[-1] if logs else None
 
 
+def _git(run: Runner, worktree: Path, *args: str) -> subprocess.CompletedProcess:
+    return run(["git", "-C", str(worktree), *args], None)
+
+
+def _release(run: Runner, worktree: Path, path: Path) -> None:
+    _git(run, worktree, "worktree", "remove", "--force", str(path))
+
+
+def _fresh_checkout(
+    run: Runner, worktree: Path, base: str, pr: str
+) -> tuple[Path, str]:
+    """A detached worktree at `base` for this PR's landing, and why it could not be made.
+
+    It lives in the batch worktree's `.fanout` directory, which git ignores. It shares the
+    batch worktree's refs, so the fetch here is the one `land.sh` compares against.
+    """
+    path = worktree / ".fanout" / f"land-checkout-{pr}"
+    _release(run, worktree, path)
+    fetch = (
+        "fetch",
+        "--no-auto-maintenance",
+        "--quiet",
+        "origin",
+        base.split("/", 1)[1],
+    )
+    done = past_a_fetch_race(lambda: _git(run, worktree, *fetch))
+    if done.returncode != 0:
+        return path, _tail(done.stdout + done.stderr)
+    added = _git(run, worktree, "worktree", "add", "--detach", str(path), base)
+    if added.returncode != 0:
+        return path, _tail(added.stdout + added.stderr)
+    return path, ""
+
+
 def land(
     run: Runner,
     worktree: Path,
     pr_url: str,
     time_left: Callable[[], float],
+    base: str,
     sleep: Callable[[float], None] = time.sleep,
 ) -> Landing:
     """Land the PR, again after each refusal that clears by itself, and return the last landing.
 
     A new attempt starts only while `time_left()` leaves `LAND_MARGIN_S` for it.
     """
-    landing = _land_once(run, worktree, pr_url, time_left)
+    landing = _land_once(run, worktree, pr_url, time_left, base)
     for _ in range(LAND_ATTEMPTS - 1):
         if not clears_by_itself(landing.result):
             break
         if time_left() < LAND_MARGIN_S + LAND_RETRY_PAUSE_S:
             break
         sleep(LAND_RETRY_PAUSE_S)
-        landing = _land_once(run, worktree, pr_url, time_left)
+        landing = _land_once(run, worktree, pr_url, time_left, base)
     return landing
 
 
@@ -138,27 +186,35 @@ def _land_once(
     worktree: Path,
     pr_url: str,
     time_left: Callable[[], float],
+    base: str,
 ) -> Landing:
-    """Start the PR's landing, wait, and read its verdict.
+    """Start the PR's landing from a fresh checkout of `base`, wait, and read its verdict.
 
     `land.sh` runs exactly once. A wait that exits 75 is re-run on its own while
     `time_left()` allows, and a landing still running past that is returned with `wait` set.
+    The checkout is removed once the landing has ended. It is kept while the landing still
+    runs, and after a verdict in `RESUME_VERDICTS`, for the resumed implementer's re-land.
     """
     pr = pr_url.rstrip("/").rsplit("/", 1)[-1]
     try:
         log_dir = batch_log_dir(worktree)
     except UntrustedLogDir as refused:
         return Landing(1, tail=str(refused))
+    checkout, why = _fresh_checkout(run, worktree, base, pr)
+    if why:
+        _release(run, worktree, checkout)
+        return Landing(1, tail=f"could not make a checkout at {base}:\n{why}")
     started = run(
         login(
             [
-                str(worktree / LAND_SH), "--pr", pr, "--arm-merge", "--await-merge",
+                str(checkout / LAND_SH), "--pr", pr, "--arm-merge", "--await-merge",
                 "--detach", "--log-dir", str(log_dir),
             ]
         ),
         None,
     )  # fmt: skip
     if started.returncode != 0:
+        _release(run, worktree, checkout)
         output = started.stdout + started.stderr
         refused = VERDICT_LINE.search(output)
         return Landing(
@@ -175,7 +231,7 @@ def _land_once(
     log = _newest_log(log_dir, pr)
     text = log.read_text(errors="replace") if log else ""
     verdict, line = last_verdict(text)
-    return Landing(
+    landing = Landing(
         waited.returncode,
         verdict=verdict,
         line=line,
@@ -183,6 +239,17 @@ def _land_once(
         wait=" ".join(wait) if waited.returncode == STILL_WAITING else "",
         result=(result_in(log) if log else None) or {},
     )
+    if landing.resumes:
+        landing.checkout = checkout
+    elif waited.returncode != STILL_WAITING:
+        _release(run, worktree, checkout)
+    return landing
+
+
+def release(run: Runner, worktree: Path, landing: Landing) -> None:
+    """Remove the checkout a landing kept for its resumed implementer's re-land."""
+    if landing.checkout:
+        _release(run, worktree, landing.checkout)
 
 
 def out_of_time(pr: str) -> dict:

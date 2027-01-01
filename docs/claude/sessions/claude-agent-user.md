@@ -422,8 +422,9 @@ batch as the operator instead
 - **Landing.** A `claude` batch on either host lands its own PR when
   `scripts/dev/fanout_lib/own_surface.py:pr_problems` passes it. The pipeline runs `land.sh` as
   `claude`, which hands the PR to `homelab-claude-land@<n>.service` on that host. The landing runs
-  on daniel-box, from its own checkout of master. The pipeline lands the PR again after a refusal
-  that clears by itself (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
+  on daniel-box and refuses as `checkout-behind` while that host's checkout is older than master.
+  The pipeline lands the PR again until the checkout catches up
+  (`scripts/dev/fanout_lib/review/review_land.py:land`). For any other PR, `place status`
   prints the ssh command that lands it as `claude`. The coordinating session runs that command.
 - **Notes.** A batch as `claude` starts without saved notes:
   `scripts/dev/fanout_lib/launch.py:unit_environment` sets `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` on

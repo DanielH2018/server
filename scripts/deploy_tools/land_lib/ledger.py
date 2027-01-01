@@ -11,9 +11,9 @@ time, `promote-stopped` for a promotion that stopped before the commit's CI pass
 `gate-unreadable` for a health gate that could not grade or a promotion wait on a host
 with no kubectl or kubeconfig, and
 `updater-not-due` for a host whose updater the operator must start. `ci-red` carries `own-red`,
-and `refused` carries `landing-live`, `master-moved` for a tested base that master moved past,
-`head-stale` for such a base under a head the caller pinned, `read-failed` for a GitHub read, a
-fetch or a checkout that a re-run may pass,
+and `refused` carries `landing-live`, `master-moved` for landing code or a tested base that
+master moved past, `head-stale` for such a base under a head the caller pinned,
+`checkout-behind` for a lander unit whose checkout holds older landing code, `read-failed` for a GitHub read or a fetch that a re-run may pass,
 `needs-approval` or `pr-closed`. `outcome.Cause` says what each means.
 Every other verdict leaves it empty. The Landings board's cause panel selects `cause!=""`, so it
 counts those beside the `deploy-failed` causes. The verdict alone cannot tell
@@ -46,13 +46,13 @@ class Ledger:
     """The stamps and labels the annotation is built from. Phases write; annotation reads."""
 
     pr: str
-    # This process's start. The merge budgets and `LAND_DEADLINE` count from it, so a renewed
-    # landing gets budgets of its own.
+    # This process's start. The merge budgets and `LAND_DEADLINE` count from it, so a fresh
+    # checkout's landing gets budgets of its own.
     t_start: float
-    # Seconds the landing had run before it renewed itself (`fresh.LEDGER_ENV`). Only the
-    # annotation adds them, to `wait_merge` and `total`.
+    # Seconds the parent landing had run before a fresh checkout continued it
+    # (`fresh.LEDGER_ENV`). Only the annotation adds them, to `wait_merge` and `total`.
     inherited_s: int = 0
-    # Whether this landing is a renewed one, whose earlier state record it has to end.
+    # Whether this landing continues a parent's, whose state record it has to end.
     continues: bool = False
     t_merged: float | None = None
     t_ci: float | None = None
@@ -66,8 +66,10 @@ class Ledger:
     # `tags_label` cannot give the owner, since it holds every tag the promotion carried.
     hold_sha: str = ""
     hold_owner: str = ""
+    # The master commit a `checkout-behind` landing's checkout has to carry.
+    needs: str = ""
     # Seconds this landing stood waiting for the landing turn, every ask counted (`turn._wait`),
-    # those before a renewal too (`fresh.LEDGER_ENV`).
+    # the parent's too when a fresh checkout continues it (`fresh.LEDGER_ENV`).
     turn_wait: int | None = None
     # PRs the run this landing gave its draft in the turn tested, its own included (`batch.form`).
     batch: int | None = None
@@ -113,12 +115,12 @@ EVENT = "landing"
 
 
 def result_line(ledger: Ledger, outcome: Outcome) -> str:
-    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=..`.
+    """`LAND-RESULT: verdict=.. cause=.. exit=.. pr=.. sha=.. tags=<count> hold_sha=.. hold_owner=.. merge=.. next=.. needs=..`.
 
     A field the landing never reached reads `-`, so every value is one bare token. `sha` is
     the merge commit's first 8 characters and `merge` is all of it. `hold_sha` and
     `hold_owner` are set beside cause `promote-held` only. `next` is the landing's
-    `outcome.NEXT` row.
+    `outcome.NEXT` row. `needs` is set beside cause `checkout-behind` only.
     """
     fields = {
         "verdict": outcome.verdict or "-",
@@ -131,6 +133,7 @@ def result_line(ledger: Ledger, outcome: Outcome) -> str:
         "hold_owner": ledger.hold_owner or "-",
         "merge": ledger.merge_sha or "-",
         "next": next_action(outcome.verdict, ledger.cause, outcome.rc) or "-",
+        "needs": ledger.needs or "-",
     }
     return f"{RESULT_PREFIX} {logfmt(fields)}"
 
@@ -147,7 +150,7 @@ def annotation_line(ledger: Ledger, rc: int, total: float) -> str:
     """The logfmt record, quoted by `host_lib.logfmt`; an unreached stamp leaves its field empty.
 
     `total` is this process's seconds. `wait_merge` and `total` both add `inherited_s`, so a
-    renewed landing's line counts from the first start.
+    fresh checkout's line counts from its parent's start.
     """
     return logfmt(
         {

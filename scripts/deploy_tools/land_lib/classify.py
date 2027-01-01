@@ -5,12 +5,20 @@ move the bundle has nothing to wait for, and CI on the merge commit is not this 
 A host package applies a setup-plane change, and `host_wait` waits for that host.
 """
 
+import os
+import shlex
 from collections.abc import Callable
-from typing import NoReturn
 
 from deploy_tools.land_lib.landing import BRANCH, Classification, Landing
-from deploy_tools.land_lib.fresh import Renew, grading_argv
-from deploy_tools.land_lib.outcome import Outcome, Verdict, say
+from deploy_tools.land_lib.fresh import (
+    CHILD_ENV,
+    FRESH_FLAG,
+    GradeFresh,
+    LandFresh,
+    grading_argv,
+)
+from deploy_tools.land_lib.own_checkout import OWN_CHECKOUT
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, say
 from deploy_tools.land_lib.land_tags import DeriveSource
 from deploy_tools.land_lib.pr_json import PrView
 from lib.path_kinds import moves_the_bundle
@@ -48,33 +56,145 @@ def resolve(ln: Landing) -> None:
     ln.fetch_branch()
 
 
-def grade_with_masters_code(ln: Landing) -> None:
-    """Go on with master's landing code when this landing merged its PR with older code.
+def _stale_code_reason(stale: list[str] | None, base: str) -> str:
+    """Why land.py's checkout lags `base`, from `tools.stale_code`; "" when it does not."""
+    if stale == []:
+        return ""
+    if stale:
+        return f"its landing code is older than master's: {', '.join(stale)}"
+    return f"git could not compare its landing code with {base}"
 
-    The base is the merge commit's first parent, master as it stood before this PR, so a PR that
-    edits landing code is graded by the code that merged it.
 
-    Only a landing that waited for its merge asks. One started for a merged PR has just made its
-    checkout, and a renewed one has just moved it, so neither renews and no landing loops.
+def code_lags_master(ln: Landing) -> str:
+    """Why land.py's checkout lags a freshly fetched origin/master; "" when it does not."""
+    ln.fetch_branch()
+    base = f"origin/{BRANCH}"
+    return _stale_code_reason(ln.tools.stale_code(base), base)
 
-    DECIDED: a landing whose code lags renews itself without asking, because the only answer to
-    a refusal is the same command again, which waits on master CI again.
+
+def refuse_stale_code_before_merge(ln: Landing) -> None:
+    """Stop `await_merge` merging the PR from a checkout of land.py that lags origin/master.
+
+    `refuse_stale_code` runs after the merge, so on its own a stale checkout's merge wait
+    would merge the PR first. The base is all of master, the PR not yet on it. The
+    fetch runs in the primary, and land.py's checkout reads it because it is a worktree of the
+    primary and shares its refs.
+
+    DECIDED: before the merge, a stale checkout re-runs the landing from a fresh checkout of
+    origin/master without asking, because a session's worktree does not follow master and the
+    answer to a refusal is always the same command with `--fresh`.
+
+    The re-run happens once. The landing a fresh checkout runs (`CHILD_ENV`) refuses when
+    master has moved again, so no landing loops. A lander unit runs a fixed command line, and
+    a comparison git could not make proves nothing, so both still refuse. A lander unit's
+    refusal carries the cause `checkout-behind` and the commit its checkout needs.
 
     Raises:
-      Renew: its code lags, or git could not say.
+      LandFresh: the checkout lags master; land.py re-runs the landing from a fresh checkout.
+      Outcome: `refused`, under a lander unit, in a landing a fresh checkout runs, or when
+        git could not compare.
     """
-    base = f"{ln.merge_sha}^1"
-    if ln.opts.await_merge and ln.tools.behind(base) is not False:
-        _renew_grading(
-            ln, "this landing's code is older than the master it merged into"
+    ln.fetch_branch()
+    base = f"origin/{BRANCH}"
+    stale = ln.tools.stale_code(base)
+    if stale == []:
+        return
+    where = (
+        f"this landing runs from {OWN_CHECKOUT}, and {_stale_code_reason(stale, base)}"
+    )
+    reran = CHILD_ENV in os.environ
+    if stale and not ln.opts.policy_active and not reran:
+        raise LandFresh(
+            f"{where}. Nothing is merged, so the landing of PR #{ln.opts.pr} re-runs from "
+            f"a fresh checkout of {base}"
         )
+    if stale and reran:
+        ln.ledger.cause = Cause.MASTER_MOVED
+    elif stale:
+        ln.ledger.cause = Cause.CHECKOUT_BEHIND
+        ln.ledger.needs = ln.tools.newest_code(base)
+    if reran:
+        rerun = (
+            f"that checkout of {base} was made for this landing, so master moved again; "
+            "re-run the same land.sh command"
+        )
+    else:
+        rerun = (
+            f"re-run the same land.sh command with `{FRESH_FLAG}`, which lands from a "
+            f"checkout of {base} it makes and removes itself"
+        )
+    ln.die(f"{where}. Nothing is merged; {_unit_rerun(ln) or rerun}", 1)
 
 
-def _renew_grading(ln: Landing, why: str) -> NoReturn:
-    raise Renew(
-        f"{why}. PR #{ln.opts.pr} is merged, so its grading goes on with "
-        f"origin/{BRANCH}'s code",
-        grading_argv(ln.opts, ln.opts.since or f"{ln.merge_sha}^1"),
+def refuse_stale_code(ln: Landing) -> None:
+    """Move the grading to master's landing code when land.py's checkout lacks a change to it.
+
+    The base is the merge commit's first parent: master as it stood before this PR. The PR's
+    own changes are left out because the lander units that ship PRs run from a checkout made
+    before the merge, the primary. Against the merge itself, every PR editing landing code would be stale there.
+    The cost: such a PR that also moves a layout is not caught landing from an older checkout.
+    A rebase merge of a PR that edits landing code puts its earlier commits in the base and is
+    stale too; land.sh squash-merges.
+
+    A re-land, which found the PR merged, also compares the commits master took after the
+    merge, which again leaves the PR's own out. A landing that merges the PR itself skips
+    that comparison: it compared all of master before the merge, and the batch members it
+    merges next may edit landing code. So does a landing a fresh checkout runs (`CHILD_ENV`),
+    or it would re-run each time master moved.
+
+    DECIDED: after the merge, a stale checkout hands the grading to a fresh checkout without
+    asking, because the only answer to a refusal is the same `--fresh` re-run, which waits on
+    master CI again.
+
+    A lander unit cannot take `--fresh`, and a comparison git could not make proves nothing,
+    so both still refuse here.
+
+    Raises:
+      GradeFresh: the checkout lags master; land.py runs the grading from a fresh checkout.
+      Outcome: `refused`, under a lander unit or when git could not compare.
+    """
+    pre_merge = base = f"{ln.merge_sha}^1"
+    stale = ln.tools.stale_code(base)
+    reland = not ln.direct_merge_subject and CHILD_ENV not in os.environ
+    if stale == [] and reland:
+        base = f"origin/{BRANCH}"
+        stale = ln.tools.stale_code(base, after=ln.merge_sha)
+    if stale == []:
+        return
+    what = _stale_code_reason(stale, base)
+    if stale and not ln.opts.policy_active:
+        raise GradeFresh(
+            grading_argv(ln.opts, ln.opts.since or pre_merge),
+            f"this landing runs from {OWN_CHECKOUT}, and {what}. PR #{ln.opts.pr} is "
+            f"merged, so a checkout of origin/{BRANCH} grades it",
+        )
+    # Quoted: zsh's extendedglob reads the `^` in `<sha>^1` as a glob and refuses the line.
+    since = shlex.quote(ln.opts.since or pre_merge)
+    rerun = f"land.sh --pr {ln.opts.pr} --since {since} {FRESH_FLAG}"
+    ln.die(
+        f"this landing runs from {OWN_CHECKOUT}, and {what}. PR #{ln.opts.pr} is merged, "
+        "and this landing graded nothing; "
+        + (
+            _unit_rerun(ln)
+            or f"re-run it as `{rerun}`, which lands from a checkout of origin/{BRANCH} it "
+            "makes and removes itself"
+        ),
+        1,
+    )
+
+
+def _unit_rerun(ln: Landing) -> str:
+    """The re-run a lander unit's caller can make, or "" outside a unit.
+
+    The unit runs a fixed command line and its caller's `land.sh` refuses `--fresh`
+    (`handoff.refused_flags`), so the remedy is the next run of the checkout-sync timer.
+    """
+    if not ln.opts.policy_active:
+        return ""
+    return (
+        f"a lander unit cannot take `{FRESH_FLAG}`, so re-run the same land.sh command once "
+        f"{OWN_CHECKOUT} carries origin/{BRANCH}; homelab-checkout-sync fast-forwards the "
+        "primary checkout every 10 minutes"
     )
 
 
@@ -117,11 +237,12 @@ def _declared_at_merge(ln: Landing) -> set[str] | None:
     `containers_list` entry together is absent from every tree until checkout-sync fast-forwards.
     Every reader falls back to its own tree on None.
 
-    The PR may itself hold the code that reads its new list, which this landing then lacks. So
-    the landing that merged it goes on once with master's code.
+    The PR may itself hold the code that reads its new list, which this checkout then lacks. A
+    fresh checkout has that code, so the landing hands the grading over once. The landing that
+    checkout runs merges nothing and hands nothing over.
 
     Raises:
-      Renew: the read failed, and this landing's code is older than the merge commit's.
+      GradeFresh: the read failed and a fresh checkout has not been tried.
     """
     declared = _classified(
         ln, "declared-tag read", ln.tools.declared_at, ln.merge_sha, ln.opts.primary
@@ -131,8 +252,13 @@ def _declared_at_merge(ln: Landing) -> set[str] | None:
             f"could not read the k8s service list at {ln.merge_sha[:8]} (is this checkout "
             "older than that commit?)"
         )
-        if ln.opts.await_merge and ln.tools.behind(ln.merge_sha):
-            _renew_grading(ln, why)
+        untried = bool(ln.direct_merge_subject) or CHILD_ENV not in os.environ
+        if untried and not ln.opts.policy_active:
+            since = ln.opts.since or f"{ln.merge_sha}^1"
+            raise GradeFresh(
+                grading_argv(ln.opts, since),
+                f"{why}, so a checkout of origin/{BRANCH} grades it",
+            )
         say(f"{why} — classifying against this checkout instead")
     return declared
 

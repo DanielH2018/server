@@ -111,23 +111,21 @@ logs sit in the `<checkout>-fanout-<batch>` subdirectory (`detach.batch_log_path
 `place clean` does not remove. `land.sh --detach` lands nothing when its log directory is a
 symlink, not a directory, or owned by another user.
 
-**Every landing runs from its own checkout of `origin/master`.** The `land.sh` you run only starts
-the landing. It fetches master, makes a detached checkout under `~/.cache/homelab/land-fresh/`,
-runs that checkout's `land.sh` with your arguments, and removes the checkout when the landing ends
-(`land_lib/fresh.py`). So the age of your own checkout never matters, and a lander unit needs no
-newer primary checkout.
+**Before the merge, a stale checkout re-runs the landing from a fresh one without asking**.
+`land.sh` runs the code of the checkout it lives in. When that code is older than master's
+landing code, the landing runs its own arguments from a fresh checkout of `origin/master`, and
+that landing merges the pull request and records the verdict. After the merge, a stale checkout
+hands the grading to a fresh one the same way (`land_lib/classify.py`, `land_lib/fresh.py`). A
+re-land, which is a landing that finds its pull request merged, also compares the commits master
+took after the merge. `--fresh` forces a fresh checkout from the start.
 
-**A landing renews itself when master's landing code changes while it waits.** It moves its
-checkout to `origin/master` and goes on as that code in the same process, with the landing turn
-and the elapsed times kept. It looks at two points: before it forms a batch, and before it grades a
-pull request it merged. The log says so in one `land:` line.
+Three landings still end `refused` before the merge, with nothing merged:
 
-**A landing whose checkout cannot be made or moved ends `refused`**, cause `read-failed`, with
-nothing merged or nothing graded. Re-run the same command.
-
-**When master's landing code is too broken to land its own repair, set `LAND_HERE=1`.** On
-daniel-box, run `LAND_HERE=1 ./scripts/deploy_tools/land.sh …` from a checkout that holds all of
-master and the repair. The landing then runs from that checkout and never renews itself.
+- **A lander unit's landing**, cause `checkout-behind`. Re-run it once `homelab-checkout-sync`
+  has fast-forwarded the primary checkout, which it does every 10 minutes.
+- **A fresh checkout's landing** that master's landing code moved past again. Re-run the same
+  command.
+- **A landing whose comparison git could not make.** Re-run it with `--fresh`.
 
 ## Arming the merge
 
@@ -255,8 +253,8 @@ holders.
 `land.sh` refuses a second landing of a pull request while one is live, whichever host or
 user asked for it (`land_lib/pr_lock.py`). The second call ends `VERDICT: refused`, exit 75,
 `cause=landing-live`. It merges nothing, and its verdict names the live landing's host, pid,
-user and log. Wait with the `cc-wait land <n> --log <log>` command it prints. A `land.sh`
-that starts the landing from a fresh checkout (`land_lib/fresh.py`) holds the lock, and the
+user and log. Wait with the `cc-wait land <n> --log <log>` command it prints. A landing that
+hands its grading or its turn to a fresh checkout (`land_lib/fresh.py`) keeps the lock, and the
 checkout's landing takes none. The lock ends with its landing's process, so a landing that died
 blocks no re-run. The lock is not a safety gate: a landing that cannot open the lock file
 goes on without it.
@@ -446,7 +444,7 @@ A read that fails keeps the wait going, and an unreadable Kustomization list nev
 `settled`. One case ends the wait at once: a host with no kubectl or no readable kubeconfig ends
 it `deferred`, cause `gate-unreadable`. Give the user a kubeconfig, then re-run.
 
-A landing runs from its own checkout. One read asks about the primary checkout: the tag
+`land.sh` runs from the checkout it lives in. One read asks about the primary checkout: the tag
 list derived from the diff, which a truncated file list falls back to.
 
 ### A PR that adds an edge beside a change is refused before it merges
@@ -608,7 +606,7 @@ it. `land_lib/detach.py:result_in` returns its fields by name, so a field added 
 breaks no reader.
 
 ```text
-LAND-RESULT: verdict=<v> cause=<c> exit=<rc> pr=<n> sha=<8 hex> tags=<count> hold_sha=<sha> hold_owner=<owner> merge=<40 hex> next=<action>
+LAND-RESULT: verdict=<v> cause=<c> exit=<rc> pr=<n> sha=<8 hex> tags=<count> hold_sha=<sha> hold_owner=<owner> merge=<40 hex> next=<action> needs=<40 hex>
 ```
 
 A field the landing never reached reads `-`.
@@ -621,7 +619,7 @@ A field the landing never reached reads `-`.
   beside `refused` means master changed a path the PR changes since the run that tested the
   head `LAND_REQUIRE_HEAD` names. It keeps `next=fix-and-rerun`, because only a new head
   lands, and the unattended Renovate agent retries on it
-  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Six more causes
+  (`docs/repo/renovate/renovate-agent-bounds-and-digest.md`). Seven more causes
   exist only to change `next`:
     - `outside-diff` beside `unhealthy`: the PR's diff reached none of the unhealthy tags
       (*An unhealthy tag the PR's diff did not reach*).
@@ -629,14 +627,20 @@ A field the landing never reached reads `-`.
       names the updater's start command.
     - `own-red` beside `ci-red`: master CI is red on the merge commit itself and green on
       its first parent, so this PR's change turned master red.
-    - `master-moved` beside `refused` and exit 1: master changed a path the PR changes since
-      the run that tested its green head. A re-run updates the branch first, so `next=rerun`.
-      A head that needs replacing does not carry it: an approved one carries no cause, and one
+    - `master-moved` beside `refused` and exit 1: master moved past something the landing
+      needs, and a re-run catches up, so `next=rerun`. Either the landing already re-ran from
+      a fresh checkout and master moved past its landing code again before the merge, or
+      master changed a path the PR changes since the run that tested its green head. A head
+      that needs replacing does not carry it: an approved one carries no cause, and one
       `LAND_REQUIRE_HEAD` names carries `head-stale`.
+    - `checkout-behind` beside `refused` and exit 1: a lander unit's checkout holds older
+      landing code than master, and nothing merged. The same command lands once
+      `homelab-checkout-sync` has brought the checkout to the commit `needs` names, so
+      `next=rerun`. The unattended Renovate agent waits for that and retries.
     - `read-failed` beside `refused` and exit 1: a GitHub read or a git fetch still failed
-      after its retries before anything merged, or the landing's checkout could not be made or
-      moved. The PR needs no fix, so `next=rerun`. A 4xx answer carries no cause, and neither
-      does a GitHub read that fails once the PR has merged.
+      after its retries, before anything merged. GitHub never answered or refused the
+      caller's rate, so the PR needs no fix and `next=rerun`. A 4xx answer carries no cause,
+      and neither does a read that fails once the PR has merged.
     - `needs-approval` beside `refused` and exit 77: the landing policy needs the operator's
       approval, and the operator's latest review does not approve the head, so
       `next=operator`. No other ending exits 77, so `homelab-claude-land@<n>.service` lists
@@ -655,6 +659,9 @@ A field the landing never reached reads `-`.
 - `next` is what the session that ran the landing does next (`land_lib/outcome.py:NEXT`).
   *Exit codes and verdicts* lists it for each verdict. `cc-wait land` ends its detail with
   what to do in a sentence (`outcome.py:step`) and `; next=<action>`.
+- `needs` is set beside cause `checkout-behind` only. It is the newest master commit that
+  changed landing code, so a checkout at or past it holds all of master's landing code, even
+  when newer commits sit on top.
 
 Only `land-wait` can compute `hold_owner`. It holds the raw hold value and the PR's own
 services together. The ledger's tags are widened with every tag the promotion carried before

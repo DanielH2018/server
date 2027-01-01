@@ -75,7 +75,7 @@ def test_a_landing_whose_pr_ci_is_red_names_its_next_action_last(land_run):
     rc, out, _, _, _ = land_run(["--arm-merge", "--await-merge"], fakes)
     result = next(line for line in out.splitlines() if line.startswith("LAND-RESULT:"))
     assert rc == 1 and "verdict=pr-ci-red " in result
-    assert " next=fix-and-rerun" in result
+    assert " next=fix-and-rerun " in result
 
 
 def test_an_unexpected_exception_still_prints_and_records_a_verdict(tmp_path, capsys):

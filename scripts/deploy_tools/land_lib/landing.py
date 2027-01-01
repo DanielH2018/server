@@ -143,7 +143,7 @@ class Landing:
         self.line_head = ""
         # Whether the landing stands in the bulk lane of the line, once `lane.bulk` decided.
         self.bulk: bool | None = None
-        self.renew_in_turn: Callable[[str], None] | None = None
+        self.hand_over_turn: Callable[[str], None] | None = None
         # Whether this landing holds the turn; a batch member reads the holder's.
         self.holds_turn: Callable[[], bool] = lambda: self.give_back_turn is not None
         # The head `changed_paths` last read the PR's file list at, and that list.

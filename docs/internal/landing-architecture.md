@@ -48,8 +48,8 @@ Before the merge:
 
 - **Armed.** The landing locks its PR and checks that it may land it: the PR is open, its author
   and its paths are allowed, and its body closes no issue by accident.
-- **HandedOff.** The landing goes on elsewhere: as master's landing code after it renewed itself, or
-  in a lander unit. The verdict is that landing's.
+- **HandedOff.** Another process continues the landing: one from a fresh checkout, or a lander
+  unit. The verdict is that landing's.
 - **OwnRun.** A PR that was opened ready has a CI run of its own. The landing waits for it without
   the turn. A draft skips this state.
 - **Queued.** The landing waits for the turn. A draft with no CI run stands in the line, where the

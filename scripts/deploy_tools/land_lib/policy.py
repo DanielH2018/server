@@ -64,7 +64,7 @@ from lib.json_types import JsonObject
 FILE_CAP = 3000
 # A COMMENTED review after an approval leaves it approved, as for GitHub's own review rule.
 VERDICT_STATES = ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")
-# The checkout this process runs from, which the landing made from origin/master (`fresh.py`).
+# The checkout this process runs from: the lander's, which only fast-forwards to master.
 CHECKOUT = _Path(__file__).resolve().parents[3]
 # The site module imports these from any directory on sys.path when the interpreter starts.
 STARTUP_MODULES = frozenset({"sitecustomize", "usercustomize"})

@@ -1,6 +1,6 @@
 """One tick's landings on a clock that only `sleep` moves, for the tests of the runner's retries.
 
-`World` plays GitHub, Renovate and systemd. `carry` nominates #71 and then
+`World` plays GitHub, Renovate, homelab-checkout-sync and systemd. `carry` nominates #71 and then
 #80 and drives `run_requests.carry_out` through it.
 """
 
@@ -9,12 +9,16 @@ import os
 
 import agent_toolbox
 import branch_rebuild
+import checkout_wait
 import host_lib
 import run_requests
 from ci_verdict import CI_GATE_NAME
 
 OLD, NEW = "a" * 40, "b" * 40
+# The primary checkout before its sync, the commit the lander says it needs, and a later one.
+BEFORE, NEEDED, LATER = "1" * 40, "2" * 40, "3" * 40
 STALE = f"{agent_toolbox.STALE}{OLD}: VERDICT: refused (master changed 1 path(s))"
+BEHIND = f"{agent_toolbox.BEHIND}{NEEDED} at {OLD}: VERDICT: refused (older code)"
 SETTLED = "VERDICT: settled (PR #71)"
 HOUR = 3600.0
 
@@ -36,7 +40,9 @@ class World:
     """#71 is at `OLD` until Renovate, once asked, pushes `NEW`, whose CI ends later.
 
     `verdicts` holds #71's verdict line for each lander start, and `others` holds #80's; a PR with
-    none left settles. `pushed_at` and `ci_at` count from the tick of Renovate's box.
+    none left settles. `pushed_at` and `ci_at` count from the tick of Renovate's box. The primary
+    checkout is at `BEFORE` until a sync moves it to `synced_to` at `synced_at`; `parked` is the
+    reason its sync refuses.
     """
 
     def __init__(
@@ -53,6 +59,9 @@ class World:
         state="OPEN",
         readable=True,
         tick_rc=0,
+        synced_at=600.0,
+        synced_to=NEEDED,
+        parked="",
         head=OLD,
     ):
         self.now, self.tick_rc = 0.0, tick_rc
@@ -61,6 +70,7 @@ class World:
         self.state, self.readable, self.old_soak = state, readable, old_soak
         self.nominated = files("1.2") if nominated is None else nominated
         self.changed = files("1.2") if changed is None else changed
+        self.synced_at, self.synced_to, self.parked = synced_at, synced_to, parked
         self.head, self.ticked = head, []
         self.started, self.starts, self.verdict = [], [], {}
 
@@ -69,6 +79,13 @@ class World:
         self.now += seconds
 
     def read(self, path):
+        if path == checkout_wait.PROM:
+            sha = self.synced_to if self.now >= self.synced_at else BEFORE
+            lines = [f'homelab_checkout_head_info{{sha="{sha}"}} 1']
+            if self.parked:
+                refused = f'homelab_checkout_sync_refused{{reason="{self.parked}"}} 1'
+                lines.append(refused)
+            return "\n".join(lines) + "\n"
         return self.verdict[os.path.basename(path)]
 
     def _since_tick(self):
@@ -86,6 +103,8 @@ class World:
             return {"files": self.nominated}
         if path == f"repos/o/r/compare/master...{NEW}":
             return {"files": self.changed}
+        if path.startswith(f"repos/o/r/compare/{NEEDED}..."):
+            return {"status": "ahead" if LATER in path else "behind"}
         if path == f"repos/o/r/commits/{OLD}/statuses?per_page=100":
             return list(self.old_soak)
         if path == f"repos/o/r/commits/{NEW}/statuses?per_page=100":

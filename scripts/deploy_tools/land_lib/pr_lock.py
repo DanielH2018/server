@@ -14,9 +14,9 @@ log. A refused landing prints it. The file is mode 0666 so that a landing run by
 write its record into a file another user's landing created.
 
 `--detach` takes the lock in the caller's process and the detached landing inherits it
-(`Held.pass_on`), so the caller reads a refusal in the foreground. The process that takes the
-lock names the PR in `HELD_ENV`, and the `land.sh` it runs from a fresh checkout (`fresh.py`)
-takes no lock of its own.
+(`Held.pass_on`), so the caller reads a refusal in the foreground. A landing that runs
+another `land.sh` for its own PR, from a fresh checkout (`fresh.py`), names the PR in
+`HELD_ENV`, and that child takes no lock of its own.
 
 The lock is not a safety gate. A landing that cannot open the file goes on without it.
 """

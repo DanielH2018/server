@@ -245,7 +245,7 @@ def test_a_member_merges_after_a_batch_merge_that_changed_landing_code(batch_of)
     # The holder's own PR changes a module the landing runs.
     ln.tools = replace(
         ln.tools,
-        behind=lambda commit: bool(hub.merged),
+        stale_code=lambda base: ["scripts/lib/exit_codes.py"] if hub.merged else [],
     )
     land(ln)
     assert hub.merged == [OWN, "7", "9"]

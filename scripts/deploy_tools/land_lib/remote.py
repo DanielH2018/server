@@ -135,8 +135,8 @@ class Ended:
 def lands_there(hostname: str) -> bool:
     """Whether a landing asked for on `hostname` belongs on `LANDING_HOST` instead.
 
-    A test's landing, whose locks `TURN_DIR_ENV` moved, stays where it is. So does a
-    landing that a `land.sh` on this host started, because `LANDING_HOST` was down.
+    A test's landing, whose locks `TURN_DIR_ENV` moved, stays where it is. So does the fresh
+    checkout's landing of a parent that landed on this host, because `LANDING_HOST` was down.
     """
     return not (
         is_landing_host(hostname)

@@ -54,13 +54,19 @@ the caps or the schedule cannot quietly widen it.
 - **No landing after a stopped session.** When the time limit, the spend limit or a kill
   stopped the session partway (operator ruling 2026-12-23), or it ended in an error, the runner
   starts no landing and no refresh.
-- **One retry per PR per run, for a stale base only.** *The lander* on the docs page has the wait
-  and its limit. A head the operator approved is never retried, because a rebuild voids the
-  approval. **Never** an update pushed by our own account, which the pusher check holds for
-  approval. **Never** a retry on a head whose soak status has not passed or was lost in the rebuild
-  (a PR that never had one may land, operator ruling 2026-12-24), or on one that changes other
-  lines than the head the session nominated: a rebuild can pick up a newer version, which waits for
-  the next session (ENFORCED: `hosts/components/renovate-agent/tests/test_branch_rebuild.py`).
+- **One retry of each cause per PR per run**, for two causes in either order, so a PR's landing
+  starts at most three times. The causes are stale landing code and a stale base. *The lander* on
+  the docs page has each wait and its limit.
+  - Stale landing code: **never** a retry once the PR closed or its head moved, and
+    **never** a start of the sync by the runner (operator ruling 2026-12-24; ENFORCED:
+    `hosts/components/renovate-agent/tests/test_checkout_wait.py`).
+  - A stale base is never retried for a head the operator approved, because a rebuild voids the
+    approval. **Never** an update pushed by our own account, which
+    the pusher check holds for approval. **Never** a retry on a head whose soak status has not
+    passed or was lost in the rebuild (a PR that never had one may land, operator ruling
+    2026-12-24), or on one that changes other lines than the head the session nominated: a
+    rebuild can pick up a newer version, which waits for the next session (ENFORCED:
+    `hosts/components/renovate-agent/tests/test_branch_rebuild.py`).
 - **What is routine** (operator ruling 2026-12-22, `files/renovate_floor.py:Routine`): a version
   bump of a Python development tool in `uv.lock` and `pyproject.toml` whose every file has been on
   PyPI for 7 days, and a digest-only bump of homelab-mcp's base image that passed Renovate's soak

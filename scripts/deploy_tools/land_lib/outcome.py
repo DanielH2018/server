@@ -96,21 +96,28 @@ class Cause(StrEnum):
     `own-red` rides beside `ci-red` when master CI is red on the merge commit itself and green
     on its first parent: this PR's change turned master red, and no wait clears it.
 
-    `master-moved` rides beside a `refused` with exit 1 from a landing whose green head reached
-    the merge after master changed a path the PR changes (`stale_base.refuse_stale_overlap`).
-    Nothing merged, and the same command updates the branch first. A head the operator approved
+    `master-moved` rides beside a `refused` with exit 1 from a landing a fresh checkout ran
+    (`fresh.CHILD_ENV`), when master moved past its landing code again before the merge. It
+    also rides beside one whose green head reached the merge after master changed a path the
+    PR changes (`stale_base.refuse_stale_overlap`). Nothing merged, and the same command
+    re-runs from a newer checkout, or updates the branch first. A head the operator approved
     carries no cause there: it needs a new head and a new approval.
 
-    `head-stale` rides beside that refusal when `LAND_REQUIRE_HEAD` names the head, so
+    `head-stale` rides beside that second refusal when `LAND_REQUIRE_HEAD` names the head, so
     the same command would be refused again. The caller updates the branch, checks the new head
     and re-runs with it. The unattended Renovate lander reads it
     (`hosts/components/renovate-agent/files/land_renovate_pr.py`).
 
+    `checkout-behind` rides beside a `refused` with exit 1 from a lander unit whose checkout
+    holds older landing code than master, before anything merges
+    (`classify.refuse_stale_code_before_merge`). The unit cannot take `--fresh`, so the same
+    command lands once `homelab-checkout-sync` has brought the checkout to the commit
+    `LAND-RESULT:` names in `needs`. The
+    unattended Renovate lander reads this cause too.
+
     `read-failed` rides beside a `refused` with exit 1 when a GitHub read or a git fetch still
     failed after its retries and nothing has merged. GitHub never answered or refused the
-    caller's rate, so the PR needs no fix. A 4xx answer carries no cause. It also rides beside a
-    `refused` landing whose checkout of origin/master could not be made or moved
-    (`fresh.CheckoutFailed`).
+    caller's rate, so the PR needs no fix. A 4xx answer carries no cause.
 
     `needs-approval` rides beside a `refused` with exit 77 from the landing policy when the PR
     needs the operator's approval and the approver's latest review does not approve its head.
@@ -131,6 +138,7 @@ class Cause(StrEnum):
     OWN_RED = "own-red"
     MASTER_MOVED = "master-moved"
     HEAD_STALE = "head-stale"
+    CHECKOUT_BEHIND = "checkout-behind"
     READ_FAILED = "read-failed"
     NEEDS_APPROVAL = "needs-approval"
     PR_CLOSED = "pr-closed"
@@ -336,6 +344,10 @@ STEPS: dict[tuple[str, str | int | None], str] = {
         "Master moved past what this landing had tested. The PR needs no fix: re-run the same "
         "command."
     ),
+    (Verdict.REFUSED, Cause.CHECKOUT_BEHIND): (
+        "The lander unit's checkout is older than master. The PR needs no fix: re-run once "
+        "homelab-checkout-sync has brought it to the commit `needs` names."
+    ),
     (Verdict.REFUSED, Cause.READ_FAILED): (
         "A GitHub read or a fetch still failed after its retries. The PR needs no fix: re-run "
         "the same command."
@@ -393,6 +405,7 @@ NEXT: dict[tuple[str, str | int | None], Next] = {
     (Verdict.REFUSED, LAND_GAVE_UP): Next.RERUN,
     (Verdict.REFUSED, Cause.LANDING_LIVE): Next.FOLLOW_LAND,
     (Verdict.REFUSED, Cause.MASTER_MOVED): Next.RERUN,
+    (Verdict.REFUSED, Cause.CHECKOUT_BEHIND): Next.RERUN,
     (Verdict.REFUSED, Cause.READ_FAILED): Next.RERUN,
     (Verdict.REFUSED, Cause.NEEDS_APPROVAL): Next.OPERATOR,
     (Verdict.HANDOFF_TIMEOUT, None): Next.RERUN,

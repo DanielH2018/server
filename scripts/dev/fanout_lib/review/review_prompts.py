@@ -189,12 +189,16 @@ def apply_prompt(pr: str, landing: Landing, log_dir: str) -> str:
 
     The pipeline ran `land.sh` itself (`review_land`), so this session never saw the landing.
     It gets the verdict, the end of the landing's log, and the brief's apply-owed section,
-    which a review batch's brief does not carry.
+    which a review batch's brief does not carry. A re-land runs the `land.sh` in the fresh
+    checkout of the base that `review_land` made: the batch worktree's copy may predate
+    master's landing code, and `land.sh` refuses that.
     """
+    assert landing.checkout, "a resume verdict keeps the landing's checkout"
     line, tail = landing.line, landing.tail
+    land_sh = landing.checkout / LAND_SH
     number = pr.rstrip("/").rsplit("/", 1)[-1]
     rerun = (
-        f'./{LAND_SH} --pr {number} --detach --log-dir "{log_dir}" '
+        f'{land_sh} --pr {number} --detach --log-dir "{log_dir}" '
         f'&& cc-wait land {number} --log-dir "{log_dir}"'
     )
     fence = fence_for(tail)

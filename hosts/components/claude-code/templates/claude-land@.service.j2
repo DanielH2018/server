@@ -12,7 +12,7 @@ OnFailure=homelab-alert@%n.service
 
 [Service]
 Type=oneshot
-# The operator's user: land.sh merges with its gh token, works in checkouts of its own and reads its
+# The operator's user: land.sh merges with its gh token, works in its checkout and reads its
 # kubeconfig. On daniel-server it uses its ssh key to start the landing on daniel-box.
 # Agent sessions can only START this unit (polkit 50-claude-land.rules); the instance name is their
 # only input.

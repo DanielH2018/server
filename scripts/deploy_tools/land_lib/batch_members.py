@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from deploy_tools.land_lib import (
+    classify,
     lane,
     line,
     merge,
@@ -181,17 +182,13 @@ def choose(ln: Landing, head: str) -> list[Member]:
     # member's merge. Until the last member merges, master moves only by this batch's own
     # merges, so a member merges under the code and the policy that admitted it.
     if queue_machine.schedule(queue):
-        ln.fetch_branch()
-        lags = ln.tools.behind(f"origin/{BRANCH}")
-        if lags is None:
-            why = f"git could not compare its landing code with origin/{BRANCH}"
-        elif lags:
-            why = "its landing code is older than master's"
-            if ln.renew_in_turn:
-                ln.renew_in_turn(
-                    f"this landing holds the landing turn, and {why}; it goes on with "
-                    f"origin/{BRANCH}'s code to test the drafts in the line"
-                )
+        why = classify.code_lags_master(ln)
+        if why and ln.hand_over_turn:
+            ln.hand_over_turn(
+                f"this landing holds the landing turn, and {why}; a landing of PR "
+                f"#{ln.opts.pr} from a checkout of origin/{BRANCH} takes the turn over to "
+                "test the drafts in the line"
+            )
     if why:
         say(f"no batch: PR #{ln.opts.pr} lands alone, because {why}")
         return []

@@ -13,7 +13,7 @@ import atexit
 import contextlib
 import subprocess
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from deploy_tools.promote_lib.wait import WaitResult, WaitVerdict
@@ -83,12 +83,16 @@ class Fakes:
     declared_at: set[str] | None = field(default_factory=set)
     is_ancestor_of: dict[str, int] = field(default_factory=dict)
     merge_applied_rc: int = 1
-    # `tools.behind`: whether the landing's code lags master; None is git failing.
-    behind: bool | None = False
-    # The exit code of the landing `tools.fresh_landing` starts or `tools.renew` goes on as.
+    # `tools.stale_code`: the landing's own modules that lag master; None is git failing.
+    stale_code: list[str] | None = field(default_factory=list)
+    # The same, for the commits master took after the merge (`after=`).
+    stale_after_merge: list[str] | None = field(default_factory=list)
+    # The exit code of the landing `tools.fresh_landing` runs from a fresh checkout.
     fresh_rc: int = 0
-    # Why neither could; "" lets both.
+    # Why `tools.fresh_landing` could not start that landing; "" starts it.
     fresh_fails: str = ""
+    # Runs while that landing does, with the landing that started it still waiting on it.
+    during_fresh: Callable[[], None] | None = None
     # A SHA absent from `pins` holds neither pin.
     pins: dict[str, dict[str, str]] = field(default_factory=dict)
     # A list of DEPLOY_HOLD values is read one per call, the last repeating.
@@ -399,14 +403,20 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
 
         return release if answer else None
 
-    def in_checkout(name):
-        def go_on(*args):
-            calls.append((name, args, {}))
-            if f.fresh_fails:
-                raise fresh.CheckoutFailed(f.fresh_fails)
-            return f.fresh_rc
-
-        return go_on
+    def fresh_landing(primary, argv, turn_fd=None, parent="", on_start=lambda: None):
+        calls.append(
+            (
+                "fresh_landing",
+                (primary, argv),
+                {"turn_fd": turn_fd, "parent": parent},
+            )
+        )
+        if f.fresh_fails:
+            raise fresh.CheckoutFailed(f.fresh_fails)
+        on_start()
+        if f.during_fresh:
+            f.during_fresh()
+        return f.fresh_rc
 
     def fork(log, landing, scope_prefix, keep=()):
         calls.append(("fork", (log,), {}))
@@ -441,9 +451,11 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
         snapshot=snapshot,
         declared_at=lambda ref, primary: f.declared_at,
         flux=FluxReads(land_wait, pin_fakes(f, calls), k8s_tags_at),
-        behind=lambda commit: f.behind,
-        fresh_landing=in_checkout("fresh_landing"),
-        renew=in_checkout("renew"),
+        stale_code=lambda base, after="": (
+            f.stale_after_merge if after else f.stale_code
+        ),
+        newest_code=lambda base: "e" * 40,
+        fresh_landing=fresh_landing,
         fork=fork,
         **host_fakes(f, calls),
         hostname=lambda: "daniel-box",

@@ -35,6 +35,7 @@ from deploy_tools.land_lib import (
     detach,
     fresh,
     handoff,
+    own_checkout,
     remote,
     verdict_log,
 )
@@ -309,10 +310,10 @@ class Tools:
     )
     declared_at: Callable[[str, Path], set[str] | None] = declared_tags_at
     flux: land_flux.FluxReads = field(default_factory=land_flux.FluxReads)
-    behind: Callable[[str], bool | None] = fresh.behind
-    fresh_landing: Callable[[Path, list[str]], int] = fresh.land_fresh
-    # Never returns, except in a test: it replaces this process.
-    renew: Callable[..., int] = fresh.renew
+    stale_code: Callable[..., list[str] | None] = own_checkout.stale_landing_code
+    newest_code: Callable[[str], str] = own_checkout.newest_landing_code
+    # A third argument, the landing turn's locked descriptor, passes the turn to that landing.
+    fresh_landing: Callable[..., int] = fresh.land_fresh
     # `--detach`: runs the landing in a detached, logged process and returns its pid.
     fork: Callable[..., int] = detach.fork
     systemctl: Callable[..., subprocess.CompletedProcess[str]] = systemctl

@@ -213,8 +213,8 @@ def test_a_unit_that_ends_without_a_verdict_names_its_journal(
 
 @pytest.mark.parametrize(
     "flags",
-    [["--tags", "sonarr"], ["--since", "abc123"]],
-    ids=["tags", "since"],
+    [["--tags", "sonarr"], ["--since", "abc123"], ["--fresh"]],
+    ids=["tags", "since", "fresh"],
 )
 def test_a_flag_the_unit_cannot_honour_is_refused_before_anything_starts(
     monkeypatch, tmp_path, capsys, flags
@@ -378,5 +378,5 @@ def test_a_handed_off_landing_held_by_its_own_service_goes_back_to_its_author(
 
 
 def test_a_handed_off_refusal_that_clears_by_itself_is_landed_again(tmp_path, capsys):
-    _, out = _unit_landing(tmp_path, capsys, Verdict.REFUSED, 1, Cause.READ_FAILED)
+    _, out = _unit_landing(tmp_path, capsys, Verdict.REFUSED, 1, Cause.CHECKOUT_BEHIND)
     assert land_result.clears_by_itself(result_fields(out) or {})

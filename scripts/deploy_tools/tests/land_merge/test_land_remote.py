@@ -141,7 +141,6 @@ def test_a_lander_units_settings_travel_and_the_callers_own_paths_do_not(
     assert "LAND_APPROVAL_PATHS" in names
     for name in names:
         monkeypatch.setenv(name, "9 'q'")
-    monkeypatch.delenv(options.HERE_ENV)
     monkeypatch.setenv(options.PRIMARY_ENV, str(there.checkout))
     there.landing(_ENDS % 0)
     landing = remote.start(there.tools.landing_host, "999", ["--pr", "999"])

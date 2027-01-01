@@ -49,7 +49,7 @@ FETCH_BEFORE_WORKTREE_ADD = Census(
         Subject("a.py", 'git("fetch", "--no-auto-maintenance", "-q", "origin")'),
         Subject("a.py", 'f"git -C {checkout} fetch --no-auto-maintenance origin"'),
     ),
-    min_matches=4,
+    min_matches=5,
     must_find=frozenset(
         {"scripts/deploy_tools/land_lib/fresh.py", "scripts/dev/fanout_lib/launch.py"}
     ),

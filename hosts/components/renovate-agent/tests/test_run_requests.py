@@ -11,6 +11,7 @@ import json
 import os
 
 import agent_toolbox
+import checkout_wait
 import host_lib
 import pytest
 import renovate_agent
@@ -23,6 +24,7 @@ REPO = "o/r"
 CLONE = "/clone"
 # #71 is open in both repositories, whose PR numbers mean nothing to each other.
 CENSUS = {SERVER: {71, 80, 81, 82}, DOTFILES: {71, 1717}}
+NEEDED = "d" * 40
 EPOCH = 1_800_000_000.0
 SETTLED = "VERDICT: settled (PR #71, abc, tags: , hosts: daniel-box)"
 
@@ -407,7 +409,8 @@ class _Tick:
 
     The session writes one request for #71 per entry of `actions` and ends in `session_result`.
     With `census_lost`, the listing of open PRs fails once #71 has merged. The first landing
-    writes `refusal`, when given; Renovate has rebuilt the branch by the next read. `dotfiles` is what the dotfiles lander writes for that
+    writes `refusal`, when given; Renovate has rebuilt the branch, and the primary checkout carries
+    `NEEDED`, by the next read. `dotfiles` is what the dotfiles lander writes for that
     repository's #1717, which the session also nominates; "" leaves that repository with no
     open PR, and `dotfiles_down` fails every read of it.
     """
@@ -460,6 +463,8 @@ class _Tick:
             if self.refused:
                 return self.refusal
             return SETTLED + "\n" if self.merged else ""
+        if path == checkout_wait.PROM:
+            return f'homelab_checkout_head_info{{sha="{NEEDED}"}} 1\n'
         return agent_toolbox.read_file(path)
 
     def run(self, argv, cwd=None, timeout=120, stdin_text=None):
@@ -528,11 +533,20 @@ def test_a_pr_the_session_nominates_lands_and_reaches_the_digest(tmp_path):
     assert tick.gauge() == "0"
 
 
-def test_the_digest_says_a_pr_landed_on_a_retry(tmp_path):
-    refusal = f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (x)\n"
+@pytest.mark.parametrize(
+    "refusal, cause",
+    [
+        (f"{agent_toolbox.STALE}{'a' * 40}: VERDICT: refused (x)\n", "a stale base"),
+        (
+            f"{agent_toolbox.BEHIND}{NEEDED} at {'b' * 40}: VERDICT: refused (x)\n",
+            "stale landing code",
+        ),
+    ],
+)
+def test_the_digest_says_a_pr_landed_on_a_retry(tmp_path, refusal, cause):
     tick = _Tick(tmp_path, NOMINATED, refusal=refusal)
     assert tick.main() == 0
-    assert "landed on a retry after a stale base: server#71\n" in tick.posts[0]
+    assert f"landed on a retry after {cause}: server#71\n" in tick.posts[0]
     assert tick.record()["landed"] == [71]
 
 

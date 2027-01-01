@@ -63,8 +63,9 @@ none and lands its PR alone. After the batch's run, that member and the ones aft
 The holder's own rate-limit wait keeps the batch, because the holder reads master again after
 it, unless the holder could not take the turn back. The batch then ends the same way.
 
-A holder whose landing code is older than master's renews itself first (`fresh.Renew`) and forms
-its batch from master's code. When git cannot compare the two, the holder lands its PR alone.
+A holder whose landing code is older than master's forms its batch from master's code: it hands
+the turn to a landing of its PR from a fresh checkout (`turn.HandOver`), which forms the batch.
+When the turn cannot be handed over, the holder lands its PR alone.
 
 The time a batch takes. Its run counts in the holder's merge wait, which still ends inside
 two merge budgets. The members' merges come out of what that wait left of those two budgets,
@@ -77,7 +78,6 @@ from functools import partial
 
 from deploy_tools.land_lib import batch_github as hub
 from deploy_tools.land_lib import (
-    fresh,
     gh_read,
     line,
     merge,
@@ -288,7 +288,7 @@ def forming(ln: Landing, take_turn: merge.TakeTurn) -> merge.TakeTurn:
         if in_turn and batches and not ln.lands_alone:
             try:
                 batched = ln.batched_s = form(ln, draft)
-            except fresh.Renew:
+            except turn.HandOver:
                 raise
             except Exception as exc:
                 # DECIDED: a batch never fails the landing that forms it.

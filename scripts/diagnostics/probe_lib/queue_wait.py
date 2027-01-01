@@ -7,8 +7,8 @@ landing with a turn of its own. On a day with `MIN_ATTEMPTS` or more ledger line
 met when the merged landings' queue wait, summed, is under `SHARE_BAR` of their `wait_merge`,
 summed, and the p90 of their queue wait is under `P90_BAR_S`.
 
-A merged landing is a ledger line with a `wait_merge`, which counts the time before a
-renewal too (`fresh.LEDGER_ENV`). A landing that never asked for the turn has no `turn_wait` and a
+A merged landing is a ledger line with a `wait_merge`, which counts a fresh checkout's parent
+too (`fresh.LEDGER_ENV`). A landing that never asked for the turn has no `turn_wait` and a
 queue wait of 0. A day is the ledger lines logged from its 00:00 UTC to the next, less the
 test PRs the Landings board drops (`TEST_PRS`).
 
