@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/crons.py
-generated_at: 2026-12-31 12:52 UTC
-generated_sha: 0905f6ab1f
+generated_at: 2027-01-01 18:17 UTC
+generated_sha: cedfa70849
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 0905f6ab1f
 
 # Scheduled Jobs
 
-61 job(s) scheduled by the host packages' timers, and 21 in the cluster.
+59 job(s) scheduled by the host packages' timers, and 20 in the cluster.
 
 ## Host timers
 
@@ -21,7 +21,7 @@ generated_sha: 0905f6ab1f
 | homelab-aide-check.timer | `OnCalendar=Mon *-*-* 03:00:00` | daniel-box, daniel-server | `root` | Run the weekly AIDE check and write its verdict | `hosts/components/aide-scan/units/homelab-aide-check.timer.j2` |
 | homelab-apt-autoremove.timer | `OnCalendar=Sun *-*-* 02:00:00` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Remove orphaned packages and their configs and write the apt-autoremove textfile verdict | `hosts/components/host-maintenance/component.yml` |
 | homelab-apt-stamps.timer | `OnCalendar=hourly` | daniel-box, daniel-pi0, daniel-pi5, daniel-server | `root` | Check the age of Ubuntu's package list and upgrade stamps and write the apt-stamps textfile verdict | `hosts/components/unattended-upgrades/component.yml` |
-| homelab-b2-retention.timer | `OnCalendar=*-*-* 7:30:00` | daniel-box | `ubuntu` | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket | `hosts/components/k3s-host-checks/component.yml` |
+| homelab-b2-retention.timer | `OnCalendar=*-*-* 08:45:00` | daniel-box | `ubuntu` | Extend the Object Lock retention of every Longhorn object in the B2 weekly bucket | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-backprop.timer | `OnCalendar=Mon *-*-* 23:53:00` | daniel-box | `ubuntu` | File production signal that recurs past its weekly budget as findings | `hosts/components/backprop/units/homelab-backprop.timer` |
 | homelab-board-sync.timer | `OnCalendar=*-*-* *:47:00` | daniel-box | `ubuntu` | Resync the Project board with every open issue's state and labels | `hosts/components/board-sync/units/homelab-board-sync.timer` |
 | homelab-builder.timer | `OnBootSec=2min, OnUnitActiveSec=1min` | daniel-box | `homelab-builder` | Homelab host-package builder (stages packages from the newest green master commit) | `hosts/components/builder/units/homelab-builder.timer` |
@@ -53,9 +53,7 @@ generated_sha: 0905f6ab1f
 | homelab-github-ruleset-drift.timer | `OnCalendar=*-*-* 06:40:00` | daniel-box | `root` | GitHub ruleset drift check (textfile verdict) | `hosts/components/github-checks/units/homelab-github-ruleset-drift.timer.j2` |
 | homelab-host-pod-egress-check.timer | `OnCalendar=*-*-* *:41:00` | daniel-box, daniel-server | `root` | Log new entries of table inet host_pod_egress and check that it is loaded | `hosts/components/host-pod-egress/component.yml` |
 | homelab-kernel-upgrade.timer | `OnCalendar=Sun *-*-* 06:00:00 UTC` | daniel-pi0 | `root` | Install the Pi's kernel upgrades in the Sunday maintenance window | `hosts/components/pi-tuning/units/homelab-kernel-upgrade.timer.j2` |
-| homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/components/k3s-server/component.yml` |
-| homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-pi5 | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/daniel-pi5/package.yml` |
-| homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-server | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/daniel-server/package.yml` |
+| homelab-kubelet-shutdown-lock.timer | `OnCalendar=*:0/5` | daniel-box, daniel-pi5, daniel-server | `root` | Check that kubelet holds its shutdown delay lock and write the textfile verdict | `hosts/components/k3s-node/component.yml` |
 | homelab-longhorn-backup-health.timer | `OnCalendar=*:00/10` | daniel-box | `ubuntu` | Read the Longhorn backup plane and report the verdict | `hosts/components/k3s-host-checks/component.yml` |
 | homelab-pi-power-wake.timer | `OnCalendar=*:*:30` | daniel-pi0 | `ubuntu` | Wake the k3s nodes once mains is back after a power-loss shutdown | `hosts/components/pi-power-wake/component.yml` |
 | homelab-pi-wireguard-check.timer | `OnCalendar=*:2/5` | daniel-pi0 | `root` | Compare the backup VPN's config with the running interface | `hosts/components/pi-wireguard/component.yml` |
@@ -75,9 +73,9 @@ generated_sha: 0905f6ab1f
 | homelab-updater.timer | `OnCalendar=*-*-* 03:05:00` | daniel-pi0 | `root` | Install the newest homelab packages and reconcile this host | `hosts/packages/homelab-updater/package.yml` |
 | homelab-ups-watchdog.timer | `OnCalendar=*:0/10` | daniel-box, daniel-server | `root` | Check that this host's upsmon reaches upsd and write the verdict to its textfile | `hosts/components/nut-secondary/component.yml` |
 | homelab-wifi-standby.timer | `OnCalendar=*:0/1` | daniel-box | `root` | Hold wlp4s0 ready to take over from eno1 | `hosts/components/wifi-standby/component.yml` |
-| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-box | `root` | Check that the LAN gateway answers over eno1 and write the textfile verdict | `hosts/components/k3s-server/component.yml` |
-| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-pi5 | `root` | Check that the LAN gateway answers over eth0 and write the textfile verdict | `hosts/daniel-pi5/package.yml` |
-| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-server | `root` | Check that the LAN gateway answers over enp88s0 and write the textfile verdict | `hosts/daniel-server/package.yml` |
+| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-box | `root` | Check that the LAN gateway answers over eno1 and write the textfile verdict | `hosts/components/k3s-node/component.yml` |
+| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-pi5 | `root` | Check that the LAN gateway answers over eth0 and write the textfile verdict | `hosts/components/k3s-node/component.yml` |
+| homelab-wired-gateway.timer | `OnCalendar=*:0/1` | daniel-server | `root` | Check that the LAN gateway answers over enp88s0 and write the textfile verdict | `hosts/components/k3s-node/component.yml` |
 | homelab-worktree-sweep.timer | `OnCalendar=Sun *-*-* 08:20:00` | daniel-box, daniel-server | `ubuntu` | Remove merged worktrees, repair the git object store and prune the uv cache | `hosts/components/worktree-sweep/component.yml` |
 
 A timer's schedule shows its triggers as systemd reads them, each host's drop-ins applied. A host marked `(no enable link)` receives the unit and does not arm it.
@@ -96,7 +94,6 @@ A timer's schedule shows its triggers as systemd reads them, each host's drop-in
 | longhorn-reconcile | `17 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-reconcile/builder.py` |
 | longhorn-restore-drill | `10 12,14 * * *` | homelab | CronJob | `k8s/roles/longhorn-restore-drill/builder.py` |
 | longhorn-seed | `47 * * * *` | longhorn-system | CronJob | `k8s/roles/longhorn-seed/builder.py` |
-| n8n-export | `0 2 * * *` | homelab | CronJob | `k8s/roles/n8n/builder.py` |
 | prowlarr-app-keys | `23 * * * *` | homelab | CronJob | `k8s/roles/prowlarr/builder.py` |
 | trim | `10 6 * * *` | longhorn-system | Longhorn `filesystem-trim` | `k8s/roles/longhorn-backup/builder.py` |
 | weekly-backup-d0 | `30 4 * * 0` | longhorn-system | Longhorn `backup` | `k8s/roles/longhorn-backup/builder.py` |

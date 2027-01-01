@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/hosts.py
-generated_at: 2026-12-31 01:27 UTC
-generated_sha: ce19b0b5e4
+generated_at: 2027-01-01 18:17 UTC
+generated_sha: cedfa70849
 ---
 
 ??? note "Generated page: how to change it"
@@ -22,7 +22,7 @@ k3s server / control-plane node. The host-package builder, the docs build, landi
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.215` |
-| Host package | `homelab-daniel-box` (52 components) |
+| Host package | `homelab-daniel-box` (50 components) |
 
 ## daniel-pi0
 
@@ -31,7 +31,7 @@ Raspberry Pi. Runs no containers: the backup WireGuard VPN, the power-wake timer
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.139` |
-| Host package | `homelab-daniel-pi0` (21 components) |
+| Host package | `homelab-daniel-pi0` (23 components) |
 
 ## daniel-pi5
 
@@ -40,7 +40,7 @@ k3s agent node, a Raspberry Pi 5 on an SD card. It is tainted, so only a workloa
 | Fact | Value |
 |---|---|
 | LAN address | `10.0.0.131` |
-| Host package | `homelab-daniel-pi5` (19 components) |
+| Host package | `homelab-daniel-pi5` (20 components) |
 
 ## daniel-server
 
