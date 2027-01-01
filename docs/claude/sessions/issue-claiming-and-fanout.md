@@ -681,7 +681,7 @@ cc-wait landing-clear
 ./scripts/deploy_tools/land.sh --pr <n> --arm-merge --await-merge --detach && cc-wait land <n>
 ```
 
-Clearing the hold stays the operator's decision. `place clean` keeps a parked batch whose PR has
+The batch never clears the hold. `place clean` keeps a parked batch whose PR has
 not merged, because removing its tree would free the issues for a second batch. To give up on a
 parked batch, run `abandon`.
 

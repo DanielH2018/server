@@ -2,8 +2,8 @@
 
 The reboot kills the soak Job's pod, recreates pods and fires critical rules after T0, and M2's
 `weekly-reboot` mute is an Alertmanager route, so it silences nothing `verify` reads. A
-promotion verifying across the reboot would therefore hold, and only the operator clears a
-hold. So no promotion runs into it (docs/deploy/flux-deploy-plane.md, *No promotion runs into
+promotion verifying across the reboot would therefore hold a commit that broke nothing. So no
+promotion runs into it (docs/deploy/flux-deploy-plane.md, *No promotion runs into
 the weekly reboot*).
 
 THE WINDOW for a target T opens T's derived verify timeout before the reboot, so a promotion

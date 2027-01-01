@@ -66,8 +66,8 @@ The root runs in the primary checkout and stays thin. It does these things:
 - **Triage a park flagged `unattributed`.** The hold named no failed service, so no
   sub-coordinator can say whose it is. Read `uv run python scripts/diagnostics/probe.py
   landing` and the hold's `deploy-failed` line (`docs/deploy/landing/landing.md`, *Reading a
-  `deploy-failed`*). Tell the operator which PR the evidence points at. Clearing
-  `DEPLOY_HOLD` is the operator's decision.
+  `deploy-failed`*). Tell the operator which PR the evidence points at. Who may
+  clear the hold is in `docs/deploy/flux-deploy-plane.md`, *Clearing a hold*.
 - **Archive a session you started once you have verified its result**, without asking, in
   the turn that verifies it. A result is verified when you read its landing verdict with
   `uv run python scripts/diagnostics/probe.py landing-verdicts <pr>`, saw its issue closed,

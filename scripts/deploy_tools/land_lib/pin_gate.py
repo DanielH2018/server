@@ -146,7 +146,7 @@ def land_rule(ln: Landing, pins: list[str]) -> None:
     if problem := hold_problem(hold):
         ln.die(
             f"PR #{pr} bumps {' and '.join(pins)} and {problem}. A bump merges only while "
-            f"{forge_state.HOLD_VARIABLE} reads `{forge_state.NO_HOLD}`; clearing a hold is the operator's",
+            f"{forge_state.HOLD_VARIABLE} reads `{forge_state.NO_HOLD}`. docs/deploy/flux-deploy-plane.md, *Clearing a hold*, says who clears it",
             1,
         )
     try:

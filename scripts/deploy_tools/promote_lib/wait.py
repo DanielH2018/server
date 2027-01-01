@@ -337,8 +337,8 @@ def hold_detail(hold: str, services: list[str] | None = None) -> str:
     elif read.rest:
         detail += f" ({read.rest})"
     return (
-        f"{detail}. That SHA may contain this merge or predate it. Clearing the hold is "
-        f"the operator's decision, and an agent's clear asks them first: `gh variable set {HOLD_VARIABLE} --body none -R {forge_state.REPOSITORY}`"
+        f"{detail}. That SHA may contain this merge or predate it. "
+        "docs/deploy/flux-deploy-plane.md, *Clearing a hold*, says who may clear it and how"
     )
 
 

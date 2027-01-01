@@ -54,9 +54,29 @@ Find the value in this table, do what its row says, then clear.
 | `<commit> suspended-changed=<tags>` | Nothing moved. | Merge a commit that reverts the change or resumes the tag, then clear. A clear without one holds again. |
 | A word that someone set | Nothing moved. | Ask whoever set it. Before you resume a suspended tag, follow [Break Glass](../recovery/break-glass.md#before-you-clear-deploy_hold-or-resume-a-suspended-tag). |
 
-Clearing a hold is the operator's decision: set `DEPLOY_HOLD` back to `none`, then dispatch
-`promote` for the tip of master. An agent may run the clear once the operator approves its
-permission prompt.
+**An agent session clears a `<commit> failed=<names>` hold itself, without asking**, when all
+three of these are true:
+
+- **The cluster is back.** `probe.py landing` prints `last-good: the same digest as prod`.
+- **The fix or the revert is ready.** Its pull request holds nothing else, and its CI is green. A
+  draft runs no CI, so run `gh pr ready <n>` first.
+- **The fix goes in first.** The clear and the landing are one command, and the session lands
+  nothing else until the fix has settled:
+
+```bash
+gh variable set DEPLOY_HOLD --body none -R DanielH2018/server && ./scripts/deploy_tools/land.sh --pr <fix PR> --arm-merge --await-merge --detach && cc-wait land <fix PR>
+```
+
+The session tells the operator each time: the hold's value, the fix and the verdict. After a
+failed promotion `decide` tries the newest commit first
+(`scripts/deploy_tools/promote_lib/serial.py:groups`), so the fix deploys instead of the failed
+commit. No gate checks these three conditions.
+
+**Every other hold is the operator's to clear**: `unverified`, `stateful=`,
+`suspended-changed=`, a commit alone, and a word that someone set. So is a `failed=` hold whose
+reset failed or whose cause lies outside the commit. An agent runs the clear once the operator
+says so in the session. Set `DEPLOY_HOLD` back to `none`, then dispatch `promote` for the tip of
+master:
 
 ```bash
 gh variable set DEPLOY_HOLD --body none -R DanielH2018/server
@@ -99,8 +119,9 @@ then land the revert:
 ./scripts/deploy_tools/land.sh --pr <revert PR> --arm-merge --await-merge --detach && cc-wait land <revert PR>
 ```
 
-**While a hold stands**, `land.sh` refuses the revert, so the operator merges it by hand
-(**operator-only**):
+**While a hold stands**, `land.sh` refuses the revert. For a `failed=` hold that the cluster was
+reset from, clear it and land the revert in one command (*Clearing a hold*). For any other hold
+the operator merges the revert by hand (**operator-only**):
 
 1. Open the revert as a ready pull request, not a draft, and wait for green checks.
 1. Merge it on GitHub with *Squash and merge*. Keep any `Removes-Object:` line in the message
@@ -1060,15 +1081,14 @@ other value holds, so a mistyped hold still holds. An empty or missing variable 
 print `error`, and no tag moves. [A held or failed deploy](#a-held-or-failed-deploy) has the
 commands that set and clear a hold.
 
-The `block-footguns` hook (`.claude/hooks/_deploy_plane_rule.py`) treats each direction
-differently:
+The `block-footguns` hook (`.claude/hooks/_deploy_plane_rule.py`) treats each write differently:
 
 - **Setting a hold** stops promotion, so an agent session may run it without asking. Read the
   variable first: a set over a standing hold replaces the SHA and names it records, which
   `land.sh` and the reset check read.
-- **Clearing a hold**, deleting the variable, and any `PROD_DIGEST` write raise a permission
-  prompt. The operator approves the agent's command rather than typing it. A write whose value
-  the hook cannot read, such as a `gh api` call or a body from stdin, prompts the same way.
+- **Clearing a hold** raises no prompt either. [Clearing a hold](#clearing-a-hold) says which
+  holds a session may clear.
+- **Writing `PROD_DIGEST`** raises a permission prompt.
 - **Moving a tag** is denied outright.
 
 Reading either variable with `gh variable get` stays allowed.

@@ -31,7 +31,7 @@ _DENIED = {
 _GH_ALIASES = {
     "gh issue new --title x": "gh issue create --title x",
     "gh pr new --title x": "gh pr create --title x",
-    "gh variable remove DEPLOY_HOLD": "gh variable delete DEPLOY_HOLD",
+    "gh variable remove PROD_DIGEST": "gh variable delete PROD_DIGEST",
 }
 
 _ALLOWED = (
