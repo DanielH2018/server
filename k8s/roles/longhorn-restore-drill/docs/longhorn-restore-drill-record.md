@@ -169,10 +169,9 @@ and writes each stamp with a merge `patch`. Its Role grants `get` and `patch` on
   it, one alert per volume, about an hour after the failed retry starts.
 - **The heartbeat also pages each line of the two `excluded` keys**, and clears on the next drill run after
   the cause is gone.
-- **Gate 1 of `docs/recovery/upgrades/longhorn-upgrade.md` and `docs/reference/state.md` read the same
-  ConfigMap.** An absent ConfigMap, or one with no `last-success`, is a drill that has never passed. A
-  failed read is its own fault: the heartbeat reports a failed fetch, the gate exits 69, and the state
-  page marks the row unreadable.
+- **Gate 1 of `docs/recovery/upgrades/longhorn-upgrade.md` reads the same ConfigMap.** An absent
+  ConfigMap, or one with no `last-success`, is a drill that has never passed. A failed read is its own
+  fault: the heartbeat reports a failed fetch, and the gate exits 69.
 - **A missing ConfigMap fails the run** with `stamp ConfigMap absent`. A failed patch fails it before the
   restore starts.
 

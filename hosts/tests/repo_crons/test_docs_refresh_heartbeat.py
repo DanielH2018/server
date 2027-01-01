@@ -30,7 +30,7 @@ case "$*" in
   *) step "$*" "exit 64" ;;
 esac
 """
-REGENERATE = "echo regenerated > docs/reference/state.md; "
+REGENERATE = "echo regenerated > docs/reference/crons.md; "
 STRAY = "echo stray | tee README.md > k8s-glance.md; "
 
 
@@ -63,7 +63,7 @@ class Cron:
         code = re.sub(rf"^\s*#.*$|{tmp_path}[\w./-]*", "", script, flags=re.M)
         assert not re.search(r"/(?:home|var|usr|srv|opt|etc)/", code)
         self.script = write_exec(tmp_path / "docs-refresh.sh", script)
-        pages = {"docs/reference/state.md": "a\n", "docs/assets/generated/t.svg": "b\n"}
+        pages = {"docs/reference/crons.md": "a\n", "docs/assets/generated/t.svg": "b\n"}
         commit(self.repo, "init", **pages, **{"README.md": "prose\n"})
 
     def run(
@@ -178,7 +178,7 @@ def test_a_stray_write_names_an_unstaged_and_an_untracked_file_is_flagged(
     _, message, _ = cron.run(build=REGENERATE + STRAY)
     assert "README.md" in message
     assert "k8s-glance.md" in message
-    assert "state.md" not in message
+    assert "crons.md" not in message
 
 
 def test_a_commit_a_hook_refuses_reports_down_and_publishes_nothing(cron: Cron) -> None:
