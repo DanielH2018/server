@@ -125,14 +125,11 @@ providers:
     filename: /etc/traefik-file/livesync-gate.yml
     watch: true
   kubernetesCRD:
-    # One list shared with builder_lib/rbac.py:watched_rbac. A namespace missing here fails
-    # silently: its routes 404.
-    # `allowCrossNamespace` stays OFF.
+    # A route in any other namespace answers 404 and nothing reports it, and one namespace is all
+    # that the Role in builder_lib/rbac.py reads. `allowCrossNamespace` stays OFF.
     namespaces:
-{% for ns in traefik_k8s_watched_namespaces %}
-      - {{ ns }}
-{% endfor %}
-    # For k8s/roles/longhorn-ui's alias of a Service in a namespace not listed above.
+      - {{ k8s_namespace }}
+    # For the alias of a Service in a namespace not listed above.
     allowExternalNameServices: true
     # Traefik reads nothing cluster-scoped, and its ServiceAccount holds no ClusterRole. A
     # NodePort Service with `nodePortLB`, or an IngressClass, needs this off and the grant back.

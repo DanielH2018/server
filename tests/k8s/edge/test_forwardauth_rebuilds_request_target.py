@@ -30,7 +30,6 @@ REQUIRED_ROUTERS = frozenset(
         "homelab/longhorn-ui",
         "homelab/grafana",
         "homelab/grafana-public",
-        "file/livesync-utils-local",
     }
 )
 

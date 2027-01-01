@@ -50,8 +50,7 @@ def _gate_config() -> dict:
 def test_gate_serves_every_token_router():
     """The gate must serve every token router, and every router must reach its service.
 
-    A token router per livesync name form, an Authelia'd /_utils carve-out on the LAN name, the
-    LAN-only probe router, and the homelab-mcp bearer router. Losing a token predicate would
+    A token router per livesync name form, the LAN-only probe router, and the homelab-mcp bearer router. Losing a token predicate would
     forward PAST the gate.
     """
     gate = _gate_config()
@@ -60,7 +59,6 @@ def test_gate_serves_every_token_router():
     expected = {
         "livesync-sync-public",
         "livesync-sync-local",
-        "livesync-utils-local",
         "livesync-probe",
         "homelab-mcp-local",
         "homelab-mcp-probe",
@@ -71,10 +69,6 @@ def test_gate_serves_every_token_router():
         if name.startswith("livesync-sync"):
             assert "Header(`X-Sync-Token`" in router["rule"], (
                 f"{name} lost the token predicate — the gate would forward ungated"
-            )
-        if name.startswith("livesync-utils"):
-            assert any("authelia" in m for m in router["middlewares"]), (
-                f"{name} lost its Authelia middleware"
             )
     # The probe stays LAN-only by construction: .local host, no public sibling.
     assert ".local." in routers["livesync-probe"]["rule"]

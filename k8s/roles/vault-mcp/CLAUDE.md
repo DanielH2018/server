@@ -112,7 +112,7 @@
   `vault-mcp-anthropic-only` ipAllowList (`k8s/roles/vault-mcp/builder.py:anthropic_allowlist`) admits
   `k8s/roles/vault-mcp/defaults/main.yml:vault_mcp_connector_sources`, Anthropic's published
   outbound ranges, and Traefik answers 403 to any other source. It reads the client
-  `cloudflare-realip` wrote (`ipStrategy.depth: 1`); without that it would match the
+  `cloudflare-realip` wrote (an `ipStrategy` of depth 1); without that it would match the
   Cloudflare edge and refuse every call. Every user's connector shares those ranges, so the
   `sub` pin still decides who gets in. The `.local.` route carries no list, because blackbox
   probes it from the pod CIDR, so test the app there: a `curl` to the public name from home

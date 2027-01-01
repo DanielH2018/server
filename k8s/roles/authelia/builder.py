@@ -35,7 +35,9 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "deployment.yaml": [deployment(ctx)],
         "forwardauth-middleware.yaml": forwardauth_middlewares(ctx),
         "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, rate_limit="rate-limit-login"
+            ctx,
+            rate_limit="rate-limit-login",
+            public_rate_limit="rate-limit-login-proxied",
         ),
         "service.yaml": [edge.default_service(ctx)],
     }

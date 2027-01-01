@@ -104,6 +104,11 @@ A request through Cloudflare reaches Traefik from one of Cloudflare's own addres
 adds the visitor's address at the right-hand end of the `X-Forwarded-For` header. A visitor can
 write anything to the left of it, so only the rightmost entry can be trusted.
 
+`cloudflare-realip` writes the visitor's address into `X-Real-Ip` too. Traefik drops an `X-Real-Ip`
+that any other source sends and writes the address of the connection there. Each rate limit counts by
+that header, so one limit serves a public and a home name
+(`k8s/roles/traefik/builder_lib/middlewares.py:CLIENT`).
+
 The access log's `ClientHost` field holds that whole chain, because Traefik writes the field before
 `cloudflare-realip` runs. From a source that is not Cloudflare, Traefik drops the header and logs
 the address of the connection. The CrowdSec agent beside Traefik takes the rightmost entry,
@@ -152,6 +157,11 @@ answers 200 the whole time.
 Traefik records which TLS options a connection uses once, at the handshake. A client that connects
 while its host has no route gets the default options, and Traefik then answers 421 to every request
 on that connection. Only a new connection clears it.
+
+A route that changes to other TLS options has the same effect. Cloudflare keeps its connections to
+Traefik open, so a public name can answer 421 on and off until each old connection has been idle for
+3 minutes or Traefik restarts. Send no repeated checks to that name meanwhile, because each one keeps
+its connection open. Reverting the change starts the same fault again.
 
 The request never reaches a service, so the per-service error alerts stay quiet.
 `TraefikRouter421` posts a warning when one route keeps answering 421 for 10 minutes.

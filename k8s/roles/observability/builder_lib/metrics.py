@@ -42,6 +42,7 @@ def prometheus_route(ctx: Context) -> Manifest:
         f"PathPrefix(`/api/v1/targets`)) && ({clients})",
         "prometheus",
         9090,
+        rate_limit="rate-limit-many-files",
     )
 
 

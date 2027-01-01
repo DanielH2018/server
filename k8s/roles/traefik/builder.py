@@ -20,7 +20,7 @@ from .builder_lib.configs import (
 )
 from .builder_lib.deployment import deployment
 from .builder_lib.middlewares import edge_middlewares
-from .builder_lib.rbac import service_account, watched_rbac
+from .builder_lib.rbac import role, role_binding, service_account
 from .builder_lib.routes import (
     edge_selfcheck_route,
     metrics_service,
@@ -30,7 +30,7 @@ from .builder_lib.routes import (
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
-        "rbac.yaml": watched_rbac(ctx),
+        "rbac.yaml": [role(ctx), role_binding(ctx)],
         "service-account.yaml": service_account(ctx),
         "static-config.yaml": [static_config(ctx)],
         "dynamic.yaml": edge_middlewares(ctx),
