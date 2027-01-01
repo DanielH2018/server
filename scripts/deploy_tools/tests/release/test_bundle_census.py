@@ -179,11 +179,12 @@ def test_a_deferred_document_applying_another_directory_is_flagged(tmp_path):
     ]
 
 
-def test_the_deferring_tags_are_the_roles_whose_builder_defers():
-    """Named members, so a role that starts or stops deferring shows up here."""
-    assert bundle_census.deferring_tags(
-        ["bento-pdf", "flux", "netpol-baseline", "pihole", "texbrain"]
-    ) == {"flux", "pihole"}
+def test_the_deferring_tags_are_the_roles_whose_builder_defers(tmp_path):
+    for role, entry in {"defers": "deferred", "plain": "manifests"}.items():
+        (tmp_path / role).mkdir()
+        (tmp_path / role / "builder.py").write_text(f"def {entry}(ctx):\n    pass\n")
+    tags = ["defers", "plain"]
+    assert bundle_census.deferring_tags(tags, tmp_path) == {"defers"}
 
 
 def test_every_kind_in_suffix_order_is_clean(tmp_path):

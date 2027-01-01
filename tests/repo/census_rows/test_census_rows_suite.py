@@ -106,7 +106,6 @@ ROWS = (
                 "a.py", "found = sorted(ROLES.glob('*.py'))\nassert len(found) >= 5\n"
             ),
         ),
-        min_matches=10,
         must_find=frozenset(
             {"scripts/diagnostics/tests/probe_cli/test_probe_boundaries.py"}
         ),
@@ -136,7 +135,6 @@ ROWS = (
             Subject("a.py", "for p in role_dirs(K8S_ROLES):"),
             Subject("b.py", "for p in (role / 'templates').iterdir():"),
         ),
-        min_matches=100,
         must_find=ROLE_DIRS_CALLERS,
         allow={
             SELF: "the red fixtures above hold the offending spelling as text",
@@ -156,7 +154,6 @@ ROWS = (
         offence=text_lacks("role_dirs(", "calls role_dirs()"),
         red=(Subject("a.py", "for p in K8S.iterdir():\n"),),
         green=(Subject("a.py", "for p in role_dirs(K8S):\n"),),
-        min_matches=len(ROLE_DIRS_CALLERS),
         must_find=ROLE_DIRS_CALLERS,
     ),
     SINGLE_PREDICATE_CHECK_IS_A_ROW,

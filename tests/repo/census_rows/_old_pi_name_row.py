@@ -40,7 +40,6 @@ THE_PI_IS_NAMED_DANIEL_PI0 = Census(
             "[daniel-pi0 Runs WireGuard Without Docker](../adr/0052-daniel-pi-runs-its-own-wireguard-and-no-docker.md)",
         ),
     ),
-    min_matches=1000,
     must_find=frozenset({"hosts/daniel-pi0/package.yml"}),
     allow={
         "docs/adr/0013-daniel-pi-stays-on-docker.md": "says what the host was called, and names the "

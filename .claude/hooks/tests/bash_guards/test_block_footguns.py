@@ -69,27 +69,28 @@ def test_a_plain_curl_to_the_public_name_is_clean():
 @pytest.mark.parametrize(
     "command",
     [
-        "pyright scripts/lib/git.py",
-        "uv run --frozen pyright scripts/lib/git.py",
-        "uv run --group lint python -m pyright scripts/lib/git.py",
-        ".venv/bin/pyright scripts/lib/git.py",
+        "pyright scripts/lib",
+        "uv run --frozen pyright scripts/lib",
+        "uv run --group lint python -m pyright scripts/lib",
+        ".venv/bin/pyright scripts/lib",
     ],
 )
-def test_a_typed_pyright_is_sent_to_the_test_slots(command):
+def test_a_typed_pyright_over_a_directory_is_sent_to_the_test_slots(command):
     found = _mod.problem(command)
-    assert found and found.endswith("run_slot.py -- pyright scripts/lib/git.py")
+    assert found and found.endswith("run_slot.py -- pyright scripts/lib")
 
 
 @pytest.mark.parametrize(
     "command",
     [
-        "uv run python scripts/dev/run_slot.py -- pyright scripts/lib/git.py",
+        "uv run python scripts/dev/run_slot.py -- pyright scripts/lib",
+        "uv run --frozen pyright scripts/lib/git.py scripts/lib/proc.py",
         "uv run pyright --version",
         "uv run pytest -k pyright tests/repo",
         "grep -rn pyright docs",
     ],
 )
-def test_a_slotted_pyright_or_a_mention_of_it_is_clean(command):
+def test_a_pyright_that_needs_no_slot_or_a_mention_of_it_is_clean(command):
     assert _mod.problem(command) is None
 
 

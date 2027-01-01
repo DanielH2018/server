@@ -61,7 +61,6 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/drill.sh.j2"),
         Subject("k8s/templates/Dockerfile-sports-python.j2"),
     ),
-    min_matches=59,
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
 )
 
@@ -118,7 +117,6 @@ NO_ROLE_FILE_NAMES_A_MISSING_TEMPLATE = Census(
         ),
         Subject("k8s/roles/a/files/plain.py", "# No template named here.\n"),
     ),
-    min_matches=50,
     must_find=frozenset(
         {"k8s/roles/traefik/files/cloudflare-realip/traefik-plugin.yml"}
     ),

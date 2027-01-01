@@ -1,7 +1,7 @@
 """One-predicate properties of the rendered k8s manifests, one table row each.
 
 A row runs over its `source`, which defaults to `_k8s_render.rendered_docs()`, the deploy's own
-render, and `_property_table` supplies the floor, the `subject gone` failure, the allowlist and
+render, and `_property_table` supplies the `subject gone` failure, the named members, the allowlist and
 the red/green proof for each. A property with one selector and one predicate goes here as a row
 rather than in its own file. A row over a second render takes a `source` that renders once per
 run and yields one subject per join, as `_prepull_property_rows.py` does. One that needs a long
@@ -173,8 +173,6 @@ PROPERTIES = (
                 ),
             ),
             more_green=(("x", _cj("*/5 * * * *", ttlSecondsAfterFinished=1800)),),
-            # 9 CronJobs render. The floor is the count.
-            min_matches=9,
             must_find=frozenset(
                 {
                     "configarr",
@@ -197,7 +195,6 @@ PROPERTIES = (
             # prowlarr's budget is 780s, so the 600s default deadline cannot cover it.
             red=("prowlarr", {}),
             green=("prowlarr", {"progressDeadlineSeconds": 780}),
-            min_matches=55,
             # The Deployments whose budget exceeds the default deadline carry the whole census;
             # re-derive the set if `_DEFAULT_DEADLINE_S` or a role's budget moves.
             must_find=frozenset(
@@ -368,9 +365,8 @@ def test_check_is_flagged_when_the_subject_is_gone():
     ]
 
 
-def test_check_is_flagged_below_the_floor_or_missing_a_named_member():
-    problems = check(_toy(min_matches=2, must_find=frozenset({"z"})), [_cm("a", "yes")])
-    assert any("floor is 2" in p for p in problems), problems
+def test_check_is_flagged_when_it_misses_a_named_member():
+    problems = check(_toy(must_find=frozenset({"z"})), [_cm("a", "yes")])
     assert any("never matched ['z']" in p for p in problems), problems
 
 

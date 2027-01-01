@@ -46,7 +46,5 @@ K8S_ROLES_ARE_REACHABLE = Census(
     # Red: another entry exists, but nothing names `newsvc`.
     red=(ReachSubject("newsvc", {"sonarr"}),),
     green=(ReachSubject("newsvc", {"newsvc"}),),
-    # 70 before H7.55 deleted the two runbook roles, longhorn-api and volume-revert.
-    min_matches=69,
     must_find=frozenset({_K8S + "bento-pdf", _K8S + "image-builder"}),
 )

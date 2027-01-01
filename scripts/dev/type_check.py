@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Type-check the Python a change can affect, with pyright.
 
-    uv run python scripts/dev/type_check.py --since HEAD           # what a commit can affect
+    uv run python scripts/dev/type_check.py --commit               # the files a commit changes
     uv run python scripts/dev/type_check.py --since origin/master  # what a branch can affect
     uv run python scripts/dev/type_check.py                        # the whole project
     uv run python scripts/dev/type_check.py some/file.py           # those files alone
@@ -12,8 +12,11 @@ file or in one that imports a changed file, directly or through others, and `--s
 exactly those. `affected` finds them by module name in every directory an import can resolve
 in, so it can name a file the change does not reach and never leaves out one it does.
 
-The whole project is checked when the diff is empty, as in CI's clean checkout, when it changes
-the configuration, and when it reaches more than half of the files.
+`--commit` leaves the importers and the configuration to the `--since origin/master` run that
+`repo_guards.py` makes before a pull request, because a shared module reaches most of the project.
+
+The whole project is checked when the diff is empty, as in CI's clean checkout. `--since` also
+checks it when the diff changes the configuration or reaches more than half of the files.
 
 A whole-project run holds about 3 GiB, so it waits for a test slot (`lib/run_slots.py`). A run
 over `SLOT_FREE_FILES` files or fewer stays under 1 GiB and takes none.
@@ -143,11 +146,17 @@ def project(repo: Path = REPO) -> tuple[dict[str, str], set[str]]:
     return sources, roots
 
 
-def selection(since: str, repo: Path = REPO) -> list[str] | None:
+def selection(
+    since: str, repo: Path = REPO, *, importers_too: bool = True
+) -> list[str] | None:
     """The files to check for the change from `since` to the working tree, or None for all."""
     changed = git_stdout("diff", "--name-only", "--no-renames", since, cwd=repo)
     paths = set(changed.splitlines())
-    if not paths or paths & CONFIGURATION:
+    if not paths:
+        return None
+    if not importers_too:
+        return sorted(paths & project(repo)[0].keys())
+    if paths & CONFIGURATION:
         return None
     sources, roots = project(repo)
     found = affected(paths, sources, roots)
@@ -164,12 +173,21 @@ def main(argv: list[str] | None = None) -> int:
         help="check the files the change from REF to the working tree can affect",
     )
     parser.add_argument(
-        "files", nargs="*", help="check these files alone, whatever --since says"
+        "--commit",
+        action="store_true",
+        help="check the files that differ from HEAD, without the files that import them",
+    )
+    parser.add_argument(
+        "files", nargs="*", help="check these files alone, whatever the options say"
     )
     args = parser.parse_args(argv)
-    files = args.files or (selection(args.since) if args.since else None)
+    files = args.files or None
+    if not files and args.commit:
+        files = selection("HEAD", importers_too=False)
+    elif not files and args.since:
+        files = selection(args.since)
     if files == []:
-        print("no Python file to type-check: the change reaches none")
+        print("no Python file to type-check")
         return OK
     if files is not None:
         print(f"type-checking {len(files)} files", flush=True)

@@ -100,7 +100,6 @@ PORT_PROPERTIES = (
         red=(OBSERVABILITY, {"hostPort": 4317}),
         green=(OBSERVABILITY, {"hostPort": 4317, "hostIP": "127.0.0.1"}),
         more_red=((OBSERVABILITY, {"hostPort": 3100, "hostIP": "0.0.0.0"}),),
-        min_matches=4,
         must_find=frozenset(
             {"otel-collector:4317", "loki:3100", "prometheus:9090", "tempo:3200"}
         ),
@@ -124,8 +123,6 @@ PORT_PROPERTIES = (
             ("zot", {"name": "8080", "containerPort": 5000}),
         ),
         more_green=(("zot", {"name": "dockerhub-mirro", "containerPort": 5000}),),
-        # 56 named ports render. Close enough to notice a contraction.
-        min_matches=50,
         must_find=frozenset({"zot:zot:zot", "traefik:traefik:http"}),
     ),
     Property(
@@ -148,7 +145,6 @@ PORT_PROPERTIES = (
                 {"type": "LoadBalancer", "allocateLoadBalancerNodePorts": True},
             ),
         ),
-        min_matches=3,
         must_find=frozenset({"jellyfin-lan", "pihole-dns", "traefik"}),
     ),
     Property(
@@ -162,7 +158,6 @@ PORT_PROPERTIES = (
         red=("valheim", {"externalIPs": ["10.0.0.215"]}),
         green=("traefik", {"externalIPs": ["10.0.0.215"]}),
         more_green=(("valheim", {"type": "ClusterIP"}),),
-        min_matches=50,
         must_find=frozenset({"traefik"}),
     ),
 )

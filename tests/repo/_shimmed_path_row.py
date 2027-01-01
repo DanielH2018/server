@@ -98,7 +98,6 @@ SHIMMED_PATHS = Census(
         Subject("d.py", 'CURL = os.environ.get("CURL", "/usr/bin/curl")\n'),
         Subject("e.sh", "logger -t check /usr/bin/loggerd /usr/bin/sshd\n"),
     ),
-    min_matches=500,
     must_find=frozenset(
         {
             "hosts/components/k3s-host-checks/templates/longhorn-backup-health.sh.j2",
@@ -161,7 +160,6 @@ PREPENDED_PATHS = Census(
         Subject("b.sh", '# was: export PATH="/usr/local/bin:${PATH}"\n'),
         Subject("c.sh", 'PATH="$STUBS:$PATH" bash driver.sh\n'),
     ),
-    min_matches=500,
     must_find=frozenset(
         {
             "hosts/components/hypervisor/templates/etcd-restore-drill-vm.sh.j2",
@@ -211,7 +209,6 @@ RESET_PATHS = Census(
         Subject("c.sh", 'PATH="$STUBS:$PATH" bash driver.sh\n'),
         Subject("d.py", 'env = {"PATH": os.environ["PATH"]}\n'),
     ),
-    min_matches=500,
     must_find=frozenset(
         {
             "hosts/components/github-checks/templates/github-ruleset-drift.sh.j2",

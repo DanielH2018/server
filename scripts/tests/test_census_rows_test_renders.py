@@ -27,7 +27,7 @@ from _row_table import (
     proof_problems,
     share,
 )
-from _test_module_rules import MODULE_FLOOR, pytest_only_modules
+from _test_module_rules import TEST_MODULES, pytest_only_modules
 
 from lib.repo_paths import REPO
 
@@ -62,7 +62,6 @@ ROWS = (
             Subject("b.py", "import liquid\nliquid.Environment()\n"),
             Subject("c.py", '"""jinja2.Environment() used to be built here."""\n'),
         ),
-        min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {
                 ".claude/hooks/tests/hook_contract/test_hook_scripts_executable.py",
@@ -114,7 +113,7 @@ ROWS = (
                 "HERE = Path(__file__).resolve().parents[1]\n",
             ),
         ),
-        min_matches=MODULE_FLOOR,
+        must_find=TEST_MODULES,
     ),
     Census(
         name="tests-read-shell-templates-rendered",
@@ -245,7 +244,7 @@ ROWS = (
                 '_source(tmp_path / "good.sh.j2")\n',
             ),
         ),
-        min_matches=MODULE_FLOOR,
+        must_find=TEST_MODULES,
     ),
     Census(
         name="tests-render-after-collection",
@@ -338,7 +337,7 @@ ROWS = (
                 "b.py", "package = host_mode.render_host(HOST, hosts_root=hosts)\n"
             ),
         ),
-        min_matches=MODULE_FLOOR,
+        must_find=TEST_MODULES,
     ),
 )
 

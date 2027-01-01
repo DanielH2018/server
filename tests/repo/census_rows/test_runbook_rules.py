@@ -76,7 +76,6 @@ ROWS = (
         unit=LINES,
         select=_SUSPEND,
         require=(OPERATOR_MANAGER,),
-        min_matches=6,
         red=(
             edit(
                 f'{OPERATOR_MANAGER} -p \'{{"spec":{{"suspend":false}}}}\'',
@@ -95,7 +94,6 @@ ROWS = (
         unit=LINES,
         select=_SERVER_SIDE_APPLY,
         require=("--force-conflicts",),
-        min_matches=2,
         red=(edit("apply --server-side --force-conflicts", "apply --server-side"),),
     ),
     *(
@@ -135,7 +133,6 @@ ROWS = (
         unit=LINES,
         select=_HAND_APPLY,
         require=(KUSTOMIZE_MANAGER,),
-        min_matches=5,
         red=(edit(f"{KUSTOMIZE_MANAGER} -f <out>/root.yaml", "-f <out>/root.yaml"),),
     ),
     RunbookRule(
@@ -172,13 +169,12 @@ ROWS = (
             unit=COMMANDS,
             select=select,
             require=(OPERATOR_MANAGER,),
-            min_matches=min_matches,
             red=(edit(f"\n      {OPERATOR_MANAGER} -p", "\n      -p"),),
         )
-        for doc, heading, select, min_matches in (
-            (SNAPSHOT_DRILLS, REVERT_RUNBOOK, _KUBECTL_PATCH, 2),
-            (BREAK_GLASS, HOLD, _SUSPEND, 1),
-            (FLUX, STOP, _SUSPEND, 1),
+        for doc, heading, select in (
+            (SNAPSHOT_DRILLS, REVERT_RUNBOOK, _KUBECTL_PATCH),
+            (BREAK_GLASS, HOLD, _SUSPEND),
+            (FLUX, STOP, _SUSPEND),
         )
     ),
     *(

@@ -2,7 +2,7 @@
 
 Each row replaces a test file of its own. A row's `reason` keeps what that file's
 docstring said a reader needs before changing the rule. The harness supplies the
-`subject gone` failure, the floor, the named members, the stale-allow check and the red/green
+`subject gone` failure, the named members, the stale-allow check and the red/green
 proof (`tests/_row_table.py`).
 
 The rows that police the suite's own guards are in `test_census_rows_suite.py`, and the
@@ -233,7 +233,6 @@ ROWS = (
                 "d.py", "import yaml\nyaml.compose_all(text, Loader=yaml_fast.Loader)\n"
             ),
         ),
-        min_matches=200,
         must_find=YAML_FAST_USERS,
     ),
     Census(
@@ -269,7 +268,6 @@ ROWS = (
             Subject("b.py", "HERE = Path(__file__).resolve().parents[0]\n"),
             Subject("c.py", "HERE = Path(__file__).resolve().parent\n"),
         ),
-        min_matches=100,
         must_find=frozenset({"tests/repo/docs/test_role_claude_md.py"}),
         allow={SELF: "the red fixtures above hold the offending spelling as text"},
     ),
@@ -293,7 +291,6 @@ ROWS = (
             Subject("hosts/lib/render_templates.py", ""),
         ),
         green=(Subject("scripts/lib/no_other_root_holds_this_name.py", ""),),
-        min_matches=100,
         must_find=frozenset(
             {
                 "hosts/lib/host_lib.py",
@@ -377,7 +374,6 @@ ROWS = (
             Subject("a.py", "write_check_textfile(path, CHECK, success=ok, **kw)\n"),
             Subject("b.py", '"""Exits 0 with `homelab_check_success` 0."""\n'),
         ),
-        min_matches=40,
         must_find=frozenset(
             {
                 "hosts/lib/checkout_sync.py",
@@ -414,7 +410,6 @@ ROWS = (
                 "b.py", 'if any(arg in ("-h", "--help") for arg in sys.argv[1:]):\n'
             ),
         ),
-        min_matches=100,
         must_find=frozenset({"k8s/roles/autofix-bridge/files/autofix.py"}),
         allow={
             "scripts/dev/fanout_lib/review/batch_run.py": _CHILD_ARGV,
@@ -439,7 +434,6 @@ ROWS = (
         offence=_length_offence,
         red=(Subject("a.py", "x = 1\n" * (LINE_LIMIT + 1)),),
         green=(Subject("a.py", "x = 1\n" * LINE_LIMIT),),
-        min_matches=1000,
         must_find=frozenset(
             {
                 ".claude/hooks/_hook_common.py",

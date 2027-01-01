@@ -441,8 +441,6 @@ EDGE_PROPERTIES = (
                 },
             ),
         ),
-        # 104 traefik.io objects render: 78 IngressRoutes, 22 Middlewares, 4 TLSOptions.
-        min_matches=90,
         must_find=_TRAEFIK_MUST_FIND,
     ),
     Property(

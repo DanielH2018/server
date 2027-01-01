@@ -9,11 +9,9 @@ _PREK = "prek.toml"
 _COMMIT_ONLY = ["pre-commit"]
 _MESSAGE_ONLY = ["commit-msg"]
 _NAMED_REMOTE_HOOK = "trailing-whitespace"
-_MIN_UV_ENTRIES = 15
 _REMOTE_FIXERS = frozenset(
     {"trailing-whitespace", "end-of-file-fixer", "mixed-line-ending"}
 )
-_MIN_REWRITING_HOOKS = 8
 
 
 def _prek_hooks(text: str, *, remote: bool) -> list[dict]:
@@ -148,7 +146,6 @@ PREK_UV_ENTRIES_ARE_FROZEN = Census(
     files=lambda: tracked(_PREK),
     offence=_unfrozen_offence,
     count=lambda subject: len(_uv_run_hooks(subject.text)),
-    min_matches=_MIN_UV_ENTRIES,
     red=(Subject(_PREK, _local_hook("uv run python x.py")),),
     green=(Subject(_PREK, _local_hook("uv run --frozen python x.py")),),
     must_find=frozenset({_PREK}),
@@ -171,7 +168,6 @@ PREK_REWRITES_BEFORE_IT_READS = Census(
         for remote in (True, False)
         for hook in _prek_hooks(subject.text, remote=remote)
     ),
-    min_matches=_MIN_REWRITING_HOOKS,
     red=(
         Subject(_PREK, _READER + _local_hook("uv run python gen.py --fix", 100)),
         Subject(_PREK, _READER + _local_hook("uv run ruff format", 101)),

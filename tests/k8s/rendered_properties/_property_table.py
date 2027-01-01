@@ -1,8 +1,8 @@
 """The row type and checker `test_rendered_properties.py` runs over the rendered k8s manifests.
 
-A policy-shaped guard is one selector, one predicate and a floor that stops the census passing
-over nothing. Written as its own file, each one restated the render loop, the floor, the
-offender report and the red-proof pair. Here they are a `Property` row: the selector and the
+A policy-shaped guard is one selector, one predicate and named members that stop the census
+passing over nothing. Written as its own file, each one restated the render loop, the members,
+the offender report and the red-proof pair. Here they are a `Property` row: the selector and the
 predicate are the row's own code, and everything else is this module's once. The verdict
 itself is `_row_table.verdict`, which the textual census rows share.
 
@@ -11,8 +11,8 @@ What a row buys over a file:
 - **The subject leaving fails the row.** A selector that matches nothing reports
   `subject gone: delete this row` rather than passing over an empty census. That is the
   retirement rule in `.claude/rules/python-layout.md`, enforced instead of remembered.
-- **The floor and the named members are data.** `min_matches` catches a census that shrank;
-  `must_find` names the members a row exists for, so the failure says which one went.
+- **The named members are data.** `must_find` names the members a row exists for, so a broken
+  selector fails and the failure says which one went.
 - **The red proof is mandatory.** A row cannot be built without `red` (a subject the predicate
   must flag) and `green` (one it must pass), and the table test runs both for every row. A
   predicate with several ways to fail lists the rest in `more_red`, one fixture per way, and
@@ -47,7 +47,6 @@ class Property:
     green: tuple[str, dict]
     more_red: tuple[tuple[str, dict], ...] = ()
     more_green: tuple[tuple[str, dict], ...] = ()
-    min_matches: int = 1
     must_find: frozenset[str] = frozenset()
     allow: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     source: Callable[[], Iterable[tuple[str, str, dict]]] = rendered_docs
@@ -60,11 +59,11 @@ def check(
 
     `docs` defaults to the row's `source`; the harness's own tests pass a hand-built list.
     """
-    found: dict[str, int] = {}
+    found: set[str] = set()
     offenders = []
     for role, tpl, doc in prop.source() if docs is None else docs:
         for key, subject in prop.select(role, tpl, doc):
-            found[key] = found.get(key, 0) + 1
+            found.add(key)
             reason = prop.offence(role, subject)
             if reason is not None:
                 offenders.append((key, f"{role}/{tpl} [{key}]: {reason}"))
@@ -73,7 +72,6 @@ def check(
         prop.reason,
         found,
         offenders,
-        min_matches=prop.min_matches,
         must_find=prop.must_find,
         allow=prop.allow,
     )

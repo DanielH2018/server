@@ -35,6 +35,5 @@ INSTRUCTIONS_CITE_NO_PROVENANCE_TICKET = Census(
         Subject("CLAUDE.md", "- **DECIDED: one skill, not two** (#2428)\n"),
         Subject("CLAUDE.md", "Upstream has it open (Lidarr/Lidarr#6195).\n"),
     ),
-    min_matches=100,
     must_find=frozenset({"CLAUDE.md", ".claude/rules/facts.md"}),
 )

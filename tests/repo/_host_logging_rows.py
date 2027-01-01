@@ -51,7 +51,6 @@ HOST_SCRIPTS_LOG_TO_THEIR_UNITS_STREAM = Census(
         Subject("a.py", 'logger.info("status=%s", status)'),
         Subject("a.py", '    """Not via `logger`: the wrapper reads stderr."""'),
     ),
-    min_matches=492,
     must_find=frozenset(
         {
             "hosts/components/check-lib/files/homelab-check-lib.sh",

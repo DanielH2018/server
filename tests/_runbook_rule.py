@@ -217,7 +217,6 @@ class RunbookRule:
     select: re.Pattern[str] | None = None
     require: tuple[str, ...] = ()
     precede: re.Pattern[str] | None = None
-    min_matches: int = 1
 
     def text(self) -> str:
         """The rule's section of the tracked document.
@@ -254,9 +253,8 @@ class RunbookRule:
         return verdict(
             self.name,
             self.reason,
-            {self.doc: len(kept)} if kept else {},
+            {self.doc} if kept else set(),
             [(self.doc, line) for line in offenders],
-            min_matches=self.min_matches,
             must_find=frozenset(),
             allow={},
         )

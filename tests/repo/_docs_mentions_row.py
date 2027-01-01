@@ -4,6 +4,7 @@ from functools import cache
 
 from _row_table import Census, Subject, tracked
 from lib.facts.citations import docs_path_mentions
+from lib.repo_paths import CRON_STAGED
 
 # The pages here record the tree as it stood.
 _HISTORY = "docs/archive/"
@@ -23,11 +24,14 @@ def _resolves(mention: str) -> bool:
 
 
 def live_text_files() -> list[str]:
-    """Every tracked text file that speaks for the tree as it is."""
+    """Every tracked text file that speaks for the tree as it is.
+
+    The pages docs-refresh commits wait for its next run, so they can lag a moved page.
+    """
     return [
         rel
         for rel in tracked()
-        if not rel.startswith(_HISTORY) and not rel.endswith(_BINARY)
+        if not rel.startswith((_HISTORY, *CRON_STAGED)) and not rel.endswith(_BINARY)
     ]
 
 
@@ -56,6 +60,5 @@ DOCS_MENTIONS_RESOLVE = Census(
         Subject("a.py", "# per docs/platform.md, the role's own page\n"),
         Subject("a.md", "every `docs/*.md` page and `docs/<page>.md`\n"),
     ),
-    min_matches=1000,
     must_find=frozenset({"CLAUDE.md"}),
 )

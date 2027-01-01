@@ -109,7 +109,6 @@ RENDERED_OBJECTS_ARE_PARSED = Census(
             "def paths_into_images(text):\n    return yaml_fast.safe_load_all(text)\n",
         ),
     ),
-    min_matches=30,
     must_find=frozenset(
         {
             "scripts/renderer/renderer_lib/documents.py",

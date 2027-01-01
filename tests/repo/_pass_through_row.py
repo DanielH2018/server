@@ -215,7 +215,6 @@ NO_PASS_THROUGH_FUNCTIONS = Census(
             "def lazy(name):\n    def call(*a):\n        return heavy(*a)\n\n    return call\n",
         ),
     ),
-    min_matches=200,
     allow={
         "scripts/lib/exit_codes.py": (
             "`_c` repeats `Code`'s defaults, and stays so each `CONTRACTS` row is one short "

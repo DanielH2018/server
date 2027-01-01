@@ -39,7 +39,6 @@ NO_FUTURE_ANNOTATIONS = Census(
         Subject("a.py", '"""A module."""\n\nimport os\n'),
         Subject("b.py", "from __future__ import division\n"),
     ),
-    min_matches=200,
     # One per context that reaches the uv interpreter, then one per context that reaches a host's
     # /usr/bin/python3.
     must_find=frozenset(

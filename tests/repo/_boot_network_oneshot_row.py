@@ -133,7 +133,6 @@ BOOT_NETWORK_ONESHOTS_RETRY = Census(
             "hosts/components/secret-rotation/units/homelab-secret-rotation-audit-boot.service"
         ),
     ),
-    min_matches=2,
     must_find=frozenset({_RENOVATE_SETUP, _AGENT_SETUP}),
     count=is_member,
 )

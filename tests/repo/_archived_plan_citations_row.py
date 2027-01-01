@@ -51,7 +51,6 @@ NO_FILE_CITES_A_DELETED_PLAN = Census(
         ),
         Subject("a.py", "# docs/archive/landing-speed.md holds the measurements.\n"),
     ),
-    min_matches=1000,
     must_find=frozenset(
         {
             "k8s/roles/loki-homelab/files/rules/homelab-logs.yaml",

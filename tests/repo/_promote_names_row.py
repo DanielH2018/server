@@ -97,7 +97,6 @@ PROMOTE_NAMES_COME_FROM_FORGE_STATE = Census(
         Subject("a.py", "HOLD_VARIABLE = forge_state.HOLD_VARIABLE\n"),
         Subject("b.py", 'print("DEPLOY_HOLD holds promotion")\n'),
     ),
-    min_matches=100,
     must_find=frozenset(
         {
             "k8s/roles/monitor-bridge/files/deploy_pipeline.py",
@@ -128,7 +127,6 @@ HOLD_IS_READ_THROUGH_PARSE_HOLD = Census(
         Subject("a.py", "if forge_state.parse_hold(reads.hold()).reason:\n    pass\n"),
         Subject("b.py", 'if mode not in (None, "none"):\n    pass\n'),
     ),
-    min_matches=100,
     must_find=frozenset(
         {
             "scripts/deploy_tools/promote_lib/wait.py",

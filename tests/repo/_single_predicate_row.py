@@ -201,7 +201,6 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
             "    assert any(check(p, [DOC]) for p in PROPERTIES)\n",
         ),
     ),
-    min_matches=100,
     must_find=frozenset(
         {
             SUITE,

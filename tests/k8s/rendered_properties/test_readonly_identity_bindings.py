@@ -23,7 +23,7 @@ def _docs(*bindings):
 
 
 def _problems(*bindings):
-    return check(replace(ROW, min_matches=1, must_find=frozenset()), _docs(*bindings))
+    return check(replace(ROW, must_find=frozenset()), _docs(*bindings))
 
 
 def test_a_group_that_contains_the_identity_is_read_by_either_group_form():

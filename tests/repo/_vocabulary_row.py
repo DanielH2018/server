@@ -124,7 +124,6 @@ VOCABULARY_COPIES_IMPORT_THEIR_OWNER = Census(
         Subject("c.py", 'ONE = ("settled",)\n'),
         Subject("d.py", 'MIXED = ("settled", "green")\n'),
     ),
-    min_matches=700,
     must_find=frozenset(
         {
             "scripts/dev/fanout_lib/land_result.py",

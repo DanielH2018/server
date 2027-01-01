@@ -72,7 +72,6 @@ SYSLOG_LEVEL_ROW = Census(
     green=(
         Subject("w.service.j2", "[Service]\nSyslogLevel=notice\nExecStart=/bin/true\n"),
     ),
-    min_matches=30,
     must_find=frozenset(
         {
             "hosts/components/renovate-agent/templates/homelab-renovate-agent.service.j2",

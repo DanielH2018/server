@@ -64,7 +64,6 @@ ROLE_PYTHON_HAS_TESTS = Census(
     ),
     red=(Subject("k8s/roles/newthing", ""),),
     green=(Subject("k8s/roles/thing", "k8s/roles/thing/tests/test_mod.py"),),
-    min_matches=24,
     must_find=frozenset(
         f"k8s/roles/{role}" for role in ("monitor-bridge", "karakeep", "ical-proxy")
     ),
@@ -84,7 +83,6 @@ DASHBOARDS_IN_EXPORTER_FORM = Census(
     offence=_dashboard_offence,
     red=(Subject("a.json", '{"b": 1, "a": 2}\n'), Subject("a.json", '{"a": 1}')),
     green=(Subject("a.json", exporter.dump({"b": 1, "a": {"d": "é", "c": 2}})),),
-    min_matches=20,
     must_find=frozenset(
         {
             f"{_DASHBOARDS}/Infrastructure/docker-and-system-monitoring.json",
@@ -110,7 +108,6 @@ NO_DASHBOARD_QUERY_IS_SWITCHED_OFF = Census(
             {"datasource": {"uid": "__expr__"}, "expression": "$A * 2"},
         ),
     ),
-    min_matches=20,
     must_find=frozenset(
         {f"{_DASHBOARDS}/Infrastructure/docker-and-system-monitoring.json"}
     ),

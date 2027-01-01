@@ -53,7 +53,6 @@ POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT = Census(
             "TOKEN = '/var/run/secrets/kubernetes.io/serviceaccount/token'\n",
         ),
     ),
-    min_matches=10,
     must_find=frozenset(
         {
             "k8s/roles/failed-pod-reaper/files/failed_pod_reaper.py",

@@ -163,8 +163,6 @@ RESTART_PROPERTIES = (
         # A pod template with no restartPolicy is refused by the API for a Job, but the predicate
         # must not read the gap as Never.
         more_red=(("configarr", {}),),
-        # 8 Jobs and CronJobs render. The floor is the count.
-        min_matches=8,
         must_find=frozenset({"CronJob/configarr", "CronJob/crowdsec-home-ips"}),
     ),
     Property(

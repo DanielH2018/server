@@ -81,6 +81,5 @@ PRINTED_JSON_IS_COMPACT = Census(
             "body = json.dumps(\n    record,\n    indent=2,\n)\nprint(len(body))\n",
         ),
     ),
-    min_matches=400,
     must_find=frozenset({"scripts/dev/findings.py", "scripts/dev/fanout_lib/place.py"}),
 )

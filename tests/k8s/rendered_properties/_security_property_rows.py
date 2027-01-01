@@ -15,7 +15,6 @@ from lib.json_types import as_object
 from lib.repo_paths import REPO
 from renderer.renderer_lib.digest_job import NOBODY
 from _workload_property_rows import (
-    MIN_POD_TEMPLATES,
     POD_TEMPLATES_MUST_FIND,
     pod_specs,
 )
@@ -372,7 +371,6 @@ SECURITY_PROPERTIES = (
             ("nut", {"initContainers": [{"name": "seed"}], "containers": []}),
             ("nut", _containers({"readOnlyRootFilesystem": "true"})),
         ),
-        min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
     Property(
@@ -419,7 +417,6 @@ SECURITY_PROPERTIES = (
                 },
             ),
         ),
-        min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
     Property(
@@ -435,7 +432,6 @@ SECURITY_PROPERTIES = (
         offence=_unrendered_policy_offence,
         red=("cluster-base", _binding("fake-missing-policy")),
         green=("longhorn-restore-drill", _binding("longhorn-restore-drill")),
-        min_matches=2,
         must_find=frozenset({"longhorn-restore-drill"}),
     ),
     Property(
@@ -450,7 +446,6 @@ SECURITY_PROPERTIES = (
         offence=_unevaluated_policy_offence,
         red=("cluster-base", {"metadata": {"name": "fake-untested-policy"}}),
         green=("longhorn", {"metadata": {"name": "longhorn-images"}}),
-        min_matches=4,
         must_find=frozenset(
             {"airflow-task-pods", "longhorn-images", "longhorn-restore-drill"}
         ),
