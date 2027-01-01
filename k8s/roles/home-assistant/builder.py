@@ -34,7 +34,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "configmap.yaml": configmaps(ctx),
         "deployment.yaml": [deployment(ctx)],
         "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, rate_limit="rate-limit-tft-assistant"
+            ctx, rate_limit="rate-limit-many-files"
         ),
         "secret.yaml": [secret(ctx)],
         "service.yaml": [edge.default_service(ctx)],

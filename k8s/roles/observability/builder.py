@@ -50,7 +50,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
             for name in POSTGRES_DATASOURCES
         },
         "grafana.yaml": grafana(ctx),
-        "ingressroute.yaml": edge.default_ingressroutes(ctx, service="grafana"),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx,
+            service="grafana",
+            rate_limit="rate-limit-many-files",
+            public_rate_limit="rate-limit",
+        ),
         "kube-state-metrics.yaml": kube_state_metrics(ctx),
         "loki.yaml": loki(ctx),
         "prometheus-ingressroute.yaml": [prometheus_route(ctx)],

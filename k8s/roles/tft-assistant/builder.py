@@ -14,7 +14,7 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         # container can restart while the page is up. Traefik then skips the unready pod, and
         # kube-proxy keeps routing to it through the Service's `publishNotReadyAddresses`.
         "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, rate_limit="rate-limit-tft-assistant", native_lb=True
+            ctx, rate_limit="rate-limit-many-files", native_lb=True
         ),
         "networkpolicy.yaml": [edge.egress(ctx, "tft-assistant")],
         "secret.yaml": [secret(ctx)],

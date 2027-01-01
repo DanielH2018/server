@@ -245,6 +245,7 @@ def default_ingressroutes(
     sticky: bool = False,
     service: str = "",
     same_origin_only: bool = False,
+    public_rate_limit: str = "",
 ) -> list[Manifest]:
     """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
 
@@ -252,7 +253,7 @@ def default_ingressroutes(
     route carries its rate limit and the Authelia forward-auth middleware, unless the entry
     carries `auth_exempt`. The public routes render while `k8s_public_route` is on and the
     entry does not set `public_route: false`. The public host route is a second object
-    because its rate-limit keying and its TLS options differ, and each is per object. Each
+    because its TLS options differ, and they are per object. Each
     of the entry's `bridge_bypass_prefixes` then adds a public route for that path with no
     forward-auth, for callers that hold no session.
 
@@ -261,8 +262,7 @@ def default_ingressroutes(
         extra_middlewares: The role's own Middleware names, applied to each host route
             after the rate limit and Authelia.
         rate_limit: The host routes' profile, one of
-            `k8s/roles/traefik/builder_lib/middlewares.py:RATE_LIMIT_PROFILES`. The `.local.`
-            route names it as given, and each public route its `-proxied` twin.
+            `k8s/roles/traefik/builder_lib/middlewares.py:RATE_LIMIT_PROFILES`.
         native_lb: Send each host route to the Service's cluster IP, so kube-proxy picks the
             endpoint. Traefik picks the pod itself by default and skips one that is not
             serving, whatever the Service's `publishNotReadyAddresses` says.
@@ -274,6 +274,7 @@ def default_ingressroutes(
             own `name`.
         same_origin_only: Match a request only when it has no `Origin` header or its route's
             own origin, WebSocket upgrades included.
+        public_rate_limit: The profile of the public routes. Empty is `rate_limit`.
     """
     entry = ctx["container_item"]
     name, domain, namespace = (
@@ -284,7 +285,7 @@ def default_ingressroutes(
     hostname = entry.get("hostname", entry["name"])
     public = ctx["k8s_public_route"] and entry.get("public_route", True)
     backend = {"name": name, "port": entry["port"]}
-    proxied = f"{rate_limit}-proxied"
+    public_limit = public_rate_limit or rate_limit
     cookie = {"secure": True, "httpOnly": True, "sameSite": "lax"}
     host_backend = {
         **backend,
@@ -331,7 +332,7 @@ def default_ingressroutes(
         route(
             "-public",
             _host_match(host, same_origin_only),
-            [{"name": proxied}, *middlewares, *public_only],
+            [{"name": public_limit}, *middlewares, *public_only],
             host_backend,
             "cloudflare-origin-pull",
         )
@@ -342,7 +343,7 @@ def default_ingressroutes(
             route(
                 f"-public-{prefix.strip('/').replace('/', '-')}",
                 {"match": rule, "priority": 100},
-                [{"name": proxied}, {"name": "session-strip"}],
+                [{"name": public_limit}, {"name": "session-strip"}],
                 backend,
                 # The public host route's option: Traefik disables every router of a host
                 # whose routers name different options.

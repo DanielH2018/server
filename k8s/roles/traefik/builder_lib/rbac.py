@@ -1,10 +1,10 @@
-"""traefik's ServiceAccount and one Role and RoleBinding per watched namespace.
+"""traefik's ServiceAccount, and its Role and RoleBinding in the one watched namespace.
 
 Derived from the pinned upstream at
 https://raw.githubusercontent.com/traefik/traefik/v3.7/docs/content/reference/dynamic-configuration/kubernetes-crd-rbac.yml
 but not a verbatim copy. Re-syncing from upstream is not a copy-paste: take the namespaced
-rules of upstream's list that the kubernetesCRD provider uses, as the DECIDED comment on
-`namespaced_role` says.
+rules of upstream's list that the kubernetesCRD provider uses, as the DECIDED comment on `role`
+says.
 """
 
 from renderer.builders.role import Context, Manifest
@@ -16,14 +16,18 @@ RBAC = "rbac.authorization.k8s.io/v1"
 READ = ["get", "list", "watch"]
 
 
-def namespaced_role(namespace: str) -> Manifest:
-    # DECIDED: (2026-08-24) split upstream's single ClusterRole into one Role per watched
-    # namespace and grant nothing cluster-wide, because a cluster-wide `secrets` grant lets
-    # this internet-facing pod read every Secret.
+def _metadata(ctx: Context) -> Manifest:
+    return {"name": NAME, "namespace": ctx["k8s_namespace"], "labels": NO_PRUNE}
+
+
+def role(ctx: Context) -> Manifest:
+    # DECIDED: (2026-08-24) a Role in the one watched namespace in place of upstream's
+    # ClusterRole, because a cluster-wide `secrets` grant lets this internet-facing pod read
+    # every Secret.
     return {
         "apiVersion": RBAC,
         "kind": "Role",
-        "metadata": {"name": NAME, "namespace": namespace, "labels": NO_PRUNE},
+        "metadata": _metadata(ctx),
         "rules": [
             # Never drop `secrets`: Traefik lists them whether or not a route names one, and with
             # the LIST refused it serves zero routes while the pod reads Ready. `resourceNames`
@@ -60,11 +64,11 @@ def namespaced_role(namespace: str) -> Manifest:
     }
 
 
-def role_binding(ctx: Context, namespace: str) -> Manifest:
+def role_binding(ctx: Context) -> Manifest:
     return {
         "apiVersion": RBAC,
         "kind": "RoleBinding",
-        "metadata": {"name": NAME, "namespace": namespace, "labels": NO_PRUNE},
+        "metadata": _metadata(ctx),
         "roleRef": {
             "apiGroup": "rbac.authorization.k8s.io",
             "kind": "Role",
@@ -78,20 +82,6 @@ def role_binding(ctx: Context, namespace: str) -> Manifest:
             }
         ],
     }
-
-
-def watched_rbac(ctx: Context) -> list[Manifest]:
-    """A Role and RoleBinding for each watched namespace.
-
-    The namespaces come from `traefik_k8s_watched_namespaces`, the variable the static
-    config lists as `providers.kubernetesCRD.namespaces`, so the two cannot drift: a
-    namespace Traefik watches with no Role cannot sync its informers, and the failure is
-    silent. `tests/services/traefik/test_traefik_watched_namespaces.py` holds the agreement.
-    """
-    documents = []
-    for namespace in ctx["traefik_k8s_watched_namespaces"]:
-        documents += [namespaced_role(namespace), role_binding(ctx, namespace)]
-    return documents
 
 
 def service_account(ctx: Context) -> list[Manifest]:

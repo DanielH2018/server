@@ -8,7 +8,10 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
         "games-rbac.yaml": games_rbac(ctx),
         "ingressroute.yaml": edge.default_ingressroutes(
-            ctx, extra_middlewares=["deploy-ui-key@file"]
+            ctx,
+            extra_middlewares=["deploy-ui-key@file"],
+            rate_limit="rate-limit-many-files",
+            public_rate_limit="rate-limit",
         ),
         "service.yaml": edge.host_service(ctx),
     }

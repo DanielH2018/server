@@ -39,7 +39,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "icons-configmap.yaml": [icons_configmap(ctx)],
         # /api/hash carries each pod's start time, and the page reloads whenever it changes,
         # so a browser that alternates between the two pods reloads over and over.
-        "ingressroute.yaml": edge.default_ingressroutes(ctx, sticky=True),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx,
+            sticky=True,
+            rate_limit="rate-limit-many-files",
+            public_rate_limit="rate-limit",
+        ),
         "networkpolicy.yaml": [outbound(ctx)],
         "rbac.yaml": rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],

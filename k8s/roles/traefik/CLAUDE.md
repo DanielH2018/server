@@ -29,8 +29,8 @@ How the CrowdSec sidecar starts is in `docs/edge/crowdsec-waf-record.md`.
   Kustomization depends on it. `rbac.yaml`, which `builder_lib/rbac.py` writes, carries the RBAC.
   Observability's edge self-check probe dials the reserved VIP, at `critical`, so the soak fails
   a revision that changes traefik while it fails.
-- **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on each watched
-  namespace's Role and RoleBinding. There is no ClusterRole. This tag
+- **The RBAC carries `kustomize.toolkit.fluxcd.io/prune: disabled`** on its Role and RoleBinding
+  in `k8s_namespace`, the one namespace Traefik watches. There is no ClusterRole. This tag
   prunes, and a pruned grant drops traefik's Secret informers: the edge fails green.
 - **The CRDs are the `traefik-crds` role's**, an in-tree copy of upstream's definitions whose
   tag renders `prune: false`. `k8s/roles/traefik-crds/CLAUDE.md` has why the
