@@ -61,14 +61,30 @@ def _digest(raw: str, moved: al.Delta, timed_out: bool = False) -> str:
 
 
 class TestRenderDigest:
-    def test_a_run_that_moved_nothing_is_flagged(self) -> None:
+    def test_a_clean_run_that_moved_nothing_posts_nothing(self) -> None:
+        outcome = al.parse_run(_result(result="Left #1 open."), 0, False)
+        still_open = al.delta([_pr(1)], [_pr(1), _pr(2)], {})
+        assert al.render_digest(outcome, {"server": still_open}, "box", "/log") == []
+
+    @pytest.mark.parametrize(
+        ("session", "extra"),
+        [
+            ({"permission_denials": [{"tool_name": "Edit"}]}, {}),
+            ({"result": "HARNESS-PROBLEM: no gh"}, {}),
+            ({}, {"unlanded": ["server#1 red CI"]}),
+            ({}, {"unsynced": ["dotfiles#1 landed"]}),
+            ({}, {"moved": {"server": None}}),
+        ],
+        ids=["denied", "harness", "unlanded", "unsynced", "unread"],
+    )
+    def test_a_run_that_moved_nothing_posts_what_went_wrong(
+        self, session, extra
+    ) -> None:
         """`is_error: false` means the process ended, not that any PR moved."""
-        text = _digest(
-            _result(result="I reviewed everything carefully."),
-            al.delta([_pr(1)], [_pr(1)], {}),
-        )
-        assert "no Renovate PR changed state" in text
-        assert "⚠️" in text
+        moved = extra.pop("moved", {"server": al.delta([_pr(1)], [_pr(1)], {})})
+        outcome = al.parse_run(_result(**session), 0, False)
+        text = al.render_digest(outcome, moved, "box", "/log", **extra)[0]
+        assert text.startswith("⚠️")
 
     def test_a_run_that_resolved_a_pr_is_clean(self) -> None:
         text = _digest(_result(), al.delta([_pr(1), _pr(2)], [_pr(2)], {1: "MERGED"}))

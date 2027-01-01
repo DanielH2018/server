@@ -24,12 +24,16 @@ def write_config(
     return str(path)
 
 
-def reads(*alerts_by_poll):
-    """A `read` seam answering each poll's `ALERTS` query in turn, with a healthy Prometheus."""
+def reads(*alerts_by_poll, hold: bool = False):
+    """A `read` seam answering each poll's `ALERTS` query in turn, with a healthy Prometheus.
+
+    `hold` is whether a deploy hold stands.
+    """
     polls = iter(alerts_by_poll)
+    answers = {**HEALTHY, poll.HOLD_QUERY: [{"value": [T0, "1"]}] if hold else []}
 
     def read(base, query, refusal_expected=False):
-        return next(polls) if query == poll.ALERTS_QUERY else HEALTHY[query]
+        return next(polls) if query == poll.ALERTS_QUERY else answers[query]
 
     return read
 

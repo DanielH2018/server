@@ -7,8 +7,8 @@
 # recovering app, and a failure of every app. Three keep it silent: a healthy Prowlarr, a
 # short-term application failure alone, and a failed scrape, which ScrapeTargetDown pages.
 #
-# ArrHealthFailing fires per app after its hour, across a pod change, for an error. It stays
-# silent for a 30-minute error that clears, for a warning, one failing notification among them,
+# ArrHealthFailing fires per app after a day, across a pod change, for an error. It stays
+# silent for a 20-hour error that clears, for a warning, one failing notification among them,
 # and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
 #
 # ProwlarrIndexersFailing fires at the 8001st unavailable minute of a week, and not for an ignored
@@ -166,19 +166,19 @@ tests:
         alertname: ProwlarrAppSyncFailing
         exp_alerts: []
 
-  - interval: 1m
+  - interval: 5m
     input_series:
       - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.104:9707", source="NotificationStatusCheck", type="error", message="All notifications are unavailable due to failures"}'
-        values: '1x40'
+        values: '1x140'
       - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.154:9707", source="NotificationStatusCheck", type="error", message="All notifications are unavailable due to failures"}'
-        values: '_x41 1x40'
+        values: '_x142 1x160'
       - series: 'sonarr_system_health_issues{job="exportarr", arr="sonarr", instance="10.42.0.31:9707", source="NotificationStatusCheck", type="warning", message="Notifications unavailable due to failures: Episode Trimmer"}'
-        values: '1x80'
+        values: '1x300'
     alert_rule_test:
-      - eval_time: 59m
+      - eval_time: 23h59m
         alertname: ArrHealthFailing
         exp_alerts: []
-      - eval_time: 70m
+      - eval_time: 24h5m
         alertname: ArrHealthFailing
         exp_alerts:
           - exp_labels:
@@ -188,31 +188,31 @@ tests:
             exp_annotations:
               summary: 'prowlarr: All notifications are unavailable due to failures.'
               description: >-
-                The app's own NotificationStatusCheck has failed for an hour, and the app's System,
+                The app's own NotificationStatusCheck has failed for a day, and the app's System,
                 Status page has the detail.
 
-  - interval: 1m
+  - interval: 5m
     input_series:
       - series: 'radarr_system_health_issues{job="exportarr", arr="radarr", instance="10.42.0.35:9707", source="NotificationStatusCheck", type="error", message="All notifications are unavailable due to failures"}'
-        values: '_x10 1x30 _x40'
+        values: '_x10 1x240 _x60'
       - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.154:9707", source="IndexerStatusCheck", type="warning", message="Indexers unavailable due to failures: YTS"}'
-        values: '1x80'
+        values: '1x300'
       - series: 'prowlarr_system_health_issues{job="exportarr", arr="prowlarr", instance="10.42.1.154:9707", source="ApplicationLongTermStatusCheck", type="error", message="All applications are unavailable due to failures for more than 6 hours"}'
-        values: '1x80'
+        values: '1x300'
     alert_rule_test:
-      - eval_time: 80m
+      - eval_time: 25h
         alertname: ArrHealthFailing
         exp_alerts: []
 
-  - interval: 1m
+  - interval: 5m
     input_series:
       - series: 'lidarr_system_health_issues{job="exportarr", arr="lidarr", instance="10.42.0.36:9707", source="DownloadClientCheck", type="error", message="Unable to communicate with qBittorrent"}'
-        values: '1x80'
+        values: '1x300'
     alert_rule_test:
-      - eval_time: 59m
+      - eval_time: 23h59m
         alertname: ArrHealthFailing
         exp_alerts: []
-      - eval_time: 61m
+      - eval_time: 24h1m
         alertname: ArrHealthFailing
         exp_alerts:
           - exp_labels:
@@ -222,7 +222,7 @@ tests:
             exp_annotations:
               summary: 'lidarr: Unable to communicate with qBittorrent.'
               description: >-
-                The app's own DownloadClientCheck has failed for an hour, and the app's System,
+                The app's own DownloadClientCheck has failed for a day, and the app's System,
                 Status page has the detail.
 
   # 8000 unavailable minutes of the week are quiet, the 8001st fires, and 1337x never does.

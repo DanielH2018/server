@@ -532,7 +532,7 @@ To move forward again, take back steps 5 to 7, then on daniel-box first run
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_more_falls_than_the_storm_size_make_one_storm_episode`),
   opens no second run for a service while the alert that opened one is still down
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_a_second_alert_on_a_service_being_diagnosed_opens_no_run`),
-  and opens nothing while `DeployHoldActive` fires or the weekly reboot's mute is open
+  and opens nothing while a deploy hold stands or the weekly reboot's mute is open
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_a_hold_or_the_reboot_mute_defers_the_episode_until_it_lifts`).
   It queues episodes and starts the next only when the lock is free
   (`hosts/components/claude-code/tests/test_claude_triage_poll.py::test_queued_episodes_start_one_at_a_time_as_the_lock_frees`),

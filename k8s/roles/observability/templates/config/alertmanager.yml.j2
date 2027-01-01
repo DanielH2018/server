@@ -51,7 +51,8 @@ route:
   group_wait: 30s
   # Bounds a resolved notice's delay. AlertmanagerNotificationsRateLimited's window derives from it.
   group_interval: 2m
-  repeat_interval: 6h
+  # An open alert posts again once a day.
+  repeat_interval: 24h
   routes:
     # First, and never under a mute interval, so no maintenance window silences the off-site
     # watcher.
@@ -60,7 +61,8 @@ route:
       group_wait: 0s
       group_interval: 1m
       repeat_interval: {{ observability_alertmanager_watchdog_repeat_seconds }}s
-    # A rule that runs in parallel with another pager carries shadow="true" and pages nobody.
+    # A rule that is only kept on record carries shadow="true" and pages nobody. The Alert
+    # History board and `probe.py alerts` still show each time it fires.
     - matchers: ['shadow="true"']
       receiver: blackhole
     # These jobs post from their own OnFailure=homelab-alert@ hook
@@ -86,12 +88,7 @@ route:
       receiver: critical
       mute_time_intervals: [weekly-reboot]
     # Every route below waits 15 minutes before a group's first message, so a warning that clears
-    # inside that posts nothing. A warning that holds by design carries escalate="false".
-    - matchers: ['escalate="false"']
-      receiver: warning
-      group_wait: 15m
-      repeat_interval: 24h
-      mute_time_intervals: [weekly-reboot]
+    # inside that posts nothing.
     # A node or storage fault breaks many workloads at once, and one broken workload fires several
     # of these, so they share one message.
     - matchers: ['alertname=~"K8sContainerCrashLooping|K8sDaemonSetUnavailable|K8sDeploymentReplicasUnavailable|K8sDeploymentZeroAvailable"']

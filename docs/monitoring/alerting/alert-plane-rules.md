@@ -89,6 +89,13 @@ A new group of warnings waits 15 minutes before its first message. `IngressProbe
 A rule about one event must therefore stay firing for longer than the warning wait. It is critical,
 or it reads a window well over 15 minutes, or it sets `keep_firing_for`.
 
+An alert that stays open posts again once a day.
+
+A rule that carries `shadow: "true"` posts nothing. It still fires, so the Alert History board and
+`probe.py alerts` keep each episode, and it never escalates. `ClaudeCgroupMemoryEvent` is the one
+such rule, and `ON_RECORD` in `tests/services/alertmanager/test_alertmanager_routing.py` names it, so
+a new one fails that test until it is added there.
+
 Three receivers post to the one Discord webhook, because `send_resolved` belongs to the receiver:
 
 | Receiver | Takes | Posts that it cleared | Mails |
@@ -116,7 +123,7 @@ repeating in Discord alone. It moves the source's name and service to `escalated
 and `escalated_service`, and carries `service="alert-escalation"`, a tag no health gate reads.
 To silence one escalation, match `escalated_from`. Every firing notification ends with a Karma
 link, which `homelab.tmpl` filters to the escalated warning here, because `ALERTS` carries no
-annotations to copy the runbook from. Such a warning repeats daily instead of every 6h.
+annotations to copy the runbook from.
 
 The rule has no `for:`, because a Prometheus restart can reset an alert's activation. It counts the
 stored `ALERTS` samples of the last 48 hours against the Watchdog's instead, so a gap of
@@ -232,8 +239,15 @@ host-maintenance's `systemd-units` check counts every failed system unit on each
 minutes, and starts a failed job once more when a repeat is safe. It fires once per failed unit.
 
 It is the one report of most failed host jobs, because they name no `OnFailure=` hook. A message
-arrives after about 25 minutes and repeats every 6 hours while the unit stays failed. A job that
+arrives after about 25 minutes and repeats daily while the unit stays failed. A job that
 repairs itself posts nothing.
+
+A job that serves only Claude's own tools, such as the docs refresh or the Claude update, posts only
+when it is failed and was also failed 25 hours earlier, so its next daily run failed too. The rule
+compares two readings because the job's own runs would restart a 25-hour `for:`. `OtelSweepWatchFailed`
+and `OtelSavingsRollupFailed` do the same. The rule names the jobs one by one, and a job that checks
+security is not among them
+(`tests/services/alertmanager/test_alertmanager_routing.py::test_each_claude_job_that_waits_a_day_is_shipped_and_no_security_job_waits`).
 
 Some jobs keep a `homelab-alert@` hook, which posts at once
 (`hosts/components/failure-alert/component.yml`). The builder, the signer and the promotion after
@@ -310,7 +324,8 @@ No other rule may name a check that is on the list, apart from the check's own `
 (`hosts/tests/host_checks/test_expected_checks.py::test_only_a_checks_own_rule_names_it`).
 `CheckFailed` leaves these verdicts to their own alert, through `own_rule`:
 
-- `systemd-units`: `SystemdUnitsFailed` fires once per failed unit and holds 10 minutes.
+- `systemd-units`: `SystemdUnitsFailed` fires once per failed unit and holds 10 minutes, or a day
+  for a job that serves only Claude's own tools.
 - `longhorn-backup-health`: `LonghornBackupHealthFailed` fires once per class of problem, and
   `LonghornRestoreTestFailed` once per volume that failed its restore test and the retry.
 - `wired-gateway`: `WiredGatewayUnreachable` holds 3 minutes and yields to a link that is down.

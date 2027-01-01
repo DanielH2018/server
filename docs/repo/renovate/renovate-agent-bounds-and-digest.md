@@ -465,12 +465,18 @@ PRs separately:
 - `resolved server#a, dotfiles#b` — those PRs left the open set and GitHub reports them `MERGED`.
 - `ran and merged no Renovate PR` — PRs left the open set, but none merged. Each one is listed as
   `closed without merging` or `state unreadable`.
-- `ran and no Renovate PR changed state` — the failure that would otherwise read green.
+- `ran and no Renovate PR changed state` — posted only beside a problem: a failed nomination, a
+  denial, a `HARNESS-PROBLEM:` line or a landing that needs a step.
 - `ran on <host>, and what moved in <repository> is unknown` — a census of that repository failed,
   for example on a rate limit, and nothing is known to have merged. Whatever the headline, a line
   then says that repository's open PRs could not be read, and names what the run landed there. A
   failed first census of this repo stops the run; one of the dotfiles repo does not.
 - `FAILED — <reason>` — timeout, non-zero exit, or `is_error`.
+
+**A clean run that moved nothing posts no digest**, by operator ruling of 2027-01-01. The PRs it left
+open and their reasons are in `last_session.json`, and the next digest lists them again. The run
+record still gets its line, and `RenovateAgentLandsNothing` reports 14 sessions in a row that
+landed nothing.
 
 **The digest is up to four Discord messages.** The first holds what the wrapper measured. The
 session's summary follows as quotes, split between lines, in at most three messages of 1,850

@@ -39,12 +39,14 @@ groups:
 
       # An app posts its health to nobody, so an error that lasts pages here. One rule per app:
       # the exportarr job discovers its targets, so it cannot hand the alert a `service`.
-      # `max by (source)` drops `instance` and `message`. The hour rides out a restarting download
-      # client or indexer proxy.
+      # `max by (source)` drops `instance` and `message`.
+      # DECIDED: the hold is a day, because Prowlarr's search sites fail for up to 13 hours and
+      # recover by themselves (operator ruling, 2027-01-01). last_over_time bridges a missed scrape
+      # or a pod change, either of which would restart the day.
       - alert: ArrHealthFailing
         expr: >-
-          max by (source) (sonarr_system_health_issues{job="exportarr", type="error"}) > 0
-        for: 1h
+          max by (source) (last_over_time(sonarr_system_health_issues{job="exportarr", type="error"}[10m])) > 0
+        for: 24h
         labels:
           severity: warning
           service: sonarr
@@ -53,13 +55,13 @@ groups:
             sonarr: {{ with printf "sonarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            The app's own {{ $labels.source }} has failed for a day, and the app's System, Status
             page has the detail.
 
       - alert: ArrHealthFailing
         expr: >-
-          max by (source) (radarr_system_health_issues{job="exportarr", type="error"}) > 0
-        for: 1h
+          max by (source) (last_over_time(radarr_system_health_issues{job="exportarr", type="error"}[10m])) > 0
+        for: 24h
         labels:
           severity: warning
           service: radarr
@@ -68,13 +70,13 @@ groups:
             radarr: {{ with printf "radarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            The app's own {{ $labels.source }} has failed for a day, and the app's System, Status
             page has the detail.
 
       - alert: ArrHealthFailing
         expr: >-
-          max by (source) (lidarr_system_health_issues{job="exportarr", type="error"}) > 0
-        for: 1h
+          max by (source) (last_over_time(lidarr_system_health_issues{job="exportarr", type="error"}[10m])) > 0
+        for: 24h
         labels:
           severity: warning
           service: lidarr
@@ -83,14 +85,14 @@ groups:
             lidarr: {{ with printf "lidarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            The app's own {{ $labels.source }} has failed for a day, and the app's System, Status
             page has the detail.
 
       # ProwlarrAppSyncFailing owns the application check, so this rule leaves it out.
       - alert: ArrHealthFailing
         expr: >-
-          max by (source) (prowlarr_system_health_issues{job="exportarr", type="error", source!="ApplicationLongTermStatusCheck"}) > 0
-        for: 1h
+          max by (source) (last_over_time(prowlarr_system_health_issues{job="exportarr", type="error", source!="ApplicationLongTermStatusCheck"}[10m])) > 0
+        for: 24h
         labels:
           severity: warning
           service: prowlarr
@@ -99,7 +101,7 @@ groups:
             prowlarr: {{ with printf "prowlarr_system_health_issues{job='exportarr',source='%s'} > 0" $labels.source | query
             }}{{ (index . 0).Labels.message }}{{ end }}.
           description: >-
-            The app's own {{ $labels.source }} has failed for an hour, and the app's System, Status
+            The app's own {{ $labels.source }} has failed for a day, and the app's System, Status
             page has the detail.
 
       # An indexer has a series only while Prowlarr holds it unavailable, one sample a minute. The

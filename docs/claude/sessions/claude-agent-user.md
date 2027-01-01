@@ -706,7 +706,8 @@ The code is root-owned under `/opt/claude-triage`, like the runner's.
   fails a routed rule that reads one of them.
 - **A storm is one run.** More than three routed keys of one profile falling in one poll make
   a single storm episode that lists them all. Unrouted falls never count towards a storm.
-- **Two gates defer an episode.** One is a firing `DeployHoldActive`. The other is the mute window
+- **Two gates defer an episode.** One is a deploy hold, read from
+  `homelab_deploy_hold_active`. The other is the mute window
   around the weekly reboot, read from the same `weekly_reboot_*` values in `estate/vars.yml` as the Alertmanager
   mute. A deferred key opens its episode once the gate lifts, if it is still down.
 - **The runner holds the daily cap.** A run past six in a UTC day writes a `capped` record and

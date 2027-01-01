@@ -3,8 +3,7 @@
 `test_alertmanager_routing.py` proves which receivers a set reaches. This module reads the
 `group_by` and `repeat_interval` each of those routes inherits down the rendered tree. A group
 is one `alertname`, `check` and `escalated_from`, so one alert on several services or hosts is one
-message. The workload warnings share one message. A warning that holds by design, labelled
-`escalate: "false"`, repeats daily instead of every 6h. A warning waits 15 minutes before its
+message. The workload warnings share one message. An open alert repeats daily. A warning waits 15 minutes before its
 first message, and a failed critical ingress probe two minutes more than any critical. The
 rate-limit alert's window derives from the root route's `group_interval`.
 
@@ -28,29 +27,10 @@ from test_alertmanager_routing import (
 )
 
 
-def holds_by_design() -> dict[str, dict[str, str]]:
-    """Each paging set whose rule carries `escalate: "false"`, keyed as `PAGING` is."""
-    return {
-        name: labels
-        for name, (labels, _) in PAGING.items()
-        if labels.get("escalate") == "false"
-    }
-
-
-@pytest.mark.parametrize("name", sorted(holds_by_design()))
-def test_a_warning_that_holds_by_design_repeats_daily(name):
-    assert inherited("repeat_interval", holds_by_design()[name]) == ["24h"]
-
-
-def test_holds_by_design_names_the_deploy_hold_and_every_failed_scan():
-    assert DEPLOY_HOLD["escalate"] == "false"
-    assert {
-        "AideCheckFailed/daniel-box",
-        "AideCheckFailed/daniel-server",
-        "RkhunterScanFailed/daniel-box",
-        "RkhunterScanFailed/daniel-server",
-        "RkhunterScanFailed/daniel-pi0",
-    } <= set(holds_by_design())
+@pytest.mark.parametrize("name", sorted(PAGING))
+def test_an_open_alert_repeats_daily(name):
+    labels, _ = PAGING[name]
+    assert inherited("repeat_interval", labels) == ["24h"]
 
 
 HOST_PLANE = {

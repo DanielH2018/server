@@ -266,13 +266,12 @@ def test_the_artifacts_pod_mounts_the_report_tree_the_host_creates() -> None:
     assert not ctl_home.startswith(agent_home + "/")
 
 
-def test_the_alert_names_and_labels_the_poller_matches_on_exist() -> None:
-    """A renamed hold alert or mute label would make the poller's gate match nothing."""
+def test_the_gauge_and_labels_the_poller_matches_on_exist() -> None:
+    """A renamed hold gauge or mute label would make the poller's gate match nothing."""
     poller = (ROLE / "files" / "claude_triage_poll.py").read_text()
-    assert 'HOLD_ALERT = "DeployHoldActive"' in poller
-    observability = K8S_ROLES / "observability"
-    rules = (observability / "files" / "rules" / "deploy-pipeline.yaml").read_text()
-    assert "- alert: DeployHoldActive\n" in rules
+    [gauge] = re.findall(r"HOLD_QUERY = '(\w+)\{", poller)
+    exporter = K8S_ROLES / "monitor-bridge" / "files" / "deploy_pipeline.py"
+    assert f'gauges["{gauge}"]' in exporter.read_text()
     secret: dict = as_object(
         yaml_fast.safe_load(
             render_role_template("observability", "alertmanager-secret.yaml")

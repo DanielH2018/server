@@ -97,13 +97,13 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'homelab_deploy_hold_active{job="deploy-pipeline", instance="monitor-bridge.homelab.svc:9180"}'
-        values: '1x30'
+      - series: 'homelab_deploy_hold_age_seconds{job="deploy-pipeline", instance="monitor-bridge.homelab.svc:9180"}'
+        values: '0+60x760'
     alert_rule_test:
-      - eval_time: 14m
+      - eval_time: 12h
         alertname: DeployHoldActive
         exp_alerts: []
-      - eval_time: 15m
+      - eval_time: 12h6m
         alertname: DeployHoldActive
         exp_alerts:
           - exp_labels:
@@ -114,8 +114,8 @@ tests:
               escalate: "false"
             exp_annotations:
               summary: >-
-                deploy-pipeline: the repository variable DEPLOY_HOLD has held promotion for 15
-                minutes.
+                deploy-pipeline: the repository variable DEPLOY_HOLD has held promotion for 12
+                hours.
               description: >-
                 DEPLOY_HOLD reads something other than none, so promote moves prod nowhere. Read it
                 with `gh variable get DEPLOY_HOLD` and run `probe.py landing`;

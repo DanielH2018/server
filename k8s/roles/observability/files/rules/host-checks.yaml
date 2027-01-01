@@ -72,8 +72,14 @@ groups:
             {{ $labels.check }} on {{ $labels.origin }} wrote verdict 0. As the user after the `@`,
             run `journalctl --user -u retention-sweep.service -p err`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#retentionsweepfailed
+      # DECIDED: this check, the rollup below and the Claude jobs in SystemdUnitsFailed post only
+      # when they failed 25 hours ago too, so the next daily run failed as well (operator ruling,
+      # 2027-01-01). A 25h `for:` would restart each time the job runs.
       - alert: OtelSweepWatchFailed
-        expr: homelab_check_success{check=~"otel-sweep-watch@.+",origin="daniel-box"} == 0
+        expr: |
+          homelab_check_success{check=~"otel-sweep-watch@.+",origin="daniel-box"} == 0
+          and
+          max_over_time(homelab_check_success{check=~"otel-sweep-watch@.+",origin="daniel-box"}[10m] offset 25h) == 0
         labels:
           severity: warning
           service: daniel-box
@@ -85,7 +91,10 @@ groups:
             the `@`, run `journalctl --user -u otel-sweep-watch.service`.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#otelsweepwatchfailed
       - alert: OtelSavingsRollupFailed
-        expr: homelab_check_success{check=~"otel-savings-rollup@.+",origin="daniel-box"} == 0
+        expr: |
+          homelab_check_success{check=~"otel-savings-rollup@.+",origin="daniel-box"} == 0
+          and
+          max_over_time(homelab_check_success{check=~"otel-savings-rollup@.+",origin="daniel-box"}[10m] offset 25h) == 0
         labels:
           severity: warning
           service: daniel-box
@@ -203,11 +212,21 @@ groups:
       # no verdict of its own. The 10m `for` spans two runs, so a unit that fails and is restarted
       # or reset between them stays quiet. SystemdUnitsFailed fires once per failed unit, so an
       # Alertmanager inhibit can let a unit's own alert, such as AideCheckFailed, hold it. Its
-      # second arm covers a failed check that named no unit.
+      # second arm covers a failed check that named no unit. The first `unless` holds back a job
+      # that serves only Claude's own tools until it has also failed 25 hours ago, as
+      # OtelSweepWatchFailed above does.
       # hosts: {component: host-maintenance}
       - alert: SystemdUnitsFailed
         expr: |
-          homelab_systemd_unit_failed{job=~"node.*"} == 1
+          (
+              homelab_systemd_unit_failed{job=~"node.*"} == 1
+            unless on (origin, unit)
+              (
+                  homelab_systemd_unit_failed{job=~"node.*",unit=~"homelab-(docs-refresh|backprop|board-sync|worktree-sweep|claude-(clone-sync|config-render|dotfiles-mirror|dotfiles-sync|fanout-server-lander|memory-sync|otel-health|pipeline-timeline|update|worktree-sweep))[.]service"}
+                unless on (origin, unit)
+                  max_over_time(homelab_systemd_unit_failed{job=~"node.*"}[10m] offset 25h) == 1
+              )
+          )
           or
           (
               homelab_check_success{check="systemd-units",job=~"node.*"} == 0

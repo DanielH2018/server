@@ -85,8 +85,9 @@ groups:
             anon memory is past what MemoryLow can protect against. Read `free -h` and the top
             memory cgroups on the host.
           runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#hostmemoryavailablelow
-      # The 1h window keeps one event firing past a warning's `group_wait`, as ContainerOOMKilled's
-      # does. No other rule reports a cgroup's own OOM kill on a host.
+      # No other rule reports a cgroup's own OOM kill on a host.
+      # DECIDED: kept on record and never posted, because the limit protects the apps and no event
+      # needed action (operator ruling, 2027-01-01).
       # hosts: {component: claude-code}
       - alert: ClaudeCgroupMemoryEvent
         expr: |
@@ -97,6 +98,7 @@ groups:
         labels:
           severity: warning
           service: '{{ $labels.origin }}'
+          shadow: "true"
         annotations:
           summary: >-
             {{ $labels.origin }}: a Claude Code cgroup logged a {{ $labels.event }} memory event.
