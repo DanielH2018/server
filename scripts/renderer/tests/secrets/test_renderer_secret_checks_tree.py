@@ -57,7 +57,7 @@ KEY = "speedtest_app_key"
 def _one_document(kind: str):
     doc = f"apiVersion: v1\nkind: {kind}\nmetadata:\n  name: c\ndata:\n  v: {sentinel(KEY)}\n"
     return lambda _tags, keys: apply_placeholders(
-        [RenderedTag("bento-pdf", {"f.yaml": doc})], keys
+        [RenderedTag("headlamp", {"f.yaml": doc})], keys
     )
 
 
@@ -98,10 +98,10 @@ def test_an_output_rule_member_removed_from_the_fleet_is_flagged(
 def test_a_render_with_a_violation_exits_1_and_writes_nothing(tmp_path, capsys):
     # The check's verdict reaches `cluster`: a failing report exits 1 before any write.
     out = tmp_path / "out"
-    code = homelab_render.cluster(out, ["bento-pdf"], _one_document("ConfigMap"))
+    code = homelab_render.cluster(out, ["headlamp"], _one_document("ConfigMap"))
     assert code == 1
     err = capsys.readouterr().err
-    violation = Violation(CONFINED_TO_SECRET, "bento-pdf", "f.yaml", "ConfigMap/c", KEY)
+    violation = Violation(CONFINED_TO_SECRET, "headlamp", "f.yaml", "ConfigMap/c", KEY)
     assert f"secret check: violation: {violation.line()}" in err
     assert "the secret checks failed. Nothing was written." in err
     assert not (out / "cluster").exists()

@@ -1,7 +1,7 @@
 """A serial commit deploys alone: which commits are serial, and what `decide` promotes around one.
 
 Each `decide` case commits real paths to a throwaway master and publishes some of its commits.
-`bento-pdf` stands for any ordinary role and `k8s/services.yml` for any serial path.
+`headlamp` stands for any ordinary role and `k8s/services.yml` for any serial path.
 
 Run: uv run pytest scripts/deploy_tools/tests/promote/test_promote_serial.py
 """
@@ -38,9 +38,7 @@ class Master:
 
     def ordinary(self) -> str:
         self.n += 1
-        return self.world.commit_files(
-            "app", {"k8s/roles/bento-pdf/a.yml": str(self.n)}
-        )
+        return self.world.commit_files("app", {"k8s/roles/headlamp/a.yml": str(self.n)})
 
     def serial(self) -> str:
         self.n += 1

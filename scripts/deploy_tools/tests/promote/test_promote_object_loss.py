@@ -1,6 +1,6 @@
 """`promote.py decide`'s object-loss check, each case a refused and an admitted pair.
 
-The named member is bento-pdf's `.local.` IngressRoute, because the check exists for kinds no
+The named member is headlamp's `.local.` IngressRoute, because the check exists for kinds no
 workload rollout covers. Each test publishes bundles from `_bundle_fixtures.py` on a real
 throwaway master (`_promote_fakes.World`), whose commit messages carry the trailers.
 
@@ -17,10 +17,10 @@ from renderer.renderer_lib.bundle import bundle_files as render_bundle
 from renderer.renderer_lib.bundle import kustomization_text
 from renderer.renderer_lib.generated_secrets import GeneratedSecret
 
-DEPLOYMENT = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: bento-pdf\n  namespace: homelab\n"
-CLUSTER_ROLE = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: bento-reader\n"
+DEPLOYMENT = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: headlamp\n  namespace: homelab\n"
+CLUSTER_ROLE = "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: headlamp-reader\n"
 WITH_ROUTE = {"deployment.yaml": DEPLOYMENT, "ingressroute.yaml": route("example.test")}
-# bento-pdf with its public route alone: the `.local.` one is the object lost.
+# headlamp with its public route alone: the `.local.` one is the object lost.
 WITHOUT_ROUTE = {
     "deployment.yaml": DEPLOYMENT,
     "ingressroute.yaml": route("example.test").split("---\n", 1)[1],
@@ -60,7 +60,7 @@ def test_a_candidate_that_loses_the_route_undeclared_is_refused(
     world, monkeypatch, capsys
 ):
     target = _promote_from(
-        world, {"bento-pdf": WITH_ROUTE}, {"bento-pdf": WITHOUT_ROUTE}, "drop it"
+        world, {"headlamp": WITH_ROUTE}, {"headlamp": WITHOUT_ROUTE}, "drop it"
     )
     result = world.decide(monkeypatch, capsys, trigger=target)
     assert (result.exit_code, result.outputs["verdict"], result.outputs["target"]) == (
@@ -76,8 +76,8 @@ def test_a_candidate_whose_range_declares_the_route_is_promoted(
 ):
     target = _promote_from(
         world,
-        {"bento-pdf": WITH_ROUTE},
-        {"bento-pdf": WITHOUT_ROUTE},
+        {"headlamp": WITH_ROUTE},
+        {"headlamp": WITHOUT_ROUTE},
         f"Drop the local route\n\nRemoves-Object: {LOCAL_ROUTE}",
         "An unrelated commit",
     )
@@ -92,7 +92,7 @@ def test_a_trailer_mid_body_of_a_squash_message_counts(world, monkeypatch, capsy
     """GitHub's squash body keeps each PR commit's message, so a trailer can sit mid-body."""
     message = f"Squash\n\n* First\n\nremoves-object: {LOCAL_ROUTE}\n\n* Second\n\nCo-Authored-By: x"
     target = _promote_from(
-        world, {"bento-pdf": WITH_ROUTE}, {"bento-pdf": WITHOUT_ROUTE}, message
+        world, {"headlamp": WITH_ROUTE}, {"headlamp": WITHOUT_ROUTE}, message
     )
     assert world.decide(monkeypatch, capsys).outputs["target"] == target
 
@@ -101,10 +101,10 @@ def test_a_trailer_outside_the_range_does_not_count(world, monkeypatch, capsys):
     """One trailer on `prod`'s own commit and one on a commit after T: neither is in (prod, T]."""
     declares = f"Drop it\n\nRemoves-Object: {LOCAL_ROUTE}"
     prod = world.commit(declares)
-    world.set_prod(prod, files=_files({"bento-pdf": WITH_ROUTE}))
+    world.set_prod(prod, files=_files({"headlamp": WITH_ROUTE}))
     world.set_last_good(prod)
     target = world.commit("no trailer")
-    world.publish(target, files=_files({"bento-pdf": WITHOUT_ROUTE}))
+    world.publish(target, files=_files({"headlamp": WITHOUT_ROUTE}))
     world.commit(declares)
     result = world.decide(monkeypatch, capsys)
     assert result.outputs["verdict"] == "current"
@@ -115,26 +115,26 @@ def test_a_trailer_outside_the_range_does_not_count(world, monkeypatch, capsys):
     ("message", "verdict"),
     [
         ("no trailer", "current"),
-        ("Drop it\n\nRemoves-Object: ClusterRole//bento-reader", "promote"),
+        ("Drop it\n\nRemoves-Object: ClusterRole//headlamp-reader", "promote"),
     ],
     ids=["undeclared", "declared"],
 )
 def test_a_lost_cluster_scoped_object(world, monkeypatch, capsys, message, verdict):
-    prod = {"bento-pdf": {**WITHOUT_ROUTE, "clusterrole.yaml": CLUSTER_ROLE}}
-    _promote_from(world, prod, {"bento-pdf": WITHOUT_ROUTE}, message)
+    prod = {"headlamp": {**WITHOUT_ROUTE, "clusterrole.yaml": CLUSTER_ROLE}}
+    _promote_from(world, prod, {"headlamp": WITHOUT_ROUTE}, message)
     result = world.decide(monkeypatch, capsys)
     assert result.outputs["verdict"] == verdict
-    assert ("it loses ClusterRole//bento-reader," in result.stderr) == (
+    assert ("it loses ClusterRole//headlamp-reader," in result.stderr) == (
         verdict == "current"
     )
 
 
 def test_the_walk_skips_a_losing_candidate_for_an_older_one(world, monkeypatch, capsys):
     older = _promote_from(
-        world, {"bento-pdf": WITH_ROUTE}, {"bento-pdf": WITH_ROUTE}, "keeps it"
+        world, {"headlamp": WITH_ROUTE}, {"headlamp": WITH_ROUTE}, "keeps it"
     )
     tip = world.commit("drops it")
-    world.publish(tip, files=_files({"bento-pdf": WITHOUT_ROUTE}))
+    world.publish(tip, files=_files({"headlamp": WITHOUT_ROUTE}))
     result = world.decide(monkeypatch, capsys, trigger=tip)
     assert (result.outputs["verdict"], result.outputs["target"]) == ("promote", older)
     assert _skip_line(world.commits[0], tip, LOCAL_ROUTE) in result.stderr
@@ -161,15 +161,17 @@ def test_a_soak_job_the_next_revision_drops_is_a_loss():
 
 
 def test_a_secret_that_becomes_a_generated_one_is_kept_and_dropping_it_is_a_loss():
-    entry = GeneratedSecret("bento-key", "homelab", files=("id=bento_key.sops.bin",))
-    secret = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: bento-key\n  namespace: homelab\n"
-    index = "cluster/bento-pdf/kustomization.yaml"
-    bare = _files({"bento-pdf": WITH_ROUTE})
-    manifest = _files({"bento-pdf": {**WITH_ROUTE, "key.sops.yaml": secret}})
+    entry = GeneratedSecret(
+        "headlamp-key", "homelab", files=("id=headlamp_key.sops.bin",)
+    )
+    secret = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: headlamp-key\n  namespace: homelab\n"
+    index = "cluster/headlamp/kustomization.yaml"
+    bare = _files({"headlamp": WITH_ROUTE})
+    manifest = _files({"headlamp": {**WITH_ROUTE, "key.sops.yaml": secret}})
     generated = {**bare, index: kustomization_text(WITH_ROUTE, [entry]).encode()}
     assert undeclared_losses(manifest, generated, frozenset()) == []
     assert undeclared_losses(generated, bare, frozenset()) == [
-        "Secret/homelab/bento-key"
+        "Secret/homelab/headlamp-key"
     ]
 
 
@@ -177,9 +179,9 @@ PRUNE_KEY = "kustomize.toolkit.fluxcd.io/prune"
 
 
 def _claim(where: str) -> str:
-    """bento-pdf's claim, carrying the prune exemption D5.1a2 gives it under `where`."""
+    """headlamp's claim, carrying the prune exemption D5.1a2 gives it under `where`."""
     return (
-        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: bento-pdf-data\n"
+        "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: headlamp-data\n"
         f"  namespace: homelab\n  {where}:\n    {PRUNE_KEY}: disabled\n"
     )
 
@@ -189,14 +191,14 @@ def test_decide_and_the_pr_gate_agree_on_a_dropped_prune_disabled_claim(where):
     """The PR gate's arm 3 and `decide` judge the same drop the same way, so neither drifts."""
     from validate.render_diff_gates import Snapshot, _objects, removal_problems
 
-    prod_dirs = {"bento-pdf": {**WITH_ROUTE, "pvc.yaml": _claim(where)}}
-    target_dirs = {"bento-pdf": WITH_ROUTE}
+    prod_dirs = {"headlamp": {**WITH_ROUTE, "pvc.yaml": _claim(where)}}
+    target_dirs = {"headlamp": WITH_ROUTE}
 
     def side(dirs):
         objects, unpruned, _ = _objects(dirs)
         return Snapshot(
-            renders={"bento-pdf": str(sorted(objects["bento-pdf"]))},
-            deps={"bento-pdf": []},
+            renders={"headlamp": str(sorted(objects["headlamp"]))},
+            deps={"headlamp": []},
             objects=objects,
             unpruned=unpruned,
         )

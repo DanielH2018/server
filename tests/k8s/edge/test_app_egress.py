@@ -59,7 +59,6 @@ INTERNET = {
 }
 NO_INTERNET = {
     "artifacts": set(),
-    "bento-pdf": set(),
     "docs": set(),
     "karma": {
         ("observability", "alertmanager", 9093),

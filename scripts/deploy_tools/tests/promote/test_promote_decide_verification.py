@@ -44,10 +44,10 @@ def _digests(unclassified: str = "u", **footprints: str) -> dict[str, bytes]:
 
 
 def _sonarr_at_an_hour(**footprints: str) -> dict[str, bytes]:
-    """A bundle of bento-pdf at 10m and sonarr at 60m, each at its given footprint."""
+    """A bundle of headlamp at 10m and sonarr at 60m, each at its given footprint."""
     flux = {
         name: yaml.safe_dump(tag_kustomization(name, False, timeout))
-        for name, timeout in (("bento-pdf", "10m"), ("sonarr", "60m"))
+        for name, timeout in (("headlamp", "10m"), ("sonarr", "60m"))
     }
     return {
         **_digests(**footprints),
@@ -91,28 +91,28 @@ def _reads(world, clock: Clock | None = None) -> promote.Reads:
 
 def test_a_promotion_hands_both_bundles_to_verify(world, monkeypatch, capsys):
     c0, *_, tip = world.commits
-    world.set_prod(c0, files=_digests(bento_pdf="a"))
+    world.set_prod(c0, files=_digests(headlamp="a"))
     world.set_last_good(c0)
-    world.publish(tip, files=_digests(bento_pdf="b"))
+    world.publish(tip, files=_digests(headlamp="b"))
     exit_code, outputs, bundle_dir, _ = _decide(world, monkeypatch, capsys, tip)
     assert (exit_code, outputs["verdict"], outputs["prior"]) == (0, "promote", c0)
     assert outputs["reset_digest"] == digest_of(c0)
     assert outputs["prior_digest"] == digest_of(c0), "tag compares prod against this"
     prod, target = verify_handoff.read_handoff(bundle_dir)
     assert prod is not None
-    assert json.loads(prod["digests.json"])["bento-pdf"]["footprint"] == "a"
-    assert json.loads(target["digests.json"])["bento-pdf"]["footprint"] == "b"
+    assert json.loads(prod["digests.json"])["headlamp"]["footprint"] == "a"
+    assert json.loads(target["digests.json"])["headlamp"]["footprint"] == "b"
 
 
 def test_a_promotion_after_a_kept_hold_waits_for_what_the_soak_judges(world):
     """`prod` was left on a failed sonarr change, whose hold is cleared, and T changes
-    bento-pdf. The soak compares T with `last-good`, so it also waits for sonarr."""
+    headlamp. The soak compares T with `last-good`, so it also waits for sonarr."""
     good, held, *_, tip = world.commits
-    world.publish(good, files=_sonarr_at_an_hour(sonarr="a", bento_pdf="a"))
+    world.publish(good, files=_sonarr_at_an_hour(sonarr="a", headlamp="a"))
     world.set_last_good(good)
-    world.set_prod(held, files=_sonarr_at_an_hour(sonarr="b", bento_pdf="a"))
+    world.set_prod(held, files=_sonarr_at_an_hour(sonarr="b", headlamp="a"))
     world.transport.tags["held"] = digest_of(held)
-    world.publish(tip, files=_sonarr_at_an_hour(sonarr="b", bento_pdf="b"))
+    world.publish(tip, files=_sonarr_at_an_hour(sonarr="b", headlamp="b"))
     decision = promote.decide(_reads(world))
     assert decision.verdict == "promote", decision.reason
     bundle_dir = world.tmp_path / "verify-input"
@@ -120,7 +120,7 @@ def test_a_promotion_after_a_kept_hold_waits_for_what_the_soak_judges(world):
     prod, target = verify_handoff.read_handoff(bundle_dir)
     last_good = verify_handoff.read_last_good(bundle_dir)
     expected = vp.expected_set(target, prod, last_good)
-    assert expected.names == {"homelab", "bento-pdf", "sonarr"}
+    assert expected.names == {"homelab", "headlamp", "sonarr"}
     assert expected.timeout_s > 60 * 60 > vp.expected_set(target, prod).timeout_s
 
 
@@ -171,11 +171,11 @@ def test_a_hold_written_during_the_wait_ends_it_as_held(world):
     world.publish(tip)
 
     def fail(now: float) -> None:
-        world.run.hold = f"{c1} failed=bento-pdf"
+        world.run.hold = f"{c1} failed=headlamp"
 
     decision = promote.decide(_reads(world, Clock(fail)), supersede_on=False)
     assert decision.verdict == "held"
-    assert decision.reason == f"DEPLOY_HOLD={c1} failed=bento-pdf"
+    assert decision.reason == f"DEPLOY_HOLD={c1} failed=headlamp"
 
 
 _502 = "failed to get variable DEPLOY_HOLD: HTTP 502: Server Error"
@@ -303,10 +303,10 @@ def _repromoted(world) -> tuple[str, vp.Expected, vp.StatusReads]:
     t = world.commits[-1]
     world.transport.statuses[t] = {
         "flux/homelab": "success",
-        "flux/bento-pdf": "failure",
+        "flux/headlamp": "failure",
     }
     world.transport.status_times[t] = "2026-10-15T00:30:00Z"
-    expected = vp.Expected(frozenset({"homelab", "bento-pdf"}), frozenset(), "", 600)
+    expected = vp.Expected(frozenset({"homelab", "headlamp"}), frozenset(), "", 600)
     clock = Clock()
     return (
         t,
@@ -321,10 +321,10 @@ def test_a_failure_an_earlier_promotion_left_on_t_is_not_read_as_this_ones_is_cl
     t, expected, reads = _repromoted(world)
     since = MOVED_AT - timedelta(seconds=vp.MOVED_AT_SKEW_S)
     assert vp.verify(reads, t, "", expected, since) == vp.Verdict(
-        vp.VerifyVerdict.FAILED, ("bento-pdf", "homelab")
+        vp.VerifyVerdict.FAILED, ("headlamp", "homelab")
     ), "nothing fresh arrived, so the timeout names both, not the stale failure"
     world.transport.status_times[t] = "2026-10-15T01:02:00Z"
-    world.transport.statuses[t]["flux/bento-pdf"] = "success"
+    world.transport.statuses[t]["flux/headlamp"] = "success"
     assert vp.verify(reads, t, "", expected, since) == vp.Verdict(vp.VerifyVerdict.GOOD)
 
 

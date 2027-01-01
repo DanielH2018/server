@@ -85,7 +85,7 @@ def test_a_tip_whose_tag_is_not_published_is_skipped_and_the_next_is_promoted(
     [
         "hold-me",
         "0123456789abcdef0123456789abcdef01234567",
-        "0123456789abcdef0123456789abcdef01234567 failed=bento-pdf",
+        "0123456789abcdef0123456789abcdef01234567 failed=headlamp",
     ],
 )
 def test_a_hold_other_than_none_is_refused(world, monkeypatch, capsys, hold):

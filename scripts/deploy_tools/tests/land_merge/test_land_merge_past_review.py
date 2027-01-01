@@ -171,11 +171,11 @@ def test_a_disarmed_gate_ends_a_direct_merge_wait_naming_it(landing):
 _DECLARING = [
     {
         "messageHeadline": "Drop the local route",
-        "messageBody": "Removes-Object: IngressRoute/homelab/bento-pdf",
+        "messageBody": "Removes-Object: IngressRoute/homelab/headlamp",
     },
     {
         "messageHeadline": "Drop the reader role",
-        "messageBody": "Why.\n\nremoves-object: ClusterRole//bento-reader",
+        "messageBody": "Why.\n\nremoves-object: ClusterRole//headlamp-reader",
     },
 ]
 
@@ -202,8 +202,8 @@ def test_a_merge_copies_every_removes_object_line_into_the_body(landing):
     ]
     assert body.startswith("* Drop the local route\n\nRemoves-Object: ")
     assert body.endswith(
-        "\n\nRemoves-Object: ClusterRole//bento-reader\n"
-        "Removes-Object: IngressRoute/homelab/bento-pdf\n"
+        "\n\nRemoves-Object: ClusterRole//headlamp-reader\n"
+        "Removes-Object: IngressRoute/homelab/headlamp\n"
     )
 
 

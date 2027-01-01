@@ -75,7 +75,7 @@ CASCADE = (
 @pytest.fixture(scope="module")
 def soak() -> dict:
     """The `soak` Kustomization a placeholder render of the published tags writes."""
-    assert "bento-pdf" in published_tags(), published_tags()
+    assert "headlamp" in published_tags(), published_tags()
     doc: dict = as_object(
         yaml_fast.safe_load(published_files()["flux/soak.yaml"]), "soak.yaml"
     )

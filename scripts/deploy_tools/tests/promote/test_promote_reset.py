@@ -74,7 +74,7 @@ def test_the_reset_refuses_while_a_verification_is_in_flight(world):
 def test_the_reset_proceeds_on_a_settled_hold_and_compares_digests(world):
     """The red half is a check that matches the SHA string alone: the second fixture."""
     _, t = _verified(world)
-    world.run.hold = f"{t} stateful=bento-pdf"
+    world.run.hold = f"{t} stateful=headlamp"
     assert _check(world).verdict == "move"
 
     # The hold still names T, but `prod` names another digest than `sha-<T>`'s.

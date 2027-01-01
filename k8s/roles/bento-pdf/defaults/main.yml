@@ -1,9 +1,0 @@
----
-bento_pdf_k8s_image: ghcr.io/alam00000/bentopdf-simple:v2.8.12@sha256:f96da8c4a347880b891d66aa2ebfa6b63f76277dafcfcdfa40c8e6b92c59ef44
-
-k8s_autodeploy: true
-k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
-
-# nginx-unprivileged's UID, also the fsGroup: an emptyDir mounts 0755 root-owned, so without it the
-# container EPERMs on its scratch directories.
-bento_pdf_k8s_uid: 101

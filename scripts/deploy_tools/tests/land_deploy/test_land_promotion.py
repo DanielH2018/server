@@ -22,32 +22,34 @@ def _names(calls):
     return [c[0] for c in calls]
 
 
-# What land-wait answers when the changed set names bento-pdf.
-SETTLED_BENTO = WaitResult(WaitVerdict.SETTLED, detail="1 applied", tags=("bento-pdf",))
+# What land-wait answers when the changed set names headlamp.
+SETTLED_HEADLAMP = WaitResult(
+    WaitVerdict.SETTLED, detail="1 applied", tags=("headlamp",)
+)
 
 
 def _fakes(**kwargs: object) -> Fakes:
-    """bento-pdf is flux-owned at the merge commit, and the PR reaches it alone."""
+    """headlamp is flux-owned at the merge commit, and the PR reaches it alone."""
     fakes = Fakes(
-        derived=(["bento-pdf"], "pr"),
-        land_wait=[SETTLED_BENTO],
+        derived=(["headlamp"], "pr"),
+        land_wait=[SETTLED_HEADLAMP],
     )
     return replace(fakes, **kwargs)
 
 
 def test_a_tags_override_hands_its_flux_owned_tag_to_land_wait(land_run):
     """`--tags` is the operator's list, not a path derivation, so it reaches the wait."""
-    _, _, _, calls, _ = land_run(["--tags", "bento-pdf"], _fakes())
+    _, _, _, calls, _ = land_run(["--tags", "headlamp"], _fakes())
     assert [c[1][:2] for c in calls if c[0] == "land_wait"] == [
-        (MERGE_SHA, ["bento-pdf"])
+        (MERGE_SHA, ["headlamp"])
     ]
 
 
 def test_a_changed_set_name_flux_does_not_own_is_not_gated(land_run):
     """A widened set names every Kustomization; only an `owner: flux` tag reaches the gate."""
-    widened = replace(SETTLED_BENTO, tags=("bento-pdf", "flux-bootstrap"))
+    widened = replace(SETTLED_HEADLAMP, tags=("headlamp", "flux-bootstrap"))
     _, _, _, calls, _ = land_run([], _fakes(land_wait=[widened]))
-    assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
+    assert [c[1] for c in calls if c[0] == "gate"] == [(["headlamp"],)]
 
 
 @pytest.mark.parametrize(
@@ -91,7 +93,7 @@ def test_a_held_promotion_is_deploy_failed_with_promote_held(land_run):
         WaitVerdict.DEPLOY_FAILED,
         "promote-held",
         "DEPLOY_HOLD holds abc",
-        tags=("bento-pdf",),
+        tags=("headlamp",),
         hold_sha="abc",
         hold_owner="other",
     )
@@ -99,7 +101,7 @@ def test_a_held_promotion_is_deploy_failed_with_promote_held(land_run):
     rc, out, _, calls, logline = land_run([], fakes)
     assert rc == 1 and "VERDICT: deploy-failed" in out
     assert "DEPLOY_HOLD holds abc" in out
-    assert "cause=promote-held" in logline and "tags=bento-pdf" in logline
+    assert "cause=promote-held" in logline and "tags=headlamp" in logline
     assert "gate" not in _names(calls)
     result = out.rstrip().splitlines()[-2]
     assert f" hold_sha=abc hold_owner=other merge={MERGE_SHA} " in result
@@ -148,26 +150,26 @@ def test_an_unreadable_cluster_is_deferred_with_gate_unreadable(land_run):
 
 def test_a_suspended_tag_is_nothing_to_deploy_without_a_gate(land_run):
     suspended = WaitResult(
-        WaitVerdict.SUSPENDED, "promote-suspended", "bento-pdf is suspended"
+        WaitVerdict.SUSPENDED, "promote-suspended", "headlamp is suspended"
     )
     rc, out, _, calls, _ = land_run([], _fakes(land_wait=[suspended]))
     assert rc == 0 and "VERDICT: nothing-to-deploy" in out
-    assert "bento-pdf is suspended" in out
+    assert "headlamp is suspended" in out
     assert "gate" not in _names(calls)
 
 
-SUSPENDED_BENTO = WaitResult(
+SUSPENDED_HEADLAMP = WaitResult(
     WaitVerdict.SUSPENDED,
     "promote-suspended",
-    "bento-pdf is suspended",
-    suspended=("bento-pdf",),
-    tags=("bento-pdf",),
+    "headlamp is suspended",
+    suspended=("headlamp",),
+    tags=("headlamp",),
 )
 
 
 def test_a_suspended_tag_with_a_plane_owed_is_needs_manual_apply(land_run):
     fakes = _fakes(
-        land_wait=[SUSPENDED_BENTO], plane="rotate it by hand", **_AND_A_HOST
+        land_wait=[SUSPENDED_HEADLAMP], plane="rotate it by hand", **_AND_A_HOST
     )
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 1 and "VERDICT: needs-manual-apply" in out
@@ -177,7 +179,7 @@ def test_a_suspended_tag_with_a_plane_owed_is_needs_manual_apply(land_run):
 
 
 def test_a_suspended_tag_with_a_host_package_still_waits_for_the_host(land_run):
-    fakes = _fakes(land_wait=[SUSPENDED_BENTO], **_AND_A_HOST)
+    fakes = _fakes(land_wait=[SUSPENDED_HEADLAMP], **_AND_A_HOST)
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "VERDICT: settled" in out
     assert "hosts: daniel-pi0" in out
@@ -190,11 +192,11 @@ def test_a_settled_wait_that_names_a_suspended_tag_gates_the_rest(land_run):
     settled = WaitResult(
         WaitVerdict.SETTLED,
         detail="3 applied",
-        suspended=("bento-pdf",),
-        tags=("bento-pdf", "texbrain"),
+        suspended=("headlamp",),
+        tags=("headlamp", "texbrain"),
     )
     fakes = _fakes(
-        derived=(["bento-pdf", "texbrain"], "pr"),
+        derived=(["headlamp", "texbrain"], "pr"),
         land_wait=[settled],
     )
     rc, out, _, calls, _ = land_run([], fakes)
@@ -204,11 +206,11 @@ def test_a_settled_wait_that_names_a_suspended_tag_gates_the_rest(land_run):
 
 def test_a_tag_the_applied_bundle_no_longer_lists_is_not_gated(land_run):
     """The merge commit still declares texbrain, so only the wait's tags can leave it out."""
-    fakes = _fakes(k8s_tags={MERGE_SHA: {"bento-pdf", "texbrain"}})
-    rc, out, _, calls, logline = land_run(["--tags", "bento-pdf,texbrain"], fakes)
+    fakes = _fakes(k8s_tags={MERGE_SHA: {"headlamp", "texbrain"}})
+    rc, out, _, calls, logline = land_run(["--tags", "headlamp,texbrain"], fakes)
     assert rc == 0 and "VERDICT: settled" in out
-    assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
-    assert "tags=bento-pdf " in logline
+    assert [c[1] for c in calls if c[0] == "gate"] == [(["headlamp"],)]
+    assert "tags=headlamp " in logline
 
 
 def test_an_unreadable_ownership_map_after_the_wait_gates_every_changed_name(land_run):
@@ -219,7 +221,7 @@ def test_an_unreadable_ownership_map_after_the_wait_gates_every_changed_name(lan
     )
     rc, out, _, calls, _ = land_run([], fakes)
     assert rc == 0 and "gating every changed name" in out
-    assert [c[1] for c in calls if c[0] == "gate"] == [(["bento-pdf"],)]
+    assert [c[1] for c in calls if c[0] == "gate"] == [(["headlamp"],)]
 
 
 def test_an_unreadable_k8s_entry_list_deploys_nothing(land_run):

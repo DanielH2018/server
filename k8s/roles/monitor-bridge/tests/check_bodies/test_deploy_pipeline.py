@@ -42,7 +42,7 @@ def gauges(cfg, src) -> dict[str, float]:
 
 
 def test_a_failed_hold_exports_one_and_its_age(piped):
-    found = gauges(piped, github(hold="%s failed=bento-pdf" % PROD, hold_ago=5400))
+    found = gauges(piped, github(hold="%s failed=headlamp" % PROD, hold_ago=5400))
     assert found["homelab_deploy_hold_active"] == 1
     assert found["homelab_deploy_hold_age_seconds"] == 5400
 

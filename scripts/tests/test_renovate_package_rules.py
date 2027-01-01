@@ -62,7 +62,6 @@ HOMEPAGE = k8s_image("ghcr.io/gethomepage/homepage", "homepage", tag=".")
 # Version pins no row reaches; a version tag holds a dot and a channel tag like `latest` does not.
 VERSION_PINS = [
     k8s_image("brandawg93/peanut", "peanut", tag="."),
-    k8s_image("ghcr.io/alam00000/bentopdf-simple", "bento-pdf", tag="."),
 ]
 # LinuxServer tag shapes the shared LinuxServer rule rejects, each with its own versioning rule.
 WIREGUARD = shared_image("lscr.io/linuxserver/wireguard", tag="-r")

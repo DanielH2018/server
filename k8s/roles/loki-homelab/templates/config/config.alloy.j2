@@ -86,7 +86,7 @@ loki.process "pods" {
   // probe's connection to the MQTT broker, and redis's save messages. A failed check, a LAN client
   // and redis's own warnings (`#`) still ship.
   stage.match {
-    selector = "{container=~\"artifacts|bento-pdf|couchdb|texbrain|vault-mcp|homelab-mcp|tft-assistant|airflow-scheduler|ical-proxy\"}"
+    selector = "{container=~\"artifacts|couchdb|texbrain|vault-mcp|homelab-mcp|tft-assistant|airflow-scheduler|ical-proxy\"}"
     stage.drop {
       expression          = "\"GET /(?:healthz?|health/jwks|api/health) HTTP/1[.][01]\" 200 |\" 200 [0-9]+ \"-\" \"kube-probe/| GET /_up 200 ok "
       drop_counter_reason = "health_check_ok"

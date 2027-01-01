@@ -85,13 +85,13 @@ def _with_content(expected: dict, files: dict[str, str]) -> dict:
 
 
 def test_a_tag_holding_a_placeholder_gets_substitute_from_and_the_cluster_vars_edge():
-    files = _bundle(_tag("bento-pdf", sentinel("email")))
-    expected = _with_content(_expected("bento-pdf"), files)
+    files = _bundle(_tag("headlamp", sentinel("email")))
+    expected = _with_content(_expected("headlamp"), files)
     expected["spec"]["postBuild"] = {
         "substituteFrom": [{"kind": "Secret", "name": "homelab-cluster-vars"}]
     }
     expected["spec"]["dependsOn"] = [{"name": "cluster-vars"}]
-    assert yaml_fast.safe_load(files["flux/bento-pdf.yaml"]) == expected
+    assert yaml_fast.safe_load(files["flux/headlamp.yaml"]) == expected
 
 
 def _pihole(main: str, deferred: str) -> RenderedTag:
@@ -158,19 +158,19 @@ def test_every_shared_kind_has_a_footprint_rule():
 
 def test_the_written_digests_json_is_the_shape_land_wait_reads():
     """D2.3's `changed_set` reads the file the renderer writes, without widening."""
-    old = json.loads(_bundle(_tag("bento-pdf"), _tag("sonarr"))[DIGESTS])
-    new = json.loads(_bundle(_tag("bento-pdf", "edited"), _tag("sonarr"))[DIGESTS])
-    graph = {"bento-pdf": [], "sonarr": []}
+    old = json.loads(_bundle(_tag("headlamp"), _tag("sonarr"))[DIGESTS])
+    new = json.loads(_bundle(_tag("headlamp", "edited"), _tag("sonarr"))[DIGESTS])
+    graph = {"headlamp": [], "sonarr": []}
     assert changed_set(old, old, graph).names == frozenset()
     assert changed_set(old, old, graph).widened == ""
     moved = changed_set(new, old, graph)
     # `soak` joins by C2's rule, because the set holds a tag.
-    assert moved.names == {"bento-pdf", "soak"} and moved.widened == ""
+    assert moved.names == {"headlamp", "soak"} and moved.widened == ""
 
 
 def test_the_cluster_vars_kustomization_decrypts_with_the_cluster_key():
     """With a substituting tag beside it, `cluster-vars` still gets no `postBuild` or edge."""
-    files = _bundle(_tag("bento-pdf", sentinel("email")))
+    files = _bundle(_tag("headlamp", sentinel("email")))
     expected = _expected("cluster-vars")
     expected["spec"]["deletionPolicy"] = "Orphan"
     expected["spec"]["decryption"] = {
@@ -181,7 +181,7 @@ def test_the_cluster_vars_kustomization_decrypts_with_the_cluster_key():
 
 
 def test_the_cluster_vars_directory_generates_the_secret_from_the_files_tags_name():
-    files = _bundle(_tag("bento-pdf", sentinel("email")))
+    files = _bundle(_tag("headlamp", sentinel("email")))
     assert files[f"{CLUSTER_VARS_DIR}/email.sops.env"] == EMAIL
     assert f"{CLUSTER_VARS_DIR}/unread.sops.env" not in files
     assert yaml_fast.safe_load(files[f"{CLUSTER_VARS_DIR}/kustomization.yaml"]) == {
