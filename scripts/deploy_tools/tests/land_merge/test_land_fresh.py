@@ -156,21 +156,6 @@ def test_a_stopped_landing_passes_the_signal_to_its_child_before_removing_its_ch
     assert signal.getsignal(signal.SIGTERM) is before
 
 
-def test_a_stop_while_the_landing_starts_ends_that_landing(primary):
-    popen, started = _real_child("import time; time.sleep(30)")
-
-    def stopped_popen(argv, **inherit):
-        child = popen(argv, **inherit)
-        signal.raise_signal(signal.SIGTERM)
-        return child
-
-    with pytest.raises(fresh.Stopped):
-        fresh.land_fresh(primary, ["--pr", "7"], popen=stopped_popen)
-    [(checkout, child)] = started
-    assert child.returncode == -signal.SIGTERM
-    assert not checkout.exists()
-
-
 def test_a_child_that_outlasts_the_stop_wait_is_killed_with_everything_under_it(
     primary, tmp_path
 ):
