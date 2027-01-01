@@ -1,7 +1,7 @@
 ---
 generated_from: scripts/docs/reference/scripts.py
-generated_at: 2026-12-31 14:31 UTC
-generated_sha: 1044865cc8
+generated_at: 2027-01-01 18:17 UTC
+generated_sha: cedfa70849
 ---
 
 ??? note "Generated page: how to change it"
@@ -12,7 +12,7 @@ generated_sha: 1044865cc8
 
 # Scripts
 
-90 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
+91 script(s) in `scripts/` that something or someone runs. Each summary is the script's own module docstring — change the docstring to change this page.
 
 471 module(s) that are only imported are left out. Each is under `scripts/`, and its module docstring says what it holds.
 
@@ -87,7 +87,7 @@ The sections below split them by **how each one is run**, which is derived from 
 
 ## Run automatically, on a commit, CI run, deploy or session
 
-44 script(s) — every commit, CI run, deploy or Claude session runs it.
+45 script(s) — every commit, CI run, deploy or Claude session runs it.
 
 | Script | Directory | What it does | Reached by | Tests | Exit codes |
 |---|---|---|---|---|---|
@@ -128,7 +128,8 @@ The sections below split them by **how each one is run**, which is derived from 
 | `scripts/dev/scheduled_report.py` | dev | Report a scheduled workflow's result on master as one GitHub issue per report. | CI: flux-deletion-drill-weekly.yml | `test_scheduled_report.py` | — |
 | `scripts/secrets_mgmt/secret.py` | secrets_mgmt | secret: one SOPS file per secret, under `secrets/values/`. | prek hook (every commit) | `test_secret.py` | — |
 | `scripts/dev/session_milestone.py` | dev | Files a pull request under its session milestone, and closes a milestone once it is done. | CI: session-milestone.yml | `test_session_milestone.py` | — |
-| `scripts/renderer/shadow_diff.py` | renderer | Shadow-render tooling beside `homelab-render`: the stub file, a tree's digest, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadow_diffpy) |
+| `scripts/renderer/shadow_diff.py` | renderer | Checks beside `homelab-render`: a tree's digest, two trees' difference, the round trip. | CI: ci.yml | — | [0, 1, 2, 64](#scriptsrenderershadow_diffpy) |
+| `scripts/deploy_tools/source_guard_drill.py` | deploy_tools | The source-guard case of the Flux deletion drill (`flux-deletion-drill.yml`). | CI: flux-deletion-drill.yml | `test_source_guard_drill.py` | — |
 | `scripts/dev/stale_branches.py` | dev | Report the branches on origin that nothing holds, idle for a week or more. | CI: stale-branches.yml | `test_stale_branches.py` | — |
 | `scripts/dev/tested_tree.py` | dev | Say whether a CI run would test a tree that a green PR run already tested. | CI: ci.yml | `test_tested_tree.py` | — |
 | `scripts/dev/tighten_ratchets.py` | dev | Lower every ratchet allowlist entry to what its file is today. | prek hook (every commit) | — | — |
@@ -263,7 +264,7 @@ The sections below split them by **how each one is run**, which is derived from 
 |---|---|---|---|
 | 0 | `RENDER_OK` | every requested tag or package rendered in DIR. | — |
 | 1 | `RENDER_FAILED` | a render or a secret check failed; nothing was written. | The message names the template and the error, or the rule, tag, file and key. |
-| 2 | `RENDER_REFUSED` | the render was refused before anything was written. | Pass a fresh stubs file, name only renderable tags or packages that exist, and render into an empty --out. |
+| 2 | `RENDER_REFUSED` | the render was refused before anything was written. | Name only renderable tags or packages that exist, and render into an empty --out. |
 | 64 | `RENDER_BAD_ARGS` | the command line is wrong. | — |
 
 ### `scripts/renderer/shadow_diff.py`
