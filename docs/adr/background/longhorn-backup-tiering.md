@@ -83,7 +83,7 @@ volume that holds only unwanted data goes to `no-backup`.
   put 0.41 GB into one weekly backup.
 - `livesync-data`: the CouchDB store behind Obsidian LiveSync. LiveSync's end-to-end encryption
   leaves only ciphertext in it, so its B2 copy is the one off-site copy of the vault that leaks
-  nothing. The `vault-mcp` claims hold the decrypted copy and have no backup.
+  nothing. The `vault-mcp-data` claim holds the decrypted copy and has no backup.
 - `crowdsec-db` (no backup).
 
 A Longhorn snapshot is crash-consistent, so a restored SQLite database is as good as its last

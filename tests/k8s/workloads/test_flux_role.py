@@ -160,7 +160,6 @@ spec:
 
 
 def test_all_namespace_peers_is_clean_on_the_rendered_fence():
-    # fact: k8s/roles/flux/CLAUDE.md#The `flux-system` fence
     docs = _flux_docs()
     policies = {d["metadata"]["name"] for d in docs if d["kind"] == "NetworkPolicy"}
     assert {"allow-egress", "flux-allow-prometheus"} <= policies, policies
@@ -187,7 +186,6 @@ def cluster_wide_accounts(docs: list[dict]) -> dict[str, set[str]]:
 
 
 def test_the_notification_controller_holds_rights_in_its_own_namespace_alone():
-    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
     docs = _flux_docs()
     assert cluster_wide_accounts(docs) == {
         "cluster-reconciler-flux-system": {"kustomize-controller"},
@@ -288,7 +286,6 @@ def volume_backing(pod: dict, path: str) -> dict:
 
 
 def test_source_controllers_tuf_cache_is_memory_backed():
-    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
     pod = _pod(_flux_docs(), "source-controller")
     env = {e["name"]: e.get("value") for e in pod["containers"][0]["env"]}
     volume = volume_backing(pod, env["TUF_ROOT"])
@@ -296,7 +293,6 @@ def test_source_controllers_tuf_cache_is_memory_backed():
 
 
 def test_source_controllers_legacy_tuf_client_caches_nothing_on_disk():
-    # fact: k8s/roles/flux/CLAUDE.md#How the render meets the fleet guards
     pod = _pod(_flux_docs(), "source-controller")
     env = [e for e in pod["containers"][0]["env"] if e["name"] == "SIGSTORE_NO_CACHE"]
     assert env == [{"name": "SIGSTORE_NO_CACHE", "value": "true"}]

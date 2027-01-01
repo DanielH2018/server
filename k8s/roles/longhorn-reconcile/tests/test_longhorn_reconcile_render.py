@@ -47,7 +47,5 @@ def test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults(tmp_path):
 
 
 def test_the_role_grants_nothing_on_deployments():
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#Don't write Deployments from this job, don't delete the role, and never change a group label by a byte
-    # fact: k8s/roles/longhorn-reconcile/CLAUDE.md#longhorn-reconcile — the hourly job that holds each volume in its backup tier
     rules = [r for d in _docs("rbac.yaml") if d["kind"] == "Role" for r in d["rules"]]
     assert {r["resources"][0] for r in rules} == {"volumes"}

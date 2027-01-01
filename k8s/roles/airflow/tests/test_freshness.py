@@ -77,7 +77,6 @@ def test_a_stale_warehouse_pages_on_the_last_try_only():
 
 def test_only_the_shared_job_schedules_a_daily_interval():
     """A DAG file that builds this timetable itself is a hand-written copy of `daily_rollup`."""
-    # fact: k8s/roles/airflow/CLAUDE.md#Every DAG follows these rules
     builders = {
         path.name
         for path in DAGS.rglob("*.py")
@@ -88,7 +87,6 @@ def test_only_the_shared_job_schedules_a_daily_interval():
 
 
 def test_every_dag_that_records_its_check_is_watched():
-    # fact: k8s/roles/airflow/CLAUDE.md#Read a task's state from Airflow and its log from Loki
     recording = {
         dag_id
         for path in DAGS.glob("*.py")

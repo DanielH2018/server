@@ -49,7 +49,6 @@ _NO_READINESS = {
         "traefik",
         "access-log-rotate",
     ): "sidecar; a tail/rotate hiccup must never gate the edge proxy's Service",
-    ("authelia", "crowdsec-agent"): "same shape as traefik's sidecar; would gate SSO",
     (
         "airflow",
         "airflow-scheduler",
@@ -60,7 +59,7 @@ _NO_READINESS = {
     ): "sidecar running the crowdsec maintenance jobs; a probe would let a job's fault pull the "
     "LAPI out of its Service, so each job pages through its own pod-producers rule instead. Each "
     "job is a child process, so one that fails ends no container, but an OOM kill takes the "
-    "scheduler too: crowdsec_k8s_jobs_mem_limit is twice the peak for that reason. A start fails "
+    "scheduler too: its memory limit is twice the peak for that reason. A start fails "
     "only on an import or a port bind, which no key, secret or outage changes",
     ("sonarr", "exportarr"): _EXPORTARR,
     ("radarr", "exportarr"): _EXPORTARR,
@@ -132,10 +131,6 @@ _NO_LIVENESS = {
         "crowdsec-agent",
     ): "its shell loop restarts an agent that exits; `cscli lapi status` tests the engine, so an "
     "engine outage would restart this container and take the edge out of its Service",
-    (
-        "authelia",
-        "crowdsec-agent",
-    ): "same shape as traefik's sidecar; an engine outage would take SSO out of its Service",
     (
         "vault-mcp",
         "livesync-cli",

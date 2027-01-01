@@ -72,4 +72,4 @@
   `karma-config` ConfigMap. The renderer's restart annotation rolls the pod on a change.
 - To read one rendered file in a test, pass `tests/_k8s_render.py:render_role_template` the
   role and the file's name, such as `configmap.yaml`.
-- Image pin, Renovate stance, resources, uid and severities: `defaults/main.yml`.
+- Image pin, Renovate stance, uid and severities: `defaults/main.yml`.

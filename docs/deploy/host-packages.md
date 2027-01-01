@@ -980,10 +980,8 @@ The `arm64` build ships only the tools daniel-pi0's packages name. To give a sec
 
     ```yaml
     description: <host>'s homelab host package
-    components: [reconcile]
+    components: [reconcile, updater-poll]
     maintainer_scripts: [preinst, postinst, prerm]
-    enable:
-      homelab-updater.timer: timers.target
     ```
 
     In the same step, name the host in two more places. The renderer reads the inventory, and
@@ -1096,7 +1094,7 @@ job builds a fixture host from step 1's file list, so the YAML block above stays
 
 ## AppArmor on a k3s node
 
-The `k3s-apparmor` component edits one line of `/etc/apparmor.d/runc` on every k3s node. The
+The `k3s-node` component edits one line of `/etc/apparmor.d/runc` on every k3s node. The
 edit widens the profile's attachment to `/var/lib/rancher/k3s/data/*/bin/runc`, so k3s's runc
 runs under the label `runc`. A node on Ubuntu 26.04 needs that. Without it, every container
 carries a stacked label: processes inside one container cannot signal each other, and the
@@ -1340,7 +1338,9 @@ A host package declares firewall rules in a `ufw:` key, and reconcile keeps them
 
 - **To change a rule, edit its `spec` and keep its `id`.** Never change a `keep` rule in place:
   the arm adds the new rule beside the old one and counts the old one as drift. Delete the old
-  one at the host's console with `sudo ufw delete <spec>` (**operator-only**).
+  one at the host's console with `sudo ufw delete <spec>` (**operator-only**). A `keep` rule
+  whose declaration you remove stays live the same way, and every run counts it as drift until
+  you delete it.
 - **Reconcile enables UFW** only when `ufw status` reads `Status: inactive`, and only once the
   `ssh-limit` and `lan-ssh` keep rules are present.
 - **The arm sets a default policy only when it differs.** On 2026-10-25 two `ufw default` calls

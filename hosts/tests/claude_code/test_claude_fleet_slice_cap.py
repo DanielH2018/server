@@ -92,7 +92,7 @@ def defaults() -> dict[str, object]:
 def test_parent_cpu_weight_ranks_below_system_slice(
     defaults: dict[str, object],
 ) -> None:
-    """system.slice, where k3s runs, carries k3s_system_slice_cpu_weight from k3s-server."""
+    """system.slice, where k3s runs, carries k3s_system_slice_cpu_weight from k3s-node."""
     from lib import yaml_fast
     from lib.json_types import as_object
     from lib.repo_paths import K3S_DEFAULTS

@@ -6,28 +6,17 @@ k8s_autodeploy_reason: "in-cluster-built registry image with no upstream version
 
 # Mostly extensions and npm/pip caches; the workspace itself is ~2 M.
 code_server_k8s_claim: code-server-config
-# storageClassName is immutable on a bound claim, so the volume stays `longhorn` and
-# `no_backup_claims` holds it out of backups.
-code_server_k8s_storage_class: longhorn
-code_server_k8s_size: 10Gi
 
 # Four paths (workspace, .ssh, .config, git identity) mounted by subPath from one small claim.
 # Backing up the whole config volume would put a restore at 147% of B2's 2,500/day Class-B
 # allowance.
 code_server_k8s_workspace_claim: code-server-workspace
-code_server_k8s_workspace_storage_class: longhorn
 # The size is NOT free headroom: an empty ext4 volume's journal and inode table scale with the
 # device and Longhorn backs them up. The `longhorn` class allows expansion, so a workspace expands
 # in place.
 code_server_k8s_workspace_size: 1Gi
 # .npm and friends are root-owned, so they stay out of the workspace claim, which holds only
 # user-owned state.
-
-# A dev env that runs builds.
-code_server_k8s_cpu_limit: "4"
-code_server_k8s_mem_limit: 4096Mi
-code_server_k8s_cpu_request: "100m"
-code_server_k8s_mem_request: 256Mi
 
 # Renovate has no datasource for a VS Code extension (neither Open VSX nor the MS Marketplace),
 # so these are the inputs the build cannot track automatically. Each is a version plus the
@@ -44,8 +33,7 @@ code_server_k8s_mem_request: 256Mi
 #               `sha256sum` it.
 #   Either way, `uv run python scripts/validate/asset_pins.py --refresh '<pin name>'` does the
 #               hash step in one command once the version and URL are edited; the pin name is
-#               `code_server_k8s_extensions[<publisher>.<name>]`. Anthropic.claude-code moves
-#               with every Renovate bump of the `@anthropic-ai/claude-code` CLI.
+#               `code_server_k8s_extensions[<publisher>.<name>]`.
 # Then merge: the content tag moves, CI's `images` job pushes it to GHCR and `promote` rolls the
 # pod, and extensions.sh installs the new VSIX.
 # The Renovate `code-server build pins` PR is the moment to refresh these too, and its body says so.
@@ -55,6 +43,9 @@ code_server_k8s_mem_request: 256Mi
 # alpine-arm64 build of ruff, and the marketplace returns the win32-x64 build of Claude
 # Code, none of which runs in this image's linux-x64 userland. `linux-x64` in the URL selects
 # the right build.
+# Renovate tracks Anthropic.claude-code on npm, where each release has the extension's number.
+# renovate: datasource=npm depName=@anthropic-ai/claude-code
+code_server_k8s_claude_code_version: "2.1.354"
 code_server_k8s_extensions:
   # Open VSX — universal (one VSIX for every platform).
   - name: ms-python.python
@@ -91,11 +82,10 @@ code_server_k8s_extensions:
     version: 2026.4.1
     url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ms-python/vsextensions/vscode-pylance/2026.4.1/vspackage
     sha256: 3e6c9d0ba0c6680e6ef28d1af5c6e13844e39a871e5404cbfaaaedb5cd0d8cfb
-  # Platform-specific (`?targetPlatform=linux-x64`); keep the version equal to the
-  # `@anthropic-ai/claude-code` CLI the Dockerfile installs.
+  # Platform-specific (`?targetPlatform=linux-x64`).
   - name: Anthropic.claude-code
-    version: 2.1.354
-    url: https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/2.1.354/vspackage?targetPlatform=linux-x64
+    version: "{{ code_server_k8s_claude_code_version }}"
+    url: "https://marketplace.visualstudio.com/_apis/public/gallery/publishers/Anthropic/vsextensions/claude-code/{{ code_server_k8s_claude_code_version }}/vspackage?targetPlatform=linux-x64"
     sha256: ae8c9ce3e20c4c7876125aa8f3d750a5f4ccecaa541e220714c5522a3faa0d64
 
 # Node.js, installed from the official linux-x64 tarball. The
@@ -121,12 +111,14 @@ code_server_k8s_rust_sha256: cf0d1dc00dbccc0bc63ec0bdb3da8bafe3e969cb3fbfa36dc5e
 code_server_k8s_rust_src_url: "https://static.rust-lang.org/dist/rust-src-{{ code_server_k8s_rust_version }}.tar.xz"
 code_server_k8s_rust_src_sha256: 7fa2b6310c255785f6567c5745b38a7c75070703f777d0c8c53a867019b31128
 
+# storageClassName is immutable on a bound claim, so the volume stays `longhorn` and
+# `no_backup_claims` holds it out of backups.
 k8s_claims:
   - name: "{{ code_server_k8s_claim }}"
-    storage_class: "{{ code_server_k8s_storage_class }}"
-    size: "{{ code_server_k8s_size }}"
+    storage_class: longhorn
+    size: 10Gi
   - name: "{{ code_server_k8s_workspace_claim }}"
-    storage_class: "{{ code_server_k8s_workspace_storage_class }}"
+    storage_class: longhorn
     size: "{{ code_server_k8s_workspace_size }}"
 
 # The budget of `code-server-prepull`. It covers a full re-pull at the slowest GHCR rate seen to daniel-box.

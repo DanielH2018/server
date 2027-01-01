@@ -1,50 +1,18 @@
-# daniel-box's host package. The secrets unit decrypts `k3s_readonly_token` into /run/credstore,
-# where `k3s_gates.py host` reads it when the operator checks the cluster by hand. Each secret this tree names is in its own file
-# under secrets/values/, which `secret.py set` writes.
+# daniel-box's host package: the k3s server. Each component's own file says what it ships, and this
+# file holds what only this host has. Each secret it names is in its own file under secrets/values/.
 #
-# The UPS secondary (hosts/components/nut-secondary): its upsmon.conf output reads
-# `nut_monitor_password`. Listing the component is what arms this host.
-# daniel-box draws from daniel-server's UPS: a 16-core burn here moved `upsc` ups.load by ~5
-# points (~45 W). Without the secondary, a power cut hard-cuts etcd, Longhorn's primary
+# `nut-secondary` arms this host's shutdown on daniel-server's UPS: a 16-core burn here moved `upsc`
+# ups.load by ~5 points (~45 W). Without it, a power cut hard-cuts etcd, Longhorn's primary
 # replicas, Traefik, Prometheus and LAN DNS at battery end. Arming a further host is not a lone
 # edit: it needs an ONBATT delay that rides out a blip (nut_onbatt_shutdown_delay in
 # k8s/roles/nut/defaults/main.yml) and the console-attended `upsmon -c fsd` drill from
 # k8s/roles/nut/CLAUDE.md, because a broken chain looks like a working one while mains is up.
 #
-# The initial_setup subjects ship as the same components as daniel-pi0 and daniel-server: apt's
-# unattended upgrades, the sshd drop-ins, the kernel, journald, limits and login hardening, the
-# scans (integrity-scans for rkhunter and aide-scan for AIDE), process accounting, the
-# maintenance timers (host-maintenance: the weekly reboot, apt autoremove, dpkg
-# purge and, as `has_fwupd` is true only here, the firmware update; this host has no Docker) and
-# ufw (ssh-firewall). The reboot and the k3s host checks read one more
-# credential, `healthchecks_ping_key`.
-#
-# The host baseline is the same components as daniel-pi0 and daniel-server: `host-hardening` ships
-# the sudo cache, auditd's rules, the module blacklist, the apport drop-in and the base packages,
-# and `rsyslog-filter` ships the info filter. No file needs a credential.
-#
-# The k3s server's host half: `k3s-server` carries Longhorn's packages, the read-only
-# kubeconfig, the inotify key, the join rules declared `keep` and the address pin, whose wifi half
-# reads `wifi_ssid` and `wifi_password`. `k3s-host-dns` holds the resolver and the host forwarder, and
-# `k3s-host-checks` the backup, disk and token checks, whose restore credentials read `r2_*`.
-#
-# The Renovate agent and the two GitHub checks (their components) read two more keys:
-# renovate_agent_gh_token and renovate_agent_claude_oauth_token.
-#
-# The deploy UI daemon with its in-flight panel (hosts/components/deploy-ui) declares one ufw
-# allow. It reads no credential. The builder and the repository are hosts/components/builder.
-#
-# The k3s-server component's first k3s.service drop-in lets the package mark k3s.service
-# `windowed` (the renderer refuses a unit policy that no package installs or drops in on).
-# Reconcile therefore never restarts k3s, and a changed setting goes live at its next start. The
-# component is forward-only.
+# k3s.service is `windowed`, so reconcile never restarts k3s, and a changed setting goes live at its
+# next start.
 description: daniel-box's homelab host package
-# The agent's uid differs per host, so its users entry and login-slice cap sit here.
-component: claude-code
+# Not in the claude-code component, because triage ships only here.
 users:
-  # The homelab band 900-949 sits below the uids Ubuntu hands out from 999 down.
-  - {name: claude, uid: 900, gid: 900, home: /var/lib/claude, shell: /bin/bash, comment: Claude agent}
-  # Declared here, not in the claude-code component, because triage ships only on daniel-box.
   - {name: claude-triage-ctl, uid: 906, gid: 906, home: /var/lib/claude-triage-ctl, shell: /usr/sbin/nologin, comment: Triage controller}
   # Runs the headless session with no GitHub token and no start right.
   - {name: claude-triage, uid: 907, gid: 907, home: /var/lib/claude-triage, shell: /usr/sbin/nologin, comment: Triage session}
@@ -89,13 +57,13 @@ components:
   - unattended-upgrades
   - sshd
   - host-tuning
+  - k3s-node
   - k3s-server
   - wifi-standby
   # Keeps the pod and Service ranges off the physical links, on every k3s node.
   - k3s-overlay-guard
   # Records host connections to pod and Service addresses (hosts/components/host-pod-egress).
   - host-pod-egress
-  - k3s-apparmor
   - k3s-host-dns
   - k3s-host-checks
   - claude-code
@@ -126,63 +94,14 @@ units:
   k3s.service: {policy: windowed}
 credentials:
   - k3s_readonly_token
-  - healthchecks_ping_key
-# On the host, not the component: each host that lists a component gets every secret its outputs
-# name, and daniel-server must not get these.
-outputs:
-  # Read by systemd as root, outside the agent's files, so a session cannot copy it.
-  - src: "component:templates/claude-triage-oauth-token.j2"
-    path: /etc/claude-triage/oauth-token
-    owner: root
-    group: root
-    mode: "0600"
-    keys: [claude_code_triage_claude_oauth_token]
-    persist: false
-    link: true
-    when: claude_code_agent_user_enabled and claude_code_triage_enabled
-  # `format: json` makes homelab-secrets JSON-escape the password and refuse a file that does not
-  # parse. claude-agent-setup links it to `path`: the package must not install there.
-  - src: "component:templates/agent-homelab-ui-credentials.json.j2"
-    path: /var/lib/claude/.config/homelab-ui/credentials.json
-    destination: claude-agent/homelab-ui-credentials.json
-    owner: claude
-    group: ubuntu
-    mode: "0600"
-    keys: [authelia_claude_unix_password]
-    persist: false
-    link: false
-    format: json
-    when: claude_code_agent_user_enabled and claude_code_agent_homelab_ui_enabled
 maintainer_scripts: [preinst, postinst, prerm]
-enable:
-  homelab-updater.timer: timers.target
 # pyproject.toml forces PyYAML's C extension, so an interpreter PyYAML ships no wheel for builds it
 # from source.
 depends:
   - homelab-tools
   - libyaml-dev
-  # The dotfiles' install-cli-tools needs these but cannot install them: sudo has no TTY on a
-  # non-interactive apply.
-  - bat
-  - fd-find
-  - gron
-  - shellcheck
-  - lua5.4
-  - btop
-  - chafa
-  - zsh
-  - zsh-autosuggestions
-  - zsh-syntax-highlighting
 files:
   - {src: tmpfiles.d/homelab-media-volume.conf.j2, dst: /usr/lib/tmpfiles.d/homelab-media-volume.conf}
   # Flow control off on eno1: the I226-V neither honours nor sends PAUSE frames. udev applies .link
   # at device appearance, so it goes live next boot; a live apply would bounce the link.
   - {src: network/50-homelab-eno1.link, dst: /usr/lib/systemd/network/50-homelab-eno1.link, activate: reboot}
-  # The agent's login-session slice, capped like the Remote Control unit (claude-code component).
-  - src: "component:templates/login-slice-caps.conf.j2"
-    dst: /usr/lib/systemd/system/user-900.slice.d/homelab-claude-caps.conf
-    when: claude_code_agent_user_enabled
-  # The agent's user manager, so its units are OOM-killed before a pod (claude-code component).
-  - src: "component:templates/fleet-user-manager-oom.conf.j2"
-    dst: /usr/lib/systemd/system/user@900.service.d/homelab-claude-fleet-oom.conf
-    when: claude_code_agent_user_enabled

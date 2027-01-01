@@ -9,10 +9,7 @@ NAME = "sports-db"
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     resources = workload.container_resources(
-        cpu_limit=ctx["sports_db_k8s_cpu_limit"],
-        mem_limit=ctx["sports_db_k8s_mem_limit"],
-        cpu_request=ctx["sports_db_k8s_cpu_request"],
-        mem_request=ctx["sports_db_k8s_mem_request"],
+        cpu_limit="1", mem_limit="512Mi", cpu_request="25m", mem_request="64Mi"
     )
     init = role_file(ctx, "files/postgres-init/10-sports.sh")
     upgrade = postgres.upgrade(ctx, "sports_db_k8s")

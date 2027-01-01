@@ -334,7 +334,6 @@ def test_a_new_k3s_version_renames_the_job(tmp_path):
     def job_name(version: str) -> str:
         def pin(role):
             defaults = role.parent / "system-upgrade" / "defaults" / "main.yml"
-            defaults.parent.mkdir(parents=True)
             defaults.write_text(f"k3s_version: {version}\n")
 
         rendered = render_role_copy(tmp_path / version, TAG, pin)
@@ -399,7 +398,6 @@ def cluster_docs() -> list[dict]:
 
 def test_every_refused_row_has_a_fence_that_refuses_the_verify_pod(cluster_docs):
     """A refused row over an open fence would fail the Job on every deploy."""
-    # fact: k8s/roles/netpol-baseline/CLAUDE.md#Notable
     pod = pod_template(only_job(verify_docs()))["metadata"]["labels"]
     assert pod == VERIFY_LABELS
     rows = [

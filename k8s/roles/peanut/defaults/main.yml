@@ -4,10 +4,5 @@ peanut_k8s_image: brandawg93/peanut:6.3.0@sha256:95955adf44deec734469f23f264dd76
 k8s_autodeploy: true
 k8s_autodeploy_reason: "stateless RollingUpdate Deployment, no PVC, readinessProbe, digest-pinned image"
 
-# Blast-radius caps for peanut itself; the nut role carries its own.
-peanut_k8s_cpu_limit: "500m"
-peanut_k8s_mem_limit: 256Mi
-peanut_k8s_cpu_request: "50m"
-peanut_k8s_mem_request: 32Mi
 # upsd's port on the in-cluster `nut` Service.
 peanut_k8s_nut_port: 3493

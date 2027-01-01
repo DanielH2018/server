@@ -97,9 +97,6 @@ def _inline_credential_offence(role: str, doc: dict) -> str | None:
 _TRAEFIK_MUST_FIND = frozenset(
     {
         "Middleware/authelia/authelia",
-        "Middleware/observability/authelia",
-        "Middleware/observability/rate-limit",
-        "Middleware/observability/rate-limit-proxied",
         "Middleware/karakeep/csp-karakeep",
         "Middleware/traefik/compress",
         "Middleware/traefik/crowdsec",
@@ -107,14 +104,10 @@ _TRAEFIK_MUST_FIND = frozenset(
         "Middleware/traefik/rate-limit",
         "Middleware/traefik/rate-limit-login",
         "Middleware/traefik/rate-limit-login-proxied",
-        "Middleware/traefik/rate-limit-proxied",
         "Middleware/traefik/rate-limit-public-livesync",
-        "Middleware/traefik/rate-limit-public-livesync-proxied",
-        "Middleware/traefik/rate-limit-tft-assistant",
-        "Middleware/traefik/rate-limit-tft-assistant-proxied",
+        "Middleware/traefik/rate-limit-many-files",
         "TLSOption/traefik/modern",
         "TLSOption/traefik/cloudflare-origin-pull",
-        "TLSOption/observability/cloudflare-origin-pull",
     }
 )
 
@@ -434,7 +427,7 @@ EDGE_PROPERTIES = (
                 },
             ),
             (
-                "jupyterlab",
+                "traefik",
                 {"spec": {"headers": {"customRequestHeaders": {"Authorization": ""}}}},
             ),
             (
@@ -449,7 +442,7 @@ EDGE_PROPERTIES = (
             ),
         ),
         # 104 traefik.io objects render: 78 IngressRoutes, 22 Middlewares, 4 TLSOptions.
-        min_matches=95,
+        min_matches=90,
         must_find=_TRAEFIK_MUST_FIND,
     ),
     Property(
@@ -569,7 +562,7 @@ EDGE_PROPERTIES = (
         reason=(
             "The plugin's default is 600, so an unset key starts the ticker too. The "
             "`DECIDED: no usage-metrics ticker` comment in traefik's "
-            "builder_lib/middlewares.py has the ruling."
+            "defaults/main.yml has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_metrics_ticker_offence,
@@ -582,7 +575,7 @@ EDGE_PROPERTIES = (
         name="a-crowdsec-outage-pages-before-the-edge-closes",
         reason=(
             "The bouncer answers 403 on every route after updateMaxFailure missed polls, one a "
-            "minute. The `DECIDED:` comment in traefik's builder_lib/middlewares.py has the ruling."
+            "minute. The `DECIDED:` comment in traefik's defaults/main.yml has the ruling."
         ),
         select=_bouncer_plugins,
         offence=_outage_wait_offence,

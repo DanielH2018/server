@@ -39,7 +39,12 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
         "icons-configmap.yaml": [icons_configmap(ctx)],
         # /api/hash carries each pod's start time, and the page reloads whenever it changes,
         # so a browser that alternates between the two pods reloads over and over.
-        "ingressroute.yaml": edge.default_ingressroutes(ctx, sticky=True),
+        "ingressroute.yaml": edge.default_ingressroutes(
+            ctx,
+            sticky=True,
+            rate_limit="rate-limit-many-files",
+            public_rate_limit="rate-limit",
+        ),
         "networkpolicy.yaml": [outbound(ctx)],
         "rbac.yaml": rbac(ctx),
         "service.yaml": [edge.default_service(ctx)],
@@ -208,64 +213,43 @@ def deployment(ctx: Context) -> Manifest:
                 "readOnly": True,
             },
         ],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 30,
-            "periodSeconds": 30,
-        },
+        **workload.probes({"httpGet": health}),
+        # The request is the 7-day p95 working set (226Mi) rounded up, and the limit puts it at 59%.
         "resources": workload.container_resources(
-            cpu_limit=ctx["homepage_k8s_cpu_limit"],
-            mem_limit=ctx["homepage_k8s_mem_limit"],
-            cpu_request=ctx["homepage_k8s_cpu_request"],
-            mem_request=ctx["homepage_k8s_mem_request"],
+            cpu_limit="2", mem_limit="384Mi", cpu_request="50m", mem_request="256Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "homepage", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 2,
-            "selector": {"matchLabels": {"app": "homepage"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "homepage", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "homepage",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 2},
+        {
+            # Without the name the pod uses the `default` account and every
+            # kubernetes widget renders empty, not failing. automount is explicit
+            # so an estate-wide automount=false sweep reads a deliberate value.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                service_account="homepage",
+                automount=True,
+            ),
+            "initContainers": [seed_config],
+            **placement(),
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "homepage-config",
+                    "secret": {"secretName": "homepage-config"},
                 },
-                "spec": {
-                    # Without the name the pod uses the `default` account and every
-                    # kubernetes widget renders empty, not failing. automount is explicit
-                    # so an estate-wide automount=false sweep reads a deliberate value.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        service_account="homepage",
-                        automount=True,
-                    ),
-                    "initContainers": [seed_config],
-                    **placement(),
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "homepage-config",
-                            "secret": {"secretName": "homepage-config"},
-                        },
-                        # Memory, so the seeded config stays off the node's disk.
-                        {
-                            "name": "homepage-config-live",
-                            "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
-                        },
-                        {"name": "homepage-tmp", "emptyDir": {}},
-                        {
-                            "name": "homepage-icons",
-                            "configMap": {"name": "homepage-icons"},
-                        },
-                    ],
+                # Memory, so the seeded config stays off the node's disk.
+                {
+                    "name": "homepage-config-live",
+                    "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"},
                 },
-            },
+                {"name": "homepage-tmp", "emptyDir": {}},
+                {
+                    "name": "homepage-icons",
+                    "configMap": {"name": "homepage-icons"},
+                },
+            ],
         },
-    }
+    )

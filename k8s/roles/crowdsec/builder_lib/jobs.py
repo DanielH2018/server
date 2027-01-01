@@ -1,4 +1,4 @@
-"""The jobs sidecar's code and identity, and the CronJob that looks up the home addresses."""
+"""The jobs sidecar's code, and the CronJob that looks up the home addresses."""
 
 from lib.repo_paths import JOB_FILES, SCRIPTS
 from renderer.builders import cron, rbac
@@ -8,8 +8,6 @@ from renderer.builders.role import Context, Manifest
 # The scheduler, then each job it starts by path.
 SIDECAR_SCRIPTS = (
     "crowdsec_jobs.py",
-    "remote_allowlist.py",
-    "appsec_verify.py",
     "bouncer_prune.py",
     "home_allowlist.py",
     "home_ips_discover.py",
@@ -17,31 +15,10 @@ SIDECAR_SCRIPTS = (
 # What the `crowdsec-home-ips` CronJob runs, out of the `crowdsec-jobs` ConfigMap.
 HOME_IPS = "files/home_ips_discover.py"
 
-KUBECONFIG = """\
-apiVersion: v1
-kind: Config
-clusters:
-  - name: in-cluster
-    cluster:
-      server: https://kubernetes.default.svc
-      certificate-authority: /var/run/crowdsec-jobs/ca.crt
-users:
-  - name: crowdsec-jobs
-    user:
-      tokenFile: /var/run/crowdsec-jobs/token
-contexts:
-  - name: crowdsec-jobs
-    context:
-      cluster: in-cluster
-      user: crowdsec-jobs
-      namespace: %s
-current-context: crowdsec-jobs
-"""
-
 
 def _sidecar_code(ctx: Context) -> dict[str, str]:
-    """Each file the sidecar mounts at /jobs: its scripts, what they import and the kubeconfig."""
-    code = {"kubeconfig": KUBECONFIG % ctx["k8s_namespace"]}
+    """Each file the sidecar mounts at /jobs: its scripts and what they import."""
+    code: dict[str, str] = {}
     for script in SIDECAR_SCRIPTS:
         code |= role_scripts(ctx, f"files/{script}", roots=(JOB_FILES, SCRIPTS))
     return code
@@ -56,7 +33,7 @@ def sidecar_volume(ctx: Context) -> Manifest:
 
 
 def jobs_configmap(ctx: Context) -> list[Manifest]:
-    """The `crowdsec-jobs` ConfigMap: the scheduler, its jobs and kubectl's kubeconfig.
+    """The `crowdsec-jobs` ConfigMap: the scheduler and its jobs.
 
     Python puts the scheduler's own directory on sys.path, so the scripts sit flat at the
     mount, and a module of `scripts/` at its path there. The `crowdsec-home-ips` CronJob
@@ -76,65 +53,11 @@ def jobs_configmap(ctx: Context) -> list[Manifest]:
     ]
 
 
-def jobs_rbac(ctx: Context) -> list[Manifest]:
-    """The `crowdsec-jobs` sidecar's identity.
-
-    The remote and the home allowlist call the Kubernetes API; the other two jobs run
-    cscli alone. The rules follow the calls those scripts make:
-
-        logs deploy/traefik -c access-log-rotate   get on deployments.apps, list on pods,
-                                                   get on pods/log, in homelab
-        get ingressroute -A                        get and list on ingressroutes.traefik.io,
-                                                   cluster-wide
-        get configmap crowdsec-home-ips            get on that one ConfigMap, in homelab
-
-    The ClusterRole is cluster-wide because routes live in two namespaces. Narrowing the
-    read to homelab would change which routers count as authelia-gated.
-
-    `pods/log` cannot name the Traefik pod, whose name changes on every rollout, so the
-    grant reads every homelab pod's log. That is why the token reaches the sidecar alone,
-    through a projected volume, and never the engine container.
-    tests/k8s/rbac/test_rbac_against_script.py runs each module's main with a recording
-    runner and holds these rules to the calls it records.
-    """
-    namespace = ctx["k8s_namespace"]
-    return [
-        rbac.account("crowdsec-jobs", namespace, automount=False),
-        *rbac.grant(
-            "crowdsec-jobs",
-            [
-                {"apiGroups": ["apps"], "resources": ["deployments"], "verbs": ["get"]},
-                {"apiGroups": [""], "resources": ["pods"], "verbs": ["list"]},
-                {"apiGroups": [""], "resources": ["pods/log"], "verbs": ["get"]},
-                {
-                    "apiGroups": [""],
-                    "resources": ["configmaps"],
-                    "verbs": ["get"],
-                    "resourceNames": [ctx["crowdsec_k8s_home_ips_configmap"]],
-                },
-            ],
-            ("crowdsec-jobs", namespace),
-            namespace=namespace,
-        ),
-        *rbac.grant(
-            "crowdsec-jobs",
-            [
-                {
-                    "apiGroups": ["traefik.io"],
-                    "resources": ["ingressroutes"],
-                    "verbs": ["get", "list"],
-                }
-            ],
-            ("crowdsec-jobs", namespace),
-        ),
-    ]
-
-
 def home_ips_configmap(ctx: Context) -> Manifest:
     """The home addresses the `crowdsec-home-ips` CronJob looks up.
 
-    The crowdsec-jobs sidecar's home allowlist reads it (files/home_ips_discover.py,
-    files/home_allowlist.py).
+    The crowdsec-jobs sidecar mounts it, and its home allowlist reads the files
+    (files/home_ips_discover.py, files/home_allowlist.py).
     """
     # DECIDED: rendered with no `data` keys, so each field has one writer: Flux owns none, and an
     # apply reverts nothing the CronJob wrote. The object must exist before the first run, because
@@ -216,7 +139,4 @@ def home_ips_cronjob(ctx: Context) -> Manifest:
         # A missed run is not made up, and a failed one is not retried: the next one looks
         # the addresses up again, and the sidecar pages a stale lookup.
         starting_deadline=period * 60,
-        # Inert: nothing selects this label, and the host network is outside NetworkPolicy
-        # selection anyway.
-        labels={"netpol-baseline": "enforced"},
     )

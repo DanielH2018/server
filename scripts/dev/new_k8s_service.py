@@ -26,7 +26,7 @@ builder:
 
 * `defaults/main.yml` holds what has no other home: the image pin Renovate's k8s-defaults
   manager bumps, the `k8s_autodeploy` stance `lib.k8s_roles.k8s_autodeploy_denylist` raises
-  without, the resources, and the pinned uid.
+  without, and the pinned uid.
 * `CLAUDE.md` carries an empty `## At a glance` heading. `scripts/docs/gen_role_glance.py`,
   which this script runs last, writes the tag, image, route, claims and stance under it, so the
   rest of the doc holds only what the generator cannot derive.
@@ -110,11 +110,6 @@ def defaults_main(
 k8s_autodeploy: {stance}
 k8s_autodeploy_reason: {json.dumps(reason)}
 
-{prefix}_k8s_cpu_limit: "500m"
-{prefix}_k8s_mem_limit: 256Mi
-{prefix}_k8s_cpu_request: "50m"
-{prefix}_k8s_mem_request: 64Mi
-
 {prefix}_k8s_uid: {uid}
 """
 
@@ -144,54 +139,31 @@ def manifests(ctx: Context) -> dict[str, list[Manifest]]:
 def deployment(ctx: Context) -> Manifest:
     port = ctx["container_item"]["port"]
     uid = ctx["{prefix}_k8s_uid"]
-    root = {{"path": "/", "port": port}}
     container = {{
         "name": "{name}",
         "image": ctx["{prefix}_k8s_image"],
         "imagePullPolicy": "IfNotPresent",
         "ports": [{{"containerPort": port}}],
         "securityContext": workload.hardened_security_context(non_root=True),
-        "readinessProbe": {{
-            "httpGet": root,
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        }},
-        "livenessProbe": {{
-            "httpGet": root,
-            "initialDelaySeconds": 15,
-            "periodSeconds": 30,
-        }},
+        **workload.probes({{"httpGet": {{"path": "/", "port": port}}}}),
         "resources": workload.container_resources(
-            cpu_limit=ctx["{prefix}_k8s_cpu_limit"],
-            mem_limit=ctx["{prefix}_k8s_mem_limit"],
-            cpu_request=ctx["{prefix}_k8s_cpu_request"],
-            mem_request=ctx["{prefix}_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="50m", mem_request="64Mi"
         ),
     }}
-    return {{
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {{"name": "{name}", "namespace": ctx["k8s_namespace"]}},
-        "spec": {{
-            **workload.spec_shell("{strategy}"),
-            "replicas": 1,
-            "selector": {{"matchLabels": {{"app": "{name}"}}}},
-            "template": {{
-                "metadata": {{
-                    "labels": {{"app": "{name}"}}
-                }},
-                "spec": {{
-                    **workload.pod_shell(
-                        "{priority_class}",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "containers": [container],
-                }},
-            }},
+    return workload.deployment(
+        ctx,
+        "{name}",
+        {{**workload.spec_shell("{strategy}"), "replicas": 1}},
+        {{
+            **workload.pod_shell(
+                "{priority_class}",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "containers": [container],
         }},
-    }}
+    )
 '''
 
 
@@ -224,7 +196,7 @@ def role_doc(name: str, route: bool) -> str:
 ## Editing
 
 - Manifests: `builder.py`. {shared}
-- Image pin, Renovate stance, resources and uid: `defaults/main.yml`.
+- Image pin, Renovate stance and uid: `defaults/main.yml`.
 """
 
 

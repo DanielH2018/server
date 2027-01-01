@@ -11,6 +11,8 @@ from renderer.builders.payload import (
 )
 from renderer.builders.role import Context, Manifest
 
+from .middlewares import ORIGIN_PULL_CA
+
 BOUNCER_SOURCE = "files/plugins/crowdsec-bouncer"
 
 # The log the crowdsec-agent sidecar tails, shared through the `traefik-logs` volume.
@@ -85,7 +87,7 @@ def crowdsec_secret(ctx: Context) -> Manifest:
     """The Secret of two consumers: the traefik container's key file and the sidecar's seed.
 
     The traefik container mounts `lapi_key`, which stays out of the Middleware CRD because the
-    read-only kubeconfig can read CRDs. The sidecar reads `acquis.yaml` and the whitelists.
+    read-only kubeconfig can read CRDs. The sidecar reads `acquis.yaml` and the whitelist.
     """
     return opaque_secret(
         ctx,
@@ -96,10 +98,6 @@ def crowdsec_secret(ctx: Context) -> Manifest:
             "acquis.yaml": (
                 f"filenames:\n  - {LOG_DIRECTORY}/{LOG_FILE}\nlabels:\n  type: traefik\n"
             ),
-            "whitelist.yaml": role_file(
-                ctx, "files/crowdsec-whitelist.yaml", role="crowdsec"
-            )
-            + "\n",
             "authenticated-app-whitelist.yaml": role_file(
                 ctx,
                 "files/crowdsec-authenticated-app-whitelist.yaml",
@@ -122,8 +120,6 @@ def livesync_gate(ctx: Context) -> Manifest:
     Router semantics:
       - a request without the matching token matches NO router for the host and 404s
         before CouchDB; CouchDB's require_valid_user is the second layer
-      - /_utils carve-out at priority 200 on the LAN name only, behind Authelia (k8s portal,
-        same cookie domain)
       - the probe router is LAN-only by construction (.local host, no public sibling) and
         exists so ONE probe exercises edge to CouchDB end-to-end (blackbox-extra's
         `http_401` module expects its 401)
@@ -139,4 +135,19 @@ def livesync_gate(ctx: Context) -> Manifest:
         ctx,
         "traefik-livesync-gate",
         {"livesync-gate.yml": payload(ctx, "config/livesync-gate.yml.j2")},
+    )
+
+
+def origin_pull_ca(ctx: Context) -> Manifest:
+    """The CA that the `cloudflare-origin-pull` option verifies a client with.
+
+    A Secret is the only shape `clientAuth.secretNames` reads, and the content is public.
+    `tls.ca` is the key Traefik's CRD provider reads first. A Secret without it builds the
+    option with no CA, which fails every handshake on the public names while the traefik pod
+    stays healthy.
+    """
+    return opaque_secret(
+        ctx,
+        ORIGIN_PULL_CA,
+        {"tls.ca": role_file(ctx, "files/cloudflare-origin-pull-ca.crt") + "\n"},
     )

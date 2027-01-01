@@ -116,7 +116,6 @@ def test_a_match_failure_is_a_candidate():
 
 
 def test_a_failure_with_any_other_message_or_none_is_not_a_candidate():
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     assert (
         _failed(_record(1, "Has missing tracks", "Access to the path is denied")) == []
     )
@@ -280,7 +279,6 @@ def test_a_download_that_fits_is_imported_onto_its_release_once_grace_is_met(ser
 def test_an_import_that_still_shows_failed_is_dismissed_once_history_shows_it_imported(
     serve,
 ):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     app = _one_album()
     actuator = serve(app)
     state = autofix.CycleState()
@@ -308,7 +306,6 @@ def test_a_download_for_a_complete_album_is_blocklisted_not_imported(serve):
 
 
 def test_a_download_for_a_partial_album_imports_only_the_tracks_it_lacks(serve):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     app = _one_album()
     app.held = {101, 102, 103}
     actuator = serve(app)
@@ -348,7 +345,6 @@ def _placed(command: dict) -> list[tuple[int, int, int, int]]:
 
 @pytest.mark.parametrize("extra", [0, 3])
 def test_a_download_of_two_albums_is_imported_by_one_command(serve, extra):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     app = _two_albums(extra)
     actuator = serve(app)
     summaries = _cycles(actuator, autofix.CycleState(), autofix.GRACE_CYCLES)
@@ -389,7 +385,6 @@ def test_a_download_whose_complete_album_is_left_out_imports_the_other(serve):
 
 
 def test_a_download_none_of_whose_albums_fits_is_blocklisted_once(serve):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     app = _two_albums()
     app.files[1] = app.files[1][:5] + app.files[1][10:15]
     actuator = serve(app)
@@ -457,7 +452,6 @@ def _imported(app: _Lidarr) -> list[int]:
 def test_an_item_lidarr_fails_on_is_reported_and_the_next_is_imported(
     serve, part, error
 ):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     app = _albums(2)
     actuator = serve(app, request=_failing(part, range(1, 2), error))
     state = autofix.CycleState()
@@ -475,7 +469,6 @@ def test_an_item_lidarr_fails_on_is_reported_and_the_next_is_imported(
 
 
 def test_items_that_keep_timing_out_fill_one_cycle_and_then_let_the_next_through(serve):
-    # fact: k8s/roles/autofix-bridge/CLAUDE.md#Autonomous-role contract (it changes state with no human in the loop)
     cap = autofix.MAX_ACTIONS_PER_CYCLE
     app = _albums(cap + 1)
     timing_out = _failing(

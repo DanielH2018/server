@@ -31,11 +31,11 @@ name: promote
 #            `cosign verify` refuses it.
 #   promote  read-only, except that `decide` writes DEPLOY_HOLD as T's SHA when T fails the
 #            forward-only gate (H1.1b), or as `<T> suspended-changed=<tags>` when T changes a
-#            suspended tag (D5.1d). Checks out this workflow's own commit and runs
-#            `promote.py decide`, which walks master from its tip and picks the commit T `prod`
-#            moves to. It pulls `prod`'s bundle and T's before anything moves, and hands them
-#            on to `verify`. A step after Decide posts a suspended-changed hold to the
-#            deploy Discord channel, with the webhook and no token.
+#            suspended tag (D5.1d). Starts beside `publish`. Checks out this workflow's own commit
+#            and runs `promote.py decide`, which waits for that job, then walks master from its
+#            tip and picks the commit T `prod` moves to. It pulls `prod`'s bundle and T's before
+#            anything moves, and hands them on to `verify`. A step after Decide posts a
+#            suspended-changed hold to the deploy Discord channel, with the webhook and no token.
 #   tag      packages: write. Checks out nothing. Moves `prod` to T, and records its digest in
 #            PROD_DIGEST.
 #   verify   contents: read, statuses: read, packages: read. Runs `promote.py verify T`,
@@ -656,15 +656,18 @@ jobs:
           esac
           echo "the registry holds no signature for the drill digest $DIGEST, as the drill requires"
 
+  # Starts beside `publish`, under its condition, and `decide` waits for that job. A start before
+  # `images` and `render` end would hold the `promote` group for a whole image build.
   promote:
-    needs: publish
+    needs: [contexts, render]
     if: >-
       (github.event_name != 'workflow_dispatch' && github.run_attempt == '1' || contains(fromJSON('["DanielH2018", "github-actions[bot]"]'), github.triggering_actor)) &&
       !cancelled() &&
       !inputs.verify_drill &&
       !inputs.reset_to_last_good &&
       github.ref == 'refs/heads/master' &&
-      needs.publish.result == 'success'
+      needs.contexts.result == 'success' &&
+      (needs.contexts.outputs.bundled == 'true' || needs.render.result == 'success')
     runs-on: ubuntu-26.04
     # `decide` waits up to 350 minutes on a verification in flight; 360 is GitHub's hosted-runner
     # limit, so this cannot rise.
@@ -683,7 +686,7 @@ jobs:
       pull-requests: read
       statuses: read
       # The in-flight wait lists in-progress promote runs, so a run that ended without its `settle`
-      # is named rather than waited on.
+      # is named rather than waited on. The wait for `publish` reads this run's jobs.
       actions: read
     outputs:
       verdict: ${{ steps.decide.outputs.verdict }}
@@ -736,7 +739,8 @@ jobs:
           GH_TOKEN: ${{ secrets.PROMOTE_TOKEN }}
         run: >-
           uv run --frozen python scripts/deploy_tools/promote.py decide
-          --trigger "$TRIGGER" --bundle-dir "$RUNNER_TEMP/verify-input"
+          --trigger "$TRIGGER" --published-by "$GITHUB_RUN_ID"
+          --bundle-dir "$RUNNER_TEMP/verify-input"
 
       # `verify` reads these so it waits on T's own changed set, not the triggering commit's render.
       - uses: actions/upload-artifact@v7.0.2

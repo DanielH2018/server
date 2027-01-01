@@ -29,12 +29,14 @@ def test_lint_changed_since_scopes_to_edited_sections(tmp_path, capsys):
 
 def test_lint_warning_only_exits_zero_without_the_fix_pointer(tmp_path, capsys):
     repo = _repo(tmp_path)
-    (repo / "t" / "test_m.py").write_text("def test_a():\n    pass\n")
+    defaults = repo / "k8s" / "roles" / "app" / "defaults" / "main.yml"
+    defaults.parent.mkdir(parents=True)
+    defaults.write_text("app_k8s_image: ghcr.io/example/app:v2.0.0\n")
     git(repo, "add", "-A")
-    (repo / "CLAUDE.md").write_text("## Gate\n`t/test_m.py::test_a` pins it.\n")
+    (repo / "CLAUDE.md").write_text("## Gate\n`ghcr.io/example/app:v1.0.0` runs.\n")
     assert main(["lint", "--repo", str(repo)]) == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == "1 warning" and "one-way-test" in out
+    assert out.splitlines()[0] == "1 warning" and "version-as-fact" in out
     assert "fix:" not in out
 
 

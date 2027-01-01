@@ -1,5 +1,8 @@
 # Renovate's dockerfile manager bumps the tag and digest together. The bump moves the content tag,
 # so it also bakes the hub's rules afresh.
+{# No job checks that the request filter has its rules, because CrowdSec (read at v1.8.3) refuses to
+   start when an AppSec configuration or rule pattern matches nothing. Re-check that on a major
+   bump. #}
 FROM crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42
 
 # cscli installs into /etc/crowdsec and /var/lib/crowdsec, so the rules are fetched there and then

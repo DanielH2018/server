@@ -1,0 +1,148 @@
+# What every k3s node's host half shares: daniel-box's, which runs the server, and each agent's.
+# `k3s-server` and `k3s-agent` hold the rest, and load this component's defaults and templates
+# through `component: k3s-node`. They ship the files that sit under the k3s unit's own name or
+# wait for its start: two weight and memory drop-ins, and kubelet's shutdown config.
+#
+# It ships Longhorn's packages and multipath drop-in, the read-only kubeconfig, the inotify key,
+# the address pin, the wifi fallback, the shutdown lock and gateway checks, the slices' drop-ins
+# and runc's AppArmor label. `k3s-host-dns` holds daniel-box's resolver.
+#
+# Every node gets the read-only kubeconfig, because sessions and landings read the cluster from
+# daniel-server too. The token cannot read Secrets, and each agent already holds the join token.
+#
+# The wifi fallback's copy in /etc/netplan has no owner in dpkg, so emptying `k3s_node_wifi_link`
+# is the way back: the next package drops the output and the units, and the `legacy:` entry
+# removes that copy. Do that before dropping this component, which would leave the file behind.
+#
+# Both netplan files carry `manual:systemd-networkd.service`: `netplan apply` reconfigures the
+# link an SSH session rides on, so a change goes live at the next boot.
+#
+# FORWARD-ONLY for the address pin. Reverting the PR that added it deletes the file, and a node
+# that boots while the gateway's DHCP is down cannot bind server_ip. After a revert, restore
+# /etc/netplan/90-homelab-static-address.yaml by hand before the next reboot (operator-only).
+#
+# ENFORCED: hosts/tests/k3s/test_k3s_server_component.py and
+# hosts/lib/tests/host_baselines/test_box_k3s_host_half.py.
+#
+# DECIDED: the wifi fallback reaches /etc/netplan through a copy, never an output's symlink.
+# `netplan generate` fails on a dangling link there, so a missing SOPS key would take every link
+# down at the next boot.
+depends:
+  - open-iscsi
+  - nfs-common
+  - multipath-tools
+  - zsh
+  - apparmor
+files:
+  - {src: templates/system-slice-cpu-weight.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-cpu-weight.conf}
+  - {src: templates/system-slice-memory-low.conf.j2, dst: /usr/lib/systemd/system/system.slice.d/60-homelab-memory-low.conf}
+  - {src: templates/kubepods-memory-low.conf.j2, dst: /usr/lib/systemd/system/kubepods.slice.d/60-homelab-memory-low.conf}
+  - {src: units/homelab-kubepods-memory-low.path, dst: /usr/lib/systemd/system/homelab-kubepods-memory-low.path}
+  - {src: units/homelab-kubepods-memory-low.service, dst: /usr/lib/systemd/system/homelab-kubepods-memory-low.service}
+  # Without this file kubelet's shutdown manager never starts: logind keeps the 30 s that
+  # unattended-upgrades sets, and kubelet logs `Failed to start node shutdown manager` once at
+  # start. The reload makes the delay live at install; the manager starts at k3s's next start.
+  # DECIDED: a name that sorts last, not a same-name /etc file that masks unattended-upgrades' own.
+  # A mask stops working silently if the package renames its file.
+  - {src: templates/logind-kubelet-shutdown.conf.j2, dst: /usr/lib/systemd/logind.conf.d/zz-homelab-kubelet-shutdown.conf, activate: "reload:systemd-logind.service"}
+  - {src: templates/kubelet-shutdown-lock-check.sh.j2, dst: /usr/lib/homelab/kubelet-shutdown-lock-check, mode: "0755"}
+  - {src: units/homelab-kubelet-shutdown-lock.service, dst: /usr/lib/systemd/system/homelab-kubelet-shutdown-lock.service}
+  # The gateway check pings lan_router_ip bound to the static link, so a link with carrier but a
+  # silent gateway still pages.
+  - {src: templates/wired-gateway-check.sh.j2, dst: /usr/lib/homelab/wired-gateway-check, mode: "0755", when: "k3s_node_static_link | length > 0"}
+  - {src: units/homelab-wired-gateway.service.j2, dst: /usr/lib/systemd/system/homelab-wired-gateway.service, when: "k3s_node_static_link | length > 0"}
+  # multipathd claims freshly attached /dev/longhorn devices and every mount reads "already in use".
+  - {src: templates/multipath-longhorn.conf, dst: /etc/multipath/conf.d/50-homelab-longhorn.conf, activate: "reload:multipathd.service"}
+  - {src: templates/k3s-readonly-kubeconfig.j2, dst: /usr/lib/homelab/k3s-readonly-kubeconfig, mode: "0755", activate: "try-restart:homelab-k3s-kubeconfig.service"}
+  - {src: units/homelab-k3s-kubeconfig.service.j2, dst: /usr/lib/systemd/system/homelab-k3s-kubeconfig.service}
+  # `k3s kubectl` hardcodes /etc/rancher/k3s/k3s.yaml and fails when unreadable, so shells name the
+  # fallback.
+  # Guarded on the file existing, which root has none of, so root keeps the admin config.
+  - {src: templates/k3s-kubeconfig-profile, dst: /etc/profile.d/k3s-kubeconfig.sh}
+  - {src: templates/netplan-static-address.yaml.j2, dst: /etc/netplan/90-homelab-static-address.yaml, mode: "0600", activate: "manual:systemd-networkd.service", when: "k3s_node_static_link | length > 0"}
+  - {src: templates/static-link-sysctl.conf.j2, dst: /etc/sysctl.d/90-homelab-static-link.conf, activate: sysctl, when: "k3s_node_static_link | length > 0"}
+  # kubelet log watchers and root-uid containers share the per-uid default of 128 inotify instances;
+  # the crowdsec agent exhausts it.
+  - {src: templates/90-homelab-k3s-node.conf, dst: /etc/sysctl.d/90-homelab-k3s-node.conf, activate: sysctl}
+  - {src: files/homelab-netplan-wifi, dst: /usr/lib/homelab/homelab-netplan-wifi, mode: "0755", when: "k3s_node_wifi_link | length > 0"}
+  - {src: units/homelab-netplan-wifi.service, dst: /usr/lib/systemd/system/homelab-netplan-wifi.service, when: "k3s_node_wifi_link | length > 0"}
+outputs:
+  # An output, not the /run/credstore credential: only an output has dependents, so a rotated token
+  # reaches ~/.kube/config without a boot.
+  - src: templates/k3s-readonly-token.j2
+    path: /etc/rancher/k3s/readonly-token
+    destination: k3s/readonly-token
+    owner: root
+    group: root
+    mode: "0600"
+    keys: [k3s_readonly_token]
+    persist: false
+    link: false
+    dependents: [homelab-k3s-kubeconfig.service]
+  - src: templates/netplan-wifi-fallback.json.j2
+    path: /etc/netplan/80-homelab-wifi-fallback.yaml
+    destination: netplan/80-homelab-wifi-fallback.yaml
+    owner: root
+    group: root
+    mode: "0600"
+    keys: [wifi_ssid, wifi_password]
+    persist: true
+    link: false
+    dependents: [homelab-netplan-wifi.service]
+    format: json   # homelab-secrets escapes each value, and JSON is YAML to netplan
+    when: "k3s_node_wifi_link | length > 0"
+enable:
+  homelab-k3s-kubeconfig.service: multi-user.target
+  homelab-kubelet-shutdown-lock.timer: timers.target
+  homelab-kubepods-memory-low.path: paths.target
+  homelab-wired-gateway.timer: {target: timers.target, when: "k3s_node_static_link | length > 0"}
+  homelab-netplan-wifi.service: {target: multi-user.target, when: "k3s_node_wifi_link | length > 0"}
+checks:
+  kubelet-shutdown-lock:
+    timer: homelab-kubelet-shutdown-lock.timer
+    on_calendar: "*:0/5"
+    about: The next shutdown skips the pod drain and can damage volumes. Restart the node's k3s unit.
+  # Three runs, because a node cut off from the gateway must page fast.
+  wired-gateway:
+    timer: homelab-wired-gateway.timer
+    on_calendar: "*:0/1"
+    deadline_s: 180
+    own_rule: WiredGatewayUnreachable
+    about: Reads whether the gateway answers over the wired link.
+legacy:
+  # dpkg owns no copy in /etc/netplan, because `homelab-netplan-wifi` writes it.
+  - {path: /etc/netplan/80-homelab-wifi-fallback.yaml, when: "k3s_node_wifi_link | length == 0"}
+lines:
+  # zsh does not read /etc/profile.d; zshenv is the one file every invocation reads.
+  # `depends: zsh` installs it first, since the arm would create a missing /etc/zsh 0700.
+  - path: /etc/zsh/zshenv
+    marker: "# {mark} ANSIBLE MANAGED — k3s kubeconfig"
+    block: |
+      if [ -r /etc/profile.d/k3s-kubeconfig.sh ]; then
+        . /etc/profile.d/k3s-kubeconfig.sh
+      fi
+  # Gives k3s's runc the AppArmor label `runc`. docs/deploy/host-packages.md, *AppArmor
+  # on a k3s node*, has the evidence and the options that lost.
+  #
+  # /etc/apparmor.d/runc is a conffile of `apparmor`. Its profile carries `flags=(unconfined)` and
+  # attaches to /usr/{bin,sbin}/runc. The edit widens the attachment to k3s's runc, which k3s
+  # unpacks under /var/lib/rancher/k3s/data/<hash>/bin. Two constraints fix the shape:
+  #
+  # - The label has to be other than the bare `unconfined`. Ubuntu 26.04 stacks the container's
+  #   profile with `unconfined` when a runtime under the bare label starts it.
+  # - The label has to be `runc`. containerd's container profile takes a signal only from
+  #   `unconfined`, `runc`, `crun` and containerd's own label, so a runtime under any other name
+  #   cannot stop a container. A second profile for the k3s path fails for that reason.
+  #
+  # The regexp matches the profile's opening line and nothing else in the file. On a host with no
+  # /etc/apparmor.d/runc the line arm would append the line to a new file, which does not parse.
+  #
+  # `reload:apparmor.service` loads every profile under /etc/apparmor.d again, which leaves the
+  # label of each running process as it was. A container started under the stacked label keeps
+  # it until its pod restarts. apparmor.service loads the profile before k3s starts at boot.
+  #
+  # REVERSE: the line arm never removes a line. Dropping this component leaves the widened
+  # attachment, to restore by hand from the `apparmor` package's copy.
+  #
+  # hosts/tests/k3s/test_k3s_runc_apparmor_profile.py holds the listing, the label and the attachment.
+  - {path: /etc/apparmor.d/runc, line: "profile runc /{usr/{bin,sbin},var/lib/rancher/k3s/data/*/bin}/runc flags=(unconfined) {", regexp: '^profile runc ', activate: "reload:apparmor.service"}

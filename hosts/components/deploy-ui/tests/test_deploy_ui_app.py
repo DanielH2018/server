@@ -101,7 +101,6 @@ def body(resp):
 
 
 def test_inflight_landing_carries_its_pr_title_once_fetched_is_clean(app):
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     app.run.table[("gh", "pr", "view", "1543")] = ("Fix the thing\n", 0)
     app.get("/api/inflight")
     rows = {r["pid"]: r for r in body(app.get("/api/inflight"))["runs"]}
@@ -110,7 +109,6 @@ def test_inflight_landing_carries_its_pr_title_once_fetched_is_clean(app):
 
 
 def test_inflight_title_lookup_failure_leaves_panel_up_is_flagged(app):
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     app.run.table[("gh", "pr", "view")] = ("", 1)
     b = body(app.get("/api/inflight"))
     assert "unavailable" not in b
@@ -120,8 +118,6 @@ def test_inflight_title_lookup_failure_leaves_panel_up_is_flagged(app):
 
 
 def test_inflight_lists_the_tree_lock_holder_and_waiter_is_clean(app, lock_dir):
-    # fact: docs/deploy/landing/deploy-page.md#In flight
-    # fact: hosts/components/deploy-ui/CLAUDE.md#Rules for editing the daemon and the page
     b = body(app.get("/api/inflight"))
     rows = {r["pid"]: r for r in b["runs"]}
     assert set(rows) == {4321, 5000}
@@ -138,7 +134,6 @@ def test_inflight_lists_the_tree_lock_holder_and_waiter_is_clean(app, lock_dir):
 
 def test_inflight_with_no_lock_files_says_so_is_flagged(tmp_path):
     """`free` over no files is the empty-panel trap; the page needs the count to tell."""
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     (tmp_path / "proc_locks").write_text("")
     run = FakeRun(dict(TABLE))
     b = body(deploy_ui.App(make_config(tmp_path), run=run).get("/api/inflight"))
@@ -181,7 +176,6 @@ def test_prs_are_cached_is_clean(app):
 def test_cancel_terminates_only_a_listed_landing_is_flagged(
     app, monkeypatch, pid, status
 ):
-    # fact: docs/deploy/landing/deploy-page.md#In flight
     # These pids can name real processes of this machine, so no signal leaves the test.
     sent: list[tuple[int, int]] = []
     monkeypatch.setattr(os, "kill", lambda *signalled: sent.append(signalled))
@@ -194,7 +188,6 @@ def test_cancel_terminates_only_a_listed_landing_is_flagged(
 def test_request_line_drops_the_query_and_neuters_a_hostile_user_is_flagged():
     """A log path in the query and a header carrying spaces must not reach journald raw:
     either would split the logfmt line the usage count parses."""
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
     line = deploy_ui.request_line(
         "GET", "/api/log?path=/x/y z", 200, 'a b="c"\nrequest method=POST'
     )
@@ -217,7 +210,6 @@ def test_client_closing_mid_response_logs_one_line_no_traceback_is_flagged(
 ):
     """A disconnect raised out of the handler, and socketserver printed its traceback,
     which HostLogErrors counts."""
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
     handler = object.__new__(deploy_ui.make_handler(app))
     handler.rfile = io.BytesIO(b"GET / HTTP/1.1\r\nRemote-User: daniel\r\n\r\n")
     handler.wfile = _ClosedSocket(error())
@@ -248,5 +240,4 @@ def _request_lines(app, capsys, raw: bytes) -> list[str]:
 
 def test_a_panel_poll_writes_no_request_line_is_clean(app, capsys):
     """Each open tab polled four panels every 10 seconds, about 2,600 journal lines a day."""
-    # fact: docs/deploy/landing/deploy-page.md#Usage count
     assert _request_lines(app, capsys, b"GET /api/games HTTP/1.1\r\n\r\n") == []

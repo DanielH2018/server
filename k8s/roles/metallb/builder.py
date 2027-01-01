@@ -50,7 +50,8 @@ def l2_advertisement(ctx: Context) -> Manifest:
     """The announcement of both pools, from the primary node alone.
 
     With externalTrafficPolicy Local, a node delivers a VIP's traffic only to pods on that
-    node, so the node that announces a VIP must also run the pods behind it.
+    node, so the node that announces a VIP must also run the pods behind it. The speaker
+    DaemonSet runs on that node alone (files/patches/speaker.yaml).
 
     PERMANENT (operator decision, design.md §10 #6): with ETP Local load-bearing for
     client-IP preservation and two asymmetric nodes, this pin and the VIP-backed workloads'

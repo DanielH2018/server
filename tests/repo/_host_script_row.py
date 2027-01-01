@@ -12,7 +12,6 @@ from _row_table import Census, Subject, tracked
 _LONGHORN_BACKUP_HEALTH = (
     "hosts/components/k3s-host-checks/files/longhorn_backup_health.py"
 )
-_SUC_REHEARSAL = "hosts/components/hypervisor/files/suc-rehearsal-guest-run.sh"
 
 _WRITE_VERBS = frozenset(
     {
@@ -205,11 +204,5 @@ HOST_SCRIPT_WRITES = Census(
         ),
     ),
     min_matches=150,
-    must_find=frozenset({_SUC_REHEARSAL, _LONGHORN_BACKUP_HEALTH}),
-    allow={
-        _SUC_REHEARSAL: (
-            "It runs inside the throwaway drill guest that etcd-restore-drill-vm creates, and "
-            "its applies go to that guest's own k3s, which Flux does not manage"
-        ),
-    },
+    must_find=frozenset({_LONGHORN_BACKUP_HEALTH}),
 )

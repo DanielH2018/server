@@ -51,7 +51,7 @@ are not visible that way.
 
 **Ports are pod ports, not Service ports.** Traefik's 80 and 443 are really 8000 and 8443.
 
-**A sidecar arrives as its host pod.** The CrowdSec agent inside Authelia is `app=authelia` to any
+**A sidecar arrives as its host pod.** The CrowdSec agent inside Traefik is `app=traefik` to any
 policy.
 
 **kube-router's source-pod lookup lags pod creation**, so a Job that dials as it starts can fail.

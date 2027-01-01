@@ -203,7 +203,6 @@ def test_a_claim_continuing_the_closing_prs_branch_is_clean(capsys):
 
 def test_a_claim_continuing_another_branch_is_flagged(capsys):
     """`--continues` lifts the refusal for its own branch's PR alone."""
-    # fact: .claude/skills/issue-fanout/SKILL.md#3. Spawn
     issue = make_issue(10820)
     tools, calls = build_tools(
         Fakes(

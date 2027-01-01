@@ -71,10 +71,7 @@ def cronjob(ctx: Context) -> Manifest:
             {"name": "longhorn-restore-drill-tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["longhorn_restore_drill_cpu_limit"],
-            mem_limit=ctx["longhorn_restore_drill_mem_limit"],
-            cpu_request=ctx["longhorn_restore_drill_cpu_request"],
-            mem_request=ctx["longhorn_restore_drill_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="10m", mem_request="64Mi"
         ),
     }
     return cron.cron_job(

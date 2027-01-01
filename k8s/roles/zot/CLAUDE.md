@@ -101,6 +101,6 @@ later edit from widening it.
   shared default Service does not render. No IngressRoute: an unauthenticated registry stays
   off the LAN.
 - zot's config is built in `k8s/roles/zot/builder.py:zot_config` from
-  `k8s/roles/zot/defaults/main.yml`: the image pin, Renovate stance, resources, uid, claim,
+  `k8s/roles/zot/defaults/main.yml`: the image pin, Renovate stance, uid, claim,
   upstreams, retention and the tagger's settings.
 - The tagger is tested by `k8s/roles/zot/tests/test_zot_tagger.py`.

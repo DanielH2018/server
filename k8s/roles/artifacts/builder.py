@@ -121,17 +121,7 @@ def deployment(ctx: Context) -> Manifest:
         ],
         "securityContext": workload.hardened_security_context(),
         "ports": [{"containerPort": port}],
-        "readinessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 3,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "httpGet": health,
-            "initialDelaySeconds": 10,
-            "periodSeconds": 30,
-            "failureThreshold": 3,
-        },
+        **workload.probes({"httpGet": health}),
         "volumeMounts": [
             {"name": "artifacts-config", "mountPath": "/config", "readOnly": True},
             *(
@@ -146,50 +136,38 @@ def deployment(ctx: Context) -> Manifest:
             # EBUSY. Outside /srv/artifacts, or the index lists it as a host.
             {"name": "artifacts-stars", "mountPath": "/srv/stars"},
         ],
+        # The index is built per request from ~50 files; the pod is idle between page loads.
         "resources": workload.container_resources(
-            cpu_limit=ctx["artifacts_k8s_cpu_limit"],
-            mem_limit=ctx["artifacts_k8s_mem_limit"],
-            cpu_request=ctx["artifacts_k8s_cpu_request"],
-            mem_request=ctx["artifacts_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": "artifacts", "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell("RollingUpdate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": "artifacts"}},
-            "template": {
-                "metadata": {
-                    "labels": {"app": "artifacts", "netpol-baseline": "enforced"}
+    return workload.deployment(
+        ctx,
+        "artifacts",
+        {**workload.spec_shell("RollingUpdate"), "replicas": 1},
+        {
+            # Artifacts are written 0660 ubuntu:ubuntu, with no other-read. Any
+            # other uid or gid reads an empty index, not a permission error.
+            # best-effort: the scheduler preempts a read-only viewer before any
+            # workload that serves state.
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=ctx["puid"],
+                run_as_group=ctx["pgid"],
+                fs_group=ctx["pgid"],
+                non_root=True,
+            ),
+            # A hostPath is node-local: unpinned, every mount resolves to an empty
+            # directory and the index reads empty.
+            "nodeSelector": {"kubernetes.io/hostname": node},
+            "containers": [container],
+            "volumes": [
+                {
+                    "name": "artifacts-config",
+                    "configMap": {"name": "artifacts-server"},
                 },
-                "spec": {
-                    # Artifacts are written 0660 ubuntu:ubuntu, with no other-read. Any
-                    # other uid or gid reads an empty index, not a permission error.
-                    # best-effort: the scheduler preempts a read-only viewer before any
-                    # workload that serves state.
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=ctx["puid"],
-                        run_as_group=ctx["pgid"],
-                        fs_group=ctx["pgid"],
-                        non_root=True,
-                    ),
-                    # A hostPath is node-local: unpinned, every mount resolves to an empty
-                    # directory and the index reads empty.
-                    "nodeSelector": {"kubernetes.io/hostname": node},
-                    "containers": [container],
-                    "volumes": [
-                        {
-                            "name": "artifacts-config",
-                            "configMap": {"name": "artifacts-server"},
-                        },
-                        *(_host_dir(volume, path) for volume, path, _ in trees),
-                        _host_dir("artifacts-stars", ctx["artifacts_stars_dir"]),
-                    ],
-                },
-            },
+                *(_host_dir(volume, path) for volume, path, _ in trees),
+                _host_dir("artifacts-stars", ctx["artifacts_stars_dir"]),
+            ],
         },
-    }
+    )

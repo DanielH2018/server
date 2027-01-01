@@ -4,7 +4,7 @@ import json
 
 from lib.repo_paths import K8S_ROLES
 from renderer.builders import edge, workload
-from renderer.builders.payload import role_scripts
+from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.scrape_jobs import entry_port
 
@@ -12,13 +12,16 @@ NAME = "vault-mcp"
 ALLOWLIST = "vault-mcp-anthropic-only"
 PASSPHRASE = "vault-mcp-passphrase"
 SCRIPT = "vault-mcp-script"
+DATA = "vault-mcp-data"
 # A `livesync_db_password` rotation rolls this pod.
 OUTSIDE_SECRETS = {"livesync": ["livesync_db_password"]}
 # JSON.stringify escapes the two secrets. Substituting them into the ConfigMap's JSON would
 # not: Flux pastes a value's raw text, so a `"` in the passphrase breaks the file.
-WRITE_SETTINGS = " ".join(
+# The folders are made here so that the pod's uid owns both. The kubelet would make them as root.
+PREPARE = " ".join(
     [
         'const fs = require("fs");',
+        'for (const d of ["/state/vault", "/state/db"]) fs.mkdirSync(d, {recursive: true});',
         'const s = JSON.parse(fs.readFileSync("/config/settings.json", "utf8"));',
         "s.couchDB_PASSWORD = process.env.COUCHDB_PASSWORD;",
         "s.passphrase = process.env.LIVESYNC_PASSPHRASE;",
@@ -110,17 +113,13 @@ def passphrase_secret(ctx: Context) -> Manifest:
     It is a Secret of its own because Flux would type a substituted passphrase such as
     `yes` or `0123` as a non-string.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": PASSPHRASE, "namespace": ctx["k8s_namespace"]},
-        "type": "Opaque",
-        "stringData": {"LIVESYNC_PASSPHRASE": ctx["livesync_e2ee_passphrase"]},
-    }
+    return opaque_secret(
+        ctx, PASSPHRASE, {"LIVESYNC_PASSPHRASE": ctx["livesync_e2ee_passphrase"]}
+    )
 
 
 def _secret_env(name: str, secret: str) -> Manifest:
-    return {"name": name, "valueFrom": {"secretKeyRef": {"name": secret, "key": name}}}
+    return workload.secret_env(name, secret, name)
 
 
 def deployment(ctx: Context) -> Manifest:
@@ -129,12 +128,14 @@ def deployment(ctx: Context) -> Manifest:
     uid = ctx["vault_mcp_k8s_uid"]
     cli_image = ctx["vault_mcp_k8s_livesync_cli_image"]
     settings_mount = {"name": "vault-mcp-settings", "mountPath": "/settings"}
-    vault_mount = {"name": "vault-mcp-vault", "mountPath": "/vault"}
-    write_settings = {
-        "name": "write-settings",
+    # DECIDED: both folders sit on one claim, so neither is ever lost without the other. With
+    # only the notes gone, livesync-cli deletes them on every device.
+    vault_mount = {"name": DATA, "mountPath": "/vault", "subPath": "vault"}
+    prepare = {
+        "name": "prepare",
         "image": cli_image,
         "imagePullPolicy": "IfNotPresent",
-        "command": ["node", "-e", WRITE_SETTINGS],
+        "command": ["node", "-e", PREPARE],
         "env": [
             # DECIDED: the bridge logs in as CouchDB's admin, from livesync's own Secret, so a
             # rotation reaches the bridge with no step of its own.
@@ -144,6 +145,7 @@ def deployment(ctx: Context) -> Manifest:
         "volumeMounts": [
             {"name": "vault-mcp-config", "mountPath": "/config"},
             settings_mount,
+            {"name": DATA, "mountPath": "/state"},
         ],
         "securityContext": workload.hardened_security_context(non_root=True),
         "resources": workload.container_resources(
@@ -167,16 +169,13 @@ def deployment(ctx: Context) -> Manifest:
         "env": [{"name": "LIVESYNC_DB_PATH", "value": "/data"}],
         "securityContext": workload.hardened_security_context(non_root=True),
         "volumeMounts": [
-            {"name": "vault-mcp-db", "mountPath": "/data"},
+            {"name": DATA, "mountPath": "/data", "subPath": "db"},
             vault_mount,
             settings_mount,
             {"name": "vault-mcp-tmp", "mountPath": "/tmp"},
         ],
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_mem_request"],
+            cpu_limit="500m", mem_limit="512Mi", cpu_request="50m", mem_request="128Mi"
         ),
     }
     env = {
@@ -205,65 +204,41 @@ def deployment(ctx: Context) -> Manifest:
             vault_mount,
             {"name": "vault-mcp-server-tmp", "mountPath": "/tmp"},
         ],
-        "readinessProbe": {
-            "httpGet": {"path": "/health", "port": port},
-            "initialDelaySeconds": 5,
-            "periodSeconds": 10,
-        },
-        "livenessProbe": {
-            "tcpSocket": {"port": port},
-            "initialDelaySeconds": 20,
-            "periodSeconds": 30,
-        },
+        **workload.probes(
+            {"httpGet": {"path": "/health", "port": port}},
+            live={"tcpSocket": {"port": port}},
+        ),
         "resources": workload.container_resources(
-            cpu_limit=ctx["vault_mcp_k8s_server_cpu_limit"],
-            mem_limit=ctx["vault_mcp_k8s_server_mem_limit"],
-            cpu_request=ctx["vault_mcp_k8s_server_cpu_request"],
-            mem_request=ctx["vault_mcp_k8s_server_mem_request"],
+            cpu_limit="500m", mem_limit="256Mi", cpu_request="20m", mem_request="64Mi"
         ),
     }
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": NAME, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            # An RWO claim, and livesync-cli allows one process per database directory.
-            **workload.spec_shell("Recreate"),
-            "replicas": 1,
-            "selector": {"matchLabels": {"app": NAME}},
-            "template": {
-                "metadata": {"labels": {"app": NAME, "netpol-baseline": "enforced"}},
-                "spec": {
-                    **workload.pod_shell(
-                        "homelab-best-effort",
-                        run_as_user=uid,
-                        run_as_group=uid,
-                        fs_group=uid,
-                    ),
-                    "initContainers": [write_settings],
-                    "containers": [livesync_cli, server],
-                    "volumes": [
-                        {
-                            "name": "vault-mcp-db",
-                            "persistentVolumeClaim": {"claimName": "vault-mcp-db"},
-                        },
-                        {
-                            "name": "vault-mcp-vault",
-                            "persistentVolumeClaim": {"claimName": "vault-mcp-vault"},
-                        },
-                        {
-                            "name": "vault-mcp-config",
-                            "configMap": {"name": "vault-mcp-config"},
-                        },
-                        {
-                            "name": "vault-mcp-settings",
-                            "emptyDir": {"medium": "Memory"},
-                        },
-                        {"name": "vault-mcp-tmp", "emptyDir": {}},
-                        {"name": "vault-mcp-server-tmp", "emptyDir": {}},
-                        {"name": SCRIPT, "configMap": {"name": SCRIPT}},
-                    ],
+    return workload.deployment(
+        ctx,
+        NAME,
+        # An RWO claim, and livesync-cli allows one process per database directory.
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {
+            **workload.pod_shell(
+                "homelab-best-effort",
+                run_as_user=uid,
+                run_as_group=uid,
+                fs_group=uid,
+            ),
+            "initContainers": [prepare],
+            "containers": [livesync_cli, server],
+            "volumes": [
+                workload.claim_volume(DATA, DATA),
+                {
+                    "name": "vault-mcp-config",
+                    "configMap": {"name": "vault-mcp-config"},
                 },
-            },
+                {
+                    "name": "vault-mcp-settings",
+                    "emptyDir": {"medium": "Memory"},
+                },
+                {"name": "vault-mcp-tmp", "emptyDir": {}},
+                {"name": "vault-mcp-server-tmp", "emptyDir": {}},
+                {"name": SCRIPT, "configMap": {"name": SCRIPT}},
+            ],
         },
-    }
+    )

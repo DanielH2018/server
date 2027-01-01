@@ -119,7 +119,6 @@ def _inflight(app) -> dict:
 def test_inflight_serves_the_status_reads_landings_with_their_time_in_state_is_clean(
     app, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     holder = _landing(
         records,
         "101",
@@ -152,7 +151,6 @@ def test_a_read_older_than_its_cache_runs_again_is_flagged():
 
 
 def test_a_failed_status_read_is_named_and_leaves_the_runs_up_is_flagged(app):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     app.run.fails = 1
     app.run.ps = " 4321     1   125 /x/python3 scripts/deploy_tools/land.py --pr 1543\n"
     got = _inflight(app)
@@ -177,7 +175,6 @@ USAGE = "usage: land.sh [-h] (--pr PR | --regate PR) [--since SINCE]\nland.sh: e
 def test_a_checkout_without_the_status_verb_is_named_lagging_not_unavailable_is_flagged(
     app, rc, stderr, lags
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     app.run.fails, app.run.stderr = rc, stderr
     got = _inflight(app)
     assert ("homelab-checkout-sync" in got["landings_lagging"]) is lags

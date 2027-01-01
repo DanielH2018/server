@@ -166,7 +166,6 @@ def test_a_snapshot_claim_the_tag_renders_no_pvc_for_fails_the_render():
 
 
 def test_a_helper_containers_image_is_not_the_apps():
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
     files = _workload(
         {"name": "exporter", "image": "exporter:1"},
         _container("reader:1", read_only=True),
@@ -180,7 +179,6 @@ def test_a_helper_containers_image_is_not_the_apps():
 
 @pytest.mark.parametrize("dockerfile", ["FROM app:1\n", "# why\nFROM app:1\nRUN x\n"])
 def test_a_built_images_app_is_its_base_image(dockerfile):
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
     tag = content_tag({"Dockerfile": dockerfile})
     built = {"speedtest": BuiltImage(TAG, {"Dockerfile": dockerfile}, tag)}
     files = _workload(_container(f"{GHCR}/speedtest:{tag}"))
@@ -217,7 +215,6 @@ def _migrated(*images: str) -> dict[str, str]:
 
 
 def test_a_named_migrators_image_is_the_apps():
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#One copy is from before the app's last update
     claims, migrators = ["speedtest-config"], {"speedtest-config": "migrate"}
     assert snapshot_claims(TAG, _migrated("app:1"), claims, migrators, {}) == {
         "speedtest-config": CLAIM

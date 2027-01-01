@@ -24,7 +24,6 @@ def _forwards(path: str) -> bool:
 
 
 def test_only_the_listed_webhooks_are_forwarded():
-    # fact: k8s/roles/freshrss/CLAUDE.md#Notable
     assert all(_forwards(f"/webhook/{webhook}") for webhook in LISTED)
 
 

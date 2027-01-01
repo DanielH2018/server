@@ -54,7 +54,6 @@ class Out:
 
 
 def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     out = Out(HELD, RED)
     gates = GateReader(out, "https://prom")
     found = asdict(gates())
@@ -75,7 +74,6 @@ def test_one_read_answers_the_hold_from_prometheus_and_master_ci_from_gh_is_clea
 
 
 def test_a_failed_hold_read_is_named_and_leaves_master_ci_is_flagged():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     found = asdict(GateReader(Out(None, "[]"), "https://prom")())
     assert found["hold"] is None and "no route" in found["hold_unavailable"]
     master = found["master_ci"]

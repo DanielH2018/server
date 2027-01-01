@@ -46,15 +46,13 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
     server = "10.0.0.215"
     wifi = context["hosts"]["daniel-box"]["k3s_node_wifi_standby_address"]
     pi5 = context["hosts"]["daniel-pi5"]["server_ip"]
-    # The 45876 allow from the pod network has no writer in the repo; the k3s agent's five join
+    # The 45876 allow from the pod network has no writer in the repo; the k3s agent's three join
     # rules carry no comment.
     others = [
         ["allow from 10.42.0.0/16 to any port 45876", ""],
         [f"allow from {server} to any port 8472 proto udp", ""],
         [f"allow from {server} to any port 10250 proto tcp", ""],
         [f"allow from {server} to any port 9100 proto tcp", ""],
-        [f"allow from {server} to any port 7946 proto tcp", ""],
-        [f"allow from {server} to any port 7946 proto udp", ""],
     ]
     node.state["ufw"] = {
         "active": True,
@@ -72,8 +70,6 @@ def test_reconcile_adopts_the_ssh_and_join_rules_and_leaves_the_hand_added_rule(
         "k3s-join-vxlan",
         "k3s-join-kubelet",
         "k3s-join-node-exporter",
-        "k3s-join-memberlist-tcp",
-        "k3s-join-memberlist-udp",
     ]
     assert [tuple(r) for r in node.state["ufw"]["rules"]] == [
         (LAN.format(lan=lan), "homelab:keep:lan-ssh"),

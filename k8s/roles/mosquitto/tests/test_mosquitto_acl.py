@@ -85,7 +85,6 @@ def test_the_shared_login_keeps_every_topic_and_the_broker_reads_the_acl() -> No
 
 
 def test_the_agent_login_admits_each_topic_set_device_option_touches() -> None:
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     acl = _rendered()["aclfile"]
     assert admits(acl, AGENT, "write", f"zigbee2mqtt/{DEVICE}/set")
     assert admits(acl, AGENT, "read", f"zigbee2mqtt/{DEVICE}")
@@ -95,7 +94,6 @@ def test_the_agent_login_admits_each_topic_set_device_option_touches() -> None:
 
 
 def test_the_agent_login_cannot_forge_state_or_reach_other_trees() -> None:
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     acl = _rendered()["aclfile"]
     for access, topic in (
         ("write", f"zigbee2mqtt/{DEVICE}"),

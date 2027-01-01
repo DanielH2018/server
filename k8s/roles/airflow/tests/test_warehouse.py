@@ -341,7 +341,6 @@ def test_a_schema_is_granted_to_the_reader_of_the_database_it_is_created_in():
 
 
 def test_each_stores_init_script_creates_its_reader_as_database_reader():
-    # fact: k8s/roles/sports-db/CLAUDE.md#One `sports` database, a writer and a read-only role
     databases = {}
     for script in INIT_SCRIPTS:
         text = script.read_text()

@@ -89,9 +89,9 @@ pod vault-mcp --+-- livesync-cli daemon --> /vault (plaintext, no backup)
   off.
 - **CrowdSec gets no allowlist for Anthropic's range.** `160.79.104.0/21` is shared by every
   claude.ai user's connectors.
-- **The plaintext lives in a PVC without a backup.** A lost `vault-mcp-vault` claim rebuilds from
-  CouchDB once `vault-mcp-db` is emptied with it (`k8s/roles/vault-mcp/CLAUDE.md`), and a lost
-  CouchDB rebuilds from an Obsidian device.
+- **The plaintext lives in a PVC without a backup.** A lost `vault-mcp-data` claim fills itself
+  from CouchDB (`k8s/roles/vault-mcp/CLAUDE.md`), and a lost CouchDB rebuilds from an Obsidian
+  device.
 - **The static client is public, with no secret.** As a confidential client, claude.ai's token calls
   failed, although the stored secret validated against its digest. Authelia answered "The provided
   client secret did not match the registered client secret." The operator ruled on 2026-11-28 to

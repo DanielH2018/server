@@ -147,14 +147,6 @@ def _volumes(with_template: bool = True) -> list[Manifest]:
     ]
 
 
-def _resources(ctx: Context, component: str) -> Manifest:
-    """The `resources` of `component`, from its four `airflow_k8s_<component>_*` defaults."""
-    keys = ("cpu_limit", "mem_limit", "cpu_request", "mem_request")
-    return workload.container_resources(
-        **{key: ctx[f"airflow_k8s_{component}_{key}"] for key in keys}
-    )
-
-
 def _container(
     ctx: Context,
     name: str,
@@ -215,20 +207,12 @@ def _deployment(
     """
     shell = _pod_shell(uid, service_account)
     affinity = workload.node_affinity_preference(ctx["airflow_k8s_node"])
-    return {
-        "apiVersion": "apps/v1",
-        "kind": "Deployment",
-        "metadata": {"name": name, "namespace": ctx["k8s_namespace"]},
-        "spec": {
-            **workload.spec_shell(strategy),
-            "replicas": replicas,
-            "selector": {"matchLabels": {"app": name}},
-            "template": {
-                "metadata": {"labels": {"app": name, "netpol-baseline": "enforced"}},
-                "spec": {**shell, **affinity, **pod},
-            },
-        },
-    }
+    return workload.deployment(
+        ctx,
+        name,
+        {**workload.spec_shell(strategy), "replicas": replicas},
+        {**shell, **affinity, **pod},
+    )
 
 
 def _platform_deployment(
@@ -259,21 +243,11 @@ def api_deployment(ctx: Context) -> Manifest:
         ctx,
         "airflow",
         ["airflow", "api-server", "--port", str(port), "--workers", "1"],
-        _resources(ctx, "api"),
+        workload.container_resources("1", "1Gi", "50m", "384Mi"),
         ports=[{"containerPort": port}],
-        readinessProbe={
-            **health,
-            "initialDelaySeconds": 20,
-            "periodSeconds": 10,
-            "timeoutSeconds": 5,
-        },
-        livenessProbe={
-            **health,
-            "initialDelaySeconds": 90,
-            "periodSeconds": 30,
-            "timeoutSeconds": 10,
-            "failureThreshold": 5,
-        },
+        **workload.probes(
+            health, live_timing={"timeoutSeconds": 10, "failureThreshold": 5}
+        ),
     )
     init = _wait_for_migrations(ctx)
     deployment = _platform_deployment(ctx, "RollingUpdate", [init], container)
@@ -301,7 +275,7 @@ def scheduler_deployment(ctx: Context, health_port: int) -> Manifest:
         ctx,
         "airflow-scheduler",
         ["airflow", "scheduler"],
-        _resources(ctx, "scheduler"),
+        workload.container_resources("1", "1Gi", "50m", "512Mi"),
         ports=[{"containerPort": health_port}],
         env=_values(
             {
@@ -344,7 +318,8 @@ def pod_template_configmap(ctx: Context) -> Manifest:
         "securityContext": workload.hardened_security_context(non_root=True),
         "env": _env(ctx, platform=False),
         "volumeMounts": _mounts(with_template=False),
-        "resources": _resources(ctx, "task"),
+        # A rollup task holds a day of one query's samples.
+        "resources": workload.container_resources("1", "512Mi", "50m", "192Mi"),
     }
     security = {
         "runAsNonRoot": True,
@@ -355,7 +330,7 @@ def pod_template_configmap(ctx: Context) -> Manifest:
     pod = {
         "apiVersion": "v1",
         "kind": "Pod",
-        "metadata": {"labels": {"app": "airflow-task", "netpol-baseline": "enforced"}},
+        "metadata": {"labels": {"app": "airflow-task"}},
         "spec": {
             "restartPolicy": "Never",
             "enableServiceLinks": False,
@@ -522,7 +497,7 @@ def _postgres(ctx: Context) -> list[Manifest]:
         },
         claim=ctx["airflow_k8s_postgres_claim"],
         init_scripts={"10-warehouse.sh": init},
-        resources=_resources(ctx, "postgres"),
+        resources=workload.container_resources("1", "512Mi", "25m", "64Mi"),
         node=ctx["airflow_k8s_node"],
         upgrade=postgres.upgrade(ctx, "airflow_k8s"),
     )

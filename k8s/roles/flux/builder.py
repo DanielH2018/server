@@ -11,7 +11,7 @@ an operator's hand suspend. To stop everything, suspend the OCIRepository `homel
 
 from lib.guard_jinja_env import ansible_bool
 from renderer.builders import rbac
-from renderer.builders.payload import role_file
+from renderer.builders.payload import opaque_secret, role_file
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.flux_components import flux_components
 from renderer.template_filters.service_tier import tier_priority_class
@@ -92,13 +92,7 @@ def notification_rbac(ctx: Context) -> list[Manifest]:
 
 
 def _secret(ctx: Context, name: str, string_data: Manifest) -> Manifest:
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": {"name": name, "namespace": ctx["flux_namespace"]},
-        "type": "Opaque",
-        "stringData": string_data,
-    }
+    return opaque_secret(ctx, name, string_data, namespace=ctx["flux_namespace"])
 
 
 def github_status_secret(ctx: Context) -> Manifest:

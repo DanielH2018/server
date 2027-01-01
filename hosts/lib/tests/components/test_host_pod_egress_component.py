@@ -19,7 +19,7 @@ import yaml
 from lib import yaml_fast
 from lib.estate import Inventory, shared_vars
 from lib.inventory_lists import host_vars_file
-from lib.json_types import as_object, as_object_list
+from lib.json_types import as_object
 from lib.proc_testing import run, write_exec
 from lib.render_guard import copy_host_files
 from lib.repo_paths import REPO
@@ -164,10 +164,8 @@ def test_only_the_agent_user_is_refused_and_only_the_telemetry_ports(packages, n
         assert not refused(rule, "claude", pod, port)
 
 
-def declared_users(node: str) -> set[str]:
-    spec = REPO / "hosts" / node / "package.yml"
-    doc = as_object(yaml_fast.safe_load(spec.read_text()), node)
-    return {str(user["name"]) for user in as_object_list(doc["users"], f"{node} users")}
+def declared_users(package: host_mode.Package) -> set[str]:
+    return {user["name"] for user in package.users}
 
 
 def unknown_users(rule_lines: list[str], declared: set[str]) -> set[str]:
@@ -179,16 +177,17 @@ def unknown_users(rule_lines: list[str], declared: set[str]) -> set[str]:
 @pytest.mark.parametrize("node", NODES)
 def test_every_user_the_ruleset_names_exists_on_its_host_is_clean(packages, node):
     assert 'meta skuid "claude"' in rules(packages[node])[1]
-    assert unknown_users(rules(packages[node]), declared_users(node)) == set()
+    assert unknown_users(rules(packages[node]), declared_users(packages[node])) == set()
     agent = role_context(CLAUDE_CODE)["claude_code_agent_user"]
     component = as_object(yaml_fast.safe_load(COMPONENT.read_text()), "component")
     defaults = as_object(component["defaults"], "defaults")
     assert defaults["host_pod_egress_agent_user"] == agent
 
 
-def test_a_user_the_host_does_not_have_is_flagged():
+def test_a_user_the_host_does_not_have_is_flagged(packages):
     planted = ['add rule inet t output meta skuid "claude-triage" counter']
-    assert unknown_users(planted, declared_users("daniel-server")) == {"claude-triage"}
+    declared = declared_users(packages["daniel-server"])
+    assert unknown_users(planted, declared) == {"claude-triage"}
 
 
 @pytest.mark.parametrize("node", NODES)

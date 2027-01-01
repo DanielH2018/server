@@ -160,7 +160,6 @@ def _annotations(out, tag: str) -> dict[str, str | None]:
 
 
 def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tmp_path):
-    # fact: k8s/roles/cloudflare-ddns/CLAUDE.md#Notable
     assert homelab_render.cluster(tmp_path, ["cloudflare-ddns"]) == RENDER_OK
     found = _annotations(tmp_path, "cloudflare-ddns")
     assert set(found) == {"cloudflare-ddns"}
@@ -171,13 +170,10 @@ def test_a_workload_that_reads_its_own_renders_secret_carries_a_restart_value(tm
 # (tag, kind, name), each with its reason. `checksum/restart` cannot see such an object, so a
 # change to it rolls nothing; an entry here accepts that for its pod.
 OUTSIDE_ROLE_EXEMPT: dict[tuple[str, str, str], str] = {
-    ("crowdsec", "ConfigMap", "kube-root-ca.crt"): (
-        "D5. The crowdsec-jobs sidecar's projected token volume reads the cluster CA from the "
+    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
+        "D5. The traefik container's projected token volume reads the cluster CA from the "
         "ConfigMap the API server publishes in every namespace. No role renders it, and its "
         "ca.crt changes only when the cluster CA is rotated, which is a rebuild."
-    ),
-    ("traefik", "ConfigMap", "kube-root-ca.crt"): (
-        "The traefik container's projected token volume reads the cluster CA as crowdsec's does."
     ),
     ("coredns", "ConfigMap", "coredns-custom"): (
         "H1.4. An optional volume from k3s's manifest. No role renders it, none exists live "
@@ -260,7 +256,6 @@ def test_every_outside_secret_declares_the_keys_its_owning_role_renders(fleet):
 
     pihole-exporter is the named member: it reads `pihole_password` from pihole's `pihole-env`.
     """
-    # fact: k8s/roles/pihole-exporter/CLAUDE.md#It holds no credential of its own
     secrets = {
         as_object(obj.get("metadata") or {}, "metadata").get("name"): (
             t.tag,

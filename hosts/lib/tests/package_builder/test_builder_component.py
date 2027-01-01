@@ -89,19 +89,16 @@ def sandbox_problems(unit: str, wanted: dict[str, list[str]]) -> list[str]:
 
 @pytest.mark.parametrize("dst", sorted(SANDBOX))
 def test_each_unit_carries_the_plans_sandbox(package, dst):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     assert sandbox_problems(text(package, dst), SANDBOX[dst]) == []
 
 
 def test_a_signer_with_a_network_or_a_second_writable_path_is_flagged(package):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     unit = text(package, SIGNER).replace("PrivateNetwork=yes\n", "")
     assert sandbox_problems(unit, SANDBOX[SIGNER])
     assert sandbox_problems(unit + "ReadWritePaths=/etc\n", SANDBOX[SIGNER])
 
 
 def test_both_units_keep_a_state_directory_at_0711_and_log_at_notice(package):
-    # fact: hosts/components/builder/CLAUDE.md#The builder's run
     for dst, name in ((BUILDER, "homelab-builder"), (SIGNER, "homelab-signer")):
         got = directives(text(package, dst))
         assert got["StateDirectory"] == [name]
@@ -120,7 +117,6 @@ def test_the_apt_repository_drops_only_its_not_modified_request_lines(package):
 
 
 def test_both_oneshots_page_through_the_shared_alert_template(package):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     builder = directives(text(package, BUILDER))
     signer = directives(text(package, SIGNER))
     assert builder["User"] == ["homelab-builder"]
@@ -132,7 +128,6 @@ def test_both_oneshots_page_through_the_shared_alert_template(package):
 def test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_one(
     package,
 ):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     builder = directives(text(package, BUILDER))
     assert builder["OnSuccess"] == ["homelab-repo-sign.service"]
     assert "homelab-repo-sign.service" in builder["After"]
@@ -148,7 +143,6 @@ def test_every_successful_builder_run_starts_the_signer_and_waits_for_a_running_
 
 
 def test_the_timer_fires_every_minute_and_is_enabled(package):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
     timer = directives(text(package, TIMER))
     assert timer["OnUnitActiveSec"] == ["1min"]
     assert timer["AccuracySec"] == ["5s"]
@@ -244,9 +238,6 @@ def test_both_units_publish_their_own_series_as_root(package):
 
 
 def test_the_settings_carry_the_shared_ci_contexts(package):
-    # fact: hosts/components/builder/CLAUDE.md#Autonomous-role contract (the builder and the signer publish host packages with no human in the loop)
-    # fact: hosts/components/builder/CLAUDE.md#The rollout gate
-    # fact: hosts/components/builder/CLAUDE.md#What the component installs
     settings = dict(
         line.split("=", 1)
         for line in text(package, SETTINGS).splitlines()

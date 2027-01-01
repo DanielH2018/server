@@ -85,7 +85,6 @@ from lib.repo_paths import (
     ESTATE_VARS,
     K8S_VARS,
     K3S_HOST_CHECKS,
-    K3S_SERVER,
     K8S_ROLES,
     K8S_SERVICES,
     LONGHORN_BACKUP_ROLE,
@@ -114,7 +113,6 @@ def header(sources: list[str]) -> str:
 def _longhorn() -> tuple[str, list[str]]:
     estate = Estate()
     merged = {
-        **estate.role_vars(K3S_SERVER),
         **estate.role_vars(K3S_HOST_CHECKS),
         **estate.role_vars(LONGHORN_BACKUP_ROLE),
     }

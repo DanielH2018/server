@@ -122,7 +122,6 @@ def test_no_built_image_floats_on_an_unpinned_base(tracked: list[str]) -> None:
 
 
 def test_n8n_base_pins_in_lockstep() -> None:
-    # fact: k8s/roles/n8n/CLAUDE.md#At a glance
     """n8n's app image and its task runners' base must name the same tag.
 
     The two images are version-coupled: the runners execute Code-node tasks on behalf of the

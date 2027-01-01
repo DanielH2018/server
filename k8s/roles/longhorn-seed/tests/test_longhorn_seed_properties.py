@@ -74,7 +74,6 @@ def _due(fleet: list[ls.Volume], records: list[ls.BackupCR]) -> list[ls.Volume]:
 def test_a_seed_is_always_a_due_lone_weekly_shard_on_a_usable_target(
     fleet, records, targets, stuck
 ):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     failed_today = {
         r.target
@@ -97,7 +96,6 @@ def test_a_seed_is_always_a_due_lone_weekly_shard_on_a_usable_target(
 
 @given(volumes, backups, armed, stuck_sets)
 def test_the_caps_bound_every_run(fleet, records, targets, stuck):
-    # fact: k8s/roles/longhorn-seed/CLAUDE.md#What it writes, and how often (the autonomous-role contract)
     result = ls.plan(fleet, records, targets, stuck, JOBS, NOW_S)
     recent = sum(
         1

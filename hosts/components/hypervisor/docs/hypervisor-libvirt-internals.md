@@ -170,38 +170,8 @@ run by hand and never scheduled.
   same fence check.
 - **What it leaves alone.** No stamp and no textfile verdict, so a trial never counts as the weekly
   drill. The exit code is the result, and a failure is not tried twice.
-- **Not proven.** The guests run no Longhorn, no add-ons and no upgrade of a running node.
-
-## The SUC rehearsal mode
-
-`/usr/lib/homelab/etcd-restore-drill-vm --rehearse-suc` rehearses the `system-upgrade` Plan, which
-the system-upgrade controller (SUC) uses to upgrade k3s, on this guest before it touches
-production. It is run by hand and never scheduled. It also takes `--repo`, `--rendered` and
-`--expect upgrade|red`; `--help` lists the rest. On a host that has not drilled yet, run
-`/usr/lib/homelab/etcd-drill-prepare` first.
-
-- **What runs.** The script builds the guest behind the same fence, ships a guest-side script and
-  the rendered bundle, and installs k3s at `--guest-version` from the release installer, checked
-  against the pinned sha256. A registry pod and Flux's `source-controller` and
-  `kustomize-controller` follow. The guest pushes the bundle to that registry and applies an
-  OCIRepository and the rendered Kustomization.
-- **What it changes in the Plan.** `files/suc_rehearsal.py` points the Plan's
-  `kubernetes.io/hostname` clause at the guest and drops `prepare`. It also drops the
-  Kustomization's `dependsOn`, `postBuild` and `decryption`, which the guest cannot resolve.
-- **What it refuses:** a Plan with no hostname clause, a Kustomization with no `healthCheckExprs`,
-  and a placeholder left in the bundle. Each would let a run pass without testing the Plan.
-- **`--expect upgrade` passes** when the node's `plan.upgrade.cattle.io/<plan>` label equals the
-  Plan's `latestHash`, the kubelet reports the Plan's version, and the Kustomization reads Ready at
-  the pushed revision.
-- **`--expect red` passes** when that Kustomization is not Ready and the Plan's own `Complete`
-  condition is `False` with reason `JobFailed`. A Kustomization that is red for another reason
-  does not pass. `rehearsal-verdict.txt` holds its reason and message.
-- **What it leaves alone.** No cluster token, no R2 credential, no stamp and no textfile verdict, so
-  a rehearsal never counts as the weekly drill. It takes the drill's lock, and ignores
-  `hypervisor_etcd_drill_armed`, the timer's switch.
-- **Evidence.** The run directory also holds `rehearsal-snapshot.json` and `rehearsal-state.txt`.
-- **Not proven.** The guest has one node and no Longhorn. It proves the server Plan and the Flux
-  apply, not the gates or the agent's wait.
+- **Not proven.** The guests run no Longhorn, no add-ons and no upgrade of a running node. The
+  `system-upgrade` Plans run that upgrade, and they moved the cluster twice in December 2026.
 
 ## The bootstrap drill mode
 

@@ -94,7 +94,6 @@ def _runner(kind: str) -> dict:
 
 
 def test_code_steps_run_in_the_zone_n8n_runs_in():
-    # fact: k8s/roles/n8n/CLAUDE.md#Notable
     app, runners = _env("n8n"), _env("n8n-runners")
     assert runners["GENERIC_TIMEZONE"] == app["GENERIC_TIMEZONE"]
     assert runners["TZ"] == app["TZ"]

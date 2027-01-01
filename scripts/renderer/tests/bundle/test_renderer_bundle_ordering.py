@@ -60,8 +60,6 @@ def test_the_render_refuses_a_cycle_and_writes_nothing(tmp_path, capsys):
 
 @pytest.mark.parametrize("suffix", ["", *(kind.suffix for kind in TAG_KINDS)])
 def test_a_tag_that_renders_a_traefik_object_waits_on_traefik(suffix):
-    # fact: k8s/roles/traefik-crds/CLAUDE.md#traefik-crds — the Traefik CRDs, in a tag of their own
-    # fact: k8s/roles/traefik/CLAUDE.md#traefik — the cluster ingress edge
     route = {
         "r.yaml": "apiVersion: traefik.io/v1alpha1\nkind: IngressRoute\nmetadata: {name: r}\n"
     }
@@ -185,7 +183,6 @@ def test_crowdsec_verify_waits_on_the_rolled_traefik():
 
 
 def test_a_snapshot_kind_inherits_its_tags_edges_and_the_tag_waits_on_it():
-    # fact: k8s/roles/volume-snapshot/CLAUDE.md#What fails the Job
     ordering = Ordering(deps={"pihole": ["bento-pdf", "traefik"], "traefik": []})
     docs = _docs(ordering, ["bento-pdf", "pihole"], _every_kind())
     for kind in ("snapshot", "prepull", "precheck"):

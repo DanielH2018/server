@@ -36,7 +36,6 @@ def test_source_controller_is_admitted_to_zots_port_by_one_peer():
     in zot's own namespace. The labels come from the vendored install, so a Flux regeneration
     that renames either fails here rather than at a break-glass fetch.
     """
-    # fact: k8s/roles/zot/CLAUDE.md#Notable
     policies: list[dict] = [
         as_object(d, "networkpolicy.yaml.j2")
         for d in yaml_fast.safe_load_all(
@@ -67,7 +66,6 @@ def test_source_controller_is_admitted_to_zots_port_by_one_peer():
 
 def test_the_break_glass_repository_is_on_zot_and_outside_every_sync_prefix():
     """A repository under a sync prefix would ask an upstream for the bundle on every miss."""
-    # fact: k8s/roles/zot/CLAUDE.md#Notable
     zot = _role_context("zot")
     url = _role_context("flux")["flux_break_glass_url"]
     host, repository = url.removeprefix("oci://").split("/", 1)

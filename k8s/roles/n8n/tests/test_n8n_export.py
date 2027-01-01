@@ -51,7 +51,6 @@ def _script(pod: dict) -> str:
 
 
 def test_the_export_runs_beside_n8n_and_is_not_selected_as_n8n(pod):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     (term,) = pod["spec"]["affinity"]["podAffinity"][
         "requiredDuringSchedulingIgnoredDuringExecution"
     ]
@@ -61,7 +60,6 @@ def test_the_export_runs_beside_n8n_and_is_not_selected_as_n8n(pod):
 
 
 def test_the_export_reads_n8n_data_read_only_and_writes_the_export_claim(pod):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     volumes = {
         volume["name"]: volume["persistentVolumeClaim"]
         for volume in pod["spec"]["volumes"]
@@ -78,7 +76,6 @@ def test_the_export_reads_n8n_data_read_only_and_writes_the_export_claim(pod):
 
 
 def test_the_export_takes_every_workflow_and_no_credentials(pod):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     script = _script(pod)
     assert "n8n export:workflow --all --pretty --separate" in script
     assert "export:credentials" not in script
@@ -112,27 +109,23 @@ def _exported(tmp_path: Path) -> set[str]:
 
 
 def test_a_deleted_workflow_leaves_the_next_export(pod, tmp_path):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     assert _run(pod, tmp_path, "a b") == 0
     assert _run(pod, tmp_path, "a") == 0
     assert _exported(tmp_path) == {"a.json"}
 
 
 def test_a_failed_export_keeps_the_previous_one(pod, tmp_path):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     assert _run(pod, tmp_path, "a b") == 0
     assert _run(pod, tmp_path, "", fail=True) != 0
     assert _exported(tmp_path) == {"a.json", "b.json"}
 
 
 def test_the_cli_writes_a_copy_and_never_the_live_database(pod, tmp_path):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     assert _run(pod, tmp_path, "a") == 0
     assert (tmp_path / "n8n-data" / "database.sqlite").read_text() == "rows\n"
 
 
 def test_a_database_that_never_holds_still_fails_the_run(pod, tmp_path):
-    # fact: k8s/roles/n8n/CLAUDE.md#The nightly workflow export (the autonomous-role contract)
     assert _run(pod, tmp_path, "a b") == 0
     assert _run(pod, tmp_path, "a", cp=MOVING_CP) != 0
     assert _exported(tmp_path) == {"a.json", "b.json"}

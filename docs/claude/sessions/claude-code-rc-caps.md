@@ -144,9 +144,9 @@ separate family from `claude_cgroup_*` because the `ClaudeCgroup*` rules select 
 
 ### Protecting the homelab plane with `MemoryLow`
 
-The k3s-server component ships a `MemoryLow=` drop-in for `kubepods.slice`, `system.slice` and
-the k3s unit (`k3s.service` on daniel-box, `k3s-agent.service` on daniel-server). k3s-agent ships
-the same files. The kernel reclaims a cgroup below its `memory.low` only after it has reclaimed
+Each node's package ships a `MemoryLow=` drop-in for `kubepods.slice`, `system.slice` and the k3s
+unit (`k3s.service` on daniel-box, `k3s-agent.service` on daniel-server). The k3s-node component
+holds their templates. The kernel reclaims a cgroup below its `memory.low` only after it has reclaimed
 every unprotected cgroup. `user.slice` sets no `memory.low`, so under pressure the fleet's pages
 go first. Each value is the plane's 14-day peak of anon plus kernel memory, rounded up to 0.5 GiB.
 A larger value would also protect page cache that the fleet needs more.
@@ -157,7 +157,7 @@ A larger value would also protect page cache that the fleet needs more.
 | the k3s unit | 2560M | 1G | cAdvisor `rss` 2.2 / 0.76 GiB |
 | `system.slice` | 3G | 1536M | the k3s value + the other units' steady 0.5 / 0.25 GiB |
 
-`k3s_kubepods_memory_low` in `hosts/components/k3s-server/defaults/main.yml` holds daniel-box's
+`k3s_kubepods_memory_low` in `hosts/components/k3s-node/defaults/main.yml` holds daniel-box's
 derivation. daniel-server's values are in its host_vars.
 
 - **The k3s unit has its own claim.** cgroup2 is mounted with `memory_recursiveprot` on both

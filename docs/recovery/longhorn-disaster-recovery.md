@@ -550,11 +550,11 @@ These need a step, or lose something a person set:
 - `grafana-data`: the dashboards come back from the repo. Preferences and annotations are lost.
 - `slskd-config`: settings made in the app and the transfer history are lost.
 - `authelia-redis-data`: everyone signs in again.
-- `vault-mcp-vault` and `vault-mcp-db`: they sync again from `livesync`, but only with both volumes empty
-  (`k8s/roles/vault-mcp/CLAUDE.md`).
 
 The rest fill again by themselves:
 
+- `vault-mcp-data` syncs again from `livesync`. Write no note through Claude until the `livesync-cli`
+  container logs `Initial replication complete`.
 - `tft-assistant-data` crawls again. The notes are on `tft-assistant-keep`, which has a backup.
 - `sports-db-data-19` refills from nflverse, and `valheim-server` downloads the server again.
 - `pihole-etc` and `pihole-etc-2` rebuild their lists, and the repo holds their settings.

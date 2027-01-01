@@ -4,7 +4,7 @@ import json
 import re
 
 from renderer.builders import edge, rbac, workload
-from renderer.builders.payload import payload, role_file, rule_files
+from renderer.builders.payload import opaque_secret, payload, role_file, rule_files
 from renderer.builders.role import Context, Manifest
 from renderer.renderer_lib.digest8 import digest8
 
@@ -12,9 +12,7 @@ from .common import (
     _config,
     _configmap,
     _lan_door,
-    _metadata,
     _pinned_service,
-    _probe,
     _workload,
 )
 
@@ -44,6 +42,7 @@ def prometheus_route(ctx: Context) -> Manifest:
         f"PathPrefix(`/api/v1/targets`)) && ({clients})",
         "prometheus",
         9090,
+        rate_limit="rate-limit-many-files",
     )
 
 
@@ -93,12 +92,10 @@ def alertmanager_secret(ctx: Context) -> Manifest:
     The three credentials sit beside it and are read through `*_file` fields, so the offline
     validator's `STUB` works, where a webhook URL of `STUB` would fail parsing.
     """
-    return {
-        "apiVersion": "v1",
-        "kind": "Secret",
-        "metadata": _metadata(ctx, "alertmanager-config"),
-        "type": "Opaque",
-        "stringData": {
+    return opaque_secret(
+        ctx,
+        "alertmanager-config",
+        {
             "alertmanager.yml": payload(ctx, "config/alertmanager.yml.j2"),
             "homelab.tmpl": role_file(ctx, "files/alertmanager/homelab.tmpl") + "\n",
             "discord-webhook-url": ctx["monitor_discord_webhook_url"],
@@ -106,7 +103,8 @@ def alertmanager_secret(ctx: Context) -> Manifest:
             "watchdog-url": f"https://hc-ping.com/{ctx['healthchecks_ping_key']}"
             "/alertmanager-watchdog",
         },
-    }
+        namespace=ctx["k8s_observability_namespace"],
+    )
 
 
 def alertmanager(ctx: Context) -> list[Manifest]:
@@ -137,9 +135,10 @@ def alertmanager(ctx: Context) -> list[Manifest]:
             },
             {"name": "alertmanager-data", "mountPath": "/alertmanager"},
         ],
-        "readinessProbe": _probe("/-/ready", 9093, 5, 10),
-        "livenessProbe": _probe(
-            "/-/healthy", 9093, 15, 30, timeoutSeconds=5, failureThreshold=6
+        **workload.probes(
+            {"httpGet": {"path": "/-/ready", "port": 9093}},
+            live={"httpGet": {"path": "/-/healthy", "port": 9093}},
+            live_timing={"failureThreshold": 6},
         ),
         # The requests are an estimate: raise the request if
         # max_over_time(container_memory_working_set_bytes{namespace="observability",
@@ -164,10 +163,7 @@ def alertmanager(ctx: Context) -> list[Manifest]:
                 "name": "alertmanager-config",
                 "secret": {"secretName": "alertmanager-config", "defaultMode": 0o444},
             },
-            {
-                "name": "alertmanager-data",
-                "persistentVolumeClaim": {"claimName": "alertmanager-data"},
-            },
+            workload.claim_volume("alertmanager-data", "alertmanager-data"),
         ],
     }
     return [
@@ -227,11 +223,10 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
             "jobs,cronjobs",
             # kustomize.toolkit.fluxcd.io/name names the deploy tag that applied a Deployment
             # or DaemonSet. The workload-service recording rules read it as
-            # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels. No rule reads
-            # homelab/role.
+            # label_kustomize_toolkit_fluxcd_io_name on kube_<kind>_labels.
             "--metric-labels-allowlist=pods=[app],"
-            "deployments=[app,homelab/role,kustomize.toolkit.fluxcd.io/name],"
-            "daemonsets=[homelab/role,kustomize.toolkit.fluxcd.io/name]",
+            "deployments=[app,kustomize.toolkit.fluxcd.io/name],"
+            "daemonsets=[kustomize.toolkit.fluxcd.io/name]",
             f"--custom-resource-state-config={flux_state}",
         ],
         "ports": [
@@ -242,10 +237,12 @@ def kube_state_metrics(ctx: Context) -> list[Manifest]:
         # The probes hit different ports: /livez on 8080, /readyz on 8081. Neither path
         # exists on the other port, so a swapped liveness probe gets 404 and restarts the
         # container after every start.
-        "readinessProbe": _probe("/readyz", 8081, 5, 10),
-        "livenessProbe": _probe("/livez", 8080, 5, 10),
+        **workload.probes(
+            {"httpGet": {"path": "/readyz", "port": 8081}},
+            live={"httpGet": {"path": "/livez", "port": 8080}},
+        ),
         "resources": workload.container_resources(
-            cpu_limit="200m", mem_limit="192Mi", cpu_request="10m", mem_request="32Mi"
+            cpu_limit="200m", mem_limit="192Mi", cpu_request="10m", mem_request="96Mi"
         ),
     }
     pod = {
@@ -334,6 +331,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
             "verbs": ["get", "list", "watch"],
         },
     ]
+    healthy = {"httpGet": {"path": "/-/healthy", "port": 9090}}
     container = {
         "name": "prometheus",
         "image": ctx["observability_k8s_prometheus_image"],
@@ -380,11 +378,13 @@ def prometheus(ctx: Context) -> list[Manifest]:
                 "readOnly": True,
             },
         ],
-        "readinessProbe": _probe("/-/ready", 9090, 15, 10),
-        # 30s + 10x30s: a full-WAL replay after an OOM kill outlasts a clean restart's 20s
-        # to Ready.
-        "livenessProbe": _probe(
-            "/-/healthy", 9090, 30, 30, timeoutSeconds=5, failureThreshold=10
+        # Never start on the ready address: it answers only after the WAL replay, and a full
+        # replay after an OOM kill can outlast the start budget.
+        **workload.probes(
+            {"httpGet": {"path": "/-/ready", "port": 9090}},
+            live=healthy,
+            startup=healthy,
+            live_timing={"failureThreshold": 10},
         ),
         # The request covers the working set. The limit leaves headroom because an OOMKill loses the unflushed head
         # block.
@@ -410,10 +410,7 @@ def prometheus(ctx: Context) -> list[Manifest]:
         "volumes": [
             {"name": "prometheus-config", "configMap": {"name": "prometheus-config"}},
             {"name": "prometheus-rules", "configMap": {"name": "prometheus-rules"}},
-            {
-                "name": "prometheus-data",
-                "persistentVolumeClaim": {"claimName": "prometheus-data"},
-            },
+            workload.claim_volume("prometheus-data", "prometheus-data"),
             {"name": "prometheus-tmp", "emptyDir": {}},
             # 0444: prometheus runs as nobody, and a Secret volume's files are root-owned.
             {

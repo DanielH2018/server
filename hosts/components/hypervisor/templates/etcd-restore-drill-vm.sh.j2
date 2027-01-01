@@ -4,8 +4,6 @@
 #
 # Usage: etcd-restore-drill-vm.sh [-h|--help]
 #        etcd-restore-drill-vm.sh --k3s-version VERSION
-#        etcd-restore-drill-vm.sh --rehearse-suc --repo DIR --rendered DIR --expect upgrade|red
-#                                 [--guest-version VERSION] [--plan NAME]
 #        etcd-restore-drill-vm.sh --rehearse-bootstrap --repo DIR
 # With no arguments it is the weekly drill. homelab-etcd-restore-drill.service runs it as root on
 # daniel-server, and its output goes to the journal. Running it by hand starts a real guest and a
@@ -59,29 +57,22 @@
 # from the k3s release on GitHub, is checked against the release's own checksum file, and never runs
 # on this host. It writes no stamp and no textfile, and runs once.
 #
-# --rehearse-suc is the operator's rehearsal of the system-upgrade Plan, never scheduled.
-# It builds the same guest behind the same fence, installs k3s at --guest-version (default: the
-# repo's k3s pin) and applies the system-upgrade bundle rendered at --rendered (`homelab_render.py
-# cluster --out DIR --role flux --role system-upgrade`) through Flux from a registry inside the
-# guest, with --repo's checkout supplying the pins. --expect upgrade passes when the Plan moves the
-# guest to its version and the Kustomization reads Ready; --expect red passes when the Plan's Job
-# fails and the Kustomization is not Ready. The guest is handed no token and no R2 credential, and
-# the run writes no stamp and no textfile, so the weekly drill's evidence is untouched.
-# hosts/components/hypervisor/docs/hypervisor-libvirt-internals.md has the long form.
-#
 # --rehearse-bootstrap is the operator's guest drill of daniel-box's rebuild,
 # never scheduled. It renders daniel-box's packages from --repo to learn which units to mask, then
 # builds the same guest behind the same fence, names it daniel-box, clones the repository from
 # GitHub at --repo's HEAD and runs bootstrap-host.sh in it with the three guest-local deviations
 # docs/deploy/host-packages.md, *The guest drill*, lists. It passes when the three packages are installed,
-# k3s.service is the only k3s unit, node daniel-box reads Ready and ufw is active. Like the SUC
-# rehearsal it stages no credential and writes no stamp and no textfile.
+# k3s.service is the only k3s unit, node daniel-box reads Ready and ufw is active. It stages no
+# credential and writes no stamp and no textfile.
 set -uo pipefail
+# Each guest unpacks its tar onto / with the modes staged here, and sudo's umask of 027 on this host
+# would close the guest's / to its own login.
+umask 022
 
 REHEARSE=0
 BOOTSTRAP=0
 NEW_K3S=""
-RH_REPO="" RH_RENDERED="" RH_EXPECT="" RH_VERSION="" RH_PLAN=k3s-server
+RH_REPO=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h | --help) awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }' "$0"; exit 0 ;;
@@ -89,15 +80,10 @@ while [[ $# -gt 0 ]]; do
       [[ "${2:-}" =~ ^v1\.[0-9]+\.[0-9]+(-rc[0-9]+)?\+k3s[0-9]+$ ]] \
         || { echo "--k3s-version needs a release such as v1.38.0+k3s1" >&2; exit 2; }
       REHEARSE=1; NEW_K3S="$2"; shift 2 ;;
-    --rehearse-suc) REHEARSE=1; shift ;;
     --rehearse-bootstrap) REHEARSE=1; BOOTSTRAP=1; shift ;;
-    --repo | --rendered | --expect | --guest-version | --plan)
+    --repo)
       [[ $# -ge 2 ]] || { echo "$1 needs a value" >&2; exit 2; }
-      case "$1" in
-        --repo) RH_REPO="$2" ;; --rendered) RH_RENDERED="$2" ;; --expect) RH_EXPECT="$2" ;;
-        --guest-version) RH_VERSION="$2" ;; --plan) RH_PLAN="$2" ;;
-      esac
-      shift 2 ;;
+      RH_REPO="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -137,11 +123,7 @@ S3_ENV="{{ hypervisor_etcd_drill_s3_env }}"
 # A mismatch fails the restore stage loudly.
 AGENT_ENV=/etc/systemd/system/k3s-agent.service.env
 GUEST_RUN_SCRIPT="{{ hypervisor_etcd_drill_guest_script_path }}"
-# The rehearsal mode's two files: the host-side helper and the guest-side script.
-SUC_HELPER="{{ hypervisor_suc_rehearsal_helper_path }}"
-SUC_GUEST_SCRIPT="{{ hypervisor_suc_rehearsal_guest_script_path }}"
 # Polled in short ssh calls, never one held session.
-RH_DEADLINE="{{ hypervisor_suc_rehearsal_deadline }}"
 RH_POLL=15
 BD_GUEST_SCRIPT="{{ hypervisor_bootstrap_drill_guest_script_path }}"
 BD_STEP_DEADLINE="{{ hypervisor_bootstrap_drill_step_deadline }}"
@@ -175,8 +157,6 @@ if [[ "$BOOTSTRAP" == 1 ]]; then
   TAG=etcd-drill-bootstrap-drill
 elif [[ -n "$NEW_K3S" ]]; then
   TAG=etcd-drill-k3s-version
-elif [[ "$REHEARSE" == 1 ]]; then
-  TAG=etcd-drill-suc-rehearsal
 fi
 
 VIRSH=(virsh --connect qemu:///system)
@@ -514,7 +494,7 @@ agent_address() {
 }
 
 # boot_guests [--with-agent]: the drill guest, and the agent guest beside it when asked. Drill and
-# rehearsals share it, so each reaches the same point before a credential or bundle is handed over.
+# rehearsal share it, so each reaches the same point before anything is handed over.
 boot_guests() {
   local -a ips=("$GUEST_IP")
   KNOWN_HOSTS="$(mktemp)"
@@ -534,102 +514,11 @@ boot_guests() {
   fence_check "${ips[@]}"
 }
 
-# `timeout` execs a program and cannot run ssh_guest, so it takes the argv ssh_guest takes.
-rh() {
-  local -a argv
-  mapfile -t argv < <(ssh_argv)
-  timeout "${RH_STEP_TIMEOUT:-900}" "${argv[@]}" sudo /usr/local/bin/suc-rehearsal-guest-run "$@"
-}
-
-rh_evidence() {
-  RH_STEP_TIMEOUT=120 rh state >"$LOG_DIR/rehearsal-state.txt" 2>&1 || true
-}
-
-# A step that must succeed: when it fails, the guest's state goes into the evidence first.
-rh_step() {
-  local why="$1"
-  shift
-  rh "$@" && return 0
-  rh_evidence
-  fail "$why"
-}
-
-# The guest gets no token and no R2 credential, so nothing here reads $S3_ENV or $AGENT_ENV.
-rehearse_suc() {
-  case "$RH_EXPECT" in upgrade | red) ;; *) fail "--expect must be upgrade or red" ;; esac
-  [[ -d "$RH_REPO" && -d "$RH_RENDERED" ]] || fail "--repo and --rendered must name directories"
-  local f
-  for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY" "$SUC_HELPER" "$SUC_GUEST_SCRIPT"; do
-    [[ -r "$f" ]] || fail "$f missing — reinstall homelab-daniel-server, then run etcd-drill-prepare"
-  done
-  command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
-  # The helper needs PyYAML, so it runs in the repo's environment, which rendering the bundle
-  # creates.
-  RH_PY="$RH_REPO/.venv/bin/python"
-  [[ -x "$RH_PY" ]] || fail "$RH_PY is missing: run uv run python --version in $RH_REPO first"
-
-  # Teardown also removes $WORK, so it runs before $WORK is made; a dead earlier run leaves a guest
-  # and disk.
-  teardown
-  WORK="$(mktemp -d)"
-  chmod 700 "$WORK"
-
-  local out k v from target
-  local -A pin=()
-  out="$("$RH_PY" -I "$SUC_HELPER" pins "$RH_REPO" 2>&1)" || fail "reading the pins failed: $out"
-  while IFS='=' read -r k v; do [[ -n "$k" ]] && pin["$k"]="$v"; done <<<"$out"
-  target="$("$RH_PY" -I "$SUC_HELPER" overlay "$RH_RENDERED" "$WORK/stage" "$NAME" "$RH_PLAN" 2>&1)" \
-    || fail "preparing the bundle failed: $target"
-  target="${target#target_version=}"
-  from="${RH_VERSION:-${pin[k3s_version]}}"
-  if [[ "$RH_EXPECT" == upgrade && "$from" == "$target" ]]; then
-    fail "the guest would start at the Plan's own version $target, so no upgrade could happen; pass --guest-version one release below it"
-  fi
-  log "rehearsing Plan $RH_PLAN (expect $RH_EXPECT): guest k3s $from, Plan version $target"
-
-  boot_guests
-  ssh_guest 'sudo tee /usr/local/bin/suc-rehearsal-guest-run >/dev/null && sudo chmod 755 /usr/local/bin/suc-rehearsal-guest-run' \
-    <"$SUC_GUEST_SCRIPT" || fail "could not ship the guest-side script"
-  tar -C "$WORK/stage" -cf - . \
-    | ssh_guest 'sudo install -d -m 700 /var/tmp/suc-rehearsal && sudo tar -C /var/tmp/suc-rehearsal --warning=no-timestamp -xf -' \
-    || fail "staging the bundle into the guest failed"
-
-  rh_step "k3s $from did not install in the guest" k3s "$from" "${pin[installer_url]}" "${pin[installer_sha256]}"
-  rh_step "the flux CLI did not install in the guest" flux-cli "${pin[flux_url]}" "${pin[flux_sha256]}"
-  rh_step "the registry and Flux's controllers did not come up in the guest" base "${pin[registry_image]}"
-  local published digest
-  published="$(rh publish "$GUEST_IP")" || { echo "$published"; rh_evidence; fail "publishing the bundle failed"; }
-  digest="$(sed -n 's/^digest=//p' <<<"$published" | tail -1)"
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail "flux push printed no digest: $published"
-
-  local verdict="" snap="" ok=0 deadline=$((SECONDS + RH_DEADLINE))
-  while (( SECONDS < deadline )); do
-    guest_running || { verdict="the guest exited during the rehearsal"; break; }
-    snap="$(RH_STEP_TIMEOUT=60 rh snapshot "$NAME" "$RH_PLAN" 2>/dev/null)" || snap=""
-    if [[ -n "$snap" ]]; then
-      verdict="$(printf '%s' "$snap" | "$RH_PY" -I "$SUC_HELPER" judge "$RH_EXPECT" "$RH_PLAN" "$target" "$NAME" "$digest")" \
-        && { ok=1; break; }
-    else
-      verdict="WAIT the guest's API server did not answer"
-    fi
-    sleep "$RH_POLL"
-  done
-  printf '%s\n' "$snap" >"$LOG_DIR/rehearsal-snapshot.json"
-  printf '%s\n' "$verdict" >"$LOG_DIR/rehearsal-verdict.txt"
-  rh_evidence
-  teardown
-
-  if (( ok )); then
-    report up "SUC rehearsal passed (expect $RH_EXPECT, Plan $RH_PLAN, guest k3s $from): $verdict"
-    return 0
-  fi
-  fail "SUC rehearsal FAILED (expect $RH_EXPECT, Plan $RH_PLAN, guest k3s $from): ${verdict:-no verdict in ${RH_DEADLINE}s}"
-}
-
 # coredns-host.service is the fourth unit: step 6 refuses to stop systemd-resolved until it answers
 # on 127.0.0.1.
 BD_UNMASKED=(k3s.service homelab-reconcile.service homelab-secrets.service coredns-host.service)
 
+# `timeout` execs a program and cannot run ssh_guest, so it takes the argv ssh_guest takes.
 bd() {
   local -a argv
   mapfile -t argv < <(ssh_argv)
@@ -672,19 +561,20 @@ bd_run() {
 
 # The guest gets no token and no R2 credential, so nothing here reads $S3_ENV or $AGENT_ENV.
 rehearse_bootstrap() {
-  [[ -z "$RH_RENDERED$RH_EXPECT$RH_VERSION" ]] \
-    || fail "--rendered, --expect and --guest-version belong to --rehearse-suc"
   [[ -d "$RH_REPO" ]] || fail "--repo must name a checkout"
   local f
   for f in "$XML" "$BASE_IMAGE" "$SEED" "$GUEST_HOSTKEY_PUB" "$IDENTITY" "$BD_GUEST_SCRIPT"; do
     [[ -r "$f" ]] || fail "$f missing — run etcd-drill-prepare"
   done
   command -v qemu-img >/dev/null || fail "qemu-img not on PATH"
+  # Rendering needs PyYAML, so it runs in the repo's own environment.
   RH_PY="$RH_REPO/.venv/bin/python"
   [[ -x "$RH_PY" ]] || fail "$RH_PY is missing: run uv run python --version in $RH_REPO first"
   local sha
   sha="$(git -C "$RH_REPO" rev-parse HEAD)" || fail "cannot read HEAD of $RH_REPO"
 
+  # Teardown also removes $WORK, so it runs before $WORK is made; a dead earlier run leaves a guest
+  # and disk.
   teardown
   WORK="$(mktemp -d)"
   chmod 700 "$WORK"
@@ -763,10 +653,6 @@ main() {
 
   if [[ "$BOOTSTRAP" == 1 ]]; then
     rehearse_bootstrap
-    exit $?
-  fi
-  if [[ "$REHEARSE" == 1 && -z "$NEW_K3S" ]]; then
-    rehearse_suc
     exit $?
   fi
 

@@ -229,3 +229,18 @@ def test_a_patch_that_sets_placement_reads_unknown(tmp_path):
     assert (
         by_name["authelia"].node == "unknown (placement set by the patch speaker.yaml)"
     )
+
+
+def test_a_patch_that_pins_a_hostname_reads_pinned(tmp_path):
+    paths = make_repo(tmp_path)
+    role = paths["k8s_roles"] / "authelia"
+    write(role / "files/upstream/up.yaml", _UPSTREAM_DAEMONSET)
+    write(
+        role / "files/patches/speaker.yaml",
+        _UPSTREAM_DAEMONSET.replace(
+            "containers:",
+            "nodeSelector: {kubernetes.io/hostname: daniel-box}\n      containers:",
+        ),
+    )
+    by_name = {r.name: r for r in service_catalog.build_rows(**catalog_args(paths))}
+    assert by_name["authelia"].node == "pinned daniel-box"

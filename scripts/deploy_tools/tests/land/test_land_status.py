@@ -73,7 +73,6 @@ def _gone_pid() -> int:
 
 
 def test_each_landing_carries_its_state_progress_and_queue_is_clean(lock_dir, records):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     holder = _landing(
         records,
         "101",
@@ -129,7 +128,6 @@ def test_each_landing_carries_its_state_progress_and_queue_is_clean(lock_dir, re
 def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clean(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     reason = "to wait up to 60s for GitHub's core quota to reset"
     _landing(records, "40", "daniel-box", [(State.HOLDING, NOW - 90)]).enter(
         State.YIELDED, reason
@@ -144,7 +142,6 @@ def test_a_stepped_out_landings_row_names_what_it_gave_the_turn_back_for_is_clea
 def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
     _landing(
@@ -163,7 +160,6 @@ def test_waiting_landings_rank_by_when_they_queued_then_the_stepped_out_is_clean
 
 
 def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, records):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "10", "daniel-box", [(State.QUEUED, NOW - 50)])
     _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
     _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
@@ -179,7 +175,6 @@ def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, re
 
 
 def test_a_landing_whose_process_is_gone_leaves_the_queue_is_flagged(lock_dir, records):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "50", "daniel-box", [(State.QUEUED, NOW - 100)])
     [live] = _rows(lock_dir)
     assert (live["alive"], live["queue"], live["position"]) == (True, "waiting", 1)
@@ -192,7 +187,6 @@ def test_a_landing_whose_process_is_gone_leaves_the_queue_is_flagged(lock_dir, r
 def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagged(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     writer = _landing(records, "70", "daniel-box", [(State.QUEUED, NOW - 100)])
     mine = records / f"70.{os.getuid()}.state"
     older = json.loads(mine.read_text())
@@ -213,7 +207,6 @@ def test_the_newest_record_of_a_pr_wins_and_a_verdict_leaves_the_queue_is_flagge
 def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "11", "daniel-box", [(State.QUEUED, NOW - 30)])
     hidden = records / "12.4242.state"
     hidden.write_text("{}")
@@ -228,7 +221,6 @@ def test_an_unreadable_record_is_named_and_the_others_still_show_is_flagged(
 def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flagged(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     _landing(records, "11", "daniel-box", [(State.QUEUED, NOW - 30)])
     elsewhere = lock_dir / "elsewhere.json"
     record = json.loads((records / f"11.{os.getuid()}.state").read_text())
@@ -243,19 +235,15 @@ def test_a_link_a_fifo_or_undecodable_bytes_at_a_records_name_is_skipped_is_flag
 
 
 def test_every_landing_state_has_a_label_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     assert set(land_status.LABELS) == set(State)
 
 
 def test_every_landing_state_is_in_exactly_one_stage_is_clean():
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     staged = [s for _, members in land_status.STAGES for s in members]
     assert sorted(staged) == sorted(State)
 
 
 def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_dir):
-    # fact: docs/deploy/landing/deploy-page.md#Landing logs
-    # fact: docs/deploy/landing/deploy-page.md#Changes
     assert set(HINTS) == set(Verdict)
     assert {tone for tone, _ in HINTS.values()} <= {"ok", "none", "warn", "bad"}
     assert set(NEXT_LABELS) == set(Next)
@@ -269,7 +257,6 @@ def test_every_verdict_has_a_hint_and_every_next_action_a_label_is_clean(lock_di
 
 
 def test_turn_locks_count_the_slots_in_use_is_clean(lock_dir, hold):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     hold(*slots.SLOT_NAMES[:2])
     assert asdict(land_status.turn_locks(lock_dir, [])) == {
         "turn_held": False,
@@ -294,7 +281,6 @@ def _batch_in_the_turn(lock_dir, records, hold, *published):
 def test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean(
     lock_dir, records, hold
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     got = _batch_in_the_turn(lock_dir, records, hold, "101", "a" * 40, "101", "7")
     assert got == {"pr": "101", "prs": ["101", "7"]}
 
@@ -307,14 +293,12 @@ def test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean(
 def test_a_record_of_no_batch_in_the_turn_names_none_is_flagged(
     lock_dir, records, hold, published
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     assert _batch_in_the_turn(lock_dir, records, hold, *published) is None
 
 
 def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
     lock_dir, records
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     timed_out = Ending(Cause.PROMOTE_TIMEOUT, ("sonarr", "radarr"), Next.FIX_AND_RERUN)
     for pr, verdict, ended, ending in (
         ("1", "settled", NOW - 60, Ending()),
@@ -370,7 +354,6 @@ def _main(argv, hostname):
 def test_status_prints_one_json_line_on_the_landing_host_is_clean(
     monkeypatch, lock_dir, hold
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     monkeypatch.setenv(lock_files.TURN_DIR_ENV, str(lock_dir))
     hold(turn.LOCK_NAME)
     rc, out, _ = _main(["--status"], "daniel-box")
@@ -382,7 +365,6 @@ def test_status_prints_one_json_line_on_the_landing_host_is_clean(
 def test_status_off_the_landing_host_refuses_rather_than_read_an_empty_line_is_flagged(
     monkeypatch,
 ):
-    # fact: docs/deploy/landing/deploy-page.md#Landing queue
     monkeypatch.delenv(lock_files.TURN_DIR_ENV)
     rc, out, err = _main(["--status"], "daniel-server")
     assert (rc, out) == (1, "")

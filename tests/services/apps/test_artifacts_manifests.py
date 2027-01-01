@@ -70,7 +70,6 @@ def contract_breaches(deployment: dict) -> list[str]:
 
 
 def test_the_deployment_keeps_the_pod_read_only_is_clean() -> None:
-    # fact: k8s/roles/artifacts/CLAUDE.md#The server's code lives in dotfiles, and this role pins its image
     assert contract_breaches(_rendered("deployment.yaml")) == []
 
 
@@ -117,7 +116,6 @@ def unsandboxed_agent_trees(container: dict) -> set[str]:
 
 
 def test_a_page_loads_and_sends_on_its_own_host_alone() -> None:
-    # fact: k8s/roles/artifacts/CLAUDE.md#The server sends the Content-Security-Policy, so a report carries what it shows
     env = {
         i["name"]: i["value"] for i in _container(_rendered("deployment.yaml"))["env"]
     }
@@ -142,7 +140,6 @@ def test_a_policy_that_reaches_another_host_is_flagged(policy, breach) -> None:
 
 
 def test_the_agents_reports_open_in_an_origin_of_their_own() -> None:
-    # fact: k8s/roles/artifacts/CLAUDE.md#The server sends the Content-Security-Policy, so a report carries what it shows
     container = copy.deepcopy(_container(_rendered("deployment.yaml")))
     assert unsandboxed_agent_trees(container) == set()
     [sandboxed] = [

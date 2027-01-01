@@ -1,15 +1,45 @@
+{# The whole of unbound's configuration: it replaces the image's own unbound.conf, whose
+   auto-trust-anchor-file cannot be unset and needs a writable directory. #}
 server:
+    do-daemonize: no
+    # Privileges drop to this user after the config is read.
+    username: "unbound"
+    chroot: ""
+    logfile: ""
+    pidfile: ""
+    verbosity: 1
+
+    interface: 0.0.0.0
     # Pod only: FTL owns :53 in the shared network namespace, so unbound moves off it.
     port: {{ pihole_unbound_port }}
-    verbosity: 1
     do-ip6: no
+
+    # Both files are the image's own, so an image bump refreshes them. The anchor is read-only:
+    # RFC 5011 tracking needs 30 days in one pod before it trusts a new key.
+    root-hints: "/var/unbound/root.hints"
+    trust-anchor-file: "/var/unbound/root.key"
+    tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+
+    harden-glue: yes
+    harden-dnssec-stripped: yes
+    # The DNS flag day 2020 value, which avoids fragmented replies.
+    edns-buffer-size: 1232
 
     # 2 threads so cache-miss bursts do not queue behind one (dnsmasq dns-forward-max=150).
     # outgoing-range is PER THREAD: 2 threads need ~16k sockets, so nofile must cover both.
     num-threads: 2
+    outgoing-range: 8192
+    num-queries-per-thread: 4096
+    msg-cache-size: 64m
+    rrset-cache-size: 128m
 
-    # Do not restate prefetch, cache sizes or serve-expired: the base config already sets them.
-    # cache-min-ttl is unset there; 60 floors short TTLs, while 300+ would blunt DNS failover.
+    prefetch: yes
+    prefetch-key: yes
+    # Answers from an expired record when no fresh one comes within 1.8 seconds.
+    serve-expired: yes
+    serve-expired-ttl: 86400
+    serve-expired-client-timeout: 1800
+    # 60 floors short TTLs, while 300+ would blunt DNS failover.
     cache-min-ttl: 60
 
     # A WAN outage marks every upstream server dead, and no probe restarts unbound to clear that.
@@ -17,9 +47,8 @@ server:
     infra-host-ttl: 60
     infra-keep-probing: yes
 
-    # Set to 0 to use system default and avoid startup warnings
+    # 0 takes the system default, which avoids a startup warning.
     so-sndbuf: 0
-
     so-rcvbuf: 0
 
     access-control: 127.0.0.0/8 allow
@@ -27,7 +56,12 @@ server:
     access-control: 172.16.0.0/12 allow
     access-control: 192.168.0.0/16 allow
 
-    # Ensure privacy of local IP ranges
-    private-address: 192.168.0.0/16
-    private-address: 172.16.0.0/12
+    # A public name must not answer with a private address, except under these two domains.
     private-address: 10.0.0.0/8
+    private-address: 172.16.0.0/12
+    private-address: 192.168.0.0/16
+    private-address: 169.254.0.0/16
+    private-address: fd00::/8
+    private-address: fe80::/10
+    private-domain: "plex.direct"
+    private-domain: "nip.io"

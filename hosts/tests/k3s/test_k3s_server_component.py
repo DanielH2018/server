@@ -68,7 +68,7 @@ def package():
 
 @pytest.fixture(scope="module", params=["daniel-box", "daniel-server"])
 def node_package(request):
-    """Each k3s node's package: k3s-agent ships this component's templates too."""
+    """Each k3s node's package: `k3s-node` ships to both."""
     return _host_packages.package(request.param)
 
 
@@ -181,7 +181,7 @@ def test_the_unit_drop_in_replaces_the_installers_command_line(package):
         if line.startswith("ExecStart=")
     ]
     assert exec_lines == ["", "/usr/local/bin/k3s server"]
-    log_file = component_defaults()["k3s_log_file"]
+    log_file = k3s_defaults()["k3s_log_file"]
     assert setting(content, "StandardOutput") == f"append:{log_file}"
     assert setting(content, "StandardError") == "inherit"
 
@@ -328,7 +328,6 @@ def test_kubelets_reset_of_kubepods_memory_low_is_overridden_and_reapplied(
     node_package,
 ):
     """kubelet writes MemoryLow=0 to the transient drop-in at each start; a later name wins."""
-    # fact: hosts/components/k3s-server/CLAUDE.md#Autonomous-role contract (`homelab-kubepods-memory-low.path`, the reload after kubelet's reset)
     kubelet_name = KUBELET_MEMORY_LOW.rsplit("/", 1)[1]
     names = [
         path.removeprefix(KUBEPODS_DROPINS)

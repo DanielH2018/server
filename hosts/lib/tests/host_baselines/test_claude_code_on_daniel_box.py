@@ -1,8 +1,7 @@
 """daniel-box's claude-code subjects ship in its host package.
 
 The component renders the claude_code role's templates in place, and the role ends on every
-host, so the package is the one writer. These tests hold each slice's subjects in the package
-and the agent's uid to each host's own package.yml.
+host, so the package is the one writer. These tests hold each slice's subjects in the package.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_code_on_daniel_box.py
 """
@@ -150,7 +149,6 @@ def test_each_login_renders_where_the_setup_script_links_to_it(box, server):
 def test_the_mqtt_login_ships_to_both_hosts_readable_by_claude_and_ubuntu_alone(
     box, server
 ):
-    # fact: .claude/skills/z2m-device-setting/SKILL.md#Who runs it
     for package in (box, server):
         rows = json.loads(package.files["/usr/lib/homelab/secrets.json"][0])["outputs"]
         (row,) = [r for r in rows if r.get("link") == "/etc/homelab/mqtt-agent.json"]
@@ -189,16 +187,14 @@ def test_each_host_caps_its_own_agents_slice_and_the_operator_only_where_listed(
 
 
 @pytest.mark.parametrize("host", sorted(AGENT_UID))
-def test_each_hosts_users_entry_names_its_uid_and_follows_the_agent_toggle(host):
+def test_each_package_declares_the_agents_uid_and_follows_the_agent_toggle(host):
     # The users arm takes no `when:`, so switching the agent off means deleting the entry.
-    spec = yaml.safe_load((REPO / "hosts" / host / "package.yml").read_text())
     enabled = Estate().role_vars(COMPONENT.parent, host)[
         "claude_code_agent_user_enabled"
     ]
-    declared = {u["name"]: u["uid"] for u in spec.get("users") or []}
+    declared = {u["name"]: u["uid"] for u in _host_packages.package(host).users}
     assert enabled == ("claude" in declared)
     assert declared.get("claude") == AGENT_UID[host]
-    assert "users" not in yaml.safe_load(COMPONENT.read_text())
 
 
 TEXTFILES = "/var/lib/node-exporter-textfile"

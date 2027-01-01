@@ -59,7 +59,7 @@ opaque_secret(ctx, "my-service-env", {"PASSWORD": ctx["my_service_password"]})
 
 ### Authelia
 
-- A routed k8s service gets the `authelia` middleware from `scripts/renderer/builders/edge.py:ingressroutes`. A
+- A routed k8s service gets the `authelia` middleware from `scripts/renderer/builders/edge.py:default_ingressroutes`. A
   route without it carries `auth_exempt` on its `containers_list` entry in `k8s/services.yml`, and
   that entry should say why
 - Access rules come from `auth_exempt` and `auth_tier` on the `containers_list` entries
@@ -74,10 +74,10 @@ opaque_secret(ctx, "my-service-env", {"PASSWORD": ctx["my_service_password"]})
   partial failure: Traefik 404s every router referencing it, so "the edge is down" and "the WAF is off"
   look different, but "the plugin silently disabled itself" (a wrong path under `/plugins-local`) looks like
   neither.
-- The CrowdSec agents are sidecars in the traefik and authelia pods. You cannot run commands,
+- The CrowdSec agent is a sidecar in the traefik pod. You cannot run commands,
   so name this check in the report for the operator:
   `sudo k3s kubectl -n homelab exec deploy/crowdsec -c crowdsec -- cscli machines list` should show
-  `engine-local`, `k8s-traefik-agent` and `k8s-authelia-agent` with recent heartbeats. A dead
+  `engine-local` and `k8s-traefik-agent` with recent heartbeats. A dead
   agent is invisible from the outside, because the pod stays healthy and detection just stops.
 - Flag any service that routes traffic externally without going through Traefik
 
@@ -127,7 +127,7 @@ These risks are minimal in an infrastructure repo but apply to:
 |------|-----------------|
 | `secrets/values/` | Every file must be SOPS-encrypted: `uv run python scripts/secrets_mgmt/secret.py check` fails on one that holds plaintext |
 | `k8s/roles/*/builder.py`, `builder_lib/`, `templates/config/` | **Main surface.** No hardcoded secrets; also privileged/hostPath/hostNetwork pods, over-broad RBAC, missing `securityContext`, secrets in env/ConfigMaps, IngressRoutes skipping the `authelia` middleware |
-| `hosts/components/k3s-server/` | Cluster RBAC, the read-only ServiceAccount |
+| `hosts/components/k3s-server/`, `hosts/components/k3s-node/` | The API server's flags, audit policy and authentication config, and each node's read-only kubeconfig |
 | `hosts/components/*/component.yml` and its templates | No hardcoded secrets; a secret arrives through a declared `outputs:` entry or a credential |
 | `estate/vars.yml`, `k8s/vars.yml`, `hosts/vars.yml` | No secrets, only non-sensitive vars |
 | `hosts/<host>/vars.yml` | No secrets |

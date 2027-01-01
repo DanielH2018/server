@@ -1,6 +1,6 @@
 """Census rows that hold a Python builder to the shared shapes in `renderer.builders`.
 
-The shapes are `workload`, `rbac.grant` and `cron.cron_job`.
+The shapes are `workload`, `rbac.grant`, `cron.cron_job` and `payload.opaque_secret`.
 
 Each row reads a builder's syntax tree, so a comment or an RBAC rule's `resources` list never
 matches. The rendered-fleet checks read a builder's output and catch a wrong object. These
@@ -8,6 +8,7 @@ rows catch a hand-written copy that matches the shared shape today and drifts la
 """
 
 import ast
+import re
 from collections.abc import Iterator
 
 from _row_table import Census, Subject, tracked
@@ -15,6 +16,7 @@ from _row_table import Census, Subject, tracked
 _WORKLOAD = "scripts/renderer/builders/workload.py"
 _RBAC = "scripts/renderer/builders/rbac.py"
 _CRON = "scripts/renderer/builders/cron.py"
+_PAYLOAD = "scripts/renderer/builders/payload.py"
 
 
 def _builders() -> list[str]:
@@ -267,29 +269,65 @@ def _calls_shell(node: ast.Dict, assigned: dict[str, str], shell: str) -> bool:
     return unread or any(name.endswith(shell) for name in _splats(node, assigned))
 
 
+# Each Deployment `workload.deployment` cannot write, and what it carries that the shape does not.
+_OWN_FRAMES = {
+    "k8s/roles/coredns/builder.py": "its own object labels",
+    "k8s/roles/jellyfin/builder.py": "an annotation on the Deployment",
+    "k8s/roles/pihole/builder.py": "one selector over both instances, and a pod label for each",
+    "k8s/roles/traefik/builder_lib/deployment.py": "annotations on the pod template",
+}
+
+
+def _workload_frames(
+    tree: ast.Module,
+) -> Iterator[tuple[ast.Dict | ast.Call, str, ast.expr | None, ast.expr | None]]:
+    """Each workload a builder writes: its node, its kind, its `spec` and its pod `spec`."""
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and ast.unparse(node.func) == "workload.deployment"
+        ):
+            _, _, spec, pod = node.args
+            yield node, "Deployment", spec, pod
+        if isinstance(node, ast.Dict):
+            fields = _fields(node)
+            kind = fields.get("kind")
+            if isinstance(kind, ast.Constant) and kind.value in (
+                "Deployment",
+                "DaemonSet",
+            ):
+                spec = fields.get("spec")
+                template = (
+                    _fields(spec).get("template")
+                    if isinstance(spec, ast.Dict)
+                    else None
+                )
+                pod = (
+                    _fields(template).get("spec")
+                    if isinstance(template, ast.Dict)
+                    else None
+                )
+                yield node, str(kind.value), spec, pod
+
+
 def _shell_offences(subject: Subject) -> list[str]:
     tree = ast.parse(subject.text)
     assigned = _assigned_calls(tree)
     offences = []
-    for d in (n for n in ast.walk(tree) if isinstance(n, ast.Dict)):
-        fields = _fields(d)
-        kind = fields.get("kind")
-        if not (
-            isinstance(kind, ast.Constant) and kind.value in ("Deployment", "DaemonSet")
-        ):
-            continue
-        label = f"line {d.lineno}: {kind.value}"
-        if not isinstance(spec := fields.get("spec"), ast.Dict):
-            continue
-        if kind.value == "Deployment":
-            if not _calls_shell(spec, assigned, "spec_shell"):
-                offences.append(f"{label}: no workload.spec_shell() splat")
-            offences += [
-                f"{label}: `{key}` written out instead of workload.spec_shell()"
-                for key in sorted(_SPEC_OWNED & _fields(spec).keys())
-            ]
-        template = _fields(spec).get("template")
-        pod = _fields(template).get("spec") if isinstance(template, ast.Dict) else None
+    for node, kind, spec, pod in _workload_frames(tree):
+        label = f"line {node.lineno}: {kind}"
+        if kind == "Deployment":
+            if isinstance(node, ast.Dict) and subject.rel not in _OWN_FRAMES:
+                offences.append(
+                    f"{label}: written out instead of workload.deployment()"
+                )
+            if isinstance(spec, ast.Dict):
+                if not _calls_shell(spec, assigned, "spec_shell"):
+                    offences.append(f"{label}: no workload.spec_shell() splat")
+                offences += [
+                    f"{label}: `{key}` written out instead of workload.spec_shell()"
+                    for key in sorted(_SPEC_OWNED & _fields(spec).keys())
+                ]
         if not isinstance(pod, ast.Dict):
             continue
         if not _calls_shell(pod, assigned, "pod_shell"):
@@ -308,23 +346,26 @@ def _shell_offences(subject: Subject) -> list[str]:
 _SHELL_CLEAN = """\
 def deployment(ctx):
     shell = _pod_shell(ctx)
-    return {
-        "kind": "Deployment",
-        "spec": {
-            **workload.spec_shell("Recreate"),
-            "template": {
-                "spec": {
-                    **shell,
-                    "securityContext": {"sysctls": []},
-                    "containers": [],
-                },
-            },
-        },
-    }
+    return workload.deployment(
+        ctx,
+        "x",
+        {**workload.spec_shell("Recreate"), "replicas": 1},
+        {**shell, "securityContext": {"sysctls": []}, "containers": []},
+    )
 
 
 def _pod_shell(ctx):
     return workload.pod_shell("homelab-best-effort")
+"""
+
+_SHELL_OWN_FRAME = """\
+d = {
+    "kind": "Deployment",
+    "spec": {
+        **workload.spec_shell("Recreate"),
+        "template": {"spec": {**workload.pod_shell("homelab-critical")}},
+    },
+}
 """
 
 # revisionHistoryLimit is not owned for a DaemonSet, which has no ReplicaSets.
@@ -348,23 +389,20 @@ j = {
 _SHELL = Census(
     name="builder-workload-shell-comes-from-workload",
     reason=(
-        "`workload.spec_shell` "
-        "holds a Deployment's `revisionHistoryLimit` and `strategy`, and `workload.pod_shell` "
+        "`workload.deployment` writes a Deployment's object, selector and pod labels, so a "
+        "Deployment literal stands only in the files `_OWN_FRAMES` names. "
+        "`workload.spec_shell` holds a Deployment's `revisionHistoryLimit` and `strategy`, and `workload.pod_shell` "
         "the pod fields every long-running workload shares: `enableServiceLinks`, "
         "`priorityClassName`, `serviceAccountName`, `automountServiceAccountToken` and the "
         "pod `securityContext` uid keys. A copy is where a field drifts. Each Deployment and "
-        "DaemonSet dict literal splats `pod_shell`, a Deployment also splats `spec_shell`, "
+        "DaemonSet splats `pod_shell`, a Deployment also splats `spec_shell`, "
         "and neither writes an owned key. A splat of a name bound to a call counts as that "
         "call. A splat of a parameter, or a pod spec held in a variable, is not read. Jobs and CronJobs are out of "
         "scope, as in the template row."
     ),
     files=_builders,
     offence=_shell_offences,
-    count=lambda s: sum(
-        isinstance(kind := _fields(d).get("kind"), ast.Constant)
-        and kind.value in ("Deployment", "DaemonSet")
-        for d in _dicts(s)
-    ),
+    count=lambda s: len(list(_workload_frames(ast.parse(s.text)))),
     red=(
         Subject(
             "builder.py", _SHELL_CLEAN.replace("**shell,", '"priorityClassName": "x",')
@@ -383,13 +421,15 @@ _SHELL = Census(
             "builder.py",
             _SHELL_DAEMONSET.replace('**workload.pod_shell("homelab-best-effort")', ""),
         ),
+        Subject("builder.py", _SHELL_OWN_FRAME),
     ),
     green=(
         Subject("builder.py", _SHELL_CLEAN),
         Subject("builder.py", _SHELL_DAEMONSET),
         Subject("builder.py", _SHELL_JOB),
+        Subject("k8s/roles/coredns/builder.py", _SHELL_OWN_FRAME),
     ),
-    min_matches=30,
+    min_matches=50,
     must_find=frozenset(
         {
             "k8s/roles/airflow/builder.py",
@@ -492,11 +532,86 @@ _CRONJOBS = Census(
     must_find=frozenset({"k8s/roles/n8n/builder.py", "k8s/roles/zot/builder.py"}),
 )
 
+
+def _secret_literals(subject: Subject) -> list[str]:
+    offences = []
+    for d in _dicts(subject):
+        fields = _fields(d)
+        if (
+            isinstance(kind := fields.get("type"), ast.Constant)
+            and kind.value == "Opaque"
+        ):
+            offences.append(
+                f"line {d.lineno}: a Secret written out instead of payload.opaque_secret()"
+            )
+        if isinstance(fields.get("secretKeyRef"), ast.Dict):
+            offences.append(
+                f"line {d.lineno}: a secretKeyRef written out instead of workload.secret_env()"
+            )
+    return offences
+
+
+_LIMIT_VAR = re.compile(r"^\w+_(?:cpu|mem|memory)_(?:limit|request)(?:_mib)?:", re.M)
+
+
+_LIMITS_IN_PLACE = Census(
+    name="container-limits-live-in-the-builder",
+    reason=(
+        "A container's CPU and memory go in its builder's `container_resources()` call, or in "
+        "a constant beside it. A default that one builder reads is a second place to look."
+    ),
+    files=lambda: tracked("k8s/roles/*/defaults/main.yml"),
+    offence=lambda s: [
+        f"`{m.group().rstrip(':')}` belongs in the builder"
+        for m in _LIMIT_VAR.finditer(s.text)
+    ],
+    red=(
+        Subject("defaults/main.yml", "x_k8s_mem_limit: 256Mi\n"),
+        Subject("defaults/main.yml", "x_mem_limit_mib: 512\n"),
+    ),
+    green=(Subject("defaults/main.yml", "x_k8s_redis_maxmemory: 96mb\n"),),
+    must_find=frozenset({"k8s/roles/sonarr/defaults/main.yml"}),
+    allow={
+        "k8s/roles/longhorn/defaults/main.yml": (
+            "Longhorn creates its CSI pods itself, so no container here takes the numbers"
+        ),
+    },
+)
+
+
+_SECRETS = Census(
+    name="builder-secrets-and-their-env-come-from-the-helpers",
+    reason=(
+        "`payload.opaque_secret` writes an Opaque Secret and `workload.secret_env` the env "
+        "entry that reads one key of it, so a Secret's shape has one home."
+    ),
+    files=lambda: [rel for rel in _builders() if rel != _PAYLOAD],
+    offence=_secret_literals,
+    count=lambda s: _calls(s, "opaque_secret") + _calls(s, "secret_env"),
+    red=(
+        Subject("builder.py", 's = {"kind": "Secret", "type": "Opaque"}\n'),
+        Subject("builder.py", 'v = {"secretKeyRef": {"name": "x", "key": "y"}}\n'),
+    ),
+    green=(
+        Subject("builder.py", 's = opaque_secret(ctx, "x", {"k": ctx["v"]})\n'),
+        Subject("builder.py", 's = {"kind": "Secret", "type": TOKEN_TYPE}\n'),
+    ),
+    min_matches=30,
+    must_find=frozenset(
+        {"k8s/roles/homepage/builder.py", "k8s/roles/authelia/builder.py"}
+    ),
+    allow={
+        "scripts/renderer/builders/role.py": "payload.py imports it, so it cannot import back",
+    },
+)
+
 BUILDER_SHAPE_ROWS = (
     _LSIO,
     _SECURITY_CONTEXT,
     _RESOURCES,
+    _LIMITS_IN_PLACE,
     _SHELL,
     _RBAC_GRANTS,
     _CRONJOBS,
+    _SECRETS,
 )

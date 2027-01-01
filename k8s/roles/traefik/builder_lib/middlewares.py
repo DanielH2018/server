@@ -1,17 +1,22 @@
-"""traefik's own Middlewares and TLSOptions, which every watched namespace's routes name.
+"""traefik's own Middlewares and TLSOptions, which every route names.
 
 Not here: csp-karakeep (karakeep role). No TLSStore: every IngressRoute states its own
 tls.domains, so a store's defaultGeneratedCert would be a second source for the SAN set.
 """
 
+import copy
 import hashlib
 import json
 
 from renderer.builders.role import Context, Manifest
-from renderer.builders.route_copies import route_copies
 
-# Two keyings per profile: plain keys on the remote address (`.local.` hosts, direct), `-proxied`
-# on XFF depth 1 (public, via Cloudflare); test_rate_limit_keys_on_the_client.py forbids mixing.
+# The Secret that `cloudflare-origin-pull` verifies a client with.
+ORIGIN_PULL_CA = "cloudflare-origin-pull-ca"
+
+# A client is the address in this header. Traefik writes it from the connection, and the
+# `cloudflare-realip` plugin, first in the https entrypoint's chain, writes the visitor's for a
+# Cloudflare connection.
+CLIENT = {"requestHeaderName": "X-Real-Ip"}
 RATE_LIMIT_PROFILES = [
     # The default per-client budget every route carries.
     ("rate-limit", 300, 150),
@@ -19,18 +24,37 @@ RATE_LIMIT_PROFILES = [
     # _bulk_docs, per-chunk reads; the shared 300/min 429'd a phone mid-pull).
     # Referenced by the file-provider token gate.
     ("rate-limit-public-livesync", 6000, 600),
-    # For a page that fetches many small files at once, which the default's 150 answers with 429:
-    # tft-assistant and tft-dev (up to 580 icons for Set 19, and the burst covers two such readers),
-    # home-assistant (one page load's scripts and icons) and texbrain (about 5,000 TeX files for
-    # offline use, about 28 a second). Each of those builders attaches it.
-    ("rate-limit-tft-assistant", 3000, 1500),
+    # For a page or a caller that asks for many small answers at once, which the default's 150
+    # answers with 429. tft-assistant needs the most: up to 580 icons for Set 19, for two readers.
+    ("rate-limit-many-files", 3000, 1500),
     # For a page with a login form of its own that anyone may open: the Authelia portal and
-    # Jellyfin.
+    # Jellyfin. Their public routes name `LOGIN_PUBLIC`.
     ("rate-limit-login", 300, 150),
 ]
-# The profiles whose public limiter counts an IPv6 network of this prefix length as one client. A
-# provider hands a home a whole network, up to a /56, and each device picks its own addresses in it.
-_IPV6_SUBNETS = {"rate-limit-login": 56}
+# The public login limiter counts an IPv6 network as one client. A provider hands a home a whole
+# network, up to a /56, and each device picks its own addresses in it. `ipv6Subnet` needs an
+# `ipStrategy`, which finds no address on a direct connection, so no `.local.` route may name it.
+LOGIN_PUBLIC = "rate-limit-login-proxied"
+# Named by no route; the revision after the one that moved the routes deletes them.
+RETIRED = [
+    ("rate-limit-proxied", 300, 150),
+    ("rate-limit-public-livesync-proxied", 6000, 600),
+    ("rate-limit-tft-assistant", 3000, 1500),
+    ("rate-limit-tft-assistant-proxied", 3000, 1500),
+]
+
+# The TLS floor and ciphers of `modern`, which `cloudflare-origin-pull` shares.
+_TLS_FLOOR: Manifest = {
+    "minVersion": "VersionTLS12",
+    "cipherSuites": [
+        "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+        "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305",
+        "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305",
+    ],
+}
 
 
 def _middleware(ctx: Context, name: str, spec: Manifest) -> Manifest:
@@ -42,28 +66,47 @@ def _middleware(ctx: Context, name: str, spec: Manifest) -> Manifest:
     }
 
 
-def _copy(ctx: Context, kind: str, name: str) -> Manifest:
-    """The `name` object of `route_copies`, which writes one in the role's own namespace too."""
-    (found,) = [
-        d
-        for d in route_copies(ctx, ctx["k8s_namespace"], True)
-        if d["kind"] == kind and d["metadata"]["name"] == name
+def _tls_options(ctx: Context) -> list[Manifest]:
+    """`modern`, which each `.local.` route names, and `cloudflare-origin-pull`, for the public ones."""
+
+    def option(name: str, spec: Manifest) -> Manifest:
+        return {**_middleware(ctx, name, spec), "kind": "TLSOption"}
+
+    # Not `default`: Traefik registers that TLSOption globally, not as
+    # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
+    # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.
+    return [
+        option("modern", copy.deepcopy(_TLS_FLOOR)),
+        option(
+            "cloudflare-origin-pull",
+            {
+                **copy.deepcopy(_TLS_FLOOR),
+                "clientAuth": {
+                    "secretNames": [ORIGIN_PULL_CA],
+                    # RequireAnyClientCert accepts a self-signed certificate, which is no gate.
+                    "clientAuthType": "RequireAndVerifyClientCert",
+                },
+            },
+        ),
     ]
-    return found
 
 
 def _rate_limits(ctx: Context) -> list[Manifest]:
-    documents = []
-    for name, average, burst in RATE_LIMIT_PROFILES:
-        for suffix in ("", "-proxied"):
-            limit: Manifest = {"average": average, "burst": burst, "period": "1m"}
-            if suffix:
-                strategy = {"depth": 1}
-                if name in _IPV6_SUBNETS:
-                    strategy["ipv6Subnet"] = _IPV6_SUBNETS[name]
-                limit["sourceCriterion"] = {"ipStrategy": strategy}
-            documents.append(_middleware(ctx, name + suffix, {"rateLimit": limit}))
-    return documents
+    def limiter(name: str, average: int, burst: int, client: Manifest) -> Manifest:
+        limit = {"average": average, "burst": burst, "period": "1m"}
+        return _middleware(
+            ctx,
+            name,
+            {"rateLimit": {**limit, "sourceCriterion": copy.deepcopy(client)}},
+        )
+
+    profiles = {name: (average, burst) for name, average, burst in RATE_LIMIT_PROFILES}
+    network = {"ipStrategy": {"depth": 1, "ipv6Subnet": 56}}
+    return [
+        *(limiter(*profile, CLIENT) for profile in RATE_LIMIT_PROFILES),
+        limiter(LOGIN_PUBLIC, *profiles["rate-limit-login"], network),
+        *(limiter(*profile, CLIENT) for profile in RETIRED),
+    ]
 
 
 def edge_middlewares(ctx: Context) -> list[Manifest]:
@@ -120,50 +163,23 @@ def edge_middlewares(ctx: Context) -> list[Manifest]:
         headers,
         *_rate_limits(ctx),
         compress,
-        _copy(ctx, "Middleware", "session-strip"),
-        # Not `default`: Traefik registers that TLSOption globally, not as
-        # <namespace>-default@kubernetescrd, so naming it fails with `unknown TLS options`.
-        # Referenced by name from every route; test_k8s_manifests_routes.py catches a mismatch.
-        _copy(ctx, "TLSOption", "modern"),
-        _copy(ctx, "TLSOption", "cloudflare-origin-pull"),
+        # The prefix covers every cookie name Authelia's session block sets.
+        _middleware(
+            ctx,
+            "session-strip",
+            {"plugin": {"sessionstrip": {"prefix": "authelia_session"}}},
+        ),
+        *_tls_options(ctx),
         _bouncer(ctx),
         _realip(ctx),
     ]
 
 
 def _bouncer(ctx: Context) -> Manifest:
-    # The key is a file path, not inline: a Middleware CRD is readable by the read-only
-    # kubeconfig, so an inline crowdsecLapiKey would expose the ban-management API.
     return _middleware(
         ctx,
         "crowdsec",
-        {
-            "plugin": {
-                "bouncer": {
-                    "enabled": True,
-                    "crowdsecLapiKeyFile": "/secrets/crowdsec/lapi_key",
-                    "crowdsecLapiHost": f"crowdsec:{ctx['crowdsec_k8s_lapi_port']}",
-                    "crowdsecMode": "stream",
-                    "updateIntervalSeconds": 60,
-                    # DECIDED: a dead LAPI turns into a blanket 403 after an hour, so the pages used for
-                    # the repair stay up. The default 0 closes at one missed poll, which every roll
-                    # causes, and -1 never closes.
-                    "updateMaxFailure": 59,
-                    # DECIDED: no usage-metrics ticker. Nothing here reads the bouncer's usage
-                    # metrics, and 0 is the value that starts no ticker.
-                    "metricsUpdateIntervalSeconds": 0,
-                    # AppSec: inline WAF that blocks a first-hit payload, unlike the reactive
-                    # stream ban-list. UnreachableBlock false fails open so an appsec outage
-                    # cannot take down the edge.
-                    "crowdsecAppsecEnabled": True,
-                    "crowdsecAppsecHost": f"crowdsec:{ctx['crowdsec_k8s_appsec_port']}",
-                    "crowdsecAppsecUnreachableBlock": False,
-                    # Each request waits for its AppSec answer. Unset, the wait is the plugin's
-                    # httpTimeoutSeconds, 10 s. The stream poll keeps that longer limit.
-                    "crowdsecAppsecTimeoutMilliseconds": 500,
-                }
-            }
-        },
+        {"plugin": {"bouncer": dict(ctx["traefik_k8s_bouncer_settings"])}},
     )
 
 
@@ -184,9 +200,9 @@ def _realip(ctx: Context) -> Manifest:
     untouched. The https entrypoint chains it first (the static config says why); the plugin
     source is files/cloudflare-realip/cloudflarerealip.go.
 
-    After it, the rightmost-entry consumers are unchanged: the bouncer and the `-proxied`
-    limiters' `depth: 1` read the client either way, since Cloudflare's appended entry was
-    already the rightmost one. A backend sees `client, edge`, so N8N_PROXY_HOPS: 2 still
+    Every rate limit counts by the X-Real-Ip it writes. The bouncer and the public login
+    limiter read the rightmost X-Forwarded-For entry, which is the client with or without the
+    plugin. A backend sees `client, edge`, so N8N_PROXY_HOPS: 2 still
     resolves the client.
     """
     return _middleware(

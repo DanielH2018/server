@@ -42,7 +42,6 @@ def test_a_postgres_directory_that_does_not_start_fails_the_drill(
     tmp_path: Path,
 ) -> None:
     """FLAGGED half: a data directory with no catalog answer is a drill failure."""
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     run = harness(tmp_path, [PVC])
     log = _probe_log(
         "postgres bad pgdata: FATAL: incorrect checksum in control file",
@@ -185,7 +184,6 @@ _UNREAD_TABLE = "$(ls -S /drill/pgdata/base/5/* | head -n 1)"
 def test_a_database_that_starts_but_whose_pages_fail_or_lack_checksums_reads_bad(
     mutate: str, reason: str
 ) -> None:
-    # fact: k8s/roles/longhorn-restore-drill/CLAUDE.md#The probe checks every SQLite file and Postgres directory
     proc = _run_in_image(f"{mutate} >/dev/null 2>&1")
     assert proc.returncode == 0, proc.stderr
     lines = proc.stdout.splitlines()

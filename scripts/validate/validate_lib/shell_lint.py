@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from lib.render_guard import dump_numbered
@@ -37,7 +37,6 @@ def is_shell(content: bytes) -> bool:
 
 def shell_errors(
     scripts: Mapping[str, bytes],
-    upstream: Collection[str] = (),
     which: Callable[[str], str | None] = shutil.which,
 ) -> dict[str, str]:
     """The error of each script in `scripts` that `bash -n` or shellcheck flags, by its name.
@@ -48,7 +47,6 @@ def shell_errors(
 
     Args:
         scripts: Each script's text under the name to report it by.
-        upstream: The names of scripts this repo does not write, which get `bash -n` alone.
         which: The PATH lookup for shellcheck; a test passes its own.
     """
     shellcheck_bin = which("shellcheck")
@@ -65,7 +63,7 @@ def shell_errors(
             for path in names
             if (err := _bash_syntax_error(path))
         }
-        linted = [p for p in names if p not in errors and names[p] not in upstream]
+        linted = [p for p in names if p not in errors]
         errors |= {
             path: f"shellcheck: {found}"
             for path, found in _shellcheck(linted, shellcheck_bin).items()
