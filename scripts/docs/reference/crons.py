@@ -33,20 +33,6 @@ HOSTS = REPO / "hosts"
 _CLUSTER_KINDS = ("CronJob", "RecurringJob")
 
 
-def cadence_minutes(schedule: str) -> float | None:
-    """The mean interval between runs of a five-field `schedule` that runs at fixed hours daily.
-
-    Returns None for any other shape.
-    """
-    fields = schedule.split()
-    if len(fields) != 5 or fields[2:] != ["*"] * 3:
-        return None
-    hours = fields[1].split(",")
-    if not all(part.isdigit() for part in (fields[0], *hours)):
-        return None
-    return 1440.0 / len(hours)
-
-
 def build_timer_rows(hosts_root: Path = HOSTS) -> list[dict[str, str]]:
     """One row per timer the host packages ship, hosts that agree on it sharing the row.
 
