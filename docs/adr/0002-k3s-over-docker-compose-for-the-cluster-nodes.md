@@ -54,6 +54,12 @@ object it owns once the repo stops rendering it.
 
 - `daniel-pi5` is a k3s agent node, with a taint that keeps most pods off it. `daniel-box` is still
   the only control plane.
+- **On 2027-01-01 the operator kept `daniel-box` as the only control plane, although a third node
+  exists.** Three leaders keep the cluster up only while two of them run. In four of the five long
+  outages since 2026-12-05, both servers were off together. The third leader would be `daniel-pi5`,
+  whose SD card takes 14 ms to confirm a write against under 2 ms on the servers, and every k3s
+  upgrade would wait for it. When `daniel-box` is gone for good,
+  [daniel-server takes over](../recovery/running-without-daniel-box.md) by hand.
 - As decided, Ansible applied the cluster.
   [Flux Deploys the Cluster](0020-flux-applies-the-cluster-from-a-promoted-artifact.md) replaced it.
 

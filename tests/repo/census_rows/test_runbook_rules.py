@@ -43,6 +43,7 @@ POWER_RETURN = "### Scenario: power returns after both nodes went down"
 DAMAGED_IMAGES = "#### Images damaged by the power loss"
 K3S_HANG = "### Scenario: `systemctl restart k3s` never returns after an API-server flag change"
 UNBALANCED = "### `K8sNodesUnbalanced`"
+RESTART_ONE_APP = "### An app does not start or keeps restarting"
 
 OPERATOR_MANAGER = "--field-manager=homelab-operator"
 KUSTOMIZE_MANAGER = "--field-manager=kustomize-controller"
@@ -195,19 +196,25 @@ ROWS = (
         )
         for scenario, heading in (("hold", HOLD), ("power-return", POWER_RETURN))
     ),
-    RunbookRule(
-        name="unbalanced-restart-names-the-operator-manager",
-        reason=(
-            "Flux takes over each field manager whose name starts with `kubectl` and drops the "
-            "restart annotation it wrote, so a restart under the default manager rolls the pod "
-            "twice."
-        ),
-        doc=ALERT_RUNBOOKS,
-        heading=(UNBALANCED,),
-        unit=LINES,
-        select=re.compile(r"\bkubectl\b.*\brollout restart\b"),
-        require=(OPERATOR_MANAGER,),
-        red=(edit(f" {OPERATOR_MANAGER}", ""),),
+    *(
+        RunbookRule(
+            name=f"{section}-restart-names-the-operator-manager",
+            reason=(
+                "Flux takes over each field manager whose name starts with `kubectl` and drops the "
+                "restart annotation it wrote, so a restart under the default manager rolls the pod "
+                "twice."
+            ),
+            doc=ALERT_RUNBOOKS,
+            heading=(heading,),
+            unit=LINES,
+            select=re.compile(r"\bkubectl\b.*\brollout restart\b"),
+            require=(OPERATOR_MANAGER,),
+            red=(edit(f" {OPERATOR_MANAGER}", ""),),
+        )
+        for section, heading in (
+            ("unbalanced", UNBALANCED),
+            ("one-app", RESTART_ONE_APP),
+        )
     ),
     RunbookRule(
         name="planned-shutdown-sets-the-hold-before-the-checks",

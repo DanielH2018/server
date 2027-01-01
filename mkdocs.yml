@@ -269,6 +269,7 @@ nav:
       - Authelia Sessions and Second Factors: edge/authelia-sessions-and-crowdsec-init.md
   - Recovery and Upgrades:
       - Break Glass: recovery/break-glass.md
+      - Running Without daniel-box: recovery/running-without-daniel-box.md
       - A Lost Phone or Computer: recovery/lost-device.md
       - After the First Deploy: recovery/after-the-first-deploy.md
       - Longhorn Disaster Recovery: recovery/longhorn-disaster-recovery.md
