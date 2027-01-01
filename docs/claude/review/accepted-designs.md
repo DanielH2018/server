@@ -42,7 +42,7 @@ that makes the trade-off. When an entry moves there, delete it here.
   backed up. `docs/adr/background/longhorn-backup-tiering.md` is the tiering doc.
 - A producer that stops reporting pages through a deadman, not a heartbeat tile:
   `CheckNotReporting` for each check a host package lists, `HostCheckOverdue` as the catch-all, and
-  `BridgeCheckStale` for a monitor-bridge row (ADR 0026). Do not propose a separate uptime
+  `BridgeCheckStale` for a monitor-bridge row (`docs/adr/0026-one-alert-plane-on-prometheus-and-alertmanager.md`). Do not propose a separate uptime
   monitor. A unit that fails, rather than stops reporting, pages through `SystemdUnitsFailed`,
   which counts every failed system unit on each host.
 - The Pi is monitored through Prometheus: `ScrapeTargetDown` on the `node-pi` job, the Pi's checks through

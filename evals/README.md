@@ -51,8 +51,8 @@ needs its work-overlay agents.
 | `--json <file>` | Writes each case's result, the agent's text and the judge's reason. |
 | `--max-total-usd 5` | Stops the call once it has spent $5, and runs one call at a time. |
 
-Two cases have `"mode": "live"`, and the engine's hermetic runner skips them. Each one dispatches
-real subagents in `~/server`, so it is slow, costly and not repeatable:
+One case, `ha-review/010`, has `"mode": "live"`, and the engine's hermetic runner skips it. It
+dispatches real subagents in `~/server`, so it is slow, costly and not repeatable:
 
 ```bash
 EVAL_CASE_DIRS=$HOME/server/evals/cases node ~/.local/share/chezmoi/evals/run-live.mjs
