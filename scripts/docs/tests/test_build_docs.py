@@ -101,7 +101,6 @@ REFERENCE = "scripts/docs/reference"
         f"{REFERENCE}/scripts.py",
         f"{REFERENCE}/secrets.py",
         f"{REFERENCE}/size.py",
-        f"{REFERENCE}/state.py",
     ],
 )
 def test_every_reference_page_opens_with_its_banner_and_ends_with_one_newline(source):

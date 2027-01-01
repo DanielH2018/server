@@ -39,11 +39,11 @@ def secrets_dir(tmp_path):
 
 
 def _publish(secrets_dir):
-    """Publish `TAG`, whose role lists an entry, beside bento-pdf, whose role lists none."""
+    """Publish `TAG`, whose role lists an entry, beside texbrain, whose role lists none."""
     out = secrets_dir / "out"
     code = homelab_render.cluster(
         out,
-        [TAG, "bento-pdf"],
+        [TAG, "texbrain"],
         secrets_dir=secrets_dir,
     )
     return code, out
@@ -75,8 +75,8 @@ def test_a_role_with_render_sops_manifests_generates_its_secret_from_the_copy(
 def test_a_role_without_render_sops_manifests_gets_neither(secrets_dir):
     code, out = _publish(secrets_dir)
     assert code == RENDER_OK
-    directory = out / "cluster" / "bento-pdf"
-    assert "decryption" not in _document(out / "flux" / "bento-pdf.yaml")["spec"]
+    directory = out / "cluster" / "texbrain"
+    assert "decryption" not in _document(out / "flux" / "texbrain.yaml")["spec"]
     assert "secretGenerator" not in _document(directory / KUSTOMIZATION)
     assert not list(directory.glob("*.sops.*"))
 

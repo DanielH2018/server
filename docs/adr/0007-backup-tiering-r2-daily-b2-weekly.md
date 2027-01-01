@@ -112,6 +112,8 @@ Each change to the daily tier, and one return to the weekly tier:
   but not the users, watch history or plugin settings. The media library has no backup.
 - 2026-12-28: Vaultwarden was removed. Its volume, `vaultwarden-data`, keeps its place on R2 until the
   operator rules on the stored data.
+- 2027-01-01: the operator ruled that the volume `vaultwarden-data` and its backups are to be deleted.
+  The role that declared its claim was removed.
 
 ## Governs
 

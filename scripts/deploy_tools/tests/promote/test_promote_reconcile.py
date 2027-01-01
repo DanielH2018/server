@@ -207,7 +207,7 @@ def test_a_missing_status_with_a_hold_form_decide_never_writes_holds_nothing(
 
 
 def test_a_standing_hold_is_left_in_place(tmp_path, jobs):
-    result, calls = _reconcile(tmp_path, jobs, FAKE_HOLD=f"{'b' * 40} failed=bento-pdf")
+    result, calls = _reconcile(tmp_path, jobs, FAKE_HOLD=f"{'b' * 40} failed=headlamp")
     assert (result.returncode, calls) == (0, [])
     assert "already reads" in result.stdout
 

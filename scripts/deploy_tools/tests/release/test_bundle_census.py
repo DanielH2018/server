@@ -55,13 +55,13 @@ def _bundle(tmp_path, tags, deferring=(), kinds=()):
 
 
 def test_a_bundle_holding_exactly_the_published_tags_is_clean(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    assert bundle_census.census(out, ["bento-pdf"]) == []
+    out = _bundle(tmp_path, ["headlamp"])
+    assert bundle_census.census(out, ["headlamp"]) == []
 
 
 def test_a_published_tag_that_renders_no_file_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    found = bundle_census.census(out, ["bento-pdf", "sonarr"])
+    out = _bundle(tmp_path, ["headlamp"])
+    found = bundle_census.census(out, ["headlamp", "sonarr"])
     assert (
         "flux/sonarr.yaml is missing: sonarr is published and renders no file" in found
     )
@@ -69,39 +69,39 @@ def test_a_published_tag_that_renders_no_file_is_flagged(tmp_path):
 
 
 def test_an_extra_file_in_flux_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
+    out = _bundle(tmp_path, ["headlamp"])
     (out / "flux" / "stray.yaml").write_text("kind: ConfigMap\n")
-    found = bundle_census.census(out, ["bento-pdf"])
+    found = bundle_census.census(out, ["headlamp"])
     assert "flux/stray.yaml is not a published tag's or a shared kind's file" in found
 
 
 def test_a_root_list_that_omits_a_file_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf", "sonarr"])
-    listed = ["bento-pdf", "cluster-vars", "homelab-namespace", "soak"]
+    out = _bundle(tmp_path, ["headlamp", "sonarr"])
+    listed = ["headlamp", "cluster-vars", "homelab-namespace", "soak"]
     (out / FLUX_INDEX).write_text(kustomization_text([f"{n}.yaml" for n in listed]))
-    found = bundle_census.census(out, ["bento-pdf", "sonarr"])
+    found = bundle_census.census(out, ["headlamp", "sonarr"])
     assert found == [
         "flux/kustomization.yaml does not list sonarr.yaml, which flux/ holds"
     ]
 
 
 def test_a_tag_file_holding_another_kustomization_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
-    text = (out / "flux" / "bento-pdf.yaml").read_text()
-    (out / "flux" / "bento-pdf.yaml").write_text(
-        text.replace("name: bento-pdf", "name: x")
+    out = _bundle(tmp_path, ["headlamp"])
+    text = (out / "flux" / "headlamp.yaml").read_text()
+    (out / "flux" / "headlamp.yaml").write_text(
+        text.replace("name: headlamp", "name: x")
     )
-    found = bundle_census.census(out, ["bento-pdf"])
-    assert any("not exactly the Kustomization bento-pdf" in line for line in found)
+    found = bundle_census.census(out, ["headlamp"])
+    assert any("not exactly the Kustomization headlamp" in line for line in found)
 
 
 def test_digests_json_naming_another_set_is_flagged(tmp_path):
-    out = _bundle(tmp_path, ["bento-pdf"])
+    out = _bundle(tmp_path, ["headlamp"])
     (out / DIGESTS).write_text(digests_text(digests({}, [])))
-    found = bundle_census.census(out, ["bento-pdf"])
+    found = bundle_census.census(out, ["headlamp"])
     assert found == [
         "digests.json names ['_unclassified', 'cluster-vars', 'homelab-namespace', "
-        "'soak'], not ['_unclassified', 'bento-pdf', 'cluster-vars', "
+        "'soak'], not ['_unclassified', 'cluster-vars', 'headlamp', "
         "'homelab-namespace', 'soak']"
     ]
 
@@ -117,7 +117,7 @@ def _services(tmp_path, k8s):
 
 def test_published_tags_lists_every_k8s_entry_and_the_floor_is_clean(tmp_path, capsys):
     """No entry carries an `owner` key, and every k8s entry is published (H1.9)."""
-    names = [*bundle_census.PUBLISH_FLOOR, "bento-pdf"]
+    names = [*bundle_census.PUBLISH_FLOOR, "headlamp"]
     services = _services(tmp_path, names)
     assert promote.main(["published-tags", "--services", str(services)]) == OK
     assert capsys.readouterr().out.split() == sorted(names)
@@ -125,7 +125,7 @@ def test_published_tags_lists_every_k8s_entry_and_the_floor_is_clean(tmp_path, c
 
 
 def test_published_tags_fails_a_service_list_without_traefik(tmp_path, capsys):
-    services = _services(tmp_path, ["coredns", "longhorn", "metallb", "bento-pdf"])
+    services = _services(tmp_path, ["coredns", "longhorn", "metallb", "headlamp"])
     assert promote.main(["published-tags", "--services", str(services)]) == FAILED
     printed = capsys.readouterr()
     assert printed.out == ""

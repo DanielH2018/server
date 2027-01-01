@@ -36,20 +36,20 @@ def test_an_evicted_run_whose_descendant_settles_settles():
 
 
 def test_a_hold_set_before_the_merge_ends_the_wait_at_the_first_poll():
-    sim = Sim(polls=[at(P)], holds=[f"{P} failed=bento-pdf"])
+    sim = Sim(polls=[at(P)], holds=[f"{P} failed=headlamp"])
     result = sim.wait()
     assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
-    assert P in result.detail and "bento-pdf" in result.detail
+    assert P in result.detail and "headlamp" in result.detail
     assert sim.sleeps == 0
 
 
 @pytest.mark.parametrize(
     ("published", "ended"),
     [
-        ({M: digests(bento_pdf="a"), P: digests(bento_pdf="a")}, ("unchanged", ())),
+        ({M: digests(headlamp="a"), P: digests(headlamp="a")}, ("unchanged", ())),
         (
-            {M: digests(bento_pdf="b"), P: digests(bento_pdf="a")},
-            ("deploy-failed", ("bento-pdf",)),
+            {M: digests(headlamp="b"), P: digests(headlamp="a")},
+            ("deploy-failed", ("headlamp",)),
         ),
     ],
     ids=["no-service-changed", "a-service-changed"],
@@ -58,7 +58,7 @@ def test_a_hold_is_judged_by_what_the_merge_changed_once_its_bundle_is_out(
     published, ended
 ):
     sim = Sim(
-        polls=[at(P, "bento-pdf", "texbrain")],
+        polls=[at(P, "headlamp", "texbrain")],
         holds=[f"{P} failed=texbrain"],
         published=published,
         published_from_poll=2,
@@ -81,25 +81,25 @@ def test_a_suspended_tag_ends_the_wait_at_once_where_unsuspended_it_gives_up(sus
     wait polls to `gave-up`."""
     entry = {"own": "own-b", "footprint": "b", "suspended": suspended}
     sim = Sim(
-        polls=[at(P)], published={M: {"bento-pdf": entry}, P: digests(bento_pdf="a")}
+        polls=[at(P)], published={M: {"headlamp": entry}, P: digests(headlamp="a")}
     )
     result = sim.wait()
     if suspended:
         assert (result.verdict, result.cause) == ("suspended", "promote-suspended")
-        assert "bento-pdf" in result.detail and sim.sleeps == 0
+        assert "headlamp" in result.detail and sim.sleeps == 0
     else:
         assert result.verdict == "gave-up" and sim.sleeps > 0
 
 
 def test_a_change_that_raced_the_gate_onto_a_suspended_tag_waits_for_the_hold():
-    """M changes bento-pdf while it is suspended at M and at its ancestor, so `decide` holds
+    """M changes headlamp while it is suspended at M and at its ancestor, so `decide` holds
     and the wait ends `deploy-failed` there rather than `suspended` here."""
     before = {"own": "own-a", "footprint": "a", "suspended": True}
     after = {"own": "own-b", "footprint": "b", "suspended": True}
     sim = Sim(
         polls=[at(P)],
-        holds=["none", f"{M} suspended-changed=bento-pdf"],
-        published={M: {"bento-pdf": after}, P: {"bento-pdf": before}},
+        holds=["none", f"{M} suspended-changed=headlamp"],
+        published={M: {"headlamp": after}, P: {"headlamp": before}},
     )
     result = sim.wait()
     assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
@@ -127,28 +127,28 @@ def test_a_settled_wait_on_a_widened_set_says_no_tag_moved():
 def test_a_widened_set_attributes_a_hold_by_the_prs_services_alone():
     """On a widened set: every listed name joins the tags, so it is no evidence."""
     sim = Sim(
-        polls=[at(P, "bento-pdf", "texbrain")],
+        polls=[at(P, "headlamp", "texbrain")],
         holds=[f"{P} failed=texbrain"],
         published={
             M: promote_wait.WaitReadError("sha-M holds no digests.json"),
-            P: digests(bento_pdf="a", texbrain="t"),
+            P: digests(headlamp="a", texbrain="t"),
         },
     )
-    result = sim.wait(services=("bento-pdf",))
+    result = sim.wait(services=("headlamp",))
     assert result.cause == "promote-held" and result.widened
     assert "texbrain" in result.tags
-    assert "None is this PR's (bento-pdf)" in result.detail
+    assert "None is this PR's (headlamp)" in result.detail
     assert (result.hold_sha, result.hold_owner) == (P, promote_wait.HOLD_OTHER)
 
 
 @pytest.mark.parametrize(
     ("hold", "services", "owner"),
     [
-        (f"{P} failed=texbrain,soak", ["bento-pdf"], promote_wait.HOLD_OTHER),
-        (f"{P} failed=texbrain,bento-pdf", ["bento-pdf"], promote_wait.HOLD_OWN),
-        (f"{P} failed=bento-pdf-deferred", ["bento-pdf"], promote_wait.HOLD_OWN),
-        (P, ["bento-pdf"], promote_wait.HOLD_UNATTRIBUTED),
-        (f"{P} stateful=bento-pdf", ["bento-pdf"], promote_wait.HOLD_UNATTRIBUTED),
+        (f"{P} failed=texbrain,soak", ["headlamp"], promote_wait.HOLD_OTHER),
+        (f"{P} failed=texbrain,headlamp", ["headlamp"], promote_wait.HOLD_OWN),
+        (f"{P} failed=headlamp-deferred", ["headlamp"], promote_wait.HOLD_OWN),
+        (P, ["headlamp"], promote_wait.HOLD_UNATTRIBUTED),
+        (f"{P} stateful=headlamp", ["headlamp"], promote_wait.HOLD_UNATTRIBUTED),
         (f"{P} failed=texbrain", [], promote_wait.HOLD_UNATTRIBUTED),
     ],
 )
@@ -162,27 +162,27 @@ def test_a_hold_beside_a_suspended_tag_ends_the_wait_deploy_failed():
     sim = Sim(
         polls=[at(P)],
         holds=[f"{P} failed=texbrain"],
-        published={M: {"bento-pdf": entry}, P: digests(bento_pdf="a")},
+        published={M: {"headlamp": entry}, P: digests(headlamp="a")},
     )
     result = sim.wait()
     assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
 
 
 def test_a_suspended_tag_beside_another_service_waits_on_the_other_alone():
-    """bento-pdf never applies M, so the wait settles once texbrain and homelab do."""
+    """headlamp never applies M, so the wait settles once texbrain and homelab do."""
     entry = {"own": "own-b", "footprint": "b", "suspended": True}
     sim = Sim(
         polls=[
             at(P),
-            at(M, "texbrain") + [kustomization("bento-pdf", f"master@sha1:{P}")],
+            at(M, "texbrain") + [kustomization("headlamp", f"master@sha1:{P}")],
         ],
         published={
-            M: {"bento-pdf": entry, **digests(texbrain="t2")},
-            P: digests(bento_pdf="a", texbrain="t"),
+            M: {"headlamp": entry, **digests(texbrain="t2")},
+            P: digests(headlamp="a", texbrain="t"),
         },
     )
-    result = sim.wait(services=("bento-pdf", "texbrain"))
-    assert result.verdict == "settled" and result.suspended == ("bento-pdf",)
+    result = sim.wait(services=("headlamp", "texbrain"))
+    assert result.verdict == "settled" and result.suspended == ("headlamp",)
     assert sim.sleeps == 1
 
 
@@ -240,13 +240,13 @@ def test_a_host_with_no_readable_kubeconfig_gives_up_at_the_first_poll():
     assert "no readable kubeconfig" in result.detail
 
 
-# M changes bento-pdf, so its changed set holds `soak` as C2 puts it beside any tag.
+# M changes headlamp, so its changed set holds `soak` as C2 puts it beside any tag.
 SOAK_PUBLISHED = {
-    M: digests(bento_pdf="b", soak="k"),
-    P: digests(bento_pdf="a", soak="k"),
+    M: digests(headlamp="b", soak="k"),
+    P: digests(headlamp="a", soak="k"),
 }
 for _found in SOAK_PUBLISHED.values():
-    _found["bento-pdf"]["suspended"] = False
+    _found["headlamp"]["suspended"] = False
 
 
 SOAK_FAILED = soak_at(
@@ -261,7 +261,7 @@ SOAK_CUT_SHORT = {
 
 
 def _soak_sim(**kw) -> Sim:
-    polls = [[*at(M, "bento-pdf"), SOAK_FAILED]]
+    polls = [[*at(M, "headlamp"), SOAK_FAILED]]
     return Sim(polls=polls, published=SOAK_PUBLISHED, **kw)
 
 
@@ -290,7 +290,7 @@ def test_a_flux_soak_failure_on_r_ends_as_soak_failed_before_any_hold(state):
 @pytest.mark.parametrize("cut", SOAK_CUT_SHORT.values(), ids=SOAK_CUT_SHORT)
 def test_a_soak_cut_short_by_a_controller_restart_settles_when_its_job_completes(cut):
     sim = _soak_sim(soak={M: ["failure", "failure", "success"]})
-    sim.polls = [[*at(M, "bento-pdf"), cut]]
+    sim.polls = [[*at(M, "headlamp"), cut]]
     result = sim.wait()
     assert (result.verdict, result.revision) == ("settled", M)
     assert sim.sleeps == 2
@@ -298,7 +298,7 @@ def test_a_soak_cut_short_by_a_controller_restart_settles_when_its_job_completes
 
 def test_a_soak_failure_the_cluster_cannot_confirm_keeps_waiting():
     sim = _soak_sim(soak={M: ["failure", "success"]})
-    applied = at(M, "bento-pdf")
+    applied = at(M, "headlamp")
     sim.polls = [applied, promote_wait.WaitReadError("connection refused"), applied]
     result = sim.wait()
     assert result.verdict == "settled" and sim.sleeps == 1
@@ -307,7 +307,7 @@ def test_a_soak_failure_the_cluster_cannot_confirm_keeps_waiting():
 def test_a_flux_soak_success_on_another_commit_keeps_waiting():
     """D covers M only once Flux applies D; M's success says nothing about R = D."""
     sim = _soak_sim(soak={M: ["success"]})
-    sim.polls = [at(D, "bento-pdf")]
+    sim.polls = [at(D, "headlamp")]
     assert sim.wait().verdict == "gave-up"
     assert set(sim.soak_reads) == {D}
 
@@ -319,11 +319,11 @@ def test_an_unreadable_flux_soak_is_no_verdict_and_the_next_success_settles():
 
 
 def _changed_set_sim(**kwargs: object) -> Sim:
-    """bento-pdf's footprint moved between P and M; sonarr's did not and is not Ready."""
-    polls = [[*at(M, "bento-pdf"), kustomization("sonarr", f"master@sha1:{P}", False)]]
+    """headlamp's footprint moved between P and M; sonarr's did not and is not Ready."""
+    polls = [[*at(M, "headlamp"), kustomization("sonarr", f"master@sha1:{P}", False)]]
     published = {
-        M: digests(bento_pdf="b", sonarr="s", _unclassified="u"),
-        P: digests(bento_pdf="a", sonarr="s", _unclassified="u"),
+        M: digests(headlamp="b", sonarr="s", _unclassified="u"),
+        P: digests(headlamp="a", sonarr="s", _unclassified="u"),
     }
     return replace(Sim(polls=polls, published=published), **kwargs)
 
@@ -334,10 +334,10 @@ def test_an_unchanged_tag_that_is_not_ready_does_not_block_settled():
 
 
 def _broken_dependent_sim(last_good: str) -> Sim:
-    """bento-pdf moved and applied M; sonarr, which depends on it, is not Ready at M."""
+    """headlamp moved and applied M; sonarr, which depends on it, is not Ready at M."""
     sonarr = kustomization("sonarr", f"master@sha1:{M}", False)
-    sonarr["spec"] = {**sonarr.get("spec", {}), "dependsOn": [{"name": "bento-pdf"}]}
-    return _changed_set_sim(polls=[[*at(M, "bento-pdf"), sonarr]], last_good=last_good)
+    sonarr["spec"] = {**sonarr.get("spec", {}), "dependsOn": [{"name": "headlamp"}]}
+    return _changed_set_sim(polls=[[*at(M, "headlamp"), sonarr]], last_good=last_good)
 
 
 def test_a_dependent_broken_before_the_merge_does_not_block_settled():
@@ -354,8 +354,8 @@ def test_a_dependent_blocks_settled_until_verify_has_passed_the_merge():
     ("applied", "ready"), [(M, False), (P, True)], ids=["not-ready", "before-the-merge"]
 )
 def test_a_changed_tag_not_yet_ready_at_the_merge_blocks_settled(applied, ready):
-    bento = kustomization("bento-pdf", f"master@sha1:{applied}", ready)
-    assert _changed_set_sim(polls=[[*at(M), bento]]).wait().verdict == "gave-up"
+    headlamp = kustomization("headlamp", f"master@sha1:{applied}", ready)
+    assert _changed_set_sim(polls=[[*at(M), headlamp]]).wait().verdict == "gave-up"
 
 
 def test_an_ancestor_with_no_digests_json_waits_on_every_name():
@@ -394,13 +394,13 @@ def test_only_a_master_sha1_origin_revision_names_a_commit(revision):
 
 def test_settled_returns_the_tags_the_landing_named():
     sim = Sim(polls=[at(D)])
-    result = sim.wait(services=("bento-pdf", "it-tools"))
-    assert result.tags == ("bento-pdf", "it-tools")
+    result = sim.wait(services=("headlamp", "it-tools"))
+    assert result.tags == ("headlamp", "it-tools")
 
 
 def test_the_digests_file_is_read_out_of_the_bundle_layer(tmp_path):
     world = World(tmp_path, size=1)
-    body = json.dumps(digests(bento_pdf="b")).encode()
+    body = json.dumps(digests(headlamp="b")).encode()
     # `flux push artifact` writes its paths under `./`.
     world.publish(M, files={"./flux/kustomization.yaml": b"", "./digests.json": body})
     world.transport.manifests[f"sha-{M}"] = world.transport.manifests[digest_of(M)]

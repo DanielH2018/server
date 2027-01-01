@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 from _land_wait_fakes import D, M, P, Sim, at
 from deploy_tools.promote_lib import wait as promote_wait
 
-SERVICES = ("bento-pdf", "pihole", "sonarr", "texbrain")
+SERVICES = ("headlamp", "pihole", "sonarr", "texbrain")
 SUBSETS = st.sets(st.sampled_from(SERVICES))
 
 

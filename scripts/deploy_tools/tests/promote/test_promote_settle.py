@@ -147,7 +147,7 @@ def _settle(tmp_path, jobs, **env: str):
         "RESET_DIGEST": RESET,
         "HOLD_FORM": "reset",
         "VERDICT": "failed",
-        "FAILED_NAMES": "bento-pdf",
+        "FAILED_NAMES": "headlamp",
     }
     return _run(tmp_path, script, **{**defaults, **env})
 
@@ -161,7 +161,7 @@ def _hold(value: str) -> str:
     return f"gh variable set DEPLOY_HOLD --body {value} -R DanielH2018/server"
 
 
-HOLD = _hold(f"{T} failed=bento-pdf")
+HOLD = _hold(f"{T} failed=headlamp")
 
 
 # settle: a good verdict
@@ -210,7 +210,7 @@ def test_a_reset_that_fails_after_the_hold_exits_non_zero_with_the_hold_in_place
     [
         ("", ""),
         ("failed", ""),
-        ("failed", "bento-pdf; rm -rf /"),
+        ("failed", "headlamp; rm -rf /"),
         ("failed", "sonarr;reboot"),
     ],
     ids=["no-verdict", "no-names", "malformed-names", "malformed-with-no-space"],
@@ -242,7 +242,7 @@ def test_a_forward_only_failure_holds_as_t_alone_and_leaves_prod(
 
 @pytest.mark.parametrize(
     ("form", "value"),
-    [("no-reset", T), ("stateful", f"{T} stateful=bento-pdf")],
+    [("no-reset", T), ("stateful", f"{T} stateful=headlamp")],
     ids=["no-reset", "stateful"],
 )
 def test_a_failed_hold_write_tags_nothing_and_exits_non_zero(

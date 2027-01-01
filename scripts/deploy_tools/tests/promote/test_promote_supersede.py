@@ -30,13 +30,13 @@ def files(**footprints: str) -> dict[str, bytes]:
 
 @pytest.fixture
 def world(tmp_path):
-    """c0 is `last-good` and P is `prod` with bento-pdf changed; T at the tip changes sonarr."""
+    """c0 is `last-good` and P is `prod` with headlamp changed; T at the tip changes sonarr."""
     world = World(tmp_path)
     c0, p, _, tip = world.commits
-    world.store(digest_of(c0), files(bento_pdf="a", sonarr="s"))
+    world.store(digest_of(c0), files(headlamp="a", sonarr="s"))
     world.set_last_good(c0)
-    world.set_prod(p, files=files(bento_pdf="b", sonarr="s"))
-    world.publish(tip, files=files(bento_pdf="b", sonarr="t"))
+    world.set_prod(p, files=files(headlamp="b", sonarr="s"))
+    world.publish(tip, files=files(headlamp="b", sonarr="t"))
     return world
 
 
@@ -76,26 +76,26 @@ def test_a_disjoint_t_supersedes_p_at_once_and_verifies_against_last_good_is_cle
         p,
     )
     assert clock.now == 0
-    assert decision.bundles["prod"] == files(bento_pdf="a", sonarr="s"), (
-        "T's changed set is taken against last-good's bundle, so it holds P's bento-pdf"
+    assert decision.bundles["prod"] == files(headlamp="a", sonarr="s"), (
+        "T's changed set is taken against last-good's bundle, so it holds P's headlamp"
     )
     assert decision.reset_digest == digest_of(c0)
 
 
 def test_a_p_already_failing_settles_first_is_flagged(world, capsys):
     _, p, *_ = world.commits
-    world.transport.statuses[p] = {"flux/bento-pdf": "failure"}
+    world.transport.statuses[p] = {"flux/headlamp": "failure"}
     decision, clock = _decide(world)
     assert _waited(decision, clock, world)
-    assert "P already reads failure for bento-pdf" in capsys.readouterr().err
+    assert "P already reads failure for headlamp" in capsys.readouterr().err
 
 
 def test_a_t_that_changes_what_p_is_verifying_waits_is_flagged(world, capsys):
     tip = world.commits[-1]
-    world.publish(tip, files=files(bento_pdf="c", sonarr="t"))
+    world.publish(tip, files=files(headlamp="c", sonarr="t"))
     decision, clock = _decide(world)
     assert _waited(decision, clock, world)
-    assert "T changes bento-pdf, which P is still verifying" in capsys.readouterr().err
+    assert "T changes headlamp, which P is still verifying" in capsys.readouterr().err
 
 
 def test_a_p_that_itself_superseded_a_run_is_not_superseded_is_flagged(world):
@@ -110,10 +110,10 @@ def test_a_t_in_a_name_with_its_own_window_waits_is_flagged(world, capsys, name)
     _, p, _, tip = world.commits
     key = name.replace("-", "_")
     world.store(
-        digest_of(world.commits[0]), files(bento_pdf="a", sonarr="s", **{key: "x"})
+        digest_of(world.commits[0]), files(headlamp="a", sonarr="s", **{key: "x"})
     )
-    world.set_prod(p, files=files(bento_pdf="b", sonarr="s", **{key: "x"}))
-    world.publish(tip, files=files(bento_pdf="b", sonarr="s", **{key: "y"}))
+    world.set_prod(p, files=files(headlamp="b", sonarr="s", **{key: "x"}))
+    world.publish(tip, files=files(headlamp="b", sonarr="s", **{key: "y"}))
     decision, clock = _decide(world)
     assert _waited(decision, clock, world)
     assert f"T's own change holds {name}" in capsys.readouterr().err
@@ -121,7 +121,7 @@ def test_a_t_in_a_name_with_its_own_window_waits_is_flagged(world, capsys, name)
 
 def test_a_widened_p_waits_is_flagged(world, capsys):
     _, p, *_ = world.commits
-    widened = files(bento_pdf="b", sonarr="s")
+    widened = files(headlamp="b", sonarr="s")
     widened.pop("digests.json")
     world.set_prod(p, files=widened)
     decision, clock = _decide(world)
@@ -143,7 +143,7 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
         540,
         {"flux_snapshot.py": "s"},
     )
-    target = files(bento_pdf="b", sonarr="t")
+    target = files(headlamp="b", sonarr="t")
     target.update(
         {f"cluster/sonarr-snapshot/{n}": t.encode() for n, t in snapshot.items()}
     )
@@ -157,13 +157,13 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
 @pytest.mark.parametrize("alone", ["P", "T"])
 def test_a_serial_commit_shares_no_verification_is_flagged(world, capsys, alone):
     tip = world.commits[-1]
-    paths = {"P": "k8s/roles/bento-pdf/a.yml", "T": "k8s/roles/sonarr/a.yml"}
+    paths = {"P": "k8s/roles/headlamp/a.yml", "T": "k8s/roles/sonarr/a.yml"}
     paths[alone] = "k8s/services.yml"
     del world.transport.tags[f"sha-{tip}"]
     p = world.commit_files("P", {paths["P"]: "p"})
     t = world.commit_files("T", {paths["T"]: "t"})
-    world.set_prod(p, files=files(bento_pdf="b", sonarr="s"))
-    world.publish(t, files=files(bento_pdf="b", sonarr="t"))
+    world.set_prod(p, files=files(headlamp="b", sonarr="s"))
+    world.publish(t, files=files(headlamp="b", sonarr="t"))
     decision, clock = _decide(world, p=p)
     assert (decision.target, decision.supersedes, clock.now) == (t, "", 90)
     serial = {"P": p, "T": t}[alone]

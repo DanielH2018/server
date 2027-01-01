@@ -3,7 +3,7 @@
 #
 # Usage: docs-refresh.sh [-h|--help]
 # Takes no arguments. homelab-docs-refresh.timer starts the service that runs it as the deploy
-# user on daniel-box at 06:17 and 18:17, with the PATH and KUBECONFIG the unit sets. Output goes
+# user on daniel-box at 06:17 and 18:17, with the KUBECONFIG the unit sets. Output goes
 # to the journal under the tag docs-refresh. Running it by hand publishes a PR when a save is due.
 # It works in its own worktree of the checkout under the deploy user's home and writes the site
 # to docs_host_site_dir. It writes its verdict to docs-refresh.prom, which CheckFailed and
@@ -12,10 +12,10 @@
 # IT NEVER TOUCHES THE PRIMARY CHECKOUT. Every step runs in $TREE, a locked, detached worktree
 # that prepare_tree checks out at the primary checkout's HEAD and cleans of every untracked and
 # ignored file, so the generators and the commit hooks read exactly the tracked tree CI reads. The
-# primary checkout keeps ignored debris that CI never sees: a deleted role's __pycache__ keeps
-# its directory alive, and a renamed tree's leftovers stay at the root. Every walker that lists
-# a directory then reads a role or a root entry that is not in git, and fails on this host
-# alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
+# primary checkout keeps ignored debris that CI never sees: a deleted role's ignored files other
+# than .pyc keep its directory alive, and a renamed tree's leftovers stay at the root. Every walker
+# that lists a directory then reads a role or a root entry that is not in git, and fails on this
+# host alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
 # a failed commit: nothing this script leaves behind parks homelab-checkout-sync, and the next
 # run's prepare_tree discards it.
 #

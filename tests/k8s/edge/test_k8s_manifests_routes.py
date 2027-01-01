@@ -64,7 +64,6 @@ def test_k8s_authelia_database_is_on_its_own_volume():
 @pytest.mark.parametrize(
     "name",
     [
-        "bento-pdf",
         "longhorn-ui",
         "peanut",
         "pihole",

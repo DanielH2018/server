@@ -41,8 +41,8 @@ def reads(states: dict[str, str], prod: list, clock: Clock | None = None):
 
 
 EXPECTED = vp.expected_set(CHANGED, PROD)
-GOOD = ok("homelab", "bento-pdf", "bento-pdf-deferred")
-FAILING = {**ok("homelab", "bento-pdf-deferred"), "flux/bento-pdf": "failure"}
+GOOD = ok("homelab", "headlamp", "headlamp-deferred")
+FAILING = {**ok("homelab", "headlamp-deferred"), "flux/headlamp": "failure"}
 
 
 def test_prod_moved_past_t_reads_superseded_before_the_statuses_is_flagged():
@@ -116,6 +116,6 @@ def test_a_status_github_stamps_just_before_the_move_time_counts(tmp_path):
 def test_a_soak_failure_on_r_after_homelab_moved_past_r_keeps_waiting_is_flagged():
     """The soak still reads R's failure once `homelab` is at D, so only the move excuses it."""
     sim = _soak_sim(soak={M: ["failure"], D: ["success"]})
-    sim.polls = [at(M, "bento-pdf"), [*at(D, "bento-pdf"), SOAK_FAILED]]
+    sim.polls = [at(M, "headlamp"), [*at(D, "headlamp"), SOAK_FAILED]]
     result = sim.wait()
     assert result.verdict == "settled" and result.revision == D

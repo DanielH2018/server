@@ -17,7 +17,10 @@ records the decision. The run:
      `WALK_BUDGET_S` stops grading, so a slow GitHub cannot run into the unit's timeout;
   5. merges the chosen commit with `git merge --ff-only`. With no green commit it merges nothing,
      and the next run tries again;
-  6. syncs the checkout's venv with `uv sync --frozen --compile-bytecode` on every run that
+  6. after a merge, removes each folder the merge left with no tracked file when every file still
+     in it is a `.pyc`, so a deleted package does not survive as its bytecode. A removal that
+     fails is logged and leaves the verdict alone;
+  7. syncs the checkout's venv with `uv sync --frozen --compile-bytecode` on every run that
      refused nothing, up to date or not. `pyproject.toml` sets no `compile-bytecode` (its DECIDED
      marker says why), so this sync is what writes the venv's bytecode as `sys_user` before a
      root importer can, including for a package an interactive `uv run` installed since the
@@ -38,6 +41,7 @@ Run: uv run --no-project --python <host_python_version> checkout_sync.py
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -98,6 +102,11 @@ def _no_gh(*_args, **_kwargs) -> _NoGh:
     return _NoGh()
 
 
+def _raise(error: OSError) -> None:
+    """A `Path.walk` error handler, whose default reads an unreadable folder as empty."""
+    raise error
+
+
 @dataclass
 class CheckoutSync:
     """One run over `checkout`. Every path and transport is a field, so a test can point it elsewhere."""
@@ -110,6 +119,7 @@ class CheckoutSync:
     opener: Callable[..., Any] | None = None
     now: Callable[[], float] = time.time
     uv: str = "uv"
+    rmtree: Callable[[Path], None] = shutil.rmtree
     requests: int = 0
     started: float = 0.0
 
@@ -199,11 +209,54 @@ class CheckoutSync:
                 log(
                     f"fast-forwarded {head[:12]} to {sha[:12]}, {distance} behind the tip {tip[:12]}"
                 )
+                self.remove_emptied_folders(head, sha)
                 return
             log(f"ci: {sha[:12]} is {verdict}, {distance} behind the tip")
         log(
             f"no green commit in the {len(candidates)} graded below {tip[:12]}; staying at {head[:12]}"
         )
+
+    def remove_emptied_folders(self, old: str, new: str) -> None:
+        """Remove the folders `old..new` left untracked and holding no file but `.pyc`.
+
+        Only a folder that lost a file in that range, or a parent of one, is looked at. A folder
+        with any other file or a symlink stays. A failure is logged and never raised.
+        """
+        try:
+            deleted = self.git(
+                "diff", "--no-renames", "--diff-filter=D", "--name-only", "-z", old, new
+            )
+            tracked = self.git("ls-tree", "-r", "-d", "--name-only", "-z", new)
+        except RuntimeError as exc:
+            log(f"no folder removed: {exc}", err=True)
+            return
+        emptied = {p for name in deleted.split("\0") for p in Path(name).parents}
+        emptied -= {Path("."), *map(Path, tracked.split("\0"))}
+        root = self.checkout.resolve()
+        tried: set[Path] = set()
+        removed: list[str] = []
+        # Sorted, a parent comes before its children.
+        for folder in sorted(emptied):
+            path = self.checkout / folder
+            if tried.intersection(folder.parents):
+                continue
+            try:
+                # A symlink on the way to `folder` would aim the removal somewhere else.
+                if not path.is_dir() or path.resolve() != root / folder:
+                    continue
+                if any(
+                    not name.endswith(".pyc") or (where / name).is_symlink()
+                    for where, _, names in path.walk(on_error=_raise)
+                    for name in names
+                ):
+                    continue
+                self.rmtree(path)
+                removed.append(f"{folder}/")
+            except OSError as exc:
+                log(f"could not remove {folder}/: {exc}", err=True)
+            tried.add(folder)
+        if removed:
+            log(f"removed folders the fast-forward emptied: {', '.join(removed)}")
 
     def sync_venv(self) -> None:
         """Sync the checkout's venv to `uv.lock` exactly; log a failure and never raise."""

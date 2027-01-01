@@ -61,7 +61,6 @@ regex	k8s/roles/airflow/templates/Dockerfile.j2	dbt-postgres	pypi	-	-
 regex	k8s/roles/artifacts/defaults/main.yml	ghcr.io/danielh2018/artifact-server	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	authelia/authelia	docker	digest	-
 regex	k8s/roles/authelia/defaults/main.yml	redis	docker	digest	-
-regex	k8s/roles/bento-pdf/defaults/main.yml	ghcr.io/alam00000/bentopdf-simple	docker	digest	-
 regex	k8s/roles/blackbox-exporter/defaults/main.yml	prom/blackbox-exporter	docker	digest	-
 regex	k8s/roles/cloudflare-ddns/defaults/main.yml	favonia/cloudflare-ddns	docker	digest	-
 regex	k8s/roles/code-server/defaults/main.yml	@anthropic-ai/claude-code	npm	-	-

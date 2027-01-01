@@ -1,8 +1,8 @@
 """Bundle fixtures for the publish gates and `decide`'s object-loss check.
 
-`ROUTE` copies bento-pdf's two IngressRoutes as `homelab_render.py cluster --role bento-pdf`
+`ROUTE` copies headlamp's two IngressRoutes as `homelab_render.py cluster --role headlamp`
 renders them from `scripts/renderer/builders/edge.py:default_ingressroutes`, with the domain made a
-parameter. The first, `bento-pdf` with its `.local.` host, is the named member of the host
+parameter. The first, `headlamp` with its `.local.` host, is the named member of the host
 gate and of the object-loss check.
 """
 
@@ -14,22 +14,22 @@ ROUTE = """\
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
-  name: bento-pdf
+  name: headlamp
   namespace: homelab
   labels:
-    homelab/role: bento-pdf
+    homelab/role: headlamp
 spec:
   entryPoints:
   - https
   routes:
   - kind: Rule
-    match: Host(`bento-pdf.local.{domain}`)
+    match: Host(`headlamp.local.{domain}`)
     middlewares:
     - name: rate-limit
     - name: authelia
     services:
-    - name: bento-pdf
-      port: 8080
+    - name: headlamp
+      port: 4466
   tls:
     certResolver: cloudflare
     options:
@@ -43,22 +43,22 @@ spec:
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
-  name: bento-pdf-public
+  name: headlamp-public
   namespace: homelab
   labels:
-    homelab/role: bento-pdf
+    homelab/role: headlamp
 spec:
   entryPoints:
   - https
   routes:
   - kind: Rule
-    match: Host(`bento-pdf.{domain}`)
+    match: Host(`headlamp.{domain}`)
     middlewares:
-    - name: rate-limit-proxied
+    - name: rate-limit
     - name: authelia
     services:
-    - name: bento-pdf
-      port: 8080
+    - name: headlamp
+      port: 4466
   tls:
     certResolver: cloudflare
     options:
@@ -70,11 +70,11 @@ spec:
       - '*.local.{domain}'
 """
 
-LOCAL_ROUTE = "IngressRoute/homelab/bento-pdf"
+LOCAL_ROUTE = "IngressRoute/homelab/headlamp"
 
 
 def route(domain: str) -> str:
-    """bento-pdf's rendered routes for `domain`."""
+    """headlamp's rendered routes for `domain`."""
     return ROUTE.replace("{domain}", domain)
 
 

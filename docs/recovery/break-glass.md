@@ -19,6 +19,7 @@ them. None has been run from end to end. *Documented vs drilled* says what is no
 1. [The author is away and something is red](#scenario-the-author-is-unavailable-and-something-is-red): never
 1. [Every host is gone](#scenario-total-loss-from-the-kit-alone): never
 1. [daniel-box is dead](#scenario-daniel-box-is-dead-daniel-server-survives): never
+1. [daniel-box is dead and no machine can replace it](running-without-daniel-box.md): never
 1. [daniel-server is dead](#scenario-daniel-server-is-dead-daniel-box-survives): never
 1. [One node is down and the other runs short of memory](#scenario-one-node-is-down-and-the-survivor-runs-short-of-memory): never
 1. [Power is back after both nodes went down](#scenario-power-returns-after-both-nodes-went-down): partly
@@ -586,6 +587,9 @@ from the kit (item 8), and the dotfiles and the clones from GitHub. Session tran
    [Before you clear `DEPLOY_HOLD`](#before-you-clear-deploy_hold-or-resume-a-suspended-tag).
 
 ### Scenario: daniel-box is dead, daniel-server survives
+
+**These steps need a replacement machine.** When none is at hand,
+[daniel-server takes over](running-without-daniel-box.md) as the leader.
 
 **daniel-server's disk holds a copy of the volumes, and that copy is usually newer than any
 backup.** Longhorn keeps one replica of each volume on each node, some volumes have no backup at
@@ -1244,7 +1248,7 @@ On 2026-12-15 daniel-server stopped first, and its pods moved to daniel-box. dan
 their images at 15:39:40-44 UTC, and the last line of its journal for that boot is at
 15:39:37. After boot, four of those pods failed:
 
-- bento-pdf: `no "events" section`
+- an nginx app: `no "events" section`
 - karakeep-chrome: `exec format error`
 - homepage and airflow-dag-processor: exit 0, with no output
 
@@ -1752,6 +1756,9 @@ last proof and what is not proven.
   rejoining under its own name, Longhorn finding the replicas on its disk, and the salvage of a volume
   whose other replica is gone. The operator closed
   [#12780](https://github.com/DanielH2018/server/issues/12780) as not planned on 2026-12-22.
+- **daniel-server taking over as the leader: never.** On 2027-01-01 the pull request it needs rendered in a
+  throwaway copy of the repo. [The page](running-without-daniel-box.md#what-is-tested-and-what-is-not) lists
+  what is not tested.
 - **A dead daniel-server's stuck pods, freed by force-delete: no record** that the hand step was used
   here.
 - **Longhorn volume restore: yes, two volumes a day.** On 2026-12-27 every volume on a backup tier had

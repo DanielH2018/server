@@ -1281,57 +1281,54 @@ memory than of daniel-server's. Kubernetes places a pod once and never moves a r
 the pods that left daniel-server in an outage or a drain stay on daniel-box. daniel-box then
 runs short of memory, and it holds the control plane.
 
-The remedy is to restart the pods that prefer daniel-server, largest first. The preference is the
-`affinity` that `scripts/renderer/builders/workload.py:node_affinity_preference` writes, and the
-scheduler follows it when it places the replacement. No pod tied to a node carries it, and none
-of the edge, DNS or storage pods do.
+The remedy is to restart the pods that prefer daniel-server. The preference is the `affinity` that
+`scripts/renderer/builders/workload.py:node_affinity_preference` writes, and the scheduler follows
+it when it places the replacement. No pod tied to a node carries it, and none of the edge, DNS or
+storage pods do.
 
-1. Read both shares:
+**Run this on daniel-box, in your own terminal (operator-only).** It restarts each of those apps in
+turn, the one that reserves the most memory first. It waits for each app to come up before it
+restarts the next, and it stops at the first one that does not:
 
-    ```bash
-    uv run python scripts/diagnostics/probe.py metric 'homelab:node_memory_requests:ratio'
-    ```
+```bash
+kubectl get pods -A --field-selector spec.nodeName=daniel-box,status.phase=Running -o json | jq -r '
+  def mib: if endswith("Gi") then rtrimstr("Gi") | tonumber * 1024
+           elif endswith("Mi") then rtrimstr("Mi") | tonumber else 0 end;
+  [.items[]
+    | select([.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[]?
+        .preference.matchExpressions[]?.values[]?] | index("daniel-server"))
+    | select(.metadata.ownerReferences[0].kind == "ReplicaSet")
+    | {ns: .metadata.namespace,
+       deploy: (.metadata.ownerReferences[0].name | sub("-[^-]+$"; "")),
+       mib: ([.spec.containers[].resources.requests.memory // "0" | mib] | add)}]
+  | sort_by(-.mib)[] | "\(.ns) \(.deploy)"' |
+while read -r ns app; do
+  while gh run list -R DanielH2018/server --workflow promote.yml -L 20 --json status \
+      -q '.[].status' </dev/null | grep -qv completed; do
+    echo "a deploy is running, so $app waits"; sleep 30
+  done
+  sudo k3s kubectl -n "$ns" rollout restart "deploy/$app" --field-manager=homelab-operator </dev/null &&
+    sudo k3s kubectl -n "$ns" rollout status "deploy/$app" --timeout=10m </dev/null || break
+done
+```
 
-1. List the Deployments to restart, with the memory that each one reserves:
+- **Each app is down for a short time**, and one with a volume stays down until Longhorn attaches the
+  volume on daniel-server.
+- **You can stop it with Ctrl+C and run it again later.** It lists only what is still on daniel-box.
+- **If it stops by itself**, the last app it names did not come up. Work that app by
+  [An app does not start or keeps restarting](#an-app-does-not-start-or-keeps-restarting), then run
+  the command again.
+- **If it restarts nothing**, the imbalance has another cause. `kubectl describe node daniel-box`
+  shows which pods reserve the most.
+- **It waits while a deploy runs**, because a restart can fail that deploy's health check.
+- **Keep the field manager.** Flux removes the restart annotation that kubectl's default manager
+  writes, and that restarts the pod a second time.
 
-    ```bash
-    kubectl get pods -A --field-selector spec.nodeName=daniel-box,status.phase=Running -o json | jq -r '
-      def mib: if endswith("Gi") then rtrimstr("Gi") | tonumber * 1024
-               elif endswith("Mi") then rtrimstr("Mi") | tonumber else 0 end;
-      [.items[]
-        | select([.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution[]?
-            .preference.matchExpressions[]?.values[]?] | index("daniel-server"))
-        | select(.metadata.ownerReferences[0].kind == "ReplicaSet")
-        | {ns: .metadata.namespace,
-           deploy: (.metadata.ownerReferences[0].name | sub("-[^-]+$"; "")),
-           mib: ([.spec.containers[].resources.requests.memory // "0" | mib] | add)}]
-      | sort_by(-.mib)[] | "\(.mib) MiB\t\(.ns)\t\(.deploy)"'
-    ```
+To check the result, read both shares. The usual gap is up to 0.35:
 
-    If the list is empty, the imbalance has another cause. `kubectl describe node daniel-box`
-    shows which pods reserve the most.
-
-1. Check that no promotion runs, because a restart can fail its health check. This command prints
-   nothing when none is queued or in progress:
-
-    ```bash
-    gh run list -R DanielH2018/server --workflow promote.yml -L 20 --json status,url \
-      -q '.[] | select(.status != "completed")'
-    ```
-
-1. Restart the first Deployment on the list, and wait for it (**operator-only**):
-
-    ```bash
-    sudo k3s kubectl -n <namespace> rollout restart deploy/<name> --field-manager=homelab-operator
-    sudo k3s kubectl -n <namespace> rollout status deploy/<name> --timeout=10m
-    ```
-
-    An app with a volume is down until Longhorn attaches the volume on daniel-server. Keep the
-    field manager. Flux removes the restart annotation that kubectl's default manager writes,
-    and that restarts the pod a second time.
-
-1. Repeat the last two steps down the list, until the gap between the two shares is under 0.35 or
-   the list is empty.
+```bash
+uv run python scripts/diagnostics/probe.py metric 'homelab:node_memory_requests:ratio'
+```
 
 The weekly reboot takes both nodes down together and leaves the pods spread evenly. An alert that
 follows it has another cause.
@@ -1363,7 +1360,13 @@ kubectl -n <namespace> logs <pod> --all-containers --previous --tail=50
 | `FailedAttachVolume`, `Multi-Attach error` | Its volume is still attached to the other node. This can take several minutes. |
 | `FailedScheduling` | No node has room. See `K8sPodUnschedulable` below. |
 
-To restart an app, use the restart command in *K8sNodesUnbalanced* above, with its field manager.
+To restart one app (**operator-only**), keep the field manager, for the reason in
+*K8sNodesUnbalanced* above:
+
+```bash
+sudo k3s kubectl -n <namespace> rollout restart deploy/<app> --field-manager=homelab-operator
+```
+
 If the alert began just after a deploy, `promote` holds or puts back a version that does not come
 up, so read `uv run python scripts/diagnostics/probe.py landing` before you restart anything.
 

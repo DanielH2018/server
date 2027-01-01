@@ -19,7 +19,7 @@ PINS = "k8s/roles/system-upgrade/defaults/main.yml"
 FLAGGED = "flux_forward_only: true\n"
 LONGHORN = "k8s/roles/longhorn/defaults/main.yml"
 METALLB = "k8s/roles/metallb/defaults/main.yml"
-BENTO = "k8s/roles/bento-pdf/defaults/main.yml"
+HEADLAMP = "k8s/roles/headlamp/defaults/main.yml"
 GATES = forward_only.GATE_STATUS_CONTEXT
 
 
@@ -44,7 +44,7 @@ def _base(world) -> str:
 def world(tmp_path):
     w = World(tmp_path, size=1)
     w.commit_files(
-        "base", {PINS: _pins(), LONGHORN: FLAGGED, METALLB: FLAGGED, BENTO: "x: 1\n"}
+        "base", {PINS: _pins(), LONGHORN: FLAGGED, METALLB: FLAGGED, HEADLAMP: "x: 1\n"}
     )
     return w
 
@@ -80,21 +80,21 @@ def _no_reset(world) -> tuple[str, ...]:
 def test_a_revision_that_changes_longhorn_is_named_for_a_hold_without_reset(
     world, monkeypatch, capsys
 ):
-    _settled_at(world, _base(world), _bundle(longhorn="a", bento_pdf="b"))
+    _settled_at(world, _base(world), _bundle(longhorn="a", headlamp="b"))
     t = world.commit("t")
-    world.publish(t, files=_bundle(longhorn="a2", bento_pdf="b"))
+    world.publish(t, files=_bundle(longhorn="a2", headlamp="b"))
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "promote", result.stderr
     assert _no_reset(world) == ("longhorn",)
     assert result.outputs["hold_form"] == "no-reset"
 
 
-def test_a_revision_that_changes_only_bento_pdf_names_nothing_and_resets(
+def test_a_revision_that_changes_only_headlamp_names_nothing_and_resets(
     world, monkeypatch, capsys
 ):
-    _settled_at(world, _base(world), _bundle(longhorn="a", metallb="m", bento_pdf="b"))
+    _settled_at(world, _base(world), _bundle(longhorn="a", metallb="m", headlamp="b"))
     t = world.commit("t")
-    world.publish(t, files=_bundle(longhorn="a", metallb="m", bento_pdf="b2"))
+    world.publish(t, files=_bundle(longhorn="a", metallb="m", headlamp="b2"))
     result = _decide(world, monkeypatch, capsys)
     assert result.outputs["verdict"] == "promote", result.stderr
     assert _no_reset(world) == ()

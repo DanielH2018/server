@@ -363,7 +363,6 @@ def main(tools: AgentTools = TOOLS, config_path: str = CONFIG) -> int:
             unlanded_sessions(read_file(os.path.join(state_dir, RUNS_FILE)))
         ),
     )
-    atomic_write(os.path.join(state_dir, "last_run"), str(now))
     # A session that failed is a unit failure, so OnFailure pages as well as the digest.
     return 0 if outcome.ok else 1
 

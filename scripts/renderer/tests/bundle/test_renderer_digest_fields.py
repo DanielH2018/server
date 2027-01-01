@@ -21,9 +21,7 @@ from renderer.renderer_lib.bundle import (
 TIMEOUT = "600s"
 DIRECTORIES = {
     "sonarr": {"deployment.yaml": "kind: Deployment\nmetadata:\n  name: sonarr\n"},
-    "bento-pdf": {
-        "deployment.yaml": "kind: Deployment\nmetadata:\n  name: bento-pdf\n"
-    },
+    "headlamp": {"deployment.yaml": "kind: Deployment\nmetadata:\n  name: headlamp\n"},
 }
 
 
@@ -42,17 +40,17 @@ def _digests(roles, claims: dict[str, list[str]] | None = None) -> dict:
 def test_each_tags_object_carries_its_claims_and_suspended(tmp_path):
     result = _digests(tmp_path, {"sonarr": ["sonarr-config"]})
     assert result["sonarr"]["claims"] == ["sonarr-config"]
-    assert result["bento-pdf"]["claims"] == []
+    assert result["headlamp"]["claims"] == []
     assert result["sonarr"]["suspended"] is False
-    assert result["bento-pdf"]["suspended"] is False
+    assert result["headlamp"]["suspended"] is False
 
 
 def test_a_tag_whose_kustomization_sets_suspend_reads_as_suspended():
     files = {"flux/sonarr.yaml": yaml.safe_dump({"spec": {"suspend": True}}).encode()}
-    files["flux/bento-pdf.yaml"] = yaml.safe_dump({"spec": {"prune": True}}).encode()
-    result = digests(files, ["sonarr", "bento-pdf"])
+    files["flux/headlamp.yaml"] = yaml.safe_dump({"spec": {"prune": True}}).encode()
+    result = digests(files, ["sonarr", "headlamp"])
     assert result["sonarr"]["suspended"] is True
-    assert result["bento-pdf"]["suspended"] is False
+    assert result["headlamp"]["suspended"] is False
 
 
 def test_a_claims_value_that_is_not_a_literal_list_is_flagged(tmp_path):

@@ -19,7 +19,7 @@ LSF = [
     "backupstore/volumes/aa/bb/pvc-authelia/backups/backup_x.cfg;340",
     "backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2b/deadbeef.blk;2097152",
     "backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2c/cafebabe.blk;1048576",
-    "backupstore/volumes/cc/dd/pvc-bento/blocks/0f/0e/f00d.blk;524288",
+    "backupstore/volumes/cc/dd/pvc-headlamp/blocks/0f/0e/f00d.blk;524288",
 ]
 
 
@@ -89,7 +89,7 @@ def test_parse_longhorn_listing_separates_data_from_metadata():
     assert vols["pvc-authelia"]["blocks"] == 2
     assert vols["pvc-authelia"]["block_bytes"] == 2097152 + 1048576
     assert vols["pvc-authelia"]["cfgs"] == 2
-    assert vols["pvc-bento"]["blocks"] == 1
+    assert vols["pvc-headlamp"]["blocks"] == 1
 
 
 def _volume_targets(returncode, stdout, stderr=""):

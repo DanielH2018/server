@@ -95,7 +95,7 @@ def image_pin(ref: str) -> str:
 
 
 def var_prefix(name: str) -> str:
-    """The role's variable prefix: `bento-pdf` owns `bento_pdf_k8s_*`."""
+    """The role's variable prefix: `code-server` owns `code_server_k8s_*`."""
     return name.replace("-", "_")
 
 

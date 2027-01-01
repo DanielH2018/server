@@ -61,17 +61,17 @@ DEPLOY_HOLD = "DEPLOY_HOLD (promote workflow, Flux-owned tags)"
 
 
 def test_a_set_hold_prints_its_line():
-    snap = _snap(f"{'e' * 40} failed=bento-pdf")
+    snap = _snap(f"{'e' * 40} failed=headlamp")
     line = _lines(snap)[DEPLOY_HOLD]
-    assert line.endswith("failed=bento-pdf")
+    assert line.endswith("failed=headlamp")
     assert line in landing.format_text({**snap, "claims": None})
 
 
 @pytest.mark.parametrize(
     "deploy_hold, cause",
     [
-        (f"{'e' * 40} suspended-changed=bento-pdf", "cause: suspended-changed"),
-        (f"{'e' * 40} failed=bento-pdf", ""),
+        (f"{'e' * 40} suspended-changed=headlamp", "cause: suspended-changed"),
+        (f"{'e' * 40} failed=headlamp", ""),
         (f"{'e' * 40} stateful=sonarr", "cause: stateful, sonarr failed"),
         (f"{'e' * 40} stateful=unverified", "cause: stateful, verify left no verdict"),
     ],
