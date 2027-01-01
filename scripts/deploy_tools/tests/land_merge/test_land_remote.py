@@ -9,6 +9,7 @@ Run: uv run pytest scripts/deploy_tools/tests/land_merge/test_land_remote.py
 import os
 import re
 import signal
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -244,6 +245,29 @@ sleep 60 & wait
     assert VerdictFile.parse(verdict.read_text()).line == (
         "STOPPED: rc=143 stopped by SIGTERM"
     )
+
+
+def test_a_stop_while_a_copy_starts_ends_the_copy_and_the_landing(there, monkeypatch):
+    there.landing(
+        """trap 'echo 143 > "$(dirname "$0")/land999.rc"; exit 143' TERM
+echo '== 1/5'
+sleep 60 & wait
+"""
+    )
+    log = there.checkout / "land999.log"
+    start, copies = remote.LandingHost.open, []
+
+    def stopped_open(host, command):
+        copies.append(start(host, command))
+        while not log.read_text():
+            time.sleep(0.01)
+        signal.raise_signal(signal.SIGTERM)
+        return copies[-1]
+
+    monkeypatch.setattr(remote.LandingHost, "open", stopped_open)
+    assert there.land() == 143
+    # The second copy gets a stop too, while it prints the stopped landing's last lines.
+    assert [copy.returncode is None for copy in copies] == [False, False]
 
 
 def test_a_stop_that_cannot_reach_the_landing_says_it_may_still_run(there, capsys):
