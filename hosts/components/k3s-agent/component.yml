@@ -58,12 +58,8 @@ ufw:
     - {id: k3s-join-vxlan, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 8472 proto udp", keep: true}
     - {id: k3s-join-kubelet, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 10250 proto tcp", keep: true}
     - {id: k3s-join-node-exporter, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 9100 proto tcp", keep: true}
-    - {id: k3s-join-memberlist-tcp, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 7946 proto tcp", keep: true}
-    - {id: k3s-join-memberlist-udp, spec: "allow from {{ hosts['daniel-box'].server_ip }} to any port 7946 proto udp", keep: true}
     # The same ports from the server's WiFi address, the source of its masqueraded pod traffic while
     # its cable is out. No `keep`: emptying the address closes them, and no node leaves the cluster.
     - {id: k3s-join-wifi-vxlan, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-kubelet, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 10250 proto tcp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-node-exporter, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 9100 proto tcp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}
-    - {id: k3s-join-wifi-memberlist-tcp, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 7946 proto tcp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}
-    - {id: k3s-join-wifi-memberlist-udp, spec: "allow from {{ hosts['daniel-box'].k3s_node_wifi_standby_address }} to any port 7946 proto udp", when: "hosts['daniel-box'].k3s_node_wifi_standby_address | default('') | length > 0"}

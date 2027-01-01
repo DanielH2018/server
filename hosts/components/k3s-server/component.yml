@@ -217,15 +217,12 @@ legacy:
 # Join rules from each agent. `keep`: no revert or floor deletes one, as the node leaves the cluster
 # without them.
 # The live rules carry no comment, so the arm adopts each by appending it again.
-# 7946 is MetalLB's memberlist gossip.
 ufw:
   rules:
     - {id: k3s-join-apiserver, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 6443 proto tcp", keep: true}
     - {id: k3s-join-vxlan, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 8472 proto udp", keep: true}
     - {id: k3s-join-kubelet, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 10250 proto tcp", keep: true}
-    - {id: k3s-join-memberlist-tcp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto tcp", keep: true}
-    - {id: k3s-join-memberlist-udp, spec: "allow from {{ k3s_agent_node_ips[0] }} to any port 7946 proto udp", keep: true}
-    # daniel-pi5 runs no Prometheus and no MetalLB speaker, because its taint keeps both off.
+    # daniel-pi5 runs no Prometheus, because its taint keeps it off.
     - {id: k3s-join-pi5-apiserver, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 6443 proto tcp", keep: true}
     - {id: k3s-join-pi5-vxlan, spec: "allow from {{ k3s_agent_node_ips[1] }} to any port 8472 proto udp", keep: true}
     # The same ports from each agent's WiFi address, the source of its masqueraded pod traffic while
@@ -233,7 +230,5 @@ ufw:
     - {id: k3s-join-wifi-apiserver, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 6443 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-vxlan, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-wifi-kubelet, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 10250 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
-    - {id: k3s-join-wifi-memberlist-tcp, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 7946 proto tcp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
-    - {id: k3s-join-wifi-memberlist-udp, spec: "allow from {{ hosts['daniel-server'].k3s_node_wifi_standby_address }} to any port 7946 proto udp", when: "hosts['daniel-server'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-pi5-wifi-apiserver, spec: "allow from {{ hosts['daniel-pi5'].k3s_node_wifi_standby_address }} to any port 6443 proto tcp", when: "hosts['daniel-pi5'].k3s_node_wifi_standby_address | default('') | length > 0"}
     - {id: k3s-join-pi5-wifi-vxlan, spec: "allow from {{ hosts['daniel-pi5'].k3s_node_wifi_standby_address }} to any port 8472 proto udp", when: "hosts['daniel-pi5'].k3s_node_wifi_standby_address | default('') | length > 0"}

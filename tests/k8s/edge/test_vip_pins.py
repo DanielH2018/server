@@ -167,7 +167,6 @@ def test_vip_backed_workloads_are_pinned_to_the_announcing_node():
 
 
 def test_the_speaker_runs_on_the_announcing_node_alone():
-    # fact: k8s/roles/metallb/CLAUDE.md#At a glance
     docs: list[dict] = [
         as_object(d, SPEAKER_PATCH.name)
         for d in yaml_fast.safe_load_all(SPEAKER_PATCH.read_text())
