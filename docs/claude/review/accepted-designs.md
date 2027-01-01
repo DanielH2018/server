@@ -1,8 +1,8 @@
-# Accepted designs the reviewer agents must not re-flag
+# Accepted Designs
 
-The design facts the reviewer agents share, in one place. A reviewer reads its domain's section here
-before it flags anything, alongside the settled findings, which
-`findings.py history "label:accepted,refuted" "field.domain:<domain>"` lists from GitHub.
+Design facts that a review of this homelab must not report as faults, one section per domain.
+The settled findings are on GitHub, and
+`findings.py history "label:accepted,refuted" "field.domain:<domain>"` lists them.
 
 An entry here is a prior, not a verdict: contradict one with new evidence at a cited symbol
 and name the entry you are contradicting. Each entry is also a candidate for the smaller
@@ -12,20 +12,20 @@ that makes the trade-off. When an entry moves there, delete it here.
 ## container
 
 - qBittorrent must bind to `wg0`; its TCP healthcheck blind spot is known.
-- meili stays pinned until karakeep bumps its own pin.
+- `meili` stays pinned until karakeep bumps its own pin.
 - The LSIO "unable to set CAP_SETFCAP" warning is cosmetic.
 
 ## cicd
 
-- Discord urllib POSTs need a User-Agent; already fixed, so the rule applies only to a NEW
-  direct-urllib POST.
+- Discord `urllib` POSTs need a User-Agent; already fixed, so the rule applies only to a NEW
+  direct `urllib` POST.
 - The Renovate LSIO regex rejects dev and legacy tags on purpose; silence is not up-to-date.
 - The critical tier is PINNED, not auto-updated.
 - A k8s `repo:latest@sha256:` pin is digest-pinned and Renovate-tracked, not drift. The
   k8s-defaults manager captures the digest, and the "Digest bumps on the k8s plane" rule
   automerges each bump. `tests/deploy/test_channel_tag_digest_pins_stay_off_autodeploy.py`
   keeps the expensive services off auto-deploy.
-- meili stays pinned until karakeep bumps its own pin.
+- `meili` stays pinned until karakeep bumps its own pin.
 
 ## network
 
@@ -37,7 +37,7 @@ that makes the trade-off. When an entry moves there, delete it here.
 
 - The offsite is two targets: Cloudflare R2 for the daily tier and Backblaze B2 for the
   weekly one (`docs/adr/0007-backup-tiering-r2-daily-b2-weekly.md`).
-- The no-backup volume tier is deliberate: TSDBs, crowdsec-db, and
+- The no-backup volume tier is deliberate: TSDBs, `crowdsec-db`, and
   valheim's SteamCMD install volume are re-downloadable, while valheim's *world* volume IS
   backed up. `docs/adr/background/longhorn-backup-tiering.md` is the tiering doc.
 - A producer that stops reporting pages through a deadman, not a heartbeat tile:

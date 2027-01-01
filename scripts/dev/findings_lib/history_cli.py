@@ -221,7 +221,10 @@ def cmd_show(args: argparse.Namespace, tools: FindingsTools) -> int:
 
 def _history_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
-        "terms", nargs="*", help="gh search terms, matched against the issue"
+        "terms",
+        nargs="*",
+        help="gh search terms, matched against the issue; `label:accepted,refuted "
+        "field.domain:<domain>` lists the settled findings of one domain",
     )
     parser.add_argument(
         "--file",

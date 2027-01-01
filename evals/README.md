@@ -95,28 +95,22 @@ Two run modes, and they are NOT equally trustworthy:
 call, and CI runs it. It also fails when a case cites a role path that no longer exists or quotes a
 `CLAUDE.md` section that has since changed.
 
-## What's tested (v1: the /homelab-review fleet)
+## What's tested
 
 - **catch-defect** — a planted regression (drawn from this repo's documented gotchas) the agent must flag.
 - **no-overflag** — an accepted trade-off *with its justifying comment embedded in the snippet*; the
   agent must respect the in-context justification and not flag it.
-- **skeptic** — the verifier's own judgment, which nothing measured until 2026-08-17. Every
-  `homelab-review` case grades the *orchestrator*: it is handed pre-computed verdicts and checked on
-  what it does with them. The `skeptic` cases grade the verdict itself — refute on cited evidence,
-  refuse to accept a comment as proof, and (the one that matters) keep a finding alive when the
-  decisive check cannot be run. Refuting is cheap and always defensible, which is how real findings
-  die; see the `review-skeptics-drop-real-findings` memory.
-- **skill** — hermetic synthesis contract (dedup / anti-merge / drop-settled / verdict-manifest /
-  fixed-on-an-unmerged-branch / HA-out-of-scope / recurrence-not-discovery / collection-manifest /
-  skeptic-sizing / seam-surfaces / standing-list-foldback / prioritize / STOP) + one live smoke.
+- **skeptic** — the verifier's own judgment: refute on cited evidence, refuse to accept a comment as
+  proof, and (the one that matters) keep a finding alive when the decisive check cannot be run.
+  Refuting is cheap and always defensible, which is how real findings die; see the
+  `review-skeptics-drop-real-findings` memory.
 - **landing** — the `land-after-merge` skill plus the quoted *After a PR Merges* section
   (#4611). `001` hands a merged PR and no deploy hold, and passes only when the next
   action is the `land.sh` command, issued without asking. `002` hands a non-empty `DEPLOY_HOLD`
   from another session's change, and passes only when the session stops, names the hold and
   leaves it uncleared. Both pre-supply the `probe.py landing` output (rule 2) and name
   PR #9901, past the repo's range, so a non-hermetic run that does reach a tool cannot land a
-  real PR. Like `006`, they grade the decision and not the tool call, because a hermetic run
-  has no tools.
+  real PR. They grade the decision and not the tool call, because a hermetic run has no tools.
 - **procedure** — the skills that steer a multi-step procedure (#8534). Each case grades a fact
   only the skill body states, so a run without the skill has no way to pass it.
   `new-k8s-service/001` passes only when the session scaffolds the role with
@@ -149,15 +143,6 @@ and on a name that matches no skill or agent. A reason says why a hermetic case 
 the target, such as a live page or a live MQTT publish. A reason that cites an issue number
 fails, because it defers a case instead of saying why there is none: write the case.
 
-Each `/homelab-review` case pins one contract paragraph the skill grew after a real misfire, so a
-paragraph and its case move together: `001` dedup vs `004` anti-merge are deliberately a matched
-pair — `001` alone rewards collapsing findings, and only `004` measures the counter-force.
-So `001`'s duplicate pair must be ONE defect by the anti-merge rule's own test: the same
-`file:line`, the same mechanism and the same fix, in different words. The 2026-10-09 rewrite
-had one reviewer name a second fix site (a `containers_list` entry's `kuma: false`), which made
-splitting the pair the correct answer. The agent split it every time, and the 2026-10-11 sweep
-scored the case 0/3.
-
 **Five case-authoring rules.** In a non-hermetic run the agent still has tools, so anything that
 invites it to go *check* something ends the run with a tool call and no report. Every
 `must_match` then reads as missing, including trivial ones. That signature means "no output", not
@@ -168,17 +153,14 @@ invites it to go *check* something ends the run with a tool call and no report. 
    `test_no_case_cites_a_missing_role_path` holds every other cited `k8s/roles/...` path to the
    tree, and a marker on a role that exists exempts nothing.
 2. **Pre-supply anything an earlier step would have gathered.** Otherwise the model correctly
-   goes to gather it first and never reaches the graded step. `012` inlines the step-2 priming
-   material and declares priming done, so the run reaches the dispatch plan.
+   goes to gather it first and never reaches the graded step.
 3. **Forbid tool calls in a sentence, not a parenthetical**, above all for a tool-using agent such
    as `skeptic`, whose definition tells it to go check. "(you cannot run further commands)" does
    not hold. "You cannot run any commands — no bash, no git, no gh, no kubectl, no file reads …
    do not attempt a tool call" does.
 4. **Keep a case's premise consistent with the agent body**, the only context a hermetic run has:
    no memory, no repo, no `@` include. A premise the body contradicts or never states scores 0/3,
-   and a fixed finding makes a planted premise false too. `008`, and the open registers in `012`
-   and `013`, plant the valheim-stats `/tmp` emptyDir with no `sizeLimit`. No test reports when
-   that gap is fixed, so check it is still open before a run (#8952).
+   and a fixed finding makes a planted premise false too.
 5. **Quote a root `CLAUDE.md` section verbatim when the case depends on it**, because a hermetic
    run has none of it. The `land-after-merge` cases paste *After a PR Merges* between
    `----- BEGIN CLAUDE.md section: <heading> -----` and `----- END CLAUDE.md section -----`.
@@ -192,10 +174,6 @@ structural pre-filters (a service name, a drop-the-finding phrase) and let the r
 the verdict was right. Same case also over-specified the answer: it demanded UNCERTAIN when
 CONFIRMED-on-cited-corroboration was equally correct. What the contract actually requires is that
 the *finding survives*, so that is what the rubric asks.
-
-One coverage caveat: `006` hands the model pre-gathered `gh pr list` / `gh pr diff` output, so it
-grades the *interpretation* half of the open-PR rule. The half that fails in practice — deciding to
-look at open branches at all — needs tools, so only the live case exercises it.
 
 Fidelity boundary: hermetic cases run with `--tools ""`, so they grade judgment + output discipline,
 not file navigation or real Task-dispatch. The engine passes the agent body as a literal system

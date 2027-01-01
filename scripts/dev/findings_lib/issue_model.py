@@ -53,7 +53,7 @@ LABELS: dict[str, tuple[str, str]] = {
         "9399b2",
         "Closed because the operator accepted the trade-off; true, but do not reopen",
     ),
-    "no-vetted-remediation": ("585b70", "Every proposed fix failed the fix-skeptic"),
+    "no-vetted-remediation": ("585b70", "Every proposed fix failed a skeptic's check"),
     "operator-assist": ("f9e2af", "Waits on one operator step; Claude does the rest"),
     "operator-only": ("6c7086", "The operator's own work; only the operator lifts it"),
     "review-leftover": ("fab387", "Left after a fan-out fix round; next ranks it last"),

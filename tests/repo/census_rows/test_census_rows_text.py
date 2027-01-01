@@ -70,7 +70,6 @@ STANDING_SLUG = "review-standing-decisions"
 # The surfaces a review primes from; each must name the slug the memory store holds.
 PRIMED_SURFACES = frozenset(
     {
-        ".claude/skills/homelab-review/SKILL.md",
         ".claude/agents/skeptic.md",
         ".claude/skills/ha-review/SKILL.md",
     }

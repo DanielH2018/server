@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """File, re-observe, escalate and close Claude's unfixed findings as GitHub Issues.
 
-WHY A WRAPPER. The homelab-review skill, the review-and-fix command and an ordinary session all produce findings
+WHY A WRAPPER. A review, a fan-out batch and an ordinary session all produce findings
 nobody fixes that day. GitHub Issues has the status field; this script owns the three rules that make issues a
 register rather than a pile: one issue per fingerprint, a re-observation is a comment and the third one
 escalates, and a refuted finding stays closed.

@@ -20,8 +20,7 @@ invoking session. The fork sees no conversation: its only input from the operato
 ## 1. Prime from memory FIRST (the signal-booster — do this before dispatching)
 This is a **mature** setup: a cold agent will re-flag dozens of settled decisions. Before dispatching,
 read the most recent `review-*-state` ledgers the store holds (`ls -1
-"$HOME"/.claude/projects/-*-server/memory/review-*-state.md`; zero is a valid state — the
-homelab-review fold archives a ledger two runs back) and the HA-relevant accepted-decision
+"$HOME"/.claude/projects/-*-server/memory/review-*-state.md`; zero is a valid state) and the HA-relevant accepted-decision
 ("don't re-flag") memories from the auto-memory index, `review-standing-decisions` above all. Extract the don't-re-flag items **plus** the discipline: *verify a
 candidate finding against the home-assistant role's CLAUDE.md **and its `docs/` split**
 (`k8s/roles/home-assistant/docs/`: platform, lighting-and-presence, alerts-and-notifications,
@@ -94,10 +93,3 @@ shortlist and the proposed memory section.
 ## Notes
 - `home-assistant-engineer` is a read+write agent — it MUST be told to review only.
 - This skill is the **review** half only. Implementation (`/ha-edit-automation`) stays an explicit, operator-gated sequence — keep it out of this skill.
-- For a whole-homelab review across the other domains, use `/homelab-review` (HA was split out of it
-  into this skill).
-- **DECIDED: `ha-review` stays its own skill, not a `/homelab-review` domain** (#2428,
-  2026-09-24), despite low invocation counts.
-  `evals/cases/homelab-review/007-ha-out-of-scope.json` asserts that `/homelab-review` treats Home
-  Assistant as OUT of scope, so folding this skill in contradicts a live eval case. Re-open the
-  question by changing that case first.

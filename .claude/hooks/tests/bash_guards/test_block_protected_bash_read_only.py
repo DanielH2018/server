@@ -27,10 +27,6 @@ from hooklib import read_only_commands  # noqa: E402  (after the path insert)
 from hooklib.read_only_agents import read_only_agents, read_only_reason  # noqa: E402  (the same)
 
 MUST_BE_READ_ONLY = {
-    "homelab-backup-observability-reviewer",
-    "homelab-cicd-reviewer",
-    "homelab-container-reviewer",
-    "homelab-docs-freshness-reviewer",
     "homelab-network-diagnostician",
     "skeptic",
     "security-review",
@@ -314,9 +310,7 @@ READ_ONLY_AGENTS_RUN_ONLY_WHAT_THE_HOOK_ALLOWS = Census(
     ),
     must_find=frozenset(
         {
-            ".claude/agents/homelab-cicd-reviewer.md",
             ".claude/agents/homelab-network-diagnostician.md",
-            ".claude/agents/homelab-docs-freshness-reviewer.md",
         }
     ),
 )

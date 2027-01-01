@@ -51,10 +51,9 @@ match, and `tests/repo/docs/test_adr_links.py` checks both directions.
 # scale-down. (ADR-0011)
 ```
 
-Not `# DECIDED (ADR-0011):`. `.claude/skills/homelab-review/SKILL.md` tells a reviewer to
-`grep -rn '# DECIDED:'` before flagging anything in a role, and that grep is literal — moving
-the colon drops every annotated marker out of the reviewer's brief, which is the one place
-these markers have to appear.
+Not `# DECIDED (ADR-0011):`. A reviewer runs
+`grep -rn '# DECIDED:'` before flagging anything in a role, and that grep is literal. Moving
+the colon hides every annotated marker from the reviewer, the one reader these markers are for.
 
 **The `governs:` list may be empty.** Some decisions have no single line that enforces them —
 the choice of MkDocs over a flat index is one. An empty list is valid; a wrong one is not.
