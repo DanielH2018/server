@@ -44,8 +44,6 @@ render_secrets:
   # monitor-bridge-env, and nothing `envFrom` needs may move here.
   - name: monitor-bridge-credentials
     string_data:
-      # An unscoped Home Assistant long-lived token: full control of the house.
-      ha_token: monitor_bridge_ha_token
       # The B2 credential Longhorn's backup target uses.
       b2_probe_application_key: longhorn_b2_application_key # gitleaks:allow — a SOPS key NAME, not a value
       cf_analytics_token: cloudflare_analytics_token
@@ -63,8 +61,6 @@ render_secrets:
       # Actions read and Variables read only, so it can neither clear a hold nor move a tag.
       DEPLOY_PIPELINE_GITHUB_TOKEN: monitor_bridge_deploy_pipeline_github_token
       N8N_API_KEY: n8n_api_key
-      SONARR_API_KEY: sonarr_api_key
-      RADARR_API_KEY: radarr_api_key
       B2_PROBE_KEY_ID: longhorn_b2_key_id
       DISCORD_WEBHOOK_URL: monitor_discord_webhook_url
       DISCORD_GITOPS_WEBHOOK_URL: discord_alert_webhook

@@ -43,8 +43,6 @@ CONFIRMED: dict[str, str] = {
     "AideCheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "AlertmanagerNotificationsFailing": "Alertmanager retries a send itself and counts a failure when it gives up. "
     "A lost Healthchecks.io ping is left out.",
-    "ArrAutoBlockFailing": "The autofix cycle runs again every 5 minutes, inside the 15-minute wait.",
-    "ArrQueueNeedsReview": "The bridge reads again every 5 minutes, inside the 15-minute wait.",
     "AutheliaRepeatedWrongCodes": "Counts three refused codes.",
     "CheckFailed": "The check reads twice on its host (`renderer_lib/host_retries.py`).",
     "CheckNotReporting": "`for: 15m` on the critical copy; the 15-minute wait on the warning copy.",

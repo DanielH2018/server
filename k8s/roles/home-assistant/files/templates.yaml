@@ -12,6 +12,19 @@
       attributes:
         held: "{% from 'notify.jinja' import held_after %}{{ held_after(state_attr('sensor.bedroom_held_alerts', 'held'), trigger.event.data) | from_json }}"
 
+# Repairs notices nobody has fixed or ignored. `issues()` still lists an ignored one, with its
+# `dismissed_version` set. The HomeAssistantRepairsOpen rule (observability's bridge-exporter.yaml)
+# reads the count from the Prometheus scrape. A template that names no entity renders only at
+# start, so a timer drives it.
+- trigger:
+    - platform: time_pattern
+      minutes: "/5"
+  sensor:
+    - name: "Open Repairs notices"
+      unique_id: open_repairs_notices
+      icon: mdi:wrench-clock
+      state: "{{ issues().values() | rejectattr('dismissed_version') | list | count }}"
+
 # Wake window = alarm -15 min to +30 min, from the WATCH alarm; unavailable unless a morning alarm
 # (03:00-11:00).
 - sensor:

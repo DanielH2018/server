@@ -18,8 +18,7 @@
   holds, metric and log rules alike, over the last 7 days through the `probe.py alerts` episode code. The `landings` signal reads each PR's
   newest landing record on daniel-box and, over ssh, daniel-server, through `probe.py
   landing-verdicts`. The `hooks` signal reads Claude Code's hook events in the telemetry Loki through
-  `otelq`, and the `autofix` signal reads autofix-bridge's action lines in the homelab Loki.
-  Every signal reads the register's search results for each subject's name, and the `hooks`
+  `otelq`. Every signal reads the register's search results for each subject's name, and the `hooks`
   signal files to the dotfiles register.
 - **Abort valves:** at most three register writes per signal (`--limit`), new findings before
   touches (`scripts/dev/backprop_lib/register.py:carry_out`), and at most 24
@@ -47,8 +46,8 @@
   again if it still recurs.
   An `alerts: unreadable` line means the Prometheus route did not answer, which `probe.py
   targets` and `probe.py alerts` confirm. A `landings: unreadable` line names the host whose
-  verdict log it could not read, which `probe.py landing-verdicts` confirms. A `hooks:` or `autofix:`
-  one means that Loki did not answer or held no line in the window. A `findings.py
+  verdict log it could not read, which `probe.py landing-verdicts` confirms. A
+  `hooks:` one means that Loki did not answer or held no line in the window. A `findings.py
   history` line means gh or GitHub failed. To review what the loop filed, run `findings.py
   history backprop`, and close a wrong finding as refuted so the next run skips it.
 

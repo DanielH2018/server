@@ -11,8 +11,6 @@ detail, file a regression of a fix that did not hold, or skip one the operator a
   (`backprop_lib/landing_signal.py`).
 - `hooks`: a Claude Code hook matcher whose runs keep reporting errors
   (`backprop_lib/hook_signal.py`).
-- `autofix`: a reason that keeps making autofix-bridge blocklist releases
-  (`backprop_lib/autofix_signal.py`).
 - `all`: every signal in turn, within one budget of register reads.
 
 A dry run is the default and prints the decisions. `--file-findings` carries them out through
@@ -31,7 +29,6 @@ from datetime import UTC, datetime
 
 from dev.backprop_lib import (
     alert_signal,
-    autofix_signal,
     hook_signal,
     landing_signal,
     register,
@@ -43,13 +40,11 @@ SIGNALS = {
     "alerts": (alert_signal.run, alert_signal.WHAT),
     "landings": (landing_signal.run, landing_signal.WHAT),
     "hooks": (hook_signal.run, hook_signal.WHAT),
-    "autofix": (autofix_signal.run, autofix_signal.WHAT),
 }
 UNREADABLE = (
     alert_signal.Unreadable,
     landing_signal.Unreadable,
     hook_signal.Unreadable,
-    autofix_signal.Unreadable,
     register.Unread,
 )
 

@@ -1,19 +1,10 @@
-"""Helpers shared verbatim between monitor-bridge and autofix-bridge.
+"""The helpers every other module may import: the env readers, `log`, `touch_heartbeat`, `sanitize`.
 
-Both bridges are stdlib-only Python loops that read config from the environment and export
-each verdict to Prometheus; Alertmanager delivers a firing alert to Discord. This module holds
-the bodies both use: the env readers, `log`, `touch_heartbeat`, `sanitize`, and the helpers
-that read a Sonarr or Radarr queue.
-
-Ship path: this file is monitor-bridge's canonical copy. autofix-bridge stages a copy of it onto
-the node from here (`role_file('files/bridge/common.py', role='monitor-bridge')`), the
-same sibling-copy pattern as `hosts/lib/host_lib.py`, which each host package ships beside its
-consumer scripts — never fork a second edited copy under autofix-bridge/files/.
+It imports no module of this role, so `bridge/config.py` and `bridge/net.py` can both import it.
 """
 
 import os
 import time
-from collections.abc import Iterable
 
 
 def _env(name: str, default: str) -> str:
@@ -52,8 +43,7 @@ HTTP_TIMEOUT = _int("HTTP_TIMEOUT", "10")
 def log(*args: object) -> None:
     """Print one log line to stdout.
 
-    It carries NO timestamp of its own. Both bridges run as containers, and the container runtime
-    already stamps every line — `kubectl logs --timestamps` prepends the true UTC ingestion time.
+    It carries NO timestamp of its own. The container runtime already stamps every line — `kubectl logs --timestamps` prepends the true UTC ingestion time.
     A `time.strftime` stamp with no offset would render the container's local America/Chicago
     wall clock while looking like an ISO instant, and reading it as UTC shifts an event five
     hours. One stamp from the runtime beats two that disagree.
@@ -75,14 +65,11 @@ def touch_heartbeat(path: str) -> None:
 
 
 def sanitize(s: object, maxlen: int = 120) -> str:
-    """Neutralize adversary-controlled text before it enters a Discord-bound alert msg.
+    """Make a name another service chose safe to put in an alert.
 
-    Release titles, indexer names, n8n workflow names and *arr queue items are
-    attacker-influenced — a poisoned indexer/release is the very thing several checks exist to
-    catch. autofix-bridge posts its msg straight to a Discord webhook, which renders @mentions
-    and markdown, so collapse whitespace, defuse '@' (which forms @everyone/@here/user pings)
-    and backticks, and cap the length. monitor-bridge's msg reaches only its log: Alertmanager
-    delivers a check's alert to Discord from the gauge's `check` label, never from the msg.
+    A check's `details` become `homelab_check_detail` labels, which the rule summaries print to
+    Discord. Discord renders @mentions and markdown, so collapse whitespace, defuse '@' (which
+    forms @everyone/@here/user pings) and backticks, and cap the length.
     """
     s = "?" if s is None else str(s)
     s = " ".join(s.split())
@@ -90,43 +77,3 @@ def sanitize(s: object, maxlen: int = 120) -> str:
     if len(s) > maxlen:
         s = s[: maxlen - 3] + "..."
     return s
-
-
-# Sonarr applies and releases these import holds itself; matched exactly, so a reason that only
-# mentions a TBA title is not one.
-SELF_CLEARING_TITLE_HOLDS = (
-    "Episode has a TBA title and recently aired",
-    "Episode does not have a title and recently aired",
-)
-
-
-def only_title_holds(messages: Iterable[str]) -> bool:
-    """Whether `messages` is non-empty and every message is a Sonarr self-clearing title hold.
-
-    Sonarr 4 files such an item as `trackedDownloadState == "importBlocked"`, the state a real
-    import refusal also takes, so the messages are the only thing that tells the two apart. A
-    blocklist cannot cure the hold: every release of the episode meets the same rule.
-    """
-    stripped = [m.strip() for m in messages]
-    return bool(stripped) and all(m in SELF_CLEARING_TITLE_HOLDS for m in stripped)
-
-
-def full_records(page: object, what: str) -> list[dict]:
-    """The records of an *arr paged reply that holds every record the app has.
-
-    Args:
-      page: The parsed reply.
-      what: The app and list it came from, such as "Sonarr's queue", for the error message.
-
-    Raises:
-      ValueError: The reply is not a page, or it holds fewer records than the app's total.
-    """
-    records = page.get("records") if isinstance(page, dict) else None
-    total = page.get("totalRecords") if isinstance(page, dict) else None
-    if not isinstance(records, list) or not isinstance(total, int):
-        raise ValueError("%s answered no page of records" % what)
-    if total > len(records):
-        raise ValueError(
-            "%s holds %d records and returned %d" % (what, total, len(records))
-        )
-    return records

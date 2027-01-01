@@ -19,7 +19,7 @@ finding: an opus reviewer's High gets an opus skeptic.
 
 Reviews of this homelab have a misfire history, and each of these was proposed as a confident fix:
 
-- an Authelia `trusted_proxies` change that would have crash-looped it;
+- an Authelia trusted-proxies change that would have crash-looped it;
 - a PEP-758 `except X, Y:` misread as a syntax bug;
 - `N8N_PROXY_HOPS: 1`, which would have broken public XFF handling — Cloudflare is a real hop.
 

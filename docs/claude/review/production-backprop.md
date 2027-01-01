@@ -8,10 +8,11 @@ again, so a fix that did not hold comes back as a regression.
 ## Why it exists
 
 Almost every signal the homelab produces ends at a page, a gauge or a person. Alerts,
-monitor-bridge checks, autofix-bridge actions, landing verdicts, `DEPLOY_HOLD`, flaky CI
-reruns and Claude telemetry all measure a gap. None of them files it. The other automatic
-filer, `scripts/dev/scheduled_report.py`, files a failed or red workflow run on the same day, and
-the register reads that issue. It does not count a fault that recurs across sources. This tool counts what recurs and files it.
+monitor-bridge checks, landing verdicts, `DEPLOY_HOLD`, flaky CI reruns and Claude telemetry
+all measure a gap. None of them files it. The other automatic filer,
+`scripts/dev/scheduled_report.py`, files a failed or red workflow run on the same day, and
+the register reads that issue. It does not count a fault that recurs across sources. This
+tool counts what recurs and files it.
 
 ## Alert recurrence
 
@@ -79,21 +80,6 @@ blocking result is a deny doing its job and does not count. `hook_name` is the e
 matcher, such as `PreToolUse:Bash`, not the script. The hooks live in the dotfiles repo, so
 the finding goes to that register with `--reserve`. A week with no hook run at all is
 unreadable, never clean.
-
-## autofix-bridge actions
-
-`backprop.py autofix` counts autofix-bridge's `Blocklisted + re-searched` lines per app and
-reason in the homelab Loki with a LogQL metric query. The reason's text after its first colon
-names one release, and its digits name one episode, so both are removed before counting. A
-reason that drove 10 or more actions (`ACTION_BUDGET`) is a gap.
-
-The finding cites the actuator that wrote the reason
-(`scripts/dev/backprop_lib/autofix_signal.py:source`). A Sonarr or Radarr line cites
-`item_reason` in `k8s/roles/autofix-bridge/files/autofix.py`. A Lidarr line in the
-dead-torrent shape cites `DeadRecord.reason` in `lidarr_stalls.py`, and any other Lidarr line
-cites `plan` in `lidarr_imports.py`. Each action is the bridge working as designed, so the
-finding says where that actuator's fix usually lies. For a dead torrent, that is the Lidarr
-re-grab loop the operator ruled to wait out, or indexers that offer torrents with no seeders.
 
 ## The decision table
 

@@ -77,7 +77,7 @@ automations do.
     every range in `cloudflare_ips` (`estate/vars.yml`). HA reads XFF only from a trusted peer,
     then walks it right-to-left and takes the first entry it does not trust, so the list holds
     every address that can appear to the RIGHT of the client. In-cluster callers
-    (monitor-bridge, homelab-mcp) and the exec probes send no XFF, so HA uses their peer
+    (homelab-mcp, Prometheus) and the exec probes send no XFF, so HA uses their peer
     address. A WireGuard peer arrives as the Pi's LAN address, because the Pi's VPN masquerades.
   - `ip_ban_enabled: true`, `login_attempts_threshold: 5`.
 
@@ -90,10 +90,9 @@ automations do.
   `stable` slot. To change them, use the Network page, or send `http/config/configure` with the
   whole config. HA stores it as `pending`, restarts, and reverts to `stable` after 5 minutes
   unless `http/config/promote` confirms it. When `cloudflare_ips` changes, update this list
-  the same way. monitor-bridge's `ha_trusted_proxies` row reads the `stable` slot every cycle
-  and warns on Discord as `HomeAssistantTrustedProxiesDrifted` when the list differs from the pod CIDR plus
-  `cloudflare_ips`, or when either flag is off. The command is admin-only, so
-  `monitor_bridge_ha_token` must belong to an admin user.
+  the same way. **No check reads these settings.** When Cloudflare changes a range,
+  `CloudflareIPRangesDrifted` fires and its text names this list. A wrong list that refuses
+  Traefik fails the ingress probe. Nothing reports an `ip_ban_enabled` that somebody switched off.
   - **Smart-plug entity_id renames (2026-06-25, NOT templated — survives deploy, NOT a Z2M re-pair).**
     The 3 room plugs paired with raw Z2M IEEE entity_ids (e.g. `switch.0xffffb40e06088788`); renamed
     in the **HA entity registry** to `switch.air_purifier` / `switch.airgradient_lamp` /

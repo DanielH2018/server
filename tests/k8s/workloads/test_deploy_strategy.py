@@ -33,7 +33,6 @@ _RECREATE_WITHOUT_A_CLAIM = {
         "monitor-bridge",
         "monitor-bridge",
     ): "grace-cycle and hysteresis streaks are in-process",
-    ("autofix-bridge", "autofix-bridge"): "candidate-grace streaks are in-process",
 }
 
 _SINGLE_NODE_MODES = {"ReadWriteOnce", "ReadWriteOncePod"}

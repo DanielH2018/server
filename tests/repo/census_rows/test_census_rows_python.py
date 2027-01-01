@@ -410,7 +410,7 @@ ROWS = (
                 "b.py", 'if any(arg in ("-h", "--help") for arg in sys.argv[1:]):\n'
             ),
         ),
-        must_find=frozenset({"k8s/roles/autofix-bridge/files/autofix.py"}),
+        must_find=frozenset({"k8s/roles/monitor-bridge/files/cli.py"}),
         allow={
             "scripts/dev/fanout_lib/review/batch_run.py": _CHILD_ARGV,
             "scripts/dev/fanout_lib/telemetry.py": _CHILD_ARGV,

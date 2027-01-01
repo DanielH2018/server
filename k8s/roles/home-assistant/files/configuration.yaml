@@ -158,7 +158,7 @@ recorder:
       - sun.sun
       - sensor.bedroom_airgradient_one_pm0_3
       # Heartbeat helper — rewritten every minute by the ha_heartbeat automation; the live
-      # last_changed is all monitor-bridge reads, so its history is pure churn.
+      # last_changed is all Prometheus reads, so its history is pure churn.
       - input_datetime.ha_heartbeat
       # Expected-value coordination helpers — written on every fan apply / color-track command
       # (the mediator's DREO echo-suppression + the color tracker's auto baseline). Read LIVE only;

@@ -1,4 +1,4 @@
-"""Service-health verdicts for check.py — n8n and the *arrs.
+"""The n8n verdicts for check.py.
 
 The Discord webhook verdict lives in verdicts/notify.py; it moved out of here because this
 module had become the place a verdict landed when no sibling named its subject.
@@ -15,7 +15,7 @@ live here.
 
 from datetime import datetime, timedelta, timezone
 
-from bridge.common import full_records, only_title_holds, sanitize
+from bridge.common import sanitize
 from bridge.types import CheckResult, as_object_list
 
 
@@ -120,95 +120,3 @@ def n8n_verdict(
         len(ranked),
         consecutive_max,
     )
-
-
-def queue_warnings(
-    page: object,
-    app_name: str,
-    now: datetime | None = None,
-    title_hold_grace_h: float = 48.0,
-) -> list[tuple[str, str, str]]:
-    """Pure: (app_name, title, reason) for each queue item needing an operator's eyes.
-
-    Fed a sonarr/radarr /api/v3/queue payload. trackedDownloadStatus == "warning" is the
-    the signal that the *arr blocked the import itself but only flagged the
-    queue item, so it keeps seeding with nothing paging. "error" is the harder
-    sibling status (upstream enum: ok/warning/error) — at least as actionable. trackedDownloadState == "importBlocked" is the harder-blocked sibling state,
-    "importFailed" its attempted-and-failed counterpart (both from the upstream
-    TrackedDownloadState enum); "importPending" WITH statusMessages covers the case where
-    the block reason shows up under the pending state instead. Plain "importPending" with
-    no messages is the ordinary just-finished-download queue waiting its turn — not a
-    problem, so it's left alone.
-
-    An item carrying only `bridge.common.SELF_CLEARING_TITLE_HOLDS` is held for
-    `title_hold_grace_h` instead of flagged.
-    "Episode has a TBA title and recently aired" is a hold Sonarr applies and releases on
-    its own, so a page for it names no action. The grace is 48h and not 24h
-    because 48h is upstream's OWN window: EpisodeTitleSpecification skips the check once
-    `airDateUtc` is more than 48 hours old, so a hold still on the item after that can no longer
-    be the title rule and IS stuck. `added` is the clock (it is at or after the air date, so the
-    grace measured from it is never shorter than upstream's), and an item with no parsable
-    `added` is flagged rather than held — a missing timestamp must not buy an item silence.
-
-    The hold is narrow in three further ways. It needs EVERY reason on the item to be a
-    self-clearing one, so a TBA message arriving beside a Custom Format rejection still pages.
-    It covers `importBlocked`, the state Sonarr 4 files the hold under, but never `importFailed`,
-    which the title rule does not produce. It never applies to `trackedDownloadStatus == "error"`. The four remaining
-    episodes in that 14-day window were "Not a Custom Format upgrade for existing episode
-    file(s)" and keep paging.
-
-    Raises:
-      ValueError: The reply is not a full page, so an item needing review could be missing.
-    """
-    now = now or datetime.now(timezone.utc)
-    offenders = []
-    for item in full_records(page, "%s's queue" % app_name):
-        status = item.get("trackedDownloadStatus")
-        state = item.get("trackedDownloadState")
-        messages = item.get("statusMessages") or []
-        flagged = (
-            status in ("warning", "error")
-            or state in ("importBlocked", "importFailed")
-            or (state == "importPending" and messages)
-        )
-        if not flagged:
-            continue
-        title = item.get("title") or "?"
-        reasons = [m for sm in messages for m in sm.get("messages", [])]
-        if _within_title_hold_grace(
-            item, status, state, reasons, now, title_hold_grace_h
-        ):
-            continue
-        reason = "; ".join(reasons) or status or state or "warning"
-        offenders.append((app_name, title, reason))
-    return offenders
-
-
-def _within_title_hold_grace(
-    item: dict,
-    status: str | None,
-    state: str | None,
-    reasons: list[str],
-    now: datetime,
-    grace_h: float,
-) -> bool:
-    """Is this item ONLY on Sonarr's self-clearing title hold, and young enough to wait?
-
-    Every gate here fails toward flagging, which is the direction that keeps a real fault
-    visible: no reasons, a reason outside the self-clearing holds, an `importFailed` state or
-    `error` status, a missing or unparsable `added`, or an item past the grace all return False.
-    """
-    if not only_title_holds(reasons):
-        return False
-    if status == "error" or state == "importFailed":
-        return False
-    added = item.get("added")
-    if not added:
-        return False
-    try:
-        stamp = datetime.fromisoformat(str(added))
-    except ValueError:
-        return False
-    if stamp.tzinfo is None:
-        stamp = stamp.replace(tzinfo=timezone.utc)
-    return (now - stamp).total_seconds() / 3600 < grace_h

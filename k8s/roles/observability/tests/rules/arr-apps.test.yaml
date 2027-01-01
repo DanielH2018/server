@@ -11,6 +11,9 @@
 # silent for a 20-hour error that clears, for a warning, one failing notification among them,
 # and for Prowlarr's application check, which ProwlarrAppSyncFailing pages.
 #
+# ArrQueueNeedsReview fires per app for a download stuck for a day, and stays silent for one in
+# progress, one the delay profile holds and a refused import that clears in 20 hours.
+#
 # ProwlarrIndexersFailing fires at the 8001st unavailable minute of a week, and not for an ignored
 # tracker.
 rule_files:
@@ -224,6 +227,55 @@ tests:
               description: >-
                 The app's own DownloadClientCheck has failed for a day, and the app's System,
                 Status page has the detail.
+
+  # ArrQueueNeedsReview fires per app after a day: for a refused import, and for a torrent that
+  # moves between the client's two stuck states across a pod change.
+  - interval: 5m
+    input_series:
+      - series: 'lidarr_queue_total{job="exportarr", arr="lidarr", instance="10.42.0.36:9707", download_state="downloading", download_status="ok", status="queued"}'
+        values: '1x140'
+      - series: 'lidarr_queue_total{job="exportarr", arr="lidarr", instance="10.42.0.37:9707", download_state="downloading", download_status="ok", status="warning"}'
+        values: '_x142 1x160'
+      - series: 'sonarr_queue_total{job="exportarr", arr="sonarr", instance="10.42.0.31:9707", download_state="importBlocked", download_status="warning", status="completed"}'
+        values: '1x300'
+    alert_rule_test:
+      - eval_time: 23h55m
+        alertname: ArrQueueNeedsReview
+        exp_alerts: []
+      - eval_time: 24h5m
+        alertname: ArrQueueNeedsReview
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: lidarr
+            exp_annotations:
+              summary: 'lidarr: a download has been stuck for a day.'
+              description: >-
+                Open the app's Activity, Queue page. Remove a download that has stopped and search
+                again. Import by hand one that the app refused, or remove it.
+          - exp_labels:
+              severity: warning
+              service: sonarr
+            exp_annotations:
+              summary: 'sonarr: a download has been stuck for a day.'
+              description: >-
+                Open the app's Activity, Queue page. Remove a download that has stopped and search
+                again. Import by hand one that the app refused, or remove it.
+
+  # It stays quiet for a download in progress, for a release the app's delay profile holds, and for
+  # an import refused for 20 hours and then done.
+  - interval: 5m
+    input_series:
+      - series: 'radarr_queue_total{job="exportarr", arr="radarr", instance="10.42.0.35:9707", download_state="downloading", download_status="ok", status="downloading"}'
+        values: '1x300'
+      - series: 'sonarr_queue_total{job="exportarr", arr="sonarr", instance="10.42.0.31:9707", status="delay"}'
+        values: '1x300'
+      - series: 'lidarr_queue_total{job="exportarr", arr="lidarr", instance="10.42.0.36:9707", download_state="importFailed", download_status="warning", status="completed"}'
+        values: '1x240 _x60'
+    alert_rule_test:
+      - eval_time: 25h
+        alertname: ArrQueueNeedsReview
+        exp_alerts: []
 
   # 8000 unavailable minutes of the week are quiet, the 8001st fires, and 1337x never does.
   - interval: 1m

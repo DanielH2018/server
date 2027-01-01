@@ -19,7 +19,6 @@ from deploy_tools.land_lib import land_tags
 _DECLARED = frozenset(
     {
         "artifacts",
-        "autofix-bridge",
         "docs",
         "dozzle",
         "headlamp",

@@ -250,23 +250,6 @@ groups:
             the free calls of the day. First find out which volume's backups grew. `probe failed`
             means the size could not be read.
           runbook_url: https://docs.daniel-hunter.com/adr/background/longhorn-backup-tiering/#when-a-backup-alert-fires
-      # `arr_queue` has no `for:`: a queue item needs review on sight, and the warning route's
-      # 15-minute wait covers an *arr rollout. A row with no series is BridgeCheckStale's.
-      - alert: ArrQueueNeedsReview
-        expr: homelab_check_success{job="monitor-bridge", check="arr_queue"} == 0
-        labels:
-          severity: warning
-          service: arr
-        annotations:
-          summary: >-
-            arr: {{ with query "homelab_check_detail{job='monitor-bridge',check='arr_queue'}"
-            }}queue items need review: {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{
-            end }}{{ $s.Labels.detail }}{{ end }}.{{ else }}a Sonarr or Radarr queue item needs
-            review, or an arr API stayed unreachable.{{ end }}
-          description: >-
-            A queue item is in warning, importBlocked, or importPending with a status message, or
-            an arr API is unreachable. The monitor-bridge log in the homelab namespace names the
-            release and the app.
       # An HA automation stamps input_datetime.ha_heartbeat every minute, so a stamp over 300s old
       # is an HA that answers its scrape while its automations do not run. A missing stamp pages only
       # while the scrape is up: an HA that cannot be scraped is ScrapeTargetDown's. `for: 5m`,
@@ -383,27 +366,16 @@ groups:
             No new result means the scheduler stopped. No completed test means every run failed.
             A slow link means no test in the last 10 h reached the floor. Open the speedtest UI and
             check its scheduler and last results.
-      - alert: HomeAssistantTrustedProxiesDrifted
-        expr: homelab_check_success{job="monitor-bridge", check="ha_trusted_proxies"} == 0
-        for: 10m
-        labels:
-          severity: warning
-          service: home-assistant
-        annotations:
-          summary: >-
-            home-assistant: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='ha_trusted_proxies'}" }}the stored
-            HTTP settings check failed on {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
-            }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the stored HTTP settings differ from the
-            pod CIDR plus cloudflare_ips, or could not be read.{{ end }}
-          description: >-
-            HA stores its trusted proxies, X-Forwarded-For and ip_ban settings outside git. Set
-            them to the values in k8s/roles/home-assistant/docs/platform.md on HA's Network page.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-            ha_trusted_proxies '`.
-      # A notice stays until somebody fixes or ignores it, so it repeats daily and never escalates.
+      # sensor.open_repairs_notices counts the notices nobody has ignored
+      # (k8s/roles/home-assistant/files/templates.yaml). A notice stays until somebody fixes or
+      # ignores it, so it repeats daily and never escalates. The second arm has value 0: the sensor is
+      # gone while the scrape works, so a notice would go unseen.
       - alert: HomeAssistantRepairsOpen
-        expr: homelab_check_success{job="monitor-bridge", check="ha_repairs"} == 0
+        expr: |
+          max by (job) (hass_sensor_state{job="home-assistant", entity="sensor.open_repairs_notices"}) > 0
+          or
+          0 * max by (job) (up{job="home-assistant"} == 1)
+            unless on (job) hass_sensor_state{job="home-assistant", entity="sensor.open_repairs_notices"}
         for: 10m
         labels:
           severity: warning
@@ -411,12 +383,8 @@ groups:
           escalate: "false"
         annotations:
           summary: >-
-            home-assistant: {{ with query
-            "homelab_check_detail{job='monitor-bridge',check='ha_repairs'}" }}open Repairs notices:
-            {{ range $i, $s := . | sortByLabel "detail" }}{{ if $i }}, {{ end
-            }}{{ $s.Labels.detail }}{{ end }}.{{ else }}the Repairs list could not be read.{{ end }}
+            home-assistant: {{ if $value }}{{ $value }} open Repairs notice{{ if gt $value 1.0 }}s{{
+            end }}.{{ else }}sensor.open_repairs_notices is missing, so a notice goes unseen.{{ end }}
           description: >-
             Fix or ignore each notice in Home Assistant under Settings, Repairs. An ignored notice
             clears this alert.
-            Its DOWN line: `kubectl -n homelab logs deploy/monitor-bridge | grep 'DOWN
-            ha_repairs '`.

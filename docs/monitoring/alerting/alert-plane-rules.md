@@ -9,13 +9,12 @@ alerts, and how a host check reports.
 
 kube-state-metrics collects CronJobs for their two run clocks, their creation time and whether
 they are suspended. The Prometheus job drops every other CronJob family. `CronJobFailed` and
-`CronJobStale`, in the `pods` rule group, read the two clocks of every CronJob that no other rule
-judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob that
-has no clocks yet: it fires three days after creation, or three days after the job was last
+`CronJobStale`, in the `pods` rule group, read the two clocks of every CronJob that no other
+rule judges, so a new CronJob needs no rule of its own. `CronJobNeverScheduled` covers a CronJob
+that has no clocks yet: it fires three days after creation, or three days after the job was last
 suspended. No rule reports a deleted CronJob, because every series goes with the object. The
-`pods` group also reads the autofix-bridge exporter. The `pod-producers` group judges
-configarr's sync Jobs from `kube_job_status_*`, selecting them by name, because
-kube-state-metrics exports no Job labels.
+`pod-producers` group judges configarr's sync Jobs from `kube_job_status_*`, selecting them by
+name, because kube-state-metrics exports no Job labels.
 
 Prometheus sends alerts to the role's Alertmanager and scrapes it as job `alertmanager`, which
 carries no `origin` label, and `ScrapeTargetDown` pages a failed scrape.
@@ -390,8 +389,7 @@ one service join.
 `ScrapeTargetDown` skips a failed scrape that another alert pages as a critical, so one outage
 pages once:
 
-- the jobs `flux`, `autofix-bridge` and `monitor-bridge`, which `FluxControllerDown`,
-  `AutofixBridgeDown` and `MonitorBridgeDown` page;
+- the jobs `flux` and `monitor-bridge`, which `FluxControllerDown` and `MonitorBridgeDown` page;
 - the jobs `blackbox-ingress` and `blackbox-extra` while every `blackbox-ingress` target fails,
   which `BlackboxExporterDown` pages. A `blackbox-extra` outage with the ingress targets
   answering still fires.

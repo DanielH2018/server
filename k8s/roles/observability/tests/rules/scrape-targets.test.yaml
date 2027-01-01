@@ -79,11 +79,9 @@ tests:
                 minutes, so its exporter is down or unreachable from Prometheus and its series
                 have gone stale. Read the exporter pod's events and log, or the host's unit for
                 a static target.
-  # These failed scrapes page as AutofixBridgeDown and MonitorBridgeDown.
+  # This failed scrape pages as MonitorBridgeDown.
   - interval: 1m
     input_series:
-      - series: 'up{job="autofix-bridge", instance="autofix-bridge.homelab.svc:9183"}'
-        values: '1x2 0x20'
       - series: 'up{job="monitor-bridge", instance="monitor-bridge.homelab.svc:9181"}'
         values: '1x2 0x20'
     alert_rule_test:

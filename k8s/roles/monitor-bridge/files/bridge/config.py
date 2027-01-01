@@ -80,8 +80,8 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
         constant at a time.
       problems: Malformed-value lines already collected elsewhere, carried into
         `Config.CONFIG_PROBLEMS` so `main()` reports them together. `bridge.common
-        .CONFIG_PROBLEMS` is what check.py passes: `HTTP_TIMEOUT` is parsed there (it is shared
-        with autofix-bridge, which does not ship this module), and without this its malformed
+        .CONFIG_PROBLEMS` is what check.py passes: `HTTP_TIMEOUT` is parsed there (it is a module
+        constant `bridge/net.py` and the checks import), and without this its malformed
         value would be recorded into a list nothing reads.
 
     Returns:
@@ -152,7 +152,7 @@ def load_config(env: Mapping[str, str], problems: list[str] | None = None) -> Co
     PROM_URL = _env("PROMETHEUS_URL").rstrip("/")
 
     return Config(
-        **vars(service_config(_env, _int, _num, _env_file)),
+        **vars(service_config(_env, _int, _num)),
         **vars(io_config(_env, _int, _num, _env_file, problems)),
         INTERVAL=INTERVAL,
         # Touched after every completed cycle; the livenessProbe restarts the pod once its mtime is

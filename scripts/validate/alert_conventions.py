@@ -76,9 +76,10 @@ WATCHDOG_GROUP = "alerting-meta"
 WATCHDOG_EXPR = "vector(1)"
 # The rule files with no alert that fires on no input, each with the rule file and alert that
 # do it for them. A lost host takes its expected-check list with it, so CheckNotReporting fires
-# as a critical and names the host.
+# as a critical and names the host. K8sStateSeriesMissing reads the CronJob run clock too.
 ZERO_SERIES_COVER = {
     "hosts": ("expected-checks", "CheckNotReporting"),
+    "pods": ("k8s-workloads", "K8sStateSeriesMissing"),
     "scrape-targets": ("expected-checks", "CheckNotReporting"),
     "smart": ("expected-checks", "CheckNotReporting"),
 }

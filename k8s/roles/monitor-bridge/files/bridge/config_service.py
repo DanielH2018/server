@@ -1,8 +1,6 @@
 """The app-facing half of monitor-bridge's configuration.
 
-n8n, the *arr stack, the
-staging-gate backfill, Home Assistant and the deploy-pipeline exporter — every threshold read by a check in
-`checks/service.py` and `checks/ha_http.py`.
+n8n, the dotfiles Mac test, the two exporters and the weekly reboot's schedule.
 
 Field justifications sit beside the declarations, env var names beside the reads, and the values
 in `templates/config/env.yaml.j2`.
@@ -15,7 +13,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class ServiceConfig:
-    """n8n, the *arr stack, the drills, the deploy pipeline and Home Assistant."""
+    """n8n, the dotfiles Mac test, the exporters and the weekly reboot."""
 
     N8N_URL: str
     N8N_API_KEY: str = field(repr=False)
@@ -23,14 +21,6 @@ class ServiceConfig:
     N8N_CONSECUTIVE_MAX: int
     N8N_SYSTEMIC_STREAK: int
     N8N_SYSTEMIC_MAX: int
-    SONARR_URL: str
-    SONARR_API_KEY: str = field(repr=False)
-    RADARR_URL: str
-    RADARR_API_KEY: str = field(repr=False)
-    ARR_TITLE_HOLD_GRACE_H: float
-    HA_URL: str
-    HA_TOKEN: str = field(repr=False)
-    HA_TRUSTED_PROXIES_EXPECTED: frozenset[str]
     DEPLOY_PIPELINE_GITHUB_TOKEN: str = field(repr=False)
     DEPLOY_PIPELINE_PORT: int
     DOTFILES_MAC_TEST_MAX_WAIT_S: float
@@ -46,7 +36,6 @@ def service_config(
     _env: Callable[..., str],
     _int: Callable[..., int],
     _num: Callable[..., float],
-    _env_file: Callable[..., str],
 ) -> ServiceConfig:
     """The app fields, read through the parsers `load_config` built over its environment."""
     return ServiceConfig(
@@ -61,28 +50,6 @@ def service_config(
         # n8n itself instead of per workflow.
         N8N_SYSTEMIC_STREAK=_int("N8N_SYSTEMIC_STREAK"),
         N8N_SYSTEMIC_MAX=_int("N8N_SYSTEMIC_MAX"),
-        # Polled for queue items sonarr flags "warning" (e.g. a poisoned .exe), which nothing else
-        # pages. Empty key disables.
-        SONARR_URL=_env("SONARR_URL").rstrip("/"),
-        SONARR_API_KEY=_env("SONARR_API_KEY"),
-        RADARR_URL=_env("RADARR_URL").rstrip("/"),
-        RADARR_API_KEY=_env("RADARR_API_KEY"),
-        # 48h is upstream's own window: EpisodeTitleSpecification stops applying once `airDateUtc`
-        # is over 48h old, so a later "TBA title" hold is stuck. See
-        # verdicts/service.py:queue_warnings for what turns the grace off.
-        ARR_TITLE_HOLD_GRACE_H=_num("ARR_TITLE_HOLD_GRACE_H"),
-        # Empty URL/token disables both HA checks.
-        HA_URL=_env("HA_URL").rstrip("/"),
-        # File-mounted so the full-access long-lived token stays out of the env that envFrom cannot
-        # filter; falls back to HA_TOKEN.
-        HA_TOKEN=_env_file("HA_TOKEN", ""),
-        # The pod CIDR plus cloudflare_ips; checks/ha_http.py compares HA's stored list with it.
-        # Empty disables the check.
-        HA_TRUSTED_PROXIES_EXPECTED=frozenset(
-            c.strip()
-            for c in _env("HA_TRUSTED_PROXIES_EXPECTED").split(",")
-            if c.strip()
-        ),
         # The token is read-only, so the env-secret carries it. Empty disables reads: the listener
         # still serves with no series, and DeployPipelineExporterAbsent pages.
         DEPLOY_PIPELINE_GITHUB_TOKEN=_env("DEPLOY_PIPELINE_GITHUB_TOKEN"),

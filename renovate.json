@@ -536,7 +536,6 @@
         "k8s/roles/airflow/defaults/main.yml",
         "k8s/roles/artifacts/defaults/main.yml",
         "k8s/roles/authelia/defaults/main.yml",
-        "k8s/roles/autofix-bridge/defaults/main.yml",
         "k8s/roles/blackbox-exporter/defaults/main.yml",
         "k8s/roles/cloudflare-ddns/defaults/main.yml",
         "k8s/roles/cluster-base/defaults/main.yml",

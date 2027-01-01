@@ -2,9 +2,6 @@
 | Check | Gate | Critical | Runbook |
 |---|---|---|---|
 | `n8n` | none |  |  |
-| `arr_queue` | none |  |  |
-| `ha_trusted_proxies` | none |  |  |
-| `ha_repairs` | none |  |  |
 | `discord` | `wan_reachable` | yes | `monitoring/alerting/alert-runbooks` |
 | `r2_usage` | `wan_reachable` | yes | `adr/background/longhorn-backup-tiering#when-a-backup-alert-fires` |
 | `cloudflare_ips_drift` | `wan_reachable` |  |  |
