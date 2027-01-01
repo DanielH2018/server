@@ -88,10 +88,18 @@ class Lab:
             / "uv"
         )
 
-    def push(self, name: str) -> str:
-        (self.writer / name).write_text(name)
+    def push(self, name: str, text: str | None = None) -> str:
+        (self.writer / name).parent.mkdir(parents=True, exist_ok=True)
+        (self.writer / name).write_text(text or name)
         git(self.writer, "add", name)
-        git(self.writer, "commit", "--quiet", "-m", name)
+        return self._publish(name)
+
+    def delete(self, name: str) -> str:
+        git(self.writer, "rm", "--quiet", name)
+        return self._publish(f"delete {name}")
+
+    def _publish(self, message: str) -> str:
+        git(self.writer, "commit", "--quiet", "-m", message)
         git(self.writer, "push", "--quiet", "origin", "HEAD:master")
         return git(self.writer, "rev-parse", "HEAD")
 
@@ -267,3 +275,45 @@ def test_a_refused_token_reads_token(lab):
     assert sync.main() == 0
     assert lab.head() == lab.base
     assert lab.metric('homelab_checkout_sync_refused{reason="token"}') == "1"
+
+
+def delete_a_module_beside(lab: Lab, *ignored: str) -> str:
+    """Push a green commit that deletes `gone/sub/mod.py` while the checkout holds `ignored`."""
+    lab.push(".gitignore", "__pycache__/\n")
+    lab.push("gone/sub/mod.py")
+    git(lab.checkout, "pull", "--quiet")
+    for name in ignored:
+        (lab.checkout / name).parent.mkdir(parents=True, exist_ok=True)
+        (lab.checkout / name).write_text("ignored")
+    tip = lab.delete("gone/sub/mod.py")
+    lab.ci[tip] = GREEN
+    return tip
+
+
+def test_a_deleted_folder_holding_only_bytecode_goes_with_its_parent(lab):
+    tip = delete_a_module_beside(lab, "gone/sub/__pycache__/mod.pyc")
+    assert lab.sync().main() == 0
+    assert lab.head() == tip
+    assert not (lab.checkout / "gone").exists()
+
+
+def test_a_deleted_folder_holding_another_ignored_file_stays_whole(lab):
+    left = ["gone/sub/__pycache__/mod.pyc", "gone/sub/__pycache__/notes.txt"]
+    tip = delete_a_module_beside(lab, *left)
+    assert lab.sync().main() == 0
+    assert lab.head() == tip
+    assert all((lab.checkout / name).exists() for name in left)
+
+
+def test_a_failed_removal_keeps_the_verdict_and_syncs_the_venv(lab, capsys):
+    def refuse(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    tip = delete_a_module_beside(lab, "gone/sub/__pycache__/mod.pyc")
+    sync = lab.sync()
+    sync.rmtree = refuse
+    assert sync.main() == 0
+    assert lab.head() == tip
+    assert capsys.readouterr().err.count("could not remove") == 1
+    assert lab.metric('homelab_check_success{check="checkout-sync"}') == "1"
+    assert lab.uv_calls(), "the venv sync still ran"
