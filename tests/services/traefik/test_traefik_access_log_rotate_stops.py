@@ -160,7 +160,11 @@ def test_lines_that_arrive_during_a_rotation_ship_whole_and_in_order(tmp_path):
             rotated = tmp_path / "access.log.1"
             if not rotated.exists():
                 return False
-            last = json.loads(rotated.read_text().splitlines()[-1])["RequestCount"]
+            # `cp` creates the file before it has written whole lines to it.
+            copied = rotated.read_text()
+            if not copied.endswith("\n"):
+                return False
+            last = json.loads(copied.splitlines()[-1])["RequestCount"]
             return f'"RequestCount":{last + 60},' in out.read_text()
 
         wait_until(shipped_since_the_rotation, "lines ship after the rotation")
