@@ -12,10 +12,10 @@
 # IT NEVER TOUCHES THE PRIMARY CHECKOUT. Every step runs in $TREE, a locked, detached worktree
 # that prepare_tree checks out at the primary checkout's HEAD and cleans of every untracked and
 # ignored file, so the generators and the commit hooks read exactly the tracked tree CI reads. The
-# primary checkout keeps ignored debris that CI never sees: a deleted role's __pycache__ keeps
-# its directory alive, and a renamed tree's leftovers stay at the root. Every walker that lists
-# a directory then reads a role or a root entry that is not in git, and fails on this host
-# alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
+# primary checkout keeps ignored debris that CI never sees: a deleted role's ignored files other
+# than .pyc keep its directory alive, and a renamed tree's leftovers stay at the root. Every walker
+# that lists a directory then reads a role or a root entry that is not in git, and fails on this
+# host alone. Working apart also means no git-tree lock, no dirty-tree gate and no restore after
 # a failed commit: nothing this script leaves behind parks homelab-checkout-sync, and the next
 # run's prepare_tree discards it.
 #
