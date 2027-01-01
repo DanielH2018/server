@@ -24,30 +24,27 @@ reads as `/app/config` (`k8s/roles/homepage/builder.py:deployment`):
   `custom.css.j2` and `custom.js.j2` — every app config file. Each stays a Jinja template,
   and the builder renders the ones `k8s/roles/homepage/builder.py:CONFIG_FILES` lists.
   `services.yaml` is the tile list; edit it here and nowhere else.
-- **`custom.js` reloads a tab the operator returns to after one calendar refetch.** The
-  calendar widget merges each refetch into its state and drops nothing until a reload, so a
-  long-open tab shows a checked-off or rescheduled task on its old day too. ENFORCED by
-  `tests/services/homepage/test_homepage_reload_on_return.py`. Flux substitutes `${…}` in this
-  Secret, so the script holds no dollar-brace, and the renderer refuses one
-  (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
-- **`custom.js` fires a `focus` event every 5 minutes, which refreshes every widget.** Three
-  tiles and the weather have no timer of their own. ENFORCED by
-  `tests/services/homepage/test_homepage_refreshes_widgets.py`. Keep the weather's `cache:` in
-  `widgets.yaml.j2` below that interval.
+- **`custom.js` refreshes every widget each 5 minutes, and makes the calendar start again.** It
+  fires a `focus` event, because three tiles and the weather have no timer of their own. The
+  calendar widget drops an old event only when its tile mounts again, so the script also changes
+  the tile's name by one invisible space. ENFORCED by
+  `tests/services/homepage/test_homepage_refreshes_widgets.py`. After a Homepage update, check that
+  a task checked off elsewhere leaves an open tab within 10 minutes: if the update breaks this, no
+  error shows. Keep the weather's `cache:` in `widgets.yaml.j2` below the 5 minutes.
+- **`custom.js` holds no dollar-brace.** Flux substitutes `${…}` in this Secret, and the renderer
+  refuses one (`scripts/renderer/renderer_lib/secret_checks.py:NO_BARE_DOLLAR_BRACE`).
 - **`custom.js` opens each link on its `.local.` name while the browser is on the LAN.** Keep
   every `href` public. The script switches a link once Jellyfin's `/health` answers on the LAN
   name, so every link stays public while Jellyfin is down. ENFORCED by
   `tests/services/homepage/test_homepage_prefers_lan_links.py`. A service that works only on its
   public name goes in the script's `PUBLIC_ONLY`. Quicklaunch opens the configured `href`, so
   its links stay public.
-- **`custom.js` draws no error on a page that is about to be replaced.** Firefox fails every
-  unfinished request when a reload starts, and a widget draws a failed request as an error until
-  the new page arrives. The script keeps such a request pending. Any other failed request prompts
-  a probe of `/api/healthcheck`. Authelia's redirect or 401 to that probe sends the tab to the
-  sign-in page once, and an answer from Homepage sends the request again. A widget's own 401 and
-  an outage keep the page, and an outage shows its errors after 10 seconds. ENFORCED by
+- **`custom.js` asks who refused a failed request before a widget draws an error.** It probes
+  `/api/healthcheck`. Authelia's redirect or 401 to that probe sends the tab to the sign-in page
+  once, and an answer from Homepage sends the request again. A widget's own 401 and an outage keep
+  the page, and an outage shows its errors after 10 seconds. ENFORCED by
   `tests/services/homepage/test_homepage_guards_requests.py`. To check a change here, use Firefox:
-  Chromium keeps the requests alive until the new page arrives, so it never shows the fault.
+  it fails every unfinished request when a page starts to leave, and Chromium does not.
 - `k8s/roles/homepage/builder.py:icons_configmap` — base64s the icons
   `k8s/roles/homepage/builder.py:ICONS` lists from `files/` into a ConfigMap.
 

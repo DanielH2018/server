@@ -3,7 +3,7 @@
 These run the rendered script under node with a fake document and a fake fetch. Each step sets
 how the LAN probe ends, returns to the tab, then clicks the link and records its href.
 
-Skipped where node is absent, like test_homepage_reload_on_return.py.
+Skipped where node is absent, like scripts/tests/test_fqdn_links_js.py.
 
 Run: uv run pytest tests/services/homepage/test_homepage_prefers_lan_links.py
 """

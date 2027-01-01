@@ -212,10 +212,8 @@ no config key adds one. They fetch again only when SWR, Homepage's data library,
 `window` or `visibilitychange` on `document`.
 
 `custom.js.j2` therefore fires a `focus` event every 5 minutes. SWR skips the refetch while the tab
-is hidden, and it does not need the window to hold focus. Three parts depend on each other:
+is hidden, and it does not need the window to hold focus. Two parts depend on each other:
 
-- **`reloadOnReturn` ignores an event whose `isTrusted` is false.** It listens for the same
-  `focus`, so it would otherwise reload the page at every refresh.
 - **The event is `focus`, never `visibilitychange`.** The LAN probe runs on `visibilitychange`, and
   every link is public until the probe answers.
 - **The weather widget's `cache:` stays below the refresh interval.** The cache starts when the
@@ -225,6 +223,27 @@ is hidden, and it does not need the window to hold focus. Three parts depend on 
 The same event refetches `/api/hash`, so an open tab reloads after a Homepage restart and loses any
 text in the search box. The operator accepted that on 2026-12-23.
 `tests/services/homepage/test_homepage_refreshes_widgets.py` holds the interval and the event.
+
+### The calendar mounts again at each refresh, because it never drops an event
+
+In v2.11.0 `src/widgets/calendar/integrations/ical.jsx` merges each refetch into the calendar's
+state, so a checked-off or moved task stays on its old day until the tile mounts again. Upstream
+closed the report as not a bug ([gethomepage/homepage#2691][calendar-report]), and it takes no pull
+request from an AI agent.
+
+`src/components/services/list.jsx` keys a tile by its name. After each timed refresh, `custom.js`
+adds a space to the calendar's name in the `/api/services` answer, or takes it off again, and the
+tile mounts again with the fresh feeds. On 2027-01-01 the events were gone for one frame, about
+10 ms, in Chromium 161 and Firefox 162. The page does not reload.
+
+- **The answer waits for the feeds.** A tile that mounts first starts from the old feed.
+- **Only the timer asks for it.** The new tile opens on today, so a day the operator picked lasts
+  until the next refresh. Clicking a day in an unfocused window fires `focus`, and must keep the
+  pick.
+- **A rename of the `Calendar` tile or its `my-calendar` id changes the script too.**
+- **Delete this part when upstream drops old events itself.**
+
+[calendar-report]: https://github.com/gethomepage/homepage/issues/2691
 
 ## A tab reading `Homepage` means the page rendered with no settings
 

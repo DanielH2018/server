@@ -1,11 +1,10 @@
 """homepage's custom.js draws no error on a page about to be replaced, and signs in once.
 
-Firefox fails every unfinished request the moment a reload starts, and a widget draws a failed
-request as an error until the new page arrives. These run the rendered script under node with a
-fake window whose `fetch` answers as Authelia, Homepage or a dead server does, and whose reload
-fails what is unfinished.
+A widget draws a failed request as an error, and Firefox fails every unfinished request the moment
+a reload starts. These run the rendered script under node with a fake window whose `fetch` answers
+as Authelia, Homepage or a dead server does, and whose reload fails what is unfinished.
 
-Skipped where node is absent, like test_homepage_reload_on_return.py.
+Skipped where node is absent, like scripts/tests/test_fqdn_links_js.py.
 
 Run: uv run pytest tests/services/homepage/test_homepage_guards_requests.py
 """
@@ -34,13 +33,13 @@ function load(health, widget) {
   let clock = 0, timers = [], unfinished = [];
   const cut = () => new Promise((_, no) => unfinished.push(() => no(new TypeError("cut off"))));
   const down = () => Promise.reject(new TypeError("Failed to fetch"));
-  const http = (status, json = async () => status) =>
-    Promise.resolve({ type: "basic", status, ok: status === 200, json });
+  const http = (status) =>
+    Promise.resolve({ type: "basic", status, ok: status === 200, json: async () => status });
   const answer = {
     "signed out": (init) => init && init.redirect === "manual"
       ? Promise.resolve({ type: "opaqueredirect", status: 0, ok: false }) : down(),
     ok: () => http(200), 401: () => http(401), 502: () => http(502),
-    down, slow: cut, "slow body": () => http(200, cut),
+    down, slow: cut,
   };
   const win = {
     sessionStorage,
@@ -52,7 +51,7 @@ function load(health, widget) {
       return answer[page.widget](init);
     },
   };
-  page.reload = m.exports.guardRequests(win);
+  m.exports.guardRequests(win);
   page.wait = async (seconds) => {
     await settle();
     for (let i = 0; i < seconds; i++) {
@@ -79,41 +78,17 @@ def _run(body: str, *args: str):
     return run_custom_js(f"{_HARNESS}(async () => {{ {body} }})();", *args)
 
 
-@pytest.mark.parametrize("unfinished", ["slow", "slow body"])
-def test_a_request_the_reload_cuts_off_stays_pending(unfinished):
+def test_a_request_the_trip_to_sign_in_cuts_off_stays_pending():
     body = """
-    const page = load("ok", process.argv[1]);
-    const request = page.ask();
+    const page = load("ok", "slow");
     await page.wait(1);
-    page.reload();
+    const unfinished = page.ask();
+    page.health = page.widget = "signed out";
+    page.ask();
     await page.wait(5);
-    print([page.reloads, page.asked, request.state]);
+    print([page.reloads, unfinished.state]);
     """
-    assert _run(body, unfinished) == [1, 1, "last good"]
-
-
-def test_the_reload_waits_until_homepage_answers():
-    body = """
-    const page = load("down", "down");
-    page.reload();
-    const request = page.ask();
-    await page.wait(4);
-    const before = [page.reloads, request.state];
-    page.health = page.widget = "ok";
-    await page.wait(2);
-    print([before, page.reloads]);
-    """
-    assert _run(body) == [[0, "last good"], 1]
-
-
-def test_a_long_outage_never_reloads_the_page():
-    body = """
-    const page = load("down", "down");
-    page.reload();
-    await page.wait(15);
-    print(page.reloads);
-    """
-    assert _run(body) == 0
+    assert _run(body) == [1, "last good"]
 
 
 def test_a_request_that_failed_once_is_sent_again():
