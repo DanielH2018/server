@@ -4,7 +4,8 @@
 > that the `claude` user handles a monitor alert end to end. `docs/claude/sessions/claude-agent-user.md`,
 > *Alert-triggered triage*, holds that ruling and the design built from it. This page keeps
 > its measurement method (*The benefit, measured*) and its reopen figures (*When to reopen*),
-> which a review of the triage runs can still use.
+> which a review of the triage runs can still use. On 2027-01-01 the operator limited triage to
+> diagnosis, so it repairs nothing.
 
 **HISTORY — Recommendation: do not build it now.** Over the 31 days of alert history that Loki keeps,
 11 of 70 incidents passed every gate an alert-triggered run needs and paged without naming

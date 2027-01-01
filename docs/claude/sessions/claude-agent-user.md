@@ -17,7 +17,7 @@ whoever types it, and daniel-box's phone host runs as `ubuntu`.
 | [The lander](#landing-through-the-lander) | Merged agent work lands and deploys through a unit | Running |
 | [Fan-out](#which-batches-run-as-claude), [the homelab-ui login](#the-homelab-ui-login), [the browser](#the-agents-own-browser) | Batches run as `claude` on both hosts and render the UIs | Running |
 | [Sessions as `claude`](#sessions-that-start-as-claude) | Which sessions start as which user | `claude-agents`, `claude-shell` and ordinary fan-out batches start as `claude`. Plain `claude` runs as the user who types it. Background jobs start as `ubuntu`. |
-| [Alert-triggered triage](#alert-triggered-triage) | A monitor alert starts an unattended diagnosis | Running on daniel-box. The fix and landing phase is not built. |
+| [Alert-triggered triage](#alert-triggered-triage) | A monitor alert starts an unattended diagnosis | Running on daniel-box. It diagnoses only, by ruling. |
 
 Each part has a check and a switch that turns it off, in
 [Checking and rolling back](#checking-and-rolling-back).
@@ -279,8 +279,8 @@ truth, with a reason beside each entry. It holds:
 - **Alert-triggered triage:** every `templates/claude-triage*` template, which includes the pins
   template that sets the run's caps, the rule `templates/50-claude-triage.rules.j2`, and the
   runner, session, poller and settings files under `files/`, all under
-  `hosts/components/claude-code/`. A triage run that lands its own fixes must not be able to
-  raise its own caps.
+  `hosts/components/claude-code/`. An unattended PR must not be able to raise a run's caps or give
+  it the right to write.
 - **The other root grants of `claude-code`:** the `rootq` helpers with their sudoers file, and the files that pick and render the dotfiles config an unattended session reads.
 - **The Renovate agent's grant points** under `hosts/components/renovate-agent/`: the approval
   floor `files/t2-approval-floor`, the code that checks a PR against it, the lander unit and rule,
@@ -537,16 +537,17 @@ host, `renovate-agent` included. Revisit it only for settings that should bind b
 
 ## Alert-triggered triage
 
-A monitor alert starts an unattended Claude run that diagnoses the fault and leaves a report. The
-fix and landing phase is not built. The operator's rules for the whole design are:
+A monitor alert starts an unattended Claude run that diagnoses the fault and leaves a report. It
+repairs nothing ([Triage repairs nothing](#triage-repairs-nothing)). The operator's rules for the
+design are:
 
-- **Landing** follows the approval floor of `homelab-claude-land@` unchanged. Every file that sets a run's caps
-  or identity is on that floor, so the agent cannot raise its own budget unattended.
+- **The caps and the identity** sit in files on the approval floor of `homelab-claude-land@`, so the
+  agent cannot raise its own budget unattended.
 - **The report** is an HTML page in the triage controller's report tree, served under
   `/a/daniel-box-claude-triage/`. A JSON record in `/var/lib/claude-triage-ctl/state/runs/` sits
   beside it, and a Discord page links the report. It is not a GitHub issue, because the repo is public. Nothing
   prunes the page or the record.
-- **The budget** is 6 runs a day, $3 to diagnose and $25 to fix. One run goes at a time, and a
+- **The budget** is 6 runs a day and $3 a run. One run goes at a time, and a
   storm of monitors going down together gets one run.
 
 `docs/claude/sessions/claude-code-host-units.md` holds the operating contract for `claude-triage@`:
@@ -561,7 +562,28 @@ would need a non-loopback port, a firewall rule, and a network input that starts
 |---|---|---|
 | Run | `claude-triage@<episode>.service`, one diagnose-only run | Running on daniel-box; see [The triage run](#the-triage-run) |
 | Poller | The timer that starts runs from firing alerts | Running and armed; see [The poller](#the-poller) |
-| Fix phase | Opens a PR and lands it through `homelab-claude-land@` | Not built |
+
+### Triage repairs nothing
+
+The operator ruled on 2027-01-01 that triage stays diagnosis only. A replay of 66 faults over 30
+days gave four reasons:
+
+- An unattended repair would have helped with 7 of them, and none of those 7 had taken a service
+  down.
+- After each of the seven deploys that broke something, a session had a fix open as a pull request
+  within 28 minutes. A repair run would have been a second writer.
+- `promote` puts a failed deploy back by itself, unless the commit gives a service with data a new
+  version or changes a [forward-only tag](../../deploy/flux-deploy-plane.md#forward-only-tags).
+- A run reads logs and web results that a stranger can write. Its code would reach the hosts as root
+  with no reader.
+
+**To look at this again**, find three faults within 60 days that each meet all four conditions. The
+replay of December 2026 found none, and nothing counts them on a schedule.
+
+1. A service, a backup, the logs or the smart home was down.
+1. Nobody had a fix open an hour after the alert.
+1. A small change outside the approval floor would have repaired it.
+1. The repair needed no root, and `DEPLOY_HOLD` read `none`.
 
 ### The triage run
 
@@ -861,3 +883,5 @@ in.
   approval list.
 - **2026-12-28:** the operator removed the restart helper the triage run could ask, because it
   covered one low-value app and kept docs alerts from being investigated.
+- **2027-01-01:** the operator kept triage as diagnosis only and dropped the planned repair phase,
+  which narrows the ruling of 2026-10-15.
