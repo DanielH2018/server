@@ -20,7 +20,7 @@ from _land_wait_fakes import M, P, Sim, at, digests
 from deploy_tools.land_lib import land_tags
 from deploy_tools.promote_lib import wait as promote_wait
 
-FLUX = ("authelia", "bento-pdf", "texbrain")
+FLUX = ("authelia", "headlamp", "texbrain")
 
 
 @pytest.fixture
@@ -86,7 +86,7 @@ def _gated(calls) -> list:
 def test_a_pr_that_moves_no_bundle_tag_waits_on_homelab_and_gates_nothing(
     land_run_main,
 ):
-    same = digests(authelia="a", bento_pdf="b", texbrain="t")
+    same = digests(authelia="a", headlamp="b", texbrain="t")
     sim = Sim(polls=[at(M)], published={M: same, P: same})
     rc, out, calls = _land(land_run_main, ["scripts/dev/fanout.py"], sim)
     assert "VERDICT: nothing-to-deploy" in out, out
@@ -95,35 +95,35 @@ def test_a_pr_that_moves_no_bundle_tag_waits_on_homelab_and_gates_nothing(
     assert _gated(calls) == []
 
 
-SERVICE_MANIFEST = "k8s/roles/bento-pdf/builder.py"
+SERVICE_MANIFEST = "k8s/roles/headlamp/builder.py"
 
 
 def test_a_service_manifest_pr_reaches_land_wait_and_settles_on_its_verdict(
     land_run_main,
 ):
     sim = Sim(
-        polls=[at(M, "bento-pdf")],
+        polls=[at(M, "headlamp")],
         published={
-            M: digests(authelia="a", bento_pdf="b2", texbrain="t"),
-            P: digests(authelia="a", bento_pdf="b1", texbrain="t"),
+            M: digests(authelia="a", headlamp="b2", texbrain="t"),
+            P: digests(authelia="a", headlamp="b1", texbrain="t"),
         },
     )
     rc, out, calls = _land(land_run_main, [SERVICE_MANIFEST], sim)
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert _gated(calls) == [["bento-pdf"]]
+    assert _gated(calls) == [["headlamp"]]
 
 
 def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     land_run_main,
 ):
-    """A shared builder module moves bento-pdf and authelia, and no path names either."""
+    """A shared builder module moves headlamp and authelia, and no path names either."""
     sim = Sim(
-        polls=[at(M, "authelia", "bento-pdf")],
+        polls=[at(M, "authelia", "headlamp")],
         published={
-            M: digests(authelia="a2", bento_pdf="b2", texbrain="t"),
-            P: digests(authelia="a1", bento_pdf="b1", texbrain="t"),
+            M: digests(authelia="a2", headlamp="b2", texbrain="t"),
+            P: digests(authelia="a1", headlamp="b1", texbrain="t"),
         },
     )
     rc, out, calls = _land(
@@ -132,7 +132,7 @@ def test_a_shared_builder_pr_reaches_land_wait_and_gates_the_changed_set(
     assert "VERDICT: settled" in out, out
     assert rc == 0
     assert [c[1] for c in calls if c[0] == "land_wait"] == [(MERGE_SHA, [])]
-    assert _gated(calls) == [["authelia", "bento-pdf"]]
+    assert _gated(calls) == [["authelia", "headlamp"]]
 
 
 def test_a_failed_digests_read_waits_on_every_flux_owned_tag_and_says_so(
@@ -146,7 +146,7 @@ def test_a_failed_digests_read_waits_on_every_flux_owned_tag_and_says_so(
         polls=[at(M, *FLUX)],
         published={
             M: promote_wait.WaitReadError("sha-M holds no digests.json"),
-            P: digests(authelia="a", bento_pdf="b", texbrain="t"),
+            P: digests(authelia="a", headlamp="b", texbrain="t"),
         },
     )
     rc, out, calls = _land(

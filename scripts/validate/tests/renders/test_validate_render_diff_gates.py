@@ -1,7 +1,7 @@
 """The render-diff gate: each arm on two synthetic snapshots, and `gate()` over all of them.
 
 Which roles' output an inventory edit moves only shows in a real render, so that test and the
-ones on what `snapshot` reads render bento-pdf, authelia, texbrain and headlamp from HEAD's tree.
+ones on what `snapshot` reads render headlamp, authelia and texbrain from HEAD's tree.
 
 Run: uv run pytest scripts/validate/tests/renders/test_validate_render_diff_gates.py
 """
@@ -29,7 +29,7 @@ def snap(moved=(), absent=(), texbrain_deps=(), side="base"):
     deps = {
         "authelia": {"traefik"},
         "traefik": set(),
-        "bento-pdf": {"authelia", "traefik"},
+        "headlamp": {"authelia", "traefik"},
         "texbrain": {"authelia", "traefik", *texbrain_deps},
     }
     deps = {name: edges for name, edges in deps.items() if name not in absent}
@@ -44,15 +44,15 @@ def judge(moved, texbrain_deps):
 
 
 def test_an_edge_added_with_a_change_to_the_dependent_is_flagged_by_arm_2():
-    flagged = judge({"texbrain"}, ["bento-pdf"])
+    flagged = judge({"texbrain"}, ["headlamp"])
     assert flagged == [
-        "arm 2: texbrain gains dependsOn ['bento-pdf'] and its own render moves in the same "
+        "arm 2: texbrain gains dependsOn ['headlamp'] and its own render moves in the same "
         "PR. Land the edge alone first, then the change."
     ]
 
 
 def test_the_edge_alone_is_clean():
-    assert judge(set(), ["bento-pdf"]) == []
+    assert judge(set(), ["headlamp"]) == []
 
 
 def test_a_first_secret_claim_or_deferred_file_adds_no_counted_edge():
@@ -66,7 +66,7 @@ def test_an_edge_onto_a_suspended_tag_counts_from_the_annotation(tmp_path):
             name, True, "10m", edges=Edges(frozenset(kept), frozenset(suspended))
         )
         for name, kept, suspended in (
-            ("texbrain", ["traefik"], ["bento-pdf", "zot"]),
+            ("texbrain", ["traefik"], ["headlamp", "zot"]),
             ("texbrain-deferred", ["texbrain"], []),
             ("texbrain-verify", ["karma"], []),
         )
@@ -74,7 +74,7 @@ def test_an_edge_onto_a_suspended_tag_counts_from_the_annotation(tmp_path):
     flux_file = tmp_path / "texbrain.yaml"
     flux_file.write_text(dump_all(kustomizations))
     assert gate._depends_on("texbrain", flux_file) == {
-        "bento-pdf",
+        "headlamp",
         "cluster-vars",
         "texbrain",
         "traefik",
@@ -84,7 +84,7 @@ def test_an_edge_onto_a_suspended_tag_counts_from_the_annotation(tmp_path):
 
 def test_a_tag_the_pr_adds_with_its_edges_is_clean():
     base = snap(absent={"texbrain"})
-    head = snap(side="head", texbrain_deps=["bento-pdf"])
+    head = snap(side="head", texbrain_deps=["headlamp"])
     assert "texbrain" in gate.counted(base, head)
     assert gate.problems(base, head) == []
 
@@ -113,7 +113,7 @@ def test_only_netpol_baseline_gains_an_edge_onto_an_added_tag_beside_a_change(
 
 
 # texbrain is the role the inventory edit must not move.
-ROLES = ("bento-pdf", "authelia", "texbrain", "headlamp")
+ROLES = ("headlamp", "authelia", "texbrain")
 SERVICES = "k8s/services.yml"
 
 
@@ -135,12 +135,12 @@ def test_an_inventory_edit_counts_both_roles_it_moves(
     # The copy costs a third of a second `git archive` of the same commit.
     shutil.copytree(head_tree, tmp_path, symlinks=True, dirs_exist_ok=True)
     text = (tmp_path / SERVICES).read_text()
-    match = re.search(r"  - name: bento-pdf\n(?:    .*\n|\s*#.*\n)+", text)
-    assert match, "the inventory has no bento-pdf entry"
+    match = re.search(r"  - name: headlamp\n(?:    .*\n|\s*#.*\n)+", text)
+    assert match, "the inventory has no headlamp entry"
     entry = match.group(0)
     # The hostname moves the app's route, and the tier moves Authelia's two_factor rule.
     edits = {
-        'hostname: "bento-pdf"': 'hostname: "pdf"',
+        'hostname: "headlamp"': 'hostname: "lamp"',
         "auth_tier: one_factor": "auth_tier: two_factor",
     }
     edited = entry
@@ -149,19 +149,17 @@ def test_an_inventory_edit_counts_both_roles_it_moves(
         edited = edited.replace(old, new)
     (tmp_path / SERVICES).write_text(text.replace(entry, edited, 1))
     head = gate.snapshot(tmp_path, tmp_path / "out", ROLES)
-    assert gate.counted(head_snapshot, head) == {"bento-pdf", "authelia"}
+    assert gate.counted(head_snapshot, head) == {"headlamp", "authelia"}
 
 
-NETPOL = "NetworkPolicy/homelab/bento-pdf"
-CLUSTER_ROLE = "ClusterRole//bento-pdf-reader"
-BENTO = {"Deployment/homelab/bento-pdf", NETPOL, CLUSTER_ROLE}
+NETPOL = "NetworkPolicy/homelab/headlamp"
+CLUSTER_ROLE = "ClusterRole//headlamp-reader"
+HEADLAMP = {"Deployment/homelab/headlamp", NETPOL, CLUSTER_ROLE}
 
 
 def removal(base_objects, head_objects, declared=()):
     base, head = (
-        gate.Snapshot(
-            renders={}, deps={"bento-pdf": []}, objects={"bento-pdf": objects}
-        )
+        gate.Snapshot(renders={}, deps={"headlamp": []}, objects={"headlamp": objects})
         for objects in (base_objects, head_objects)
     )
     return gate.removal_problems(base, head, declared)
@@ -169,50 +167,50 @@ def removal(base_objects, head_objects, declared=()):
 
 @pytest.mark.parametrize("dropped", [NETPOL, CLUSTER_ROLE])
 def test_a_dropped_object_without_a_trailer_is_flagged(dropped):
-    flagged = removal(BENTO, BENTO - {dropped})
+    flagged = removal(HEADLAMP, HEADLAMP - {dropped})
     assert len(flagged) == 1
-    assert flagged[0].startswith(f"arm 3: bento-pdf no longer renders {dropped}")
+    assert flagged[0].startswith(f"arm 3: headlamp no longer renders {dropped}")
     assert f"`Removes-Object: {dropped}`" in flagged[0]
 
 
 def test_a_trailer_for_another_object_leaves_the_drop_flagged():
-    assert len(removal(BENTO, BENTO - {NETPOL}, {CLUSTER_ROLE})) == 1
+    assert len(removal(HEADLAMP, HEADLAMP - {NETPOL}, {CLUSTER_ROLE})) == 1
 
 
 def test_a_snapshot_job_renamed_by_its_digest_is_clean():
-    base = BENTO | {"Job/homelab/bento-pdf-snapshot-0a1b2c3d"}
-    head = BENTO | {"Job/homelab/bento-pdf-snapshot-9f8e7d6c"}
+    base = HEADLAMP | {"Job/homelab/headlamp-snapshot-0a1b2c3d"}
+    head = HEADLAMP | {"Job/homelab/headlamp-snapshot-9f8e7d6c"}
     assert removal(base, head) == []
 
 
 def test_a_digest_rename_to_another_kind_is_flagged():
-    base = BENTO | {"Job/homelab/bento-pdf-snapshot-0a1b2c3d"}
-    head = BENTO | {"ConfigMap/homelab/bento-pdf-snapshot-9f8e7d6c"}
+    base = HEADLAMP | {"Job/homelab/headlamp-snapshot-0a1b2c3d"}
+    head = HEADLAMP | {"ConfigMap/homelab/headlamp-snapshot-9f8e7d6c"}
     assert len(removal(base, head)) == 1
 
 
 def test_a_whole_tag_removal_without_trailers_is_flagged():
     base = gate.Snapshot(
-        renders={}, deps={"bento-pdf": []}, objects={"bento-pdf": BENTO}
+        renders={}, deps={"headlamp": []}, objects={"headlamp": HEADLAMP}
     )
     head = gate.Snapshot(renders={}, deps={})
-    assert len(gate.removal_problems(base, head, ())) == len(BENTO)
+    assert len(gate.removal_problems(base, head, ())) == len(HEADLAMP)
 
 
 def test_a_verify_directorys_dropped_object_is_flagged():
     """`decide` counts every per-tag kind, so the PR gate has to as well."""
-    job = "kind: Job\nmetadata:\n  name: bento-pdf-probe\n  namespace: homelab\n"
-    objects, *_ = gate._objects({"bento-pdf-verify": {"job.yaml": job}})
-    (line,) = removal(objects["bento-pdf"], set())
-    assert "no longer renders Job/homelab/bento-pdf-probe" in line
+    job = "kind: Job\nmetadata:\n  name: headlamp-probe\n  namespace: homelab\n"
+    objects, *_ = gate._objects({"headlamp-verify": {"job.yaml": job}})
+    (line,) = removal(objects["headlamp"], set())
+    assert "no longer renders Job/homelab/headlamp-probe" in line
 
 
 def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged():
     base = gate.Snapshot(
         renders={},
         deps={},
-        objects={"bento-pdf": {"PersistentVolume//media-data"}},
-        tags={"flux", "bento-pdf"},
+        objects={"headlamp": {"PersistentVolume//media-data"}},
+        tags={"flux", "headlamp"},
     )
     head = gate.Snapshot(renders={}, deps={}, tags={"flux"}, role_names={"flux"})
     (line,) = gate.tag_problems(base, head)
@@ -220,13 +218,13 @@ def test_a_tag_whose_base_render_holds_a_volume_dropped_with_its_role_is_flagged
 
 
 def _account_side(account: str | None) -> gate.Snapshot:
-    """A side whose bento-pdf Deployment names `account`, or no account for None."""
+    """A side whose headlamp Deployment names `account`, or no account for None."""
     named = f"      serviceAccountName: {account}\n" if account else ""
     text = (
-        "kind: Deployment\nmetadata:\n  name: bento-pdf\n  namespace: homelab\n"
+        "kind: Deployment\nmetadata:\n  name: headlamp\n  namespace: homelab\n"
         f"spec:\n  template:\n    spec:\n{named}      containers: []\n"
     )
-    objects, unpruned, accounts = gate._objects({"bento-pdf": {"d.yaml": text}})
+    objects, unpruned, accounts = gate._objects({"headlamp": {"d.yaml": text}})
     return replace(_side(), objects=objects, unpruned=unpruned, accounts=accounts)
 
 
@@ -258,23 +256,23 @@ def test_the_gates_own_snapshot_reads_digests_json(head_tree, tmp_path):
         return list(ROLES)
 
     snapshot = gate.snapshot(head_tree, tmp_path, targets=two_targets)
-    assert snapshot.digests["bento-pdf"]["suspended"] is False
+    assert snapshot.digests["headlamp"]["suspended"] is False
     assert "authelia" in snapshot.renders
 
 
 def _side(
     own: str = "a",
     suspended: bool = False,
-    tags: tuple[str, ...] = ("flux", "bento-pdf"),
+    tags: tuple[str, ...] = ("flux", "headlamp"),
     deps: tuple[str, ...] = (),
 ) -> gate.Snapshot:
-    """One side of a PR: bento-pdf at digest `own`, depending on `deps`."""
+    """One side of a PR: headlamp at digest `own`, depending on `deps`."""
     return gate.Snapshot(
-        renders={"bento-pdf": own},
-        deps={"bento-pdf": deps, "media-volume": ()},
-        digests={"bento-pdf": {"own": own, "footprint": own, "suspended": suspended}},
+        renders={"headlamp": own},
+        deps={"headlamp": deps, "media-volume": ()},
+        digests={"headlamp": {"own": own, "footprint": own, "suspended": suspended}},
         tags=tags,
-        role_names={"flux", "bento-pdf"},
+        role_names={"flux", "headlamp"},
     )
 
 
@@ -307,8 +305,8 @@ def test_gate_reads_the_trailers_from_the_prs_commits(tmp_path, messages, expect
     for message in messages:
         git(tmp_path, "commit", "-q", "--allow-empty", "-m", message)
     sides = [
-        replace(_side(), objects={"bento-pdf": held})
-        for held in (BENTO, BENTO - {NETPOL})
+        replace(_side(), objects={"headlamp": held})
+        for held in (HEADLAMP, HEADLAMP - {NETPOL})
     ]
     assert _gate(tmp_path, *sides, sha=base) == expected
 
@@ -373,10 +371,10 @@ def test_a_real_render_gives_arm_7_its_accounts(head_snapshot):
 
 
 def test_a_real_render_gives_arm_2_its_edges_and_arm_6_its_tags(head_snapshot):
-    assert {"authelia", "traefik"} <= head_snapshot.deps["bento-pdf"]
+    assert {"authelia", "traefik"} <= head_snapshot.deps["headlamp"]
     assert head_snapshot.deps["zot"] == frozenset()
     assert set(ROLES) <= set(head_snapshot.tags)
-    assert {"flux", "bento-pdf", "media-volume"} <= set(head_snapshot.role_names)
+    assert {"flux", "headlamp", "media-volume"} <= set(head_snapshot.role_names)
 
 
 RENDERED = """\

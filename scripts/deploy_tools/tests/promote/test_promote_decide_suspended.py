@@ -14,10 +14,14 @@ import pytest
 from _promote_fakes import World, bundle_files
 
 
-def _bundle(bento: str, suspended: bool, texbrain: str = "t") -> dict[str, bytes]:
+def _bundle(headlamp: str, suspended: bool, texbrain: str = "t") -> dict[str, bytes]:
     return bundle_files(
         {
-            "bento-pdf": {"own": bento, "footprint": bento, "suspended": suspended},
+            "headlamp": {
+                "own": headlamp,
+                "footprint": headlamp,
+                "suspended": suspended,
+            },
             "texbrain": {"own": texbrain, "footprint": texbrain, "suspended": False},
             "_unclassified": {"own": "u", "footprint": "u"},
         }
@@ -40,12 +44,12 @@ def _decide(world, monkeypatch, capsys):
 def test_a_revision_that_changes_a_tag_suspended_at_both_ends_holds(
     world, monkeypatch, capsys
 ):
-    r = world.commit("change bento-pdf while it is suspended")
+    r = world.commit("change headlamp while it is suspended")
     world.publish(r, files=_bundle("b", suspended=True))
     result = _decide(world, monkeypatch, capsys)
     assert (result.exit_code, result.outputs["verdict"]) == (0, "held"), result.stderr
-    assert world.run.written == [("DEPLOY_HOLD", f"{r} suspended-changed=bento-pdf")]
-    assert result.outputs["suspended_hold"] == f"{r} suspended-changed=bento-pdf"
+    assert world.run.written == [("DEPLOY_HOLD", f"{r} suspended-changed=headlamp")]
+    assert result.outputs["suspended_hold"] == f"{r} suspended-changed=headlamp"
 
 
 @pytest.mark.parametrize(
@@ -73,9 +77,9 @@ def _hold(hold: str, post) -> int:
 
 def test_the_hold_posts_its_tags_and_the_way_out():
     sent: list[str] = []
-    assert _hold(f"{R} suspended-changed=bento-pdf,texbrain", sent.append) == 0
+    assert _hold(f"{R} suspended-changed=headlamp,texbrain", sent.append) == 0
     (message,) = sent
-    assert f"DEPLOY_HOLD set to `{R} suspended-changed=bento-pdf,texbrain`" in message
-    assert "changes bento-pdf, texbrain" in message and "prod did not move" in message
+    assert f"DEPLOY_HOLD set to `{R} suspended-changed=headlamp,texbrain`" in message
+    assert "changes headlamp, texbrain" in message and "prod did not move" in message
     assert "reverts the change or resumes the tag" in message
     assert len(message) <= forge.DISCORD_MAX

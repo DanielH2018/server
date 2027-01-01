@@ -4,9 +4,9 @@
 # no image, tags or releases, so pinning it directly would be a bare commit SHA with no update
 # signal.
 #
-# The tag stays alongside the digest (repo:latest@sha256), as in bento_pdf_k8s_image: a bare
-# repo@sha256 is invisible to Renovate's k8s image manager. The fork's CI pushes :latest on every
-# merge to main, and Renovate opens the digest bump.
+# The tag stays alongside the digest (repo:latest@sha256): a bare repo@sha256 is invisible to
+# Renovate's k8s image manager. The fork's CI pushes :latest on every merge to main, and Renovate
+# opens the digest bump.
 # DECIDED: this copy stays, by operator ruling 2026-12-25 and again 2026-12-31. A browser can hold
 # whole projects under our address, with no backup, and removing the address would lose them.
 texbrain_k8s_image: ghcr.io/danielh2018/texbrain:latest@sha256:19a19c971bba64540f8c3a3a52f8845f079795f889cb013b654f6940399055ec

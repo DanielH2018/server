@@ -10,7 +10,7 @@ from deploy_tools.promote_lib import verify_handoff
 
 def test_the_handoff_carries_digests_and_flux_files_and_nothing_else(tmp_path):
     verify_handoff.write_handoff(
-        tmp_path, {**PROD, "cluster/bento-pdf/x.yaml": b"x"}, CHANGED
+        tmp_path, {**PROD, "cluster/headlamp/x.yaml": b"x"}, CHANGED
     )
     prod, target = verify_handoff.read_handoff(tmp_path)
     assert prod == PROD and target == CHANGED

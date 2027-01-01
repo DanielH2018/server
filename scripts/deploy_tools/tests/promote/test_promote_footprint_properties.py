@@ -15,7 +15,7 @@ from hypothesis import strategies as st
 from deploy_tools.promote_lib import forward_only, verify_promotion
 
 UNCLASSIFIED = forward_only.UNCLASSIFIED
-_TAGS = ("longhorn", "metallb", "bento-pdf", "sonarr")
+_TAGS = ("longhorn", "metallb", "headlamp", "sonarr")
 _HASHES = st.sampled_from(["h1", "h2", "h3"])
 
 

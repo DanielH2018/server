@@ -56,7 +56,7 @@ def _with_soak(commit: str, timeout: str | None) -> list[dict]:
     soak = kustomization("soak", f"master@sha1:{commit}", ready=False)
     if timeout is not None:
         soak["spec"]["timeout"] = timeout
-    return [*at(commit, "bento-pdf"), soak]
+    return [*at(commit, "headlamp"), soak]
 
 
 @pytest.mark.parametrize("listed", [_GROWN_SOAK, None])

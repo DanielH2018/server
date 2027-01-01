@@ -166,7 +166,7 @@ class Sim:
             clock=lambda: float(sum(self.slept)),
         )
 
-    def wait(self, services=("bento-pdf",)) -> promote_wait.WaitResult:
+    def wait(self, services=("headlamp",)) -> promote_wait.WaitResult:
         return promote_wait.land_wait(self.reads(), M, list(services))
 
 

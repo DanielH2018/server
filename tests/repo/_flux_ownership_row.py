@@ -46,5 +46,5 @@ K8S_ROLES_ARE_REACHABLE = Census(
     # Red: another entry exists, but nothing names `newsvc`.
     red=(ReachSubject("newsvc", {"sonarr"}),),
     green=(ReachSubject("newsvc", {"newsvc"}),),
-    must_find=frozenset({_K8S + "bento-pdf", _K8S + "image-builder"}),
+    must_find=frozenset({_K8S + "headlamp", _K8S + "image-builder"}),
 )

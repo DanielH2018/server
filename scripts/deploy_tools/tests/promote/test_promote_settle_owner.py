@@ -95,7 +95,7 @@ def test_the_dispatch_runs_only_for_the_run_that_owns_prod(jobs):
 
 
 def test_a_hold_written_after_decide_moves_nothing_is_flagged(tmp_path, jobs):
-    result, calls, output = _move(tmp_path, jobs, FAKE_HOLD=f"{T} failed=bento-pdf")
+    result, calls, output = _move(tmp_path, jobs, FAKE_HOLD=f"{T} failed=headlamp")
     assert result.returncode == 0, result.stderr
     assert (calls, output) == ([], "")
     assert "not the 'none' decide read" in result.stdout

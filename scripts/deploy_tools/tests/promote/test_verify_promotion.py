@@ -43,14 +43,12 @@ def digests(**footprints: str) -> dict:
     return found
 
 
-PROD = bundle_files(
-    digests(bento_pdf="a", sonarr="s"), **{"bento-pdf": ks("bento-pdf")}
-)
+PROD = bundle_files(digests(headlamp="a", sonarr="s"), headlamp=ks("headlamp"))
 CHANGED = bundle_files(
-    digests(bento_pdf="b", sonarr="s"),
+    digests(headlamp="b", sonarr="s"),
     **{
-        "bento-pdf": ks("bento-pdf"),
-        "bento-pdf-deferred": ks("bento-pdf-deferred", "bento-pdf"),
+        "headlamp": ks("headlamp"),
+        "headlamp-deferred": ks("headlamp-deferred", "headlamp"),
         "sonarr": ks("sonarr"),
     },
 )
@@ -88,7 +86,7 @@ def ok(*names: str) -> dict[str, str]:
 
 def test_every_expected_status_success_is_good():
     expected = vp.expected_set(CHANGED, PROD)
-    statuses = {T: ok("homelab", "bento-pdf", "bento-pdf-deferred")}
+    statuses = {T: ok("homelab", "headlamp", "headlamp-deferred")}
     assert vp.verify(reads(statuses), T, PRIOR, expected) == vp.Verdict(
         vp.VerifyVerdict.GOOD
     )
@@ -96,12 +94,12 @@ def test_every_expected_status_success_is_good():
 
 def test_an_error_status_is_failed_and_a_pending_one_keeps_waiting():
     expected = vp.expected_set(CHANGED, PROD)
-    errored = {**ok("homelab", "bento-pdf-deferred"), "flux/bento-pdf": "error"}
-    assert vp.verify(reads({T: errored}), T, PRIOR, expected).failed == ("bento-pdf",)
+    errored = {**ok("homelab", "headlamp-deferred"), "flux/headlamp": "error"}
+    assert vp.verify(reads({T: errored}), T, PRIOR, expected).failed == ("headlamp",)
     clock = Clock()
-    pending = {**ok("homelab", "bento-pdf-deferred"), "flux/bento-pdf": "pending"}
+    pending = {**ok("homelab", "headlamp-deferred"), "flux/headlamp": "pending"}
     verdict = vp.verify(reads({T: pending}, clock), T, PRIOR, expected)
-    assert verdict.failed == ("bento-pdf",)
+    assert verdict.failed == ("headlamp",)
     assert clock.now >= expected.timeout_s, "a pending status waited out the timeout"
 
 
@@ -109,19 +107,19 @@ def test_a_timeout_names_each_expected_name_with_no_status():
     expected = vp.expected_set(CHANGED, PROD)
     verdict = vp.verify(reads({T: ok("homelab")}), T, PRIOR, expected)
     assert verdict == vp.Verdict(
-        vp.VerifyVerdict.FAILED, ("bento-pdf", "bento-pdf-deferred")
+        vp.VerifyVerdict.FAILED, ("headlamp", "headlamp-deferred")
     )
 
 
 def soaked_bundle(footprint: str) -> dict[str, bytes]:
-    """A bundle that renders the soak, with bento-pdf's own files at `footprint`."""
-    prints = digests(bento_pdf=footprint, soak="k")
-    prints["bento-pdf"]["suspended"] = False  # only a deploy tag's entry holds it
+    """A bundle that renders the soak, with headlamp's own files at `footprint`."""
+    prints = digests(headlamp=footprint, soak="k")
+    prints["headlamp"]["suspended"] = False  # only a deploy tag's entry holds it
     return bundle_files(
         prints,
         **{
-            "bento-pdf": ks("bento-pdf"),
-            "bento-pdf-verify": ks("bento-pdf-verify", "bento-pdf"),
+            "headlamp": ks("headlamp"),
+            "headlamp-verify": ks("headlamp-verify", "headlamp"),
             "soak": ks("soak", timeout="13m"),
         },
     )
@@ -131,8 +129,8 @@ def soaked_bundle(footprint: str) -> dict[str, bytes]:
     "soak", [{}, {"flux/soak": "failure"}], ids=["no status", "a failure"]
 )
 def test_every_other_status_success_holds_naming_soak(soak):
-    """The soak gates `verify` although T changes only bento-pdf."""
-    states = {**ok("homelab", "bento-pdf", "bento-pdf-verify"), **soak}
+    """The soak gates `verify` although T changes only headlamp."""
+    states = {**ok("homelab", "headlamp", "headlamp-verify"), **soak}
     expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
     verdict = vp.verify(reads({T: states}), T, PRIOR, expected)
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("soak",))
@@ -141,18 +139,18 @@ def test_every_other_status_success_holds_naming_soak(soak):
 def test_a_status_that_never_arrived_is_proven_by_the_soak(capsys):
     expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
     clock = Clock()
-    states = ok("homelab", "bento-pdf", "soak")
+    states = ok("homelab", "headlamp", "soak")
     verdict = vp.verify(reads({T: states}, clock), T, PRIOR, expected)
     assert (verdict, clock.sleeps) == (vp.Verdict(vp.VerifyVerdict.GOOD), 0)
-    assert "no flux/bento-pdf-verify arrived" in capsys.readouterr().out
+    assert "no flux/headlamp-verify arrived" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("state", ["pending", "failure"])
 def test_the_soak_proves_no_status_that_did_arrive(state):
     expected = vp.expected_set(soaked_bundle("b"), soaked_bundle("a"))
-    states = {**ok("homelab", "bento-pdf", "soak"), "flux/bento-pdf-verify": state}
+    states = {**ok("homelab", "headlamp", "soak"), "flux/headlamp-verify": state}
     verdict = vp.verify(reads({T: states}), T, PRIOR, expected)
-    assert verdict.failed == ("bento-pdf-verify",)
+    assert verdict.failed == ("headlamp-verify",)
 
 
 def test_the_soak_proves_nothing_when_t_equals_last_good():
@@ -161,8 +159,8 @@ def test_the_soak_proves_nothing_when_t_equals_last_good():
     expected = vp.expected_set(
         soaked_bundle("b"), soaked_bundle("a"), last_good=soaked_bundle("b")
     )
-    verdict = vp.verify(reads({T: ok("bento-pdf", "soak")}), T, PRIOR, expected)
-    assert verdict.failed == ("bento-pdf-verify", "homelab")
+    verdict = vp.verify(reads({T: ok("headlamp", "soak")}), T, PRIOR, expected)
+    assert verdict.failed == ("headlamp-verify", "homelab")
 
 
 def test_a_failed_status_read_is_retried_rather_than_read_as_good():
@@ -183,7 +181,7 @@ def test_a_failed_status_read_is_retried_rather_than_read_as_good():
 def test_an_unchanged_failing_tag_neither_holds_nor_blocks_last_good_is_clean():
     expected = vp.expected_set(CHANGED, PROD)
     states = {
-        **ok("homelab", "bento-pdf", "bento-pdf-deferred"),
+        **ok("homelab", "headlamp", "headlamp-deferred"),
         "flux/sonarr": "failure",
     }
     assert vp.verify(reads({T: states}), T, PRIOR, expected) == vp.Verdict(
@@ -194,12 +192,12 @@ def test_an_unchanged_failing_tag_neither_holds_nor_blocks_last_good_is_clean():
 @pytest.mark.parametrize("flag, names", [(True, set()), (False, {"sonarr-deferred"})])
 def test_digests_suspended_leaves_out_every_kustomization_of_the_tag(flag, names):
     """The `suspended` field decides even for a document that carries no `spec.suspend`."""
-    prints = digests(bento_pdf="a", sonarr="s2")
+    prints = digests(headlamp="a", sonarr="s2")
     prints["sonarr"]["suspended"] = flag
     target = bundle_files(
         prints,
         **{
-            "bento-pdf": ks("bento-pdf"),
+            "headlamp": ks("headlamp"),
             "sonarr": ks("sonarr", suspend=True),
             "sonarr-deferred": ks("sonarr-deferred", "sonarr"),
         },
@@ -208,27 +206,27 @@ def test_digests_suspended_leaves_out_every_kustomization_of_the_tag(flag, names
 
 
 def test_a_bundle_without_digests_json_expects_every_kustomization_it_holds():
-    files = bundle_files(None, **{name: ks(name) for name in ("bento-pdf", "sonarr")})
+    files = bundle_files(None, **{name: ks(name) for name in ("headlamp", "sonarr")})
     found = vp.expected_set(files, PROD)
-    assert found.names == {"homelab", "bento-pdf", "sonarr"} and found.widened
+    assert found.names == {"homelab", "headlamp", "sonarr"} and found.widened
 
 
 # A node outage: `longhorn` fails on every revision. `longhorn-backup` and `longhorn-reconcile`
-# depend on `longhorn`, which depends on `cluster-base`. `bento-pdf` and `metallb` stand apart.
+# depend on `longhorn`, which depends on `cluster-base`. `headlamp` and `metallb` stand apart.
 OUTAGE_GRAPH = {
     "cluster-base": ks("cluster-base"),
     "longhorn": ks("longhorn", "cluster-base"),
     "longhorn-backup": ks("longhorn-backup", "longhorn"),
     "longhorn-reconcile": ks("longhorn-reconcile", "longhorn"),
     "metallb": ks("metallb"),
-    "bento-pdf": ks("bento-pdf"),
+    "headlamp": ks("headlamp"),
 }
 OUTAGE_NAMES = ("cluster_base", "longhorn", "longhorn_backup", "longhorn_reconcile")
 
 
 def outage(**moved: str) -> dict[str, bytes]:
     """The outage bundle, each footprint `a` unless `moved` names another."""
-    prints = {n: "a" for n in (*OUTAGE_NAMES, "metallb", "bento_pdf")} | moved
+    prints = {n: "a" for n in (*OUTAGE_NAMES, "metallb", "headlamp")} | moved
     return bundle_files(digests(**prints), **OUTAGE_GRAPH)
 
 
@@ -284,7 +282,7 @@ def test_a_name_whose_footprint_t_changed_is_never_excused():
     assert verdict == vp.Verdict(vp.VerifyVerdict.FAILED, ("longhorn",))
 
 
-@pytest.mark.parametrize("t_changes", ["bento_pdf", "cluster_base"])
+@pytest.mark.parametrize("t_changes", ["headlamp", "cluster_base"])
 def test_a_failed_change_that_a_hold_left_on_prod_fails_the_next_commit(t_changes):
     """The soak waits for longhorn, whether or not T changes something it depends on."""
     expected = vp.expected_set(
@@ -316,18 +314,16 @@ def test_a_failing_dependent_unchanged_since_last_good_stays_excused():
 
 
 TWO_DOCUMENTS = bundle_files(
-    digests(bento_pdf="b", sonarr="s"),
-    **{
-        "bento-pdf": ks("bento-pdf") + "---\n" + ks("bento-pdf-deferred", "bento-pdf"),
-        "sonarr": ks("sonarr"),
-    },
+    digests(headlamp="b", sonarr="s"),
+    headlamp=ks("headlamp") + "---\n" + ks("headlamp-deferred", "headlamp"),
+    sonarr=ks("sonarr"),
 )
 
 
 def test_a_tag_file_holding_two_documents_expects_both_and_passes_when_both_succeed():
     expected = vp.expected_set(TWO_DOCUMENTS, PROD)
-    assert expected.names == {"homelab", "bento-pdf", "bento-pdf-deferred"}
-    states = ok("homelab", "bento-pdf", "bento-pdf-deferred")
+    assert expected.names == {"homelab", "headlamp", "headlamp-deferred"}
+    states = ok("homelab", "headlamp", "headlamp-deferred")
     assert vp.verify(reads({T: states}), T, PRIOR, expected) == vp.Verdict(
         vp.VerifyVerdict.GOOD
     )

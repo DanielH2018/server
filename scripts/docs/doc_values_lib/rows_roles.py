@@ -246,12 +246,5 @@ VALUES = rows(
                 key("slskd_k8s_soularr_interval", per(60)),
             ),
         ],
-        _role("bento-pdf", "defaults/main.yml"): [
-            (
-                _role("bento-pdf", "CLAUDE.md"),
-                r"bento_pdf_k8s_uid`, (\d+), matches",
-                key("bento_pdf_k8s_uid"),
-            ),
-        ],
     }
 )

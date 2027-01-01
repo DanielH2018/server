@@ -37,9 +37,9 @@ def world(tmp_path):
 
 @pytest.fixture
 def roles(tmp_path):
-    """A roles directory holding `flux` and `bento-pdf`, which the head keeps."""
+    """A roles directory holding `flux` and `headlamp`, which the head keeps."""
     root = tmp_path / "roles"
-    for name in ("flux", "bento-pdf"):
+    for name in ("flux", "headlamp"):
         (root / name).mkdir(parents=True)
         (root / name / "CLAUDE.md").write_text("role")
     return root
@@ -64,19 +64,19 @@ def test_a_tag_at_prod_missing_while_its_role_stays_is_flagged(
     world, tmp_path, roles, capsys
 ):
     code = _judge(
-        world, tmp_path, roles, _cluster("flux", "bento-pdf"), _cluster("flux")
+        world, tmp_path, roles, _cluster("flux", "headlamp"), _cluster("flux")
     )
     assert code == FAILED
     assert (
-        "tag rule: bento-pdf leaves the bundle while k8s/roles/bento-pdf/"
+        "tag rule: headlamp leaves the bundle while k8s/roles/headlamp/"
         in capsys.readouterr().err
     )
 
 
 def test_a_tag_dropped_together_with_its_role_is_clean(world, tmp_path, roles):
-    prod = _cluster("flux", "bento-pdf")
-    (roles / "bento-pdf" / "CLAUDE.md").unlink()
-    (roles / "bento-pdf").rmdir()
+    prod = _cluster("flux", "headlamp")
+    (roles / "headlamp" / "CLAUDE.md").unlink()
+    (roles / "headlamp").rmdir()
     assert _judge(world, tmp_path, roles, prod, _cluster("flux")) == OK
 
 
@@ -85,7 +85,7 @@ def test_flux_missing_at_the_head_is_flagged_whatever_its_directory(
 ):
     (roles / "flux" / "CLAUDE.md").unlink()
     (roles / "flux").rmdir()
-    code = _judge(world, tmp_path, roles, _cluster("bento-pdf"), _cluster("bento-pdf"))
+    code = _judge(world, tmp_path, roles, _cluster("headlamp"), _cluster("headlamp"))
     assert code == FAILED
     assert "tag rule: flux is not in the render" in capsys.readouterr().err
 
@@ -93,7 +93,7 @@ def test_flux_missing_at_the_head_is_flagged_whatever_its_directory(
 def test_a_failed_pull_of_prod_fails_the_publish(world, tmp_path, roles, capsys):
     world.transport.forced[tag_rule.PROD_TAG] = 500
     out = tmp_path / "out"
-    write_bundle(bundle(_cluster("flux", "bento-pdf")), out)
+    write_bundle(bundle(_cluster("flux", "headlamp")), out)
     assert tag_rule.check_publish(out, world.clients().registry, roles) == FAILED
     assert "nothing may be published" in capsys.readouterr().err
 
@@ -105,7 +105,7 @@ def test_a_404_on_prod_beside_last_good_fails_the_publish(
     world.transport.forced[tag_rule.PROD_TAG] = 404
     world.transport.forced_headers = GHCR_404_TRACE
     out = tmp_path / "out"
-    write_bundle(bundle(_cluster("flux", "bento-pdf")), out)
+    write_bundle(bundle(_cluster("flux", "headlamp")), out)
     assert tag_rule.check_publish(out, world.clients().registry, roles) == FAILED
     err = capsys.readouterr().err
     assert "prod reads absent while last-good names" in err
@@ -139,7 +139,7 @@ def test_media_volume_is_the_rules_named_member(tmp_path):
 
 
 def _main(world, tmp_path, *flags):
-    _set_prod(world, _cluster("flux", "bento-pdf"))
+    _set_prod(world, _cluster("flux", "headlamp"))
     out = tmp_path / "out"
     write_bundle(bundle(_cluster("flux")), out)
     host_vars = tmp_path / "daniel-box.yml"
@@ -150,4 +150,4 @@ def _main(world, tmp_path, *flags):
 
 def test_check_bundle_against_prod_refuses_the_drop(world, tmp_path, capsys):
     assert _main(world, tmp_path, "--against-prod") == FAILED
-    assert "tag rule: bento-pdf leaves the bundle" in capsys.readouterr().err
+    assert "tag rule: headlamp leaves the bundle" in capsys.readouterr().err

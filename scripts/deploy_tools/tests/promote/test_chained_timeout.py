@@ -34,7 +34,7 @@ def docs(*kustomizations: str) -> list[dict]:
 
 
 def test_a_changed_tag_and_its_deferred_dependent_chain_two_timeouts_a_hop_and_a_round():
-    """bento-pdf at the manifests role's 10m rollout timeout, with its `-deferred`."""
+    """headlamp at the manifests role's 10m rollout timeout, with its `-deferred`."""
     assert vp.expected_set(CHANGED, PROD).timeout_s == 2 * TEN_M + HOP + TEN_M + TAIL
 
 
@@ -178,7 +178,7 @@ def test_the_decided_clamp_records_a_chain_no_shorter_than_the_published_one(
         "the marker records a chain the cap does not clamp"
     )
     bundle, names = published_bundle
-    assert {"bento-pdf", "code-server", "karakeep"} <= names, sorted(names)
+    assert {"headlamp", "code-server", "karakeep"} <= names, sorted(names)
     chain = ct.promote_timeout(bundle, names, cap_s=10**9)
     assert chain <= recorded, (
         f"the published bundle's all-changed chain is {chain}s, past the {recorded}s the "
