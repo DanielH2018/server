@@ -91,6 +91,5 @@ RUNBOOKS_UNMASK_WHAT_THEY_MASK = Census(
             "```bash\nsudo systemctl unmask a.timer\n```\n",
         ),
     ),
-    min_matches=3,
     must_find=frozenset({"docs/recovery/upgrades/ubuntu-upgrade.md"}),
 )

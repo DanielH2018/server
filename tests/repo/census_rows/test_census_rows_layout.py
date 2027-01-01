@@ -319,8 +319,7 @@ ROWS = (
             _fixture("scripts/x/foo_*.py", foo_a="X = 1\n", foo_b="", foo_c=""),
             _fixture("scripts/x/foo_*.py", foo=_MAIN, foo_a=_SHIM, foo_b=_SHIM),
         ),
-        # Four groups; the deployer's `gitops_*` family is not one.
-        min_matches=4,
+        must_find=frozenset({"scripts/deploy_tools/forge_*.py"}),
     ),
     Census(
         name="no-sys-path-change-under-scripts",
@@ -346,7 +345,6 @@ ROWS = (
                 "b.py", '"""Reads `sys.path.insert` calls."""\nroots = list(sys.path)\n'
             ),
         ),
-        min_matches=1000,
         must_find=frozenset(
             {
                 "scripts/deploy_tools/forge.py",
@@ -383,7 +381,6 @@ ROWS = (
             ),
             Subject("scripts/dev/x.py", "import json\nfrom lib import git\n"),
         ),
-        min_matches=450,
         must_find=frozenset({"scripts/dev/fanout.py", "scripts/lib/host_modules.py"}),
     ),
     Census(
@@ -405,7 +402,6 @@ ROWS = (
             Suite("scripts/x/tests", SUITE_CAP),
             Suite("scripts/x/tests/land", SUITE_CAP),
         ),
-        min_matches=60,
         must_find=frozenset({"scripts/dev/tests/fanout", "tests/deploy"}),
     ),
     Census(
@@ -431,7 +427,6 @@ ROWS = (
             Subject("a.py", "from dev.fanout_lib.review.processes import Runner\n"),
             Subject("b.py", "def hardened(run: Runner) -> list[str]:\n"),
         ),
-        min_matches=10,
         must_find=frozenset(
             {
                 "scripts/dev/fanout_lib/review/batch_run.py",

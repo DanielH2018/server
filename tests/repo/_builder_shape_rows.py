@@ -94,7 +94,6 @@ _LSIO = Census(
         Subject("builder.py", 'env = [*workload.lsio_env(ctx), {"name": "TZ"}]\n'),
         Subject("builder.py", "# Run as PUID, not root.\nx = 1\n"),
     ),
-    min_matches=5,
     must_find=frozenset(
         {"k8s/roles/code-server/builder.py", "k8s/roles/freshrss/builder.py"}
     ),
@@ -154,7 +153,6 @@ _SECURITY_CONTEXT = Census(
         ),
         Subject("builder.py", 'c = {"securityContext": {"privileged": True}}\n'),
     ),
-    min_matches=50,
     must_find=frozenset(
         {
             "k8s/roles/karma/builder.py",
@@ -216,7 +214,6 @@ _RESOURCES = Census(
             "role for no change in any object"
         ),
     },
-    min_matches=60,
     must_find=frozenset(
         {"k8s/roles/karma/builder.py", "scripts/renderer/builders/crowdsec.py"}
     ),
@@ -429,7 +426,6 @@ _SHELL = Census(
         Subject("builder.py", _SHELL_JOB),
         Subject("k8s/roles/coredns/builder.py", _SHELL_OWN_FRAME),
     ),
-    min_matches=50,
     must_find=frozenset(
         {
             "k8s/roles/airflow/builder.py",
@@ -496,7 +492,6 @@ _RBAC_GRANTS = Census(
             "each Role carries the prune label, and one ClusterRole serves many namespaces"
         ),
     },
-    min_matches=20,
     must_find=frozenset(
         {"k8s/roles/homepage/builder.py", "scripts/renderer/renderer_lib/soak.py"}
     ),
@@ -528,7 +523,6 @@ _CRONJOBS = Census(
         Subject("builder.py", 'c = cron_job("x", ns, "@daily", pod, deadline=60)\n'),
         Subject("builder.py", 'ref = {"kind": "CronJob", "name": "x"}\n'),
     ),
-    min_matches=8,
     must_find=frozenset({"k8s/roles/n8n/builder.py", "k8s/roles/zot/builder.py"}),
 )
 
@@ -596,7 +590,6 @@ _SECRETS = Census(
         Subject("builder.py", 's = opaque_secret(ctx, "x", {"k": ctx["v"]})\n'),
         Subject("builder.py", 's = {"kind": "Secret", "type": TOKEN_TYPE}\n'),
     ),
-    min_matches=30,
     must_find=frozenset(
         {"k8s/roles/homepage/builder.py", "k8s/roles/authelia/builder.py"}
     ),

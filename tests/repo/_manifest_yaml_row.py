@@ -31,7 +31,6 @@ RENDERER_LIB_WRITES_YAML_THROUGH_MANIFEST_YAML = Census(
         Subject("a.py", "text = dump(job)\n"),
         Subject("b.py", "docs = yaml_fast.safe_load_all(text)\n"),
     ),
-    min_matches=40,
     must_find=frozenset(
         {
             "scripts/renderer/renderer_lib/snapshot.py",

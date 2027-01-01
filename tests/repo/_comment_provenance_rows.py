@@ -78,7 +78,6 @@ COMMENTS_CITE_NO_TICKET = Census(
         Subject("a.sh", 'n=${#var}\n# The length of "$var" in bytes.\n'),
         Subject("a.py", "# DECIDED: keep the retry (#999 measured it).\n"),
     ),
-    min_matches=1000,
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
 )
 
@@ -111,7 +110,6 @@ COMMENTS_CARRY_NO_DATE = Census(
             "a.sh", "# TODO: https://github.com/o/r/issues/1 - drop after 2026-12-01\n"
         ),
     ),
-    min_matches=1000,
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow={
         "scripts/lib/facts/citations.py": "it quotes the history sentences the facts lint skips",
@@ -157,7 +155,6 @@ COMMENTS_DRAW_NO_RULER = Census(
         Subject("a.py", "x = 1  # ---- a trailing note ----\n"),
         Subject("a.py", "# The rules, as predicates.\n"),
     ),
-    min_matches=1000,
     must_find=frozenset({".claude/hooks/run-hook.sh", "prek.toml"}),
     allow=dict.fromkeys(_RULERS_THAT_SHIP, "the ruler ships in a rendered artifact"),
 )

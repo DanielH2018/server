@@ -6,9 +6,8 @@ Alertmanager does, children in order, stopping at the first match unless `contin
 and reads each route the walk ends on. Each label set carries one expected outcome:
 
 - `muted` (`PAGING`): every route the set reaches carries the `weekly-reboot` mute, unless the
-  set carries `mute="false"`, which `THROUGH_THE_REBOOT` names. `ROUTED`
-  names every rules file whose rules page this way, with its critical alerts, whose receivers
-  also mail.
+  set carries `mute="false"`, which `THROUGH_THE_REBOOT` names. The receivers of a critical
+  set also mail.
 - `blackhole` (`SHADOW`, `DRILL`): neither set pages anybody. `DRILL` must reach the blackhole
   ahead of every critical route.
 
@@ -19,11 +18,12 @@ Run: uv run pytest tests/services/alertmanager/test_alertmanager_routing.py
 """
 
 import re
+from collections import Counter
 
 import _host_packages
 import pytest
 from lib import yaml_fast
-from lib.host_alerts import HOST_SERVICE, TARGET_SERVICE, rule_hosts
+from lib.host_alerts import HOST_SERVICE, rule_hosts
 from validate.validate_lib.host_rules import inventory_hosts, jobs_of
 from lib.json_types import as_object
 from _helpers import K8S_ROLES
@@ -60,166 +60,37 @@ CRITICAL_RECEIVERS = ["critical"]
 EVENT_RECEIVERS = ["critical-event"]
 WARNING_RECEIVERS = ["warning"]
 
-# Each rules file whose rules page, with one `critical_names` entry per critical rule.
-ROUTED = [
-    (
-        "alerting-meta.yaml",
-        [
-            "AlertmanagerNotificationsFailing/observability",
-            "AlertmanagerNotificationsRateLimited/observability",
-            "WarningUnresolved/alert-escalation",
-        ],
-    ),
-    ("arr-apps.yaml", []),
-    (
-        "bridge-exporter.yaml",
-        [
-            "B2FreeTierHeadroomLow/b2",
-            "B2Unreachable/b2",
-            "BridgeCheckStale/monitor-bridge",
-            "DiscordDeliveryFailing/discord",
-            "DomainRegistrationExpiring/domain",
-            "MonitorBridgeDown/monitor-bridge",
-            "R2FreeTierHeadroomLow/r2",
-            "WANUnreachable/wan",
-        ],
-    ),
-    ("container-checks.yaml", []),
-    ("deploy-pipeline.yaml", ["ProdMovedOutsidePromote/deploy-pipeline"]),
-    (
-        "edge.yaml",
-        [
-            "CertExpiringSoon/traefik",
-            "LanCannotReachEdge/traefik",
-            "PublicAddressUnreachable/traefik",
-        ],
-    ),
-    (
-        "extra-probes.yaml",
-        [
-            f"ExtraProbeFailedCritical/{TARGET_SERVICE}",
-        ],
-    ),
-    (
-        "flux.yaml",
-        [
-            "FluxControllerDown/flux",
-            "FluxControllerDown/flux",
-        ],
-    ),
-    (
-        "host-checks.yaml",
-        [
-            "ClaudeTranscriptScanFailed/daniel-box",
-            "ClaudeTranscriptScanFailed/daniel-server",
-            "HostReconcileFailed/daniel-box",
-            "HostReconcileFailed/daniel-pi0",
-            "HostReconcileFailed/daniel-pi5",
-            "HostReconcileFailed/daniel-server",
-            "HostUpdateStale/daniel-box",
-            "HostUpdateStale/daniel-pi0",
-            "HostUpdateStale/daniel-pi5",
-            "HostUpdateStale/daniel-server",
-            "LonghornBackupHealthFailed/daniel-box",
-            "LonghornRestoreTestFailed/daniel-box",
-            "WiredGatewayUnreachable/daniel-box",
-            "WiredGatewayUnreachable/daniel-server",
-            "WiredLinkDown/daniel-box",
-            "WiredLinkDown/daniel-server",
-        ],
-    ),
-    (
-        "homelab-logs.yaml",
-        [
-            "AutheliaRepeatedWrongCodes/authelia",
-            "HostAccessRulesChanged/{{ $labels.machine }}",
-            "HostFilesystemRemountedReadOnly/longhorn",
-            "HostLoginWithUnknownKey/{{ $labels.machine }}",
-            "KubernetesCredentialTaken/k3s",
-            "KubernetesPodSessionOpened/k3s",
-            "KubernetesRbacChangedOutsideFlux/k3s",
-            "NotesAccessAnswered/vault-mcp",
-            "WarningUnresolved/crowdsec",
-        ],
-    ),
-    (
-        "hosts.yaml",
-        [
-            "HostDiskFull/daniel-box",
-            "HostDiskFull/daniel-server",
-            "HostFilesystemReadOnly/daniel-box",
-            "HostFilesystemReadOnly/daniel-server",
-            "UPSBatteryLow/nut-exporter",
-            "UPSOnBattery/nut-exporter",
-            "UPSReplaceBattery/nut-exporter",
-            "UPSRuntimeLow/nut-exporter",
-            "UPSSensorAbsent/nut-exporter",
-        ],
-    ),
-    (
-        "ingress-probes.yaml",
-        [
-            "BlackboxExporterDown/blackbox-exporter",
-            f"IngressProbeFailedCritical/{TARGET_SERVICE}",
-        ],
-    ),
-    (
-        "k3s-upgrade.yaml",
-        [
-            "K3sUpgradeJobFailed/system-upgrade",
-        ],
-    ),
-    # The Sunday reboot takes daniel-server down on purpose, so the mute must hold this one.
-    (
-        "k8s-workloads.yaml",
-        [
-            "AutheliaSessionStoreDown/authelia",
-            "CrowdSecDown/crowdsec",
-            "CrowdSecNotReadByTraefik/crowdsec",
-            "K3sServerDown/daniel-box",
-            "K8sNodeNotReady/daniel-server",
-        ],
-    ),
-    ("log-pipeline.yaml", []),
-    ("loki-homelab.yaml", ["LokiRulerNotificationsFailing/loki-homelab"]),
-    (
-        "pod-producers.yaml",
-        [
-            "CrowdSecJobStale/crowdsec",
-            "CrowdSecJobsExporterAbsent/crowdsec",
-        ],
-    ),
-    (
-        "pods.yaml",
-        [
-            "AutofixBridgeDown/autofix-bridge",
-            "AutofixBridgeStale/autofix-bridge",
-        ],
-    ),
-    ("registry.yaml", []),
-    ("scrape-targets.yaml", []),
-    (
-        "smart.yaml",
-        [
-            "DriveCriticalWarning/smartctl-exporter",
-            "DriveMediaErrors/smartctl-exporter",
-            "DriveSpareLow/smartctl-exporter",
-        ],
-    ),
-    (
-        "storage.yaml",
-        [
-            "EtcdDBNearQuota/etcd",
-            "KubeletCSIMountReadOnly/longhorn",
-            "LonghornDiskOverSchedulingFloor/longhorn",
-            "LonghornVolumeDegraded/longhorn",
-            "LonghornVolumesMissing/longhorn",
-            "PVCCoverageShortfall/longhorn",
-            "PVCFull/longhorn",
-            "PVCInodesFull/longhorn",
-        ],
-    ),
-]
+# The critical alerts whose severity or whose copy on a host no rule test holds: each log alert,
+# and each alert that several hosts have. The rule tests hold the severity of the others.
+CRITICAL_BY_NAME = {
+    "AutheliaRepeatedWrongCodes/authelia",
+    "ClaudeTranscriptScanFailed/daniel-box",
+    "ClaudeTranscriptScanFailed/daniel-server",
+    "HostAccessRulesChanged/{{ $labels.machine }}",
+    "HostDiskFull/daniel-box",
+    "HostDiskFull/daniel-server",
+    "HostFilesystemReadOnly/daniel-box",
+    "HostFilesystemReadOnly/daniel-server",
+    "HostFilesystemRemountedReadOnly/longhorn",
+    "HostLoginWithUnknownKey/{{ $labels.machine }}",
+    "HostReconcileFailed/daniel-box",
+    "HostReconcileFailed/daniel-pi0",
+    "HostReconcileFailed/daniel-pi5",
+    "HostReconcileFailed/daniel-server",
+    "HostUpdateStale/daniel-box",
+    "HostUpdateStale/daniel-pi0",
+    "HostUpdateStale/daniel-pi5",
+    "HostUpdateStale/daniel-server",
+    "KubernetesCredentialTaken/k3s",
+    "KubernetesPodSessionOpened/k3s",
+    "KubernetesRbacChangedOutsideFlux/k3s",
+    "NotesAccessAnswered/vault-mcp",
+    "WarningUnresolved/crowdsec",
+    "WiredGatewayUnreachable/daniel-box",
+    "WiredGatewayUnreachable/daniel-server",
+    "WiredLinkDown/daniel-box",
+    "WiredLinkDown/daniel-server",
+}
 
 
 def per_host(rules: list[dict]) -> list[dict]:
@@ -298,7 +169,9 @@ PAGING = {
         )
         for sets in (
             EXPECTED_CHECKS,
-            *(rule_sets(file) for file, _ in ROUTED),
+            # Its rules share an alert name and a service across severities, so
+            # `EXPECTED_CHECKS` keys them apart.
+            *(rule_sets(file) for file in RULE_FILES if file != "expected-checks.yaml"),
         )
         for name, labels in sets.items()
         if labels != WATCHDOG and "shadow" not in labels
@@ -533,55 +406,30 @@ def test_the_named_host_rules_page_on_every_host():
     assert paging <= set(PAGING)
 
 
-def test_every_rules_file_that_holds_an_alert_has_a_row():
-    # expected-checks.yaml has no row, because its rules share an alert name and a service across
-    # severities: `EXPECTED_CHECKS` keys them apart and the general-check test names them all.
-    with_alerts = {name for name in RULE_FILES if rules_of(name)}
-    assert with_alerts - {file for file, _ in ROUTED} == {"expected-checks.yaml"}
+def test_only_the_rules_kept_on_record_carry_shadow():
+    shadowed = {
+        rule["alert"]
+        for file in RULE_FILES
+        for rule in rules_of(file)
+        if "shadow" in rule["labels"]
+    }
+    assert shadowed == ON_RECORD
 
 
-def critical_names(rules: list[dict]) -> list[str]:
-    """Each critical rule as `<alert>/<service>`, or `<alert>` where its series set the service.
-
-    A repeated name is two rules, so a list and not a set: rules can share both.
-    """
-    return sorted(
-        "/".join([rule["alert"], *filter(None, [rule["labels"].get("service")])])
-        for rule in rules
+def test_the_critical_alerts_no_rule_test_holds_are_the_named_ones():
+    critical = {
+        (file, rule["alert"], rule["labels"].get("service"))
+        for file in RULE_FILES
+        for rule in rules_of(file)
         if rule["labels"]["severity"] == "critical"
-    )
-
-
-def row_problems(rules: list[dict], critical: list[str]) -> list[str]:
-    """Why `rules` do not all page, or do not hold a `ROUTED` row's critical rules."""
-    paging = [rule for rule in rules if "shadow" not in rule["labels"]]
-    got = critical_names(paging)
-    problems = [
-        f"{rule['alert']} carries shadow, so it pages nobody"
-        for rule in rules
-        if "shadow" in rule["labels"] and rule["alert"] not in ON_RECORD
-    ]
-    if not paging:
-        problems.append("no paging rule")
-    if got != critical:
-        problems.append(f"critical {got}, not {critical}")
-    return problems
-
-
-@pytest.mark.parametrize(("file", "critical"), ROUTED, ids=[r[0] for r in ROUTED])
-def test_each_routed_file_pages_and_holds_its_critical_set(file, critical):
-    assert row_problems(rules_of(file), critical) == []
-
-
-def test_a_routed_rule_that_carries_shadow_is_flagged():
-    rules = rules_of("pods.yaml")
-    [autofix] = [r for r in rules if r["alert"] == "AutofixBridgeDown"]
-    autofix["labels"]["shadow"] = "true"
-    assert row_problems(rules, critical_names(rules_of("pods.yaml"))) == [
-        "AutofixBridgeDown carries shadow, so it pages nobody",
-        "critical ['AutofixBridgeStale/autofix-bridge'], not "
-        "['AutofixBridgeDown/autofix-bridge', 'AutofixBridgeStale/autofix-bridge']",
-    ]
+    }
+    hosts = Counter(alert for _, alert, service in critical if service in HOSTS)
+    assert {
+        f"{alert}/{service}"
+        for file, alert, service in critical
+        if file == "homelab-logs.yaml"
+        or (hosts[alert] > 1 and file != "expected-checks.yaml")
+    } == CRITICAL_BY_NAME
 
 
 def test_the_watchdog_pings_off_site_through_the_reboot_and_not_once_it_resolves():

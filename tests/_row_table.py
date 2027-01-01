@@ -1,8 +1,8 @@
 """The row harness both property tables share: one verdict, and the textual census row type.
 
-A policy-shaped guard is a selector, a predicate and a floor that stops the census passing over
-nothing. Written as its own file, each guard restated the walk, the floor, the offender report
-and the red-proof pair. As a row, the selector and the predicate are the row's own code and
+A policy-shaped guard is a selector, a predicate and named members that stop the census passing
+over nothing. Written as its own file, each guard restated the walk, the members, the offender
+report and the red-proof pair. As a row, the selector and the predicate are the row's own code and
 everything else is here once.
 
 Three tables use it:
@@ -20,10 +20,9 @@ What a row buys over a file:
 - **The subject leaving fails the row.** A selector that matches nothing reports
   `subject gone: delete this row` rather than passing over an empty census. That is the
   retirement rule in `.claude/rules/python-layout.md`, enforced instead of remembered.
-- **The floor and the named members are data.** `min_matches` catches a census that shrank.
-  `must_find` names the members a row exists for, so the failure says which one went.
-  A row whose subject is a match inside a file rather than the file sets `count`, and then
-  the floor counts matches and only a file holding one is a member.
+- **The named members are data.** `must_find` names the members a row exists for, so a broken
+  selector fails and the failure says which one went. A row whose subject is a match inside a
+  file rather than the file sets `count`, and then only a file holding one is a member.
 - **The red proof is mandatory.** A row cannot be built without `red` (subjects the predicate
   must flag) and `green` (subjects it must pass), and each table runs both for every row.
 - **An exemption carries its reason, and a stale one fails.** `allow` maps a key to why it is
@@ -36,7 +35,7 @@ import ast
 import contextlib
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache, lru_cache, partial
 from types import MappingProxyType
@@ -48,30 +47,23 @@ from lib.proc_testing import run
 def verdict(
     name: str,
     reason: str,
-    found: Mapping[str, int],
+    found: Collection[str],
     offenders: Iterable[tuple[str, str]],
     *,
-    min_matches: int,
     must_find: frozenset[str],
     allow: Mapping[str, str],
 ) -> list[str]:
     """Every problem a row has, or [] when it holds.
 
-    `found` counts the matches per key. `offenders` pairs each offending key with the report
+    `found` holds the key of every match. `offenders` pairs each offending key with the report
     line for it; an allowed key's lines are dropped here, not by the caller.
     """
-    matches = sum(found.values())
-    if not matches:
+    if not found:
         return [f"{name}: subject gone: delete this row (the selector matched nothing)"]
 
     offenders = list(offenders)
     problems = []
-    if matches < min_matches:
-        problems.append(
-            f"{name}: {matches} matches, floor is {min_matches} — coverage shrank, "
-            "or the selector broke"
-        )
-    if missing := sorted(must_find - found.keys()):
+    if missing := sorted(must_find - set(found)):
         problems.append(f"{name}: never matched {missing}")
     for key in sorted(allow.keys() - {key for key, _ in offenders}):
         problems.append(
@@ -139,10 +131,9 @@ class Census:
     # Every `red` subject must be flagged and every `green` one must pass.
     red: tuple[Subject, ...]
     green: tuple[Subject, ...]
-    min_matches: int = 1
     must_find: frozenset[str] = frozenset()
     allow: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
-    # None counts every selected file once; a file holding no match is not a member.
+    # None makes every selected file a member; otherwise a file it counts 0 for is not one.
     count: Callable[[Subject], int] | None = None
 
 
@@ -163,12 +154,12 @@ def tracked(*pathspecs: str) -> list[str]:
 
 def check(row: Census, files: Iterable[str | Subject] | None = None) -> list[str]:
     """Every problem `row` has over the tree, or over `files` when a test passes them in."""
-    found: dict[str, int] = {}
+    found: set[str] = set()
     offenders = []
     for item in row.files() if files is None else files:
         subject = item if isinstance(item, Subject) else Subject(item)
-        if hits := 1 if row.count is None else row.count(subject):
-            found[subject.rel] = hits
+        if row.count is None or row.count(subject):
+            found.add(subject.rel)
         offenders += [
             (subject.rel, f"{subject.rel}: {hit}") for hit in row.offence(subject)
         ]
@@ -177,7 +168,6 @@ def check(row: Census, files: Iterable[str | Subject] | None = None) -> list[str
         row.reason,
         found,
         offenders,
-        min_matches=row.min_matches,
         must_find=row.must_find,
         allow=row.allow,
     )

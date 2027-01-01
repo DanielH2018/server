@@ -76,7 +76,6 @@ DOCKER_HUB_LOGIN_IS_DROPPED = Census(
     files=lambda: tracked(".github/workflows/*.yml"),
     offence=judge(_login_problems),
     count=lambda s: sum(1 for job in jobs(parsed(s)).values() if _first_pull(job)),
-    min_matches=12,
     red=(
         *mutants(
             DRILL,

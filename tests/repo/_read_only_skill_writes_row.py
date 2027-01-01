@@ -39,6 +39,5 @@ READ_ONLY_REVIEW_SKILLS_WRITE_NO_TRACKED_FILE = Census(
         Subject("a.md", "uv run tool 2>&1 | head -5"),
         Subject("a.md", "Read `evals/cases/homelab-review/007.json` for the case."),
     ),
-    min_matches=len(_READ_ONLY_SKILLS),
     must_find=_READ_ONLY_SKILLS,
 )

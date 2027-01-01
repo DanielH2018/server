@@ -73,6 +73,21 @@ def test_the_whole_project_is_checked(repo, edit):
     assert type_check.selection("HEAD", repo) is None
 
 
+@pytest.mark.parametrize(
+    ("edit", "checked"),
+    [
+        ({"pkg/lib/core.py": "X = 2\n"}, ["pkg/lib/core.py"]),
+        ({"pyproject.toml": _CONFIG + 'pythonVersion = "3.15"\n'}, []),
+        ({}, None),
+    ],
+    ids=["shared-module", "configuration", "clean-tree"],
+)
+def test_a_commit_checks_only_the_files_it_changes(repo, edit, checked):
+    for path, text in edit.items():
+        (repo / path).write_text(text)
+    assert type_check.selection("HEAD", repo, importers_too=False) == checked
+
+
 def test_the_real_tree_s_shared_module_reaches_its_known_readers():
     """Non-vacuity over the real project: an import by each kind of root is found."""
     sources, roots = type_check.project()

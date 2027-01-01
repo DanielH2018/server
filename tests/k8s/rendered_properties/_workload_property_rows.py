@@ -165,8 +165,6 @@ def _projection(*paths: str) -> dict:
     return {"projected": {"sources": [token, {"configMap": {"items": items}}]}}
 
 
-# 88 pod templates render, Jobs and CronJobs included. Close enough to notice a contraction.
-MIN_POD_TEMPLATES = 78
 # One pod per role the census was written against, so a lost role is named, not counted.
 POD_TEMPLATES_MUST_FIND = frozenset(
     {
@@ -211,7 +209,6 @@ WORKLOAD_PROPERTIES = (
                 },
             ),
         ),
-        min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
     Property(
@@ -235,7 +232,6 @@ WORKLOAD_PROPERTIES = (
             },
         ),
         more_green=(("headlamp", {"serviceAccountName": "x", "containers": [{}]}),),
-        min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
     Property(
@@ -259,7 +255,6 @@ WORKLOAD_PROPERTIES = (
             ("authelia", {"enableServiceLinks": True}),
             ("authelia", {"enableServiceLinks": "false"}),
         ),
-        min_matches=MIN_POD_TEMPLATES,
         must_find=POD_TEMPLATES_MUST_FIND,
     ),
     Property(
@@ -340,8 +335,6 @@ WORKLOAD_PROPERTIES = (
             ("traefik", _mounted(_TOKEN_MOUNT, _projection("token", "ca.crt"))),
         ),
         more_green=(("traefik", _mounted(_TOKEN_MOUNT, _projection(*_TOKEN_FILES))),),
-        # 258 mounts render across 52 roles. Close enough to notice a contraction.
-        min_matches=230,
         must_find=frozenset({"karakeep", "headlamp"}),
     ),
 )

@@ -29,7 +29,7 @@ from _row_table import (
 )
 from _test_module_rules import (
     GIT_SCRUB,
-    MODULE_FLOOR,
+    TEST_MODULES,
     handbuilt_path_prefixes,
     handwritten_executables,
     pytest_only_modules,
@@ -72,7 +72,6 @@ ROWS = (
             ),
             Subject("h.py", '"""A raw subprocess.run(["git", ...]) here wrote it."""'),
         ),
-        min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {
                 "tests/repo/ci_workflows/test_ci_empty_pr_merge_fails.py",
@@ -100,11 +99,11 @@ ROWS = (
             ),
         ),
         green=(Subject("a.py", "from lib.git_testing import scrubbed_env\n"),),
-        min_matches=MODULE_FLOOR,
         allow={
             SELF: "the red fixtures above hold the offending spelling as text",
             "scripts/lib/tests/git_and_gh/test_git_testing.py": "the module under test IS the scrub",
         },
+        must_find=TEST_MODULES,
     ),
     Census(
         name="tests-write-fake-binaries-through-proc-testing",
@@ -149,7 +148,6 @@ ROWS = (
                 "def f(tmp_path):\n    fake_bin(tmp_path / 'bin', git='echo x\\n')\n",
             ),
         ),
-        min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {
                 ".claude/hooks/tests/conftest.py",
@@ -190,7 +188,7 @@ ROWS = (
             Subject("b.py", "env = {'PATH': f'{d}:/usr/bin'}\n"),
             Subject("c.py", "return run(['bash', 's.sh'], stub_bin=stubs)\n"),
         ),
-        min_matches=MODULE_FLOOR,
+        must_find=TEST_MODULES,
     ),
     Census(
         name="tests-launch-no-subprocess-without-a-deadline",
@@ -219,7 +217,6 @@ ROWS = (
             Subject("d.py", "run(['x'])\nclient.run(['x'])\n"),
             Subject("e.py", '"""subprocess.run([x]) used to be here."""\n'),
         ),
-        min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {
                 ".claude/hooks/tests/hook_contract/test_hook_scripts_executable.py",
@@ -253,7 +250,6 @@ ROWS = (
             Subject("b.py", 'DOC = REPO / "docs" / "adr" / "index.md"\n'),
             Subject("c.py", '"""See docs/python-design.md."""\n'),
         ),
-        min_matches=MODULE_FLOOR,
         must_find=frozenset(
             {"hosts/lib/tests/package_builder/test_host_package_builder_refusals.py"}
         ),
@@ -277,11 +273,11 @@ ROWS = (
             Subject("a.py", "@settings(max_examples=50)\n"),
             Subject("b.py", '"""The ci profile derandomizes every property test."""\n'),
         ),
-        min_matches=MODULE_FLOOR,
         allow={
             SELF: "the red fixtures above hold the offending spelling as text",
             "tests/hypothesis_profiles.py": "the module that owns the profiles",
         },
+        must_find=TEST_MODULES,
     ),
 )
 

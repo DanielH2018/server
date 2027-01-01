@@ -408,17 +408,17 @@ files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
 # ruff reads one file at a time, so a value crossing a function boundary as the wrong type is
 # invisible to it.
 #
-# Pyright in standard mode, as [tool.pyright] sets it, over the files the commit can affect: an
-# error fails the commit and a warning does not. scripts/dev/type_check.py has the rule. CI's
+# Pyright in standard mode, as [tool.pyright] sets it, over the files the commit changes: an
+# error fails the commit and a warning does not. repo_guards.py checks their importers. CI's
 # clean checkout has no diff, so its run checks the whole project.
 [[repos.hooks]]
 id = "pyright"
 priority = 100
 name = "Type-check first-party Python (pyright)"
-entry = "uv run --frozen python scripts/dev/type_check.py --since HEAD"
+entry = "uv run --frozen python scripts/dev/type_check.py --commit"
 language = "system"
 pass_filenames = false
-files = "(\\.py$|^(pyproject\\.toml|uv\\.lock)$)"
+files = "\\.py$"
 
 # The red proof runs pyright, which only the `lint` group installs. CI's pytest shards skip that
 # group and so skip the tests; this hook runs them in the hooks job, which has it.

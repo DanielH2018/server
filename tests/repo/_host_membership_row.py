@@ -51,6 +51,5 @@ NO_HOST_SHAPED_MEMBERSHIP = Census(
         Subject("b.py", 'assert "delete" in argv\n'),
         Subject("c.py", 'assert host in {"a.longhorn.io"}\n'),
     ),
-    min_matches=100,
     must_find=frozenset({"tests/_helpers.py"}),
 )

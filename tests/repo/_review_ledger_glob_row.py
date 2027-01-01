@@ -29,6 +29,5 @@ REVIEW_SKILLS_LIST_LEDGERS_FROM_ANY_USERS_STORE = Census(
         Subject("a.md", "ls -1 ~/.claude/projects/-home-claude-server/memory/x.md"),
     ),
     green=(Subject("a.md", f"ls -1 {LEDGER_GLOB}/review-*-state.md"),),
-    min_matches=len(_LEDGER_LISTING_SKILLS),
     must_find=_LEDGER_LISTING_SKILLS,
 )

@@ -16,6 +16,9 @@ indented paragraph needs the blank line too
 fragment under `docs/assets/generated/` that a page pulls in with `--8<--`, and the `## At a glance`
 block of a role `CLAUDE.md`.
 
+**Leave `docs/reference/` out of a pull request.** The docs-refresh job rebuilds and commits those
+pages. When a merge conflicts on one, take `origin/master`'s copy.
+
 **A commit hook rewrites a stale fragment, value or block, and fails once.** Stage the rewritten
 file and commit again. When CI says a fragment is stale, run
 `uv run python scripts/docs/gen_doc_fragments.py` and commit what it writes. Read the sentence

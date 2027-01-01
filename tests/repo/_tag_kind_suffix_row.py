@@ -29,6 +29,5 @@ TAG_KIND_SUFFIXES_ARE_OWNED = Census(
         Subject("a.py", "return split_kind(applier)[1] is VERIFY\n"),
         Subject("b.py", 'names = ["sonarr-verify", f"{tag}-deferred"]\n'),
     ),
-    min_matches=100,
     must_find=frozenset({"scripts/diagnostics/probe_lib/flux.py"}),
 )

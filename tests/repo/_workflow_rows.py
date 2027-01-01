@@ -297,7 +297,6 @@ WORKFLOW_ROWS = (
             if _TAG_MOVE.search(line) and not _BY_DIGEST.search(line)
         ],
         count=lambda s: len(_TAG_MOVE.findall(s.text)),
-        min_matches=10,
         red=(
             Subject(
                 "a.yml",

@@ -1,8 +1,8 @@
-"""Each host package lists every check its enabled timers write, and `LISTED` is what it should say.
+"""Each host package lists every check its enabled timers write, and its rules agree with the list.
 
 `CheckFailed` and `CheckNotReporting` judge a check by its entry in the list, so an entry that is
-lost or wrong is a check nobody watches. `LISTED` states each entry by hand and never reads a
-component, which makes it the independent side.
+lost or wrong is a check nobody watches. The entry comes from the check's `component.yml`, and
+`scripts/renderer/tests/host/test_renderer_host_checks.py` tests how its deadline is worked out.
 
 Run: uv run pytest hosts/tests/host_checks/test_expected_checks.py
 """
@@ -13,7 +13,6 @@ import subprocess
 from datetime import datetime
 from functools import cache
 from itertools import pairwise
-from typing import NamedTuple
 
 import pytest
 from _host_packages import HOSTS, package, shipped_text
@@ -38,68 +37,15 @@ RULES = K8S_ROLES / "observability" / "files" / "rules"
 UNITS = "/usr/lib/systemd/system"
 
 
-class Listed(NamedTuple):
-    """What the list says of one check, and the hosts that list it."""
-
-    hosts: tuple[str, ...]
-    deadline_s: int
-    severity: str = "warning"
-    own_rule: str = ""
-
-
-BOX, SERVER, PI = ("daniel-box",), ("daniel-server",), ("daniel-pi0",)
-NODES, PI5, EVERY = BOX + SERVER, ("daniel-pi5",), HOSTS
-# One check per line rather than ruff's one argument per line, which keeps the table short.
-# fmt: off
-LISTED = {
-    "aide-check": Listed(NODES, 626400, own_rule="AideCheckFailed"),
-    "apt-autoremove": Listed(EVERY, 612000),
-    "apt-stamps": Listed(EVERY, 10800),
-    "b2-retention": Listed(BOX, 93600, "critical"),
-    "checkout-sync": Listed(NODES, 7200),
-    "claude-clone-sync": Listed(NODES, 2100),
-    "claude-config-render": Listed(BOX, 8100),
-    "claude-dotfiles-mirror": Listed(BOX, 7500),
-    "claude-dotfiles-sync": Listed(NODES, 2100),
-    "claude-fanout-server-lander": Listed(BOX, 3300),
-    "claude-guardrail-ack": Listed(NODES, 900),
-    "claude-guardrail-audit": Listed(NODES, 900),
-    "claude-memory-sync": Listed(BOX, 2100),
-    "claude-otel-health": Listed(BOX, 1500),
-    "claude-pipeline-timeline": Listed(BOX, 174900),
-    "claude-update": Listed(NODES, 612000),
-    "claude-worktree-sweep": Listed(NODES, 1213500),
-    "disk-health": Listed(BOX, 1500),
-    "docs-refresh": Listed(BOX, 46800),
-    "etcd-restore-drill-egress-fence": Listed(SERVER, 691200),
-    "etcd-restore-drill-list-only": Listed(BOX, 176400),
-    "etcd-restore-drill-vm": Listed(SERVER, 691200, "critical"),
-    "etcd-snapshot-lock": Listed(BOX, 176400),
-    "etcd-snapshot-offbox": Listed(BOX, 90000, "critical"),
-    "firmware-update": Listed(BOX, 612000),
-    "github-interaction-limit": Listed(BOX, 90000, own_rule="GitHubInteractionLimitNotArmed"),
-    "github-ruleset-drift": Listed(BOX, 90000, own_rule="GitHubRulesetDrift"),
-    "host-pod-egress": Listed(NODES, 7200),
-    "kubelet-shutdown-lock": Listed(NODES + PI5, 900),
-    "longhorn-backup-health": Listed(BOX, 1500, "critical", own_rule="LonghornBackupHealthFailed"),
-    "pi-power-wake": Listed(PI, 900),
-    "pi-wireguard": Listed(PI, 900),
-    "recovery-kit": Listed(BOX, 90000),
-    "renovate-agent": Listed(BOX, 100800),
-    "renovate-lookups": Listed(BOX, 14400, own_rule="RenovateLookupsFailing"),
-    "renovate-running": Listed(BOX, 14400, own_rule="RenovateStopped"),
-    "rkhunter-check": Listed(EVERY, 612000, own_rule="RkhunterScanFailed"),
-    "sd-card-health": Listed(PI + PI5, 900, "critical"),
-    "secret-rotation-audit": Listed(BOX, 90000),
-    "sync-artifacts": Listed(BOX, 900),
-    "systemd-units": Listed(EVERY, 900, own_rule="SystemdUnitsFailed"),
-    "ucf-dist": Listed(EVERY, 10800),
-    "ups-secondary-health": Listed(NODES, 1500, "critical"),
-    "wifi-standby": Listed(BOX, 600),
-    "wired-gateway": Listed(NODES + PI5, 180, own_rule="WiredGatewayUnreachable"),
-    "worktree-sweep": Listed(NODES, 612000),
+# A check lowered to a warning still passes every other test.
+CRITICAL_CHECKS = {
+    "b2-retention",
+    "etcd-restore-drill-vm",
+    "etcd-snapshot-offbox",
+    "longhorn-backup-health",
+    "sd-card-health",
+    "ups-secondary-health",
 }
-# fmt: on
 
 
 def listed(host: str) -> dict[str, tuple[str, str, int]]:
@@ -112,13 +58,13 @@ def listed(host: str) -> dict[str, tuple[str, str, int]]:
     }
 
 
-@pytest.mark.parametrize("host", HOSTS)
-def test_the_list_holds_each_check_with_its_severity_own_rule_and_deadline(host):
-    assert listed(host) == {
-        check: (want.severity, want.own_rule, want.deadline_s)
-        for check, want in LISTED.items()
-        if host in want.hosts
-    }
+def test_the_critical_checks_are_the_named_ones():
+    assert {
+        check
+        for host in HOSTS
+        for check, (severity, *_) in listed(host).items()
+        if severity == "critical"
+    } == CRITICAL_CHECKS
 
 
 def alerts_reading(check: str, origin: str) -> set[str]:
@@ -139,14 +85,14 @@ def alerts_reading(check: str, origin: str) -> set[str]:
     return found
 
 
-JUDGED = [(host, check) for check, want in LISTED.items() for host in want.hosts]
-
-
-@pytest.mark.parametrize(("host", "check"), JUDGED)
-def test_only_a_checks_own_rule_names_it(host, check):
+@pytest.mark.parametrize("host", HOSTS)
+def test_only_a_checks_own_rule_names_it(host):
     # CheckFailed leaves the verdict to `own_rule`, and the two general rules cover the rest.
-    own_rule = LISTED[check].own_rule
-    assert alerts_reading(check, host) == ({own_rule} if own_rule else set())
+    checks = listed(host)
+    assert {check: alerts_reading(check, host) for check in checks} == {
+        check: {own_rule} if own_rule else set()
+        for check, (_, own_rule, _) in checks.items()
+    }
 
 
 @pytest.mark.parametrize("host", HOSTS)

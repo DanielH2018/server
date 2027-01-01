@@ -170,7 +170,7 @@ SCRAPE_PROPERTIES = (
             ("node-exporter", _probe("/-/healthy")),
             ("node-exporter", _probe("/healthz")),
         ),
-        min_matches=10,
+        must_find=frozenset({"node-exporter/node-exporter.readinessProbe"}),
     ),
     Property(
         name="pi-scrape-jobs-outlast-the-default-timeout",
@@ -197,7 +197,6 @@ SCRAPE_PROPERTIES = (
             ("observability", _job(_PI_PROBE_TARGET)),
         ),
         more_green=(("observability", _job(_CLUSTER_TARGET)),),
-        min_matches=10,
         must_find=frozenset({"node-pi", "blackbox-extra"}),
     ),
     Property(

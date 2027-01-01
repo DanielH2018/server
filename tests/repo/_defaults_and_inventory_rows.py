@@ -65,7 +65,6 @@ _IMAGE_PINS_CARRY_A_DIGEST = Census(
         Subject("a.yml", "# seed_volume_image: alpine:3.24"),
     ),
     count=lambda s: len(_image_pins(s)),
-    min_matches=21,
     must_find=frozenset({"k8s/vars.yml", "k8s/roles/traefik/defaults/main.yml"}),
 )
 

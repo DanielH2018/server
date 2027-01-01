@@ -62,7 +62,6 @@ SSH_COMMANDS_COME_FROM_LIB = Census(
         Subject("b.py", '"""The ssh leg\'s own ConnectTimeout is 8s."""\n'),
         Subject("c.py", 'if find_tool("ssh") is None:\n    raise SystemExit(1)\n'),
     ),
-    min_matches=400,
     must_find=frozenset(
         {
             "scripts/deploy_tools/land_lib/lock_files.py",

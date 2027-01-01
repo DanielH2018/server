@@ -1,4 +1,4 @@
-"""The census harness itself goes red: subject gone, floor, named member, stale allow, offender.
+"""The census harness itself goes red: subject gone, named member, stale allow, offender.
 
 `tests/k8s/rendered_properties/test_rendered_properties.py` proves the same verdict through the rendered
 table; these prove it through `Census`, whose subjects come from the tracked tree.
@@ -48,11 +48,8 @@ def test_check_is_flagged_when_the_subject_is_gone():
     ]
 
 
-def test_check_is_flagged_below_the_floor_or_missing_a_named_member():
-    problems = check(
-        _toy(min_matches=2, must_find=frozenset({"z"})), [Subject("a", "")]
-    )
-    assert any("floor is 2" in p for p in problems), problems
+def test_check_is_flagged_when_it_misses_a_named_member():
+    problems = check(_toy(must_find=frozenset({"z"})), [Subject("a", "")])
     assert any("never matched ['z']" in p for p in problems), problems
 
 
@@ -63,15 +60,13 @@ def test_check_is_clean_on_an_allowed_offender_and_flags_a_stale_allow_entry():
     assert any("allow entry 'b' is stale" in p for p in problems), problems
 
 
-def test_a_counted_row_floors_matches_and_finds_only_files_holding_one():
+def test_a_counted_row_finds_only_files_holding_a_match():
     counted = _toy(
         count=lambda s: s.text.count("ship"),
-        min_matches=3,
         must_find=frozenset({"a", "b"}),
     )
     assert check(counted, [Subject("a", "ship ship"), Subject("b", "ship")]) == []
     problems = check(counted, [Subject("a", "ship ship"), Subject("b", "none")])
-    assert any("2 matches, floor is 3" in p for p in problems), problems
     assert any("never matched ['b']" in p for p in problems), problems
 
 

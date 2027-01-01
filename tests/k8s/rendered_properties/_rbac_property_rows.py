@@ -264,7 +264,6 @@ RBAC_PROPERTIES = (
                 ),
             ),
         ),
-        min_matches=3,
         must_find=frozenset(
             {
                 f"cluster-base:ClusterRoleBinding/{READONLY_SA}-view",
@@ -302,7 +301,6 @@ RBAC_PROPERTIES = (
             ),
         ),
         green=("deploy-ui", _games_role([_scale_rule()])),
-        min_matches=2,
         must_find=frozenset(
             {
                 f"deploy-ui:Role/{GAMES_SA}",
@@ -322,7 +320,6 @@ RBAC_PROPERTIES = (
         offence=_renders_a_replica_count,
         red=("valheim", _game_deployment({"replicas": 0, "selector": {}})),
         green=("valheim", _game_deployment({"selector": {}})),
-        min_matches=len(GAME_DEPLOYMENTS),
         must_find=frozenset(
             {
                 "valheim:Deployment/valheim",

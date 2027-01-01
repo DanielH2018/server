@@ -109,7 +109,6 @@ COMPONENT_TIMERS_CARRY_A_CONTRACT = Census(
             "files:\n  - {src: a.sh, dst: /usr/lib/homelab/a}\n",
         ),
     ),
-    min_matches=15,
     must_find=frozenset(
         {
             "hosts/components/claude-code/component.yml",

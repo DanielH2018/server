@@ -6,13 +6,14 @@ name: pytest-sweep
 # without being told where to look (`docs/deploy/ci/ci-throughput.md`).
 #
 # The `tables` job rebuilds that table and the runner-seconds table the legs are packed on, and
-# uploads both as one artifact, which `scripts/lib/suite_tables.py` fetches. A dispatch on a
-# branch uploads them too, and no reader takes them: it reads only what a master run stored.
+# uploads both as one artifact, which `scripts/lib/suite_tables.py` fetches. It reads only what a
+# master run stored, so the job runs on master alone.
 #
 # It then runs the tests marked `image`, which addopts deselects from the suite and image-leg.yml
 # runs only on a pull request whose diff matches its `paths:`. They run `docker run`, so the
 # sweep stays on a hosted runner. A second job, `checks`, fails on a duplicated block of
-# non-test Python that `scripts/dev/duplicate_blocks_baseline.txt` does not hold. It is its own
+# non-test Python that `scripts/dev/duplicate_blocks_baseline.txt` does not hold, on master alone,
+# because the blocks it finds are mostly not a branch's own. It is its own
 # job so a red check reports apart from the tests, and a suite that hits its time limit still
 # lets the checks run.
 #
@@ -151,7 +152,7 @@ jobs:
       # the report. A red check writes the baseline the scan would record to the step summary.
       - name: Check for duplicated blocks the baseline does not hold
         id: blocks
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.ref == 'refs/heads/master' }}
         run: |
           set -uo pipefail
           report="$RUNNER_TEMP/scb-check.txt"
@@ -185,6 +186,7 @@ jobs:
   # A module that fails or skips gets no row and runs on every pull request.
   tables:
     name: test tables (nightly sweep)
+    if: ${{ github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 150 # over twice the slowest recording seen; a run stopped here stores nothing
     permissions:

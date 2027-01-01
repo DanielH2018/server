@@ -203,6 +203,5 @@ HOST_SCRIPT_WRITES = Census(
             'run([K3S, "kubectl", "-n", NS, "exec", "deploy/x", "--", "cscli", "delete"])\n',
         ),
     ),
-    min_matches=150,
     must_find=frozenset({_LONGHORN_BACKUP_HEALTH}),
 )

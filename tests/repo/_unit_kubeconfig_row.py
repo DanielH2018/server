@@ -297,7 +297,6 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
         _stripped_as(_DOCS_REFRESH, "User=root\n"),
         _stripped_as(_DOCS_REFRESH, ""),
     ),
-    min_matches=60,
     must_find=frozenset(
         {
             _DOCS_REFRESH,

@@ -44,7 +44,15 @@ def pytest_only_modules() -> list[str]:
     ]
 
 
-MODULE_FLOOR = 800
+# One module under each large root, so a census that loses a root names it.
+TEST_MODULES = frozenset(
+    {
+        "tests/repo/census_rows/test_row_table.py",
+        "scripts/tests/test_census_rows_test_modules.py",
+        "hosts/lib/tests/package_builder/test_host_package_builder_refusals.py",
+        ".claude/hooks/tests/instructions/test_inject_nested_docs_head.py",
+    }
+)
 
 # The comprehension a module writes when it re-derives the scrub by filtering on a GIT_ prefix.
 GIT_SCRUB = re.compile(r'startswith\(\s*["\']GIT_["\']\s*\)')

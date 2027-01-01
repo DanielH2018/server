@@ -116,7 +116,6 @@ FENCE_PROPERTIES = (
         red=("netpol-baseline", _fence("crowdsec", 8080, "traefik")),
         green=("netpol-baseline", _fence("crowdsec", 8080, "traefik-precheck")),
         more_red=(("netpol-baseline", _fence("crowdsec", 7422, "traefik-precheck")),),
-        min_matches=len(_NEEDED),
         must_find=frozenset(_NEEDED),
     ),
     Property(

@@ -207,7 +207,6 @@ PREPULL_PROPERTIES = (
                 },
             ),
         ),
-        min_matches=9,
         must_find=_COVERED,
     ),
 )

@@ -445,7 +445,10 @@ _UV_RUN_VALUE_FLAGS = frozenset(
 
 
 def pyright_without_slot_problem(stage: list[str]) -> str | None:
-    """A typed `pyright`, which the test slots on daniel-box would not count."""
+    """A typed `pyright` over the project, which the test slots on daniel-box would not count.
+
+    A run over named files holds about 250 MB, so it needs no slot.
+    """
     words = strip_shell_keywords(stage)
     if words[:2] == ["uv", "run"]:
         words = words[2:]
@@ -456,6 +459,9 @@ def pyright_without_slot_problem(stage: list[str]) -> str | None:
     if not words or Path(words[0]).name != "pyright":
         return None
     if {"--version", "--help", "-h"} & set(words):
+        return None
+    targets = [word for word in words[1:] if not word.startswith("-")]
+    if targets and all(word.endswith(".py") for word in targets):
         return None
     fixed = " ".join(["uv run python scripts/dev/run_slot.py -- pyright", *words[1:]])
     return (

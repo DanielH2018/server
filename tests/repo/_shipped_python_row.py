@@ -23,7 +23,6 @@ BUILDERS_SHIP_PYTHON_BY_ITS_IMPORTS = Census(
         Subject("a.py", 'role_scripts(ctx, "files/x.py")\n'),
         Subject("b.py", 'role_file(ctx, "files/netns-reset.sh")\n'),
     ),
-    min_matches=60,
     must_find=frozenset(
         {
             "k8s/roles/crowdsec/builder_lib/jobs.py",

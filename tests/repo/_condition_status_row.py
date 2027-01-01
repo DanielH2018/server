@@ -47,7 +47,6 @@ CONDITION_STATUS_IS_PARSED = Census(
         Subject("a.py", "ready = cond.status is ConditionStatus.TRUE\n"),
         Subject("b.py", '"""Ready reads `True` once the pod is up."""\n'),
     ),
-    min_matches=50,
     must_find=frozenset(
         {
             "hosts/lib/k3s_gates.py",

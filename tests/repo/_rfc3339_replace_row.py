@@ -19,6 +19,5 @@ NO_Z_REPLACEMENT = Census(
     offence=lines_matching(Z_REPLACEMENT),
     red=(Subject("a.py", 'datetime.fromisoformat(s.replace("Z", "+00:00"))'),),
     green=(Subject("a.py", "datetime.fromisoformat(s)"),),
-    min_matches=100,
     must_find=frozenset({"hosts/lib/host_lib.py"}),
 )

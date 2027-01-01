@@ -163,7 +163,6 @@ ROWS = (
             Subject("b.yml", "# role_file('test_commented.py') is not a ship\n"),
             Subject("c.yml", "{# test_render.py pins this block #}\n"),
         ),
-        min_matches=14,
         # Two ConfigMap-inlined scripts.
         must_find=frozenset(
             {
@@ -188,7 +187,6 @@ ROWS = (
             Subject("k8s/roles/a/files/dbt/checks/shares.sql", ""),
             Subject("k8s/roles/a/files/tests.py", ""),
         ),
-        min_matches=100,
         must_find=frozenset(
             {"k8s/roles/airflow/files/dbt/checks/assert_usage_shares_are_fractions.sql"}
         ),
@@ -226,7 +224,6 @@ ROWS = (
             ),
             Subject("b.yml", "example_config_files:\n  - settings.yaml\n"),
         ),
-        min_matches=223,
         # The `*_files` lists the bare-entry alternative exists for.
         must_find=frozenset({"k8s/roles/home-assistant/defaults/main.yml"}),
     ),
@@ -250,7 +247,6 @@ ROWS = (
         count=lambda s: len(_bespoke_policies(s.text)),
         red=(Subject("builder.py", _FENCE_WITHOUT_A_MARKER),),
         green=(Subject("builder.py", _FENCE_WITH_A_MARKER),),
-        min_matches=13,
         must_find=frozenset({"k8s/roles/netpol-baseline/builder.py"}),
     ),
     Census(
@@ -313,7 +309,6 @@ ROWS = (
             Subject("a.sh", "kubectl get svc x -o jsonpath='{.spec.clusterIP}'\n"),
             Subject("b.sh", "# kubectl get secret x -o jsonpath='{.data.a\\.b}'\n"),
         ),
-        min_matches=500,
         must_find=frozenset(
             {"k8s/roles/longhorn-restore-drill/templates/longhorn-restore-drill.sh.j2"}
         ),

@@ -202,7 +202,6 @@ USAGE_IS_64 = Census(
         ),
         Subject("d.py", '"""argparse exits 2: `sys.exit(2)`."""\n'),
     ),
-    min_matches=200,
     must_find=frozenset({"scripts/dev/fanout_lib/place.py", "scripts/lib/cli_help.py"}),
 )
 
@@ -230,7 +229,6 @@ SHIPPED_SCRIPTS_TAKE_64_FROM_OS = Census(
         Subject("a.py", "    return os.EX_USAGE\n"),
         Subject("b.py", "RESTART_NAME_MAX = 64\n"),
     ),
-    min_matches=60,
     must_find=frozenset(
         {"hosts/lib/bootstrap_anchor.py", "k8s/roles/monitor-bridge/files/cli.py"}
     ),

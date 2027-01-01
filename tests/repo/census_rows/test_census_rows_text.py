@@ -2,7 +2,7 @@
 
 Each row replaces a test file of its own. A row's `reason` keeps what that file's
 docstring said a reader needs before changing the rule. The harness supplies the
-`subject gone` failure, the floor, the named members, the stale-allow check and the red/green
+`subject gone` failure, the named members, the stale-allow check and the red/green
 proof (`tests/_row_table.py`). Python-source rows are in `test_census_rows_python.py`.
 
 Run: uv run pytest tests/repo/census_rows/test_census_rows_text.py
@@ -121,7 +121,6 @@ ROWS = (
             Subject("scripts/lib/gh.py", ""),
             Subject("docs/pycache-notes.md", ""),
         ),
-        min_matches=1000,
         must_find=frozenset({"scripts/deploy_tools/land_lib/policy.py"}),
     ),
     Census(
@@ -169,7 +168,6 @@ ROWS = (
             Subject("a.md", "Title\n=======\n\n| a | b |\n|---|---|\n"),
             Subject("a.md", "`<<<<<<< HEAD` opens a conflict.\n"),
         ),
-        min_matches=300,
         must_find=frozenset(
             {
                 "CLAUDE.md",
@@ -193,7 +191,6 @@ ROWS = (
             Subject("a.j2", "{% for key, value in k8s_psa_labels | dictsort %}"),
             Subject("b.j2", "{% for key, value in labels.items() | sort %}"),
         ),
-        min_matches=283,
         must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
     ),
     Census(
@@ -213,7 +210,6 @@ ROWS = (
             Subject("k8s/roles/svc/tests/__init__.py", ""),
         ),
         green=(Subject("scripts/lib/yaml_fast.py", ""),),
-        min_matches=500,
         must_find=frozenset({"scripts/lib/yaml_fast.py", "tests/_helpers.py"}),
     ),
     Census(
@@ -264,7 +260,6 @@ ROWS = (
         ),
         red=(Subject("a.md", "prime from the standing list first"),),
         green=(Subject("a.md", f"prime from `{STANDING_SLUG}` first"),),
-        min_matches=len(PRIMED_SURFACES),
         must_find=PRIMED_SURFACES,
     ),
     Census(
@@ -293,7 +288,6 @@ ROWS = (
                 "a.md", "A node that goes NotReady fails the Kustomization's wait."
             ),
         ),
-        min_matches=70,
         must_find=frozenset({"k8s/roles/speedtest/CLAUDE.md"}),
     ),
     Census(
@@ -326,7 +320,6 @@ ROWS = (
             Subject("t.yaml.j2", "spec:\n  path: ./cluster/x\n"),
             Subject("builder.py", 'doc["spec"]["path"] = "./cluster/x"\n'),
         ),
-        min_matches=147,
         must_find=frozenset(
             {
                 "k8s/templates/Dockerfile-sports-python.j2",

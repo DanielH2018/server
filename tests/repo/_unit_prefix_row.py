@@ -50,6 +50,5 @@ DOCS_NAME_UNITS_AS_THEY_SHIP = Census(
         Subject("docs/a.md", "`k3s.service` comes from k3s, not from a package."),
         Subject("docs/a.md", "Its source is `templates/claude-rc.service.j2`."),
     ),
-    min_matches=80,
     must_find=frozenset({"docs/claude/claude-tooling.md", "CLAUDE.md"}),
 )

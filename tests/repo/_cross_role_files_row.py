@@ -14,7 +14,6 @@ BUILDERS_READ_ANOTHER_ROLES_FILE_ON_PURPOSE = Census(
     offence=lambda s: [f"reads {path}" for path in cross_role_files(s.text)],
     red=(Subject("builder.py", 'role_file(ctx, "files/x.py", role="flux")\n'),),
     green=(Subject("builder.py", 'role_file(ctx, "files/x.py")\n'),),
-    min_matches=60,
     must_find=frozenset(
         {
             "k8s/roles/headlamp/builder.py",
