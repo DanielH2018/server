@@ -1,6 +1,6 @@
 ---
 # The v5 beta channel; renovate.json's Sonarr rule offers only develop-5 tags.
-sonarr_k8s_image: lscr.io/linuxserver/sonarr:develop-5.0.0.3190-ls218@sha256:32c580d56da3fd982399f559d265301c72829fabddddf43e9403ae13a72772c1
+sonarr_k8s_image: lscr.io/linuxserver/sonarr:develop-5.0.0.3250-ls219@sha256:39e8bbe95d7448307929ebcaec74e3d6f507968c054acb5433a8bb61f8b89801
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "migrating state — Recreate + RWO PVC, protected by the sonarr-snapshot Job before each revision and an operator revert to it after a failed one; -lsNN versioning still hides a breaking bump. WEIGHED: sonarr also mounts media-data (shared RWX, not reverted); a revert rewinds import/rename history while the files stay where they were left, so it desyncs into duplicate-import attempts or a missed-file state, recoverable by a library rescan. The Sonarr image itself takes no automerge: renovate.json has a rule for the v5 beta channel"
