@@ -14,7 +14,7 @@ from _routers import Ref, Router, rendered, rendered_routers
 
 
 AUTHELIA_BYPASS_ROUTES = {
-    # Native public bypasses on the unsuffixed names.
+    # The `bridge_bypass_prefixes` routes.
     # karakeep's session-less callers are Bearer API-key clients that cannot pass 2FA. Three
     # prefixes, not `/api/`: that width would reach next-auth's /api/auth/* and cookie-authenticated
     # children, where the app password is the only gate.
@@ -42,6 +42,10 @@ AUTHELIA_BYPASS_ROUTES = {
         "The Subsonic API; navidrome rejects every /rest/ call without a valid username and "
         "token or password. Its reverse-proxy auth stays off, so no header can stand in for "
         "those credentials (test_navidrome_manifests.py requires it)."
+    ),
+    "navidrome-local-rest": (
+        "The same Subsonic API on the `.local.` name, so an app can keep its traffic on the "
+        "home network. The credential check of navidrome-public-rest stands behind it."
     ),
 }
 

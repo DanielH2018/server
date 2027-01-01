@@ -247,7 +247,7 @@ def default_ingressroutes(
     same_origin_only: bool = False,
     public_rate_limit: str = "",
 ) -> list[Manifest]:
-    """The IngressRoutes of the role's entry: the `.local.` route, then the public ones.
+    """The IngressRoutes of the role's entry: the `.local.` ones, then the public ones.
 
     The entry's `hostname` is the host label, and its `name` when it has none. Each host
     route carries its rate limit and the Authelia forward-auth middleware, unless the entry
@@ -255,7 +255,8 @@ def default_ingressroutes(
     entry does not set `public_route: false`. The public host route is a second object
     because its TLS options differ, and they are per object. Each
     of the entry's `bridge_bypass_prefixes` then adds a public route for that path with no
-    forward-auth, for callers that hold no session.
+    forward-auth, for callers that hold no session. With `bridge_bypass_local`, each prefix
+    adds one on the `.local.` host too, whether or not the public routes render.
 
     Args:
         ctx: The role's render context.
@@ -316,15 +317,35 @@ def default_ingressroutes(
             },
         }
 
+    # `tls` is the host route's option: Traefik disables every router of a host whose routers
+    # name different options.
+    def bypass_routes(side: str, host: str, limit: str, tls: str) -> list[Manifest]:
+        return [
+            route(
+                f"-{side}-{prefix.strip('/').replace('/', '-')}",
+                {
+                    "match": f"Host(`{host}`) && PathPrefix(`{prefix}`)",
+                    "priority": 100,
+                },
+                [{"name": limit}, {"name": "session-strip"}],
+                backend,
+                tls,
+            )
+            for prefix in entry.get("bridge_bypass_prefixes") or ()
+        ]
+
+    local_host = f"{hostname}.local.{domain}"
     routes = [
         route(
             "",
-            _host_match(f"{hostname}.local.{domain}", same_origin_only),
+            _host_match(local_host, same_origin_only),
             [{"name": rate_limit}, *middlewares],
             host_backend,
             "modern",
         )
     ]
+    if entry.get("bridge_bypass_local"):
+        routes += bypass_routes("local", local_host, rate_limit, "modern")
     if not public:
         return routes
     host = f"{hostname}.{domain}"
@@ -337,19 +358,7 @@ def default_ingressroutes(
             "cloudflare-origin-pull",
         )
     )
-    for prefix in entry.get("bridge_bypass_prefixes") or ():
-        rule = f"Host(`{host}`) && PathPrefix(`{prefix}`)"
-        routes.append(
-            route(
-                f"-public-{prefix.strip('/').replace('/', '-')}",
-                {"match": rule, "priority": 100},
-                [{"name": public_limit}, {"name": "session-strip"}],
-                backend,
-                # The public host route's option: Traefik disables every router of a host
-                # whose routers name different options.
-                "cloudflare-origin-pull",
-            )
-        )
+    routes += bypass_routes("public", host, public_limit, "cloudflare-origin-pull")
     return routes
 
 

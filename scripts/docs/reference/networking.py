@@ -27,7 +27,7 @@ from docs.catalog_lib.route_facts import (
     has_page,
     has_route,
     linkify_fqdns,
-    open_paths,
+    open_paths_note,
     reachability,
     route_cell,
     route_label,
@@ -54,10 +54,8 @@ def build_rows(
 
         middlewares = [f"`{_ALWAYS}`"]
         if gated(entry):
-            skipped = ", ".join(f"`{path}`" for path in open_paths(entry))
-            middlewares.append(
-                "`authelia`" + (f" (not on public {skipped})" if skipped else "")
-            )
+            note = open_paths_note(entry, quote="`")
+            middlewares.append("`authelia`" + (f" ({note})" if note else ""))
         middlewares.extend(
             f"`{name}`" + ("" if everywhere else " (public only)")
             for name, everywhere in extra_middlewares(role_dir).items()
@@ -122,8 +120,9 @@ def render_markdown(rows: list[dict[str, str]]) -> str:
         "\n## Reading the middleware column\n\n"
         "`rate-limit` is applied by the route builder in `edge.py` to every route. `authelia` is present "
         "unless the inventory entry sets `auth_exempt`, and it is what makes a request "
-        "meet the SSO gate. A path listed as `not on public` skips that gate, because its callers "
-        "hold no session, and the app checks them itself. The column leaves out `session-strip`, "
+        "meet the SSO gate. A path listed as `not on` skips that gate, because its callers "
+        "hold no session, and the app checks them itself. `not on public` means the public "
+        "name alone skips it. The column leaves out `session-strip`, "
         "which removes the sign-in cookies on every route but the portal's. **An Authelia redirect fires in the middleware, before Traefik "
         "proxies to the workload** — so a 302 from a route proves the edge is up, and "
         "nothing about whether the backend is healthy.\n"
