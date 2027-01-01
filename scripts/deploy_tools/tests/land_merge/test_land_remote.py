@@ -247,7 +247,7 @@ sleep 60 & wait
     )
 
 
-def test_a_stop_while_a_copy_starts_ends_the_copy_and_the_landing(there, monkeypatch):
+def test_a_stop_while_a_copy_starts_ends_the_copy_and_the_landing(there):
     there.landing(
         """trap 'echo 143 > "$(dirname "$0")/land999.rc"; exit 143' TERM
 echo '== 1/5'
@@ -255,16 +255,18 @@ sleep 60 & wait
 """
     )
     log = there.checkout / "land999.log"
-    start, copies = remote.LandingHost.open, []
+    copies = []
 
-    def stopped_open(host, command):
-        copies.append(start(host, command))
-        while not log.read_text():
-            time.sleep(0.01)
-        signal.raise_signal(signal.SIGTERM)
-        return copies[-1]
+    class Host(type(there.tools.landing_host)):
+        def open(self, command):
+            copies.append(super().open(command))
+            while not log.read_text():
+                time.sleep(0.01)
+            signal.raise_signal(signal.SIGTERM)
+            return copies[-1]
 
-    monkeypatch.setattr(remote.LandingHost, "open", stopped_open)
+    host = Host(**vars(there.tools.landing_host))
+    there.tools = replace(there.tools, landing_host=host)
     assert there.land() == 143
     # The second copy gets a stop too, while it prints the stopped landing's last lines.
     assert [copy.returncode is None for copy in copies] == [False, False]
