@@ -73,7 +73,7 @@ def split_k8s(ln: Landing) -> None:
     as no k8s tag would report each tag as matching no entry.
 
     A path-derived tag is a guess at what the render moves. A `tasks/`-only change moves no
-    bundle file, and a shared template moves tags no path names, so the landing waits on
+    bundle file, and a shared builder moves tags no path names, so the landing waits on
     land-wait's changed set instead and gates what it read.
     """
     if not ln.resolved_tags:

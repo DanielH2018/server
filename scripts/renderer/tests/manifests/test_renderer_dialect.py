@@ -17,7 +17,6 @@ from _dialect_tree import TREE_LITERAL, write_tree
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.render_guard import SHARED_TPL
 from lib.estate import Estate
 from lib.inventory_lists import host_vars_file
 from lib.repo_paths import K8S_ROLES, REPO
@@ -83,9 +82,7 @@ def test_an_off_the_list_filter_or_test_fails_the_render_and_the_census(
 
 
 def _template_paths() -> list[Path]:
-    return sorted(K8S_ROLES.glob("*/templates/**/*.j2")) + sorted(
-        SHARED_TPL.glob("**/*.j2")
-    )
+    return sorted(K8S_ROLES.glob("*/templates/**/*.j2"))
 
 
 def _jinja_values(value: object) -> list[str]:
@@ -120,7 +117,7 @@ def _variable_layers() -> dict[str, dict]:
 
 def test_every_template_stays_on_the_list():
     paths = _template_paths()
-    assert len(paths) >= 59
+    assert len(paths) >= 58
     assert K8S_ROLES / "karma" / "templates" / "config" / "karma.yaml.j2" in paths, (
         "the census no longer reaches a payload template"
     )

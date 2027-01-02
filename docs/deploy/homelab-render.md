@@ -338,8 +338,8 @@ copy whose templates call `repo_file()` or name a sibling role is laid out as
 `<root>/k8s/roles/<tag>`. `scripts/lib/k8s_lookups.py:cross_role_files` reads the
 `role=` form to find which roles read another role's files.
 
-A template census in `scripts/renderer/tests/` parses every template of the k8s roles and
-`k8s/templates/`. It fails when a filter or test name does not resolve in the environment
+A template census in `scripts/renderer/tests/` parses every template of the k8s roles.
+It fails when a filter or test name does not resolve in the environment
 the renderer renders with.
 
 ### Derived values

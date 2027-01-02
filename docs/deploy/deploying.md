@@ -12,7 +12,7 @@ merge, and how to retire a service.
 
 ## Which path applies a change
 
-- **A k8s role, an inventory value or a shared template:** merge through `land.sh`. `promote`
+- **A k8s role, an inventory value or a shared builder:** merge through `land.sh`. `promote`
   publishes the merge commit, Flux applies it, and `land.sh` gates the tags the PR changed. The
   `land-after-merge` skill has the commands, and [Landing](landing/landing.md) has the verdicts. To apply
   a green master commit that no promotion followed, dispatch `promote` with its full 40-hex SHA:

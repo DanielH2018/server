@@ -19,8 +19,7 @@ k8s_claims:
     storage_class: longhorn
     size: 1Gi
 
-# JupyterLab, plus the sports stack from k8s/templates/Dockerfile-sports-python.j2. A notebook
-# added under files/notebooks/ moves the content tag.
+# A notebook added under files/notebooks/ moves the content tag.
 image_builder_builds:
   - image_builder_name: jupyterlab
     image_builder_dockerfile: "{{ role_file('templates/Dockerfile.j2') }}"

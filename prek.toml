@@ -128,7 +128,7 @@ language = "system"
 require_serial = true
 # `files` names the script folders the render imports from, test folders left out.
 # scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
-files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/templates/[^/]+\\.yml\\.j2|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"
@@ -295,8 +295,8 @@ files = "^(pyproject\\.toml|uv\\.lock)$"
 # test_every_deployed_role_block_matches_what_the_generator_writes_now in CI, which stays as
 # the backstop for a commit that skipped prek).
 #
-# `files` is every input the generator reads: the roles, the inventory, the shared templates
-# whose macros declare claims, the template filter it imports, and the Python under scripts/docs and
+# `files` is every input the generator reads: the roles, the inventory, the shared
+# builders, the template filter it imports, and the Python under scripts/docs and
 # scripts/lib. A role CLAUDE.md matches too, so a hand edit inside the
 # markers is reverted in the same commit. Neither of the docs-refresh cron's two staged paths
 # match, so that cron's commit never writes under k8s/roles/. Renovate edits defaults

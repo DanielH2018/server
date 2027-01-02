@@ -58,14 +58,14 @@ def test_each_reference_in_a_file_or_a_path_is_flagged(tmp_path):
         "slices",
         **{
             _MANIFEST: _TEXT,
-            "k8s/templates/old-widget.yaml.j2": "kind: Service\n",
+            "k8s/roles/shop/templates/old-widget.yaml.j2": "kind: Service\n",
             "scripts/render.py": "import widget_shim\n\nTEMPLATE = 'old-widget.yaml.j2'\n",
             "docs/howto.md": "Edit `old-widget` first.\n",
         },
     )
     assert _places(repo) == {
         "old-widget": [
-            "k8s/templates/old-widget.yaml.j2",
+            "k8s/roles/shop/templates/old-widget.yaml.j2",
             "docs/howto.md:1",
             "scripts/render.py:3",
         ],

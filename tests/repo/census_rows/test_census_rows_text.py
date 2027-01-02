@@ -301,9 +301,8 @@ ROWS = (
         ),
         files=lambda: [
             rel
-            for rel in tracked("k8s/roles/*", "k8s/templates/*")
-            if rel.startswith("k8s/templates/")
-            or rel.split("/")[3:4] in (["templates"], ["builder.py"], ["builder_lib"])
+            for rel in tracked("k8s/roles/*")
+            if rel.split("/")[3:4] in (["templates"], ["builder.py"], ["builder_lib"])
         ],
         offence=lines_matching(
             re.compile(r"\bdependsOn\s*:|[\"']dependsOn[\"']|\bdependsOn\s*=")
@@ -321,7 +320,6 @@ ROWS = (
         ),
         must_find=frozenset(
             {
-                "k8s/templates/Dockerfile-sports-python.j2",
                 "k8s/roles/karma/templates/config/karma.yaml.j2",
                 "k8s/roles/pihole/builder.py",
                 "k8s/roles/crowdsec/builder_lib/engine.py",

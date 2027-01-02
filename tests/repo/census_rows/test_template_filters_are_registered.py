@@ -11,13 +11,12 @@ from jinja2 import nodes
 
 from _helpers import REPO
 from _row_table import tracked
-from lib.render_guard import SHARED_TPL
 from renderer.renderer_lib.environment import strict_env
 
 
 def unregistered(paths: list[Path]) -> dict[str, list[str]]:
     """Each `filter <name>` or `test <name>` the strict environment lacks, with its templates."""
-    env = strict_env(SHARED_TPL)
+    env = strict_env(REPO)
     missing: dict[str, list[str]] = {}
     for path in paths:
         for node in env.parse(path.read_text()).find_all((nodes.Filter, nodes.Test)):
@@ -41,7 +40,7 @@ def test_every_filter_and_test_a_template_uses_is_registered():
 
 def test_the_filter_census_reads_a_template_that_uses_regex_replace():
     """A glob that matched no template would pass the census above."""
-    env = strict_env(SHARED_TPL)
+    env = strict_env(REPO)
     assert any(
         node.name == "regex_replace"
         for path in _templates()

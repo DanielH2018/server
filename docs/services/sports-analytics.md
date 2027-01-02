@@ -115,7 +115,7 @@ has no public route. Authelia asks for two factors, then Jupyter asks for its ow
   scratch notebook, download it and commit it under `files/notebooks/`.
 - **`psycopg.connect()` needs no arguments.** It connects to the store as `sports_reader`.
 - **The notebook image installs `polars` and `nflreadpy`** from
-  `k8s/templates/Dockerfile-sports-python.j2`. No DAG imports either.
+  `k8s/roles/jupyterlab/templates/Dockerfile.j2`. No DAG imports either.
 
 `team_epa.ipynb` plots each team's offensive against defensive EPA. `win_probability.ipynb` fits
 the model below, scores each season, and plots its calibration.

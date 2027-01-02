@@ -60,8 +60,8 @@ census row refuses a new manifest template.
 
 ## Consequences
 
-- The renderer carries one manifest path. Every shared shape lives in the builder library, and
-  `k8s/templates/` holds only the Dockerfile fragments that more than one role's image includes.
+- The renderer carries one manifest path. Every shared shape lives in the builder library.
+  A role's templates render from the role's own directory alone.
 - Rendered manifests carry no `#` comments. A `DECIDED:` marker lives in the builder source beside
   the field it governs.
 - A builder is code the render runs, so each call runs it twice in forked child processes that hand
@@ -113,6 +113,9 @@ census row refuses a new manifest template.
   resolve every role's variables twice, which took 8.4 s of a full render.
 - **Two options lost there.** Making every default a literal would rewrite 252 expressions in 57
   roles. Leaving everything as it was kept the second pass.
+- **No folder holds shared templates** (2027-01-02). `k8s/templates/` kept the Dockerfile fragments
+  that more than one role's image included. Its last one had a single reader, so its lines moved
+  into `k8s/roles/jupyterlab/templates/Dockerfile.j2`, and the folder and its search path left.
 
 ## Governs
 
