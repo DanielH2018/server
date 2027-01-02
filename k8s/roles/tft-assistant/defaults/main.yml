@@ -1,6 +1,6 @@
 ---
 # The image's repository publishes a version tag per release, not per merge.
-tft_assistant_k8s_image: ghcr.io/danielh2018/tft-assistant:0.2.85@sha256:862a075f26f1e4f9a923820a9673624bbd0191193cb4a3ea0fc4b34ae0be6c23
+tft_assistant_k8s_image: ghcr.io/danielh2018/tft-assistant:0.2.86@sha256:bc2719793b454e313f3a5c212b41e08da24994473a32074c311a157440e23ffb
 
 k8s_autodeploy: true
 k8s_autodeploy_reason: "the data volume holds matches the crawl can fetch again and a page the pod rebuilds at start, and the kept volume is snapshotted before each revision and backed up weekly, so a bad release costs a stale page or a revert of the notes"
