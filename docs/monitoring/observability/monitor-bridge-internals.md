@@ -64,7 +64,7 @@ member. This table is generated from that column.
   restarts a hung loop.
 - **The table:** `files/check_table.py` holds one `PushCheck` row per check and gate. A row carries
   `name`, `fn`, `gate`, `is_gate`, `critical` and `runbook`. `registry.build_checks` reads it in
-  Python. `scripts/renderer/template_filters/py_table.py` parses it without importing it for the docs
+  Python. `scripts/lib/py_table.py` parses it without importing it for the docs
   fragments. `tests/check_bodies/test_check_table.py` pins the table to the registry, the gates, the
   env and that parse. `tests/bridge_core/test_bridge_size_cap.py` holds the bridge's `files/` under
   8,000 lines.

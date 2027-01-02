@@ -31,7 +31,7 @@ To land a dotfiles PR by hand, use that repo's `bin/land`.
 `gh pr list` cannot see an update Renovate detected but never raised. Those sit in the
 Dependency Dashboard's **Pending Status Checks** section (issue #3). `renovate.json` sets the
 waiting periods, and
-`scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says` shows each
+`tests/repo/renovate/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says` shows each
 case. An image digest or version with no release date (GHCR, lscr.io, or a tag such as `latest`)
 skips the wait and opens at once, and its passed status does not show that a wait ended.
 
@@ -131,7 +131,7 @@ with a `matchPackageNames` rule carrying `enabled: false`. The edge and DNS imag
 unbound), Grafana and CouchDB stay one PR each as `k8s image <image> (manual — …)`, because a failure of an edge
 image takes down every route or LAN DNS. All of them but crowdsec are also in the fast lane: a minor or
 patch bump waits 1 day and takes any day's window
-(the `fast-` rows of `scripts/tests/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`).
+(the `fast-` rows of `tests/repo/renovate/test_renovate_package_rules.py::test_each_row_resolves_as_the_table_says`).
 
 **Read the title and the branch together**, with `gh pr list --author app/renovate --json
 number,title,headRefName`. The parenthetical is the fastest tell, but Renovate keeps the group

@@ -14,7 +14,7 @@ from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_list, as_object
 from lib.repo_paths import REPO
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"

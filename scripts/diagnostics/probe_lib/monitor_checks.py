@@ -34,7 +34,7 @@ from lib import yaml_fast
 from lib.exit_codes import PROBE_FAILED, PROBE_OK
 from lib.json_types import JsonObject, JsonValue, as_object, as_object_list, text_or
 from lib.repo_paths import REPO
-from renderer.template_filters.py_table import py_table
+from lib.py_table import py_table
 
 CHECK_QUERY = (
     '{__name__=~"homelab_check_(success|last_run_timestamp_seconds|deadline_seconds|detail)",'

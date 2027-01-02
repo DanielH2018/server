@@ -1,6 +1,6 @@
 """longhorn-backup's manifests: the two backup targets, their credentials and the RecurringJobs."""
 
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from renderer.builders.payload import opaque_secret
 from renderer.builders.role import Context, Manifest
 from renderer.template_filters.longhorn_groups import (

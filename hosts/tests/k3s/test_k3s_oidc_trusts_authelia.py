@@ -14,11 +14,10 @@ each value is what it is.
 
 import functools
 
-import jinja2
 from _helpers import K8S_ROLES
 from _host_packages import shipped_text
 from lib import yaml_fast
-from lib.guard_jinja_env import make_env
+from renderer.renderer_lib.environment import strict_env
 from lib.estate import shared_vars
 from lib.json_types import as_object
 from lib.repo_paths import K3S_SERVER
@@ -146,7 +145,7 @@ def test_headlamp_sends_logins_to_an_issuer_the_apiserver_trusts():
         "headlamp defaults/main.yml",
     )
     issuer = (
-        make_env(undefined_cls=jinja2.StrictUndefined)
+        strict_env()
         .from_string(headlamp["headlamp_k8s_oidc_issuer_url"])
         .render(domain=DOMAIN)
     )

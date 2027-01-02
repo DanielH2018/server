@@ -10,7 +10,7 @@ Run: uv run pytest tests/longhorn/test_longhorn_storageclass.py
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 
 from _k8s_render import rendered_docs
 

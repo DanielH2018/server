@@ -4,7 +4,7 @@ A widget with no timer of its own fetches again when `focus` fires on the window
 drops an old event only when its tile mounts again, which Homepage does when the tile's name
 changes. These run the rendered script under node, with a page that fetches as Homepage does.
 
-Skipped where node is absent, like scripts/tests/test_fqdn_links_js.py.
+Skipped where node is absent, like tests/repo/docs/test_fqdn_links_js.py.
 
 Run: uv run pytest tests/services/homepage/test_homepage_refreshes_widgets.py
 """

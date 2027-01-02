@@ -1,0 +1,267 @@
+"""Guards on the images this repo builds itself.
+
+Every Dockerfile is Renovate-visible, no base image floats, and the pins that exist twice by design
+move in lockstep.
+
+A Dockerfile Renovate cannot see ages silently, and a `FROM` without a tag or digest is rebuilt
+against whatever upstream pushed last. The lockstep guard covers n8n's two pins: its own image in
+the role defaults, and the runners' base.
+
+Run: uv run pytest tests/repo/renovate/test_renovate_dockerfiles.py
+"""
+
+import re
+
+import pytest
+
+from _ratchet_census import tracked_files
+from _renovate import (
+    EXPECTED_DEPS,
+    N8N_ROLE_DIR,
+    N8N_PIN_HISTORY,
+    N8N_PINS,
+    PinEntry,
+    _REPO,
+    last_pin_per_image,
+    parse_pin_history,
+    unacknowledged_downgrades,
+)
+
+
+@pytest.fixture(scope="module")
+def tracked() -> list[str]:
+    return tracked_files("k8s")
+
+
+def test_every_dockerfile_is_renovate_visible(tracked: list[str]) -> None:
+    """Every FROM-bearing build file must be one Renovate's dockerfile manager extracts from.
+
+    The table of what Renovate's extract finds (`scripts/validate/renovate_expected_deps.tsv`,
+    checked in CI) names the files. Discovery is by CONTENT (any tracked k8s/ file with a FROM
+    line), not by name, so a build file renamed out of the manager's filePatterns fails here
+    even when its pin is explicit. Whether the FROM carries a version is the next test.
+    """
+    from_re = re.compile(r"^FROM\s+\S+", re.MULTILINE)
+    build_files = [
+        f
+        for f in tracked
+        if f.startswith("k8s/")
+        and not f.endswith(".md")
+        and from_re.search((_REPO / f).read_text(errors="ignore"))
+    ]
+    assert build_files, (
+        "no FROM-bearing build files found under k8s/ (discovery drifted?)"
+    )
+    extracted = {d.file for d in EXPECTED_DEPS if d.manager == "dockerfile"}
+    escaped = [f for f in build_files if f not in extracted]
+    assert not escaped, (
+        "Build file(s) with a FROM line that Renovate's dockerfile manager extracts nothing from "
+        "— their base-image pins will age silently:\n" + "\n".join(escaped)
+    )
+
+
+# A FROM line's image reference, plus the stage name a multi-stage build gives it.
+_FROM_RE = re.compile(
+    r"^FROM\s+(?P<ref>\S+)(?:\s+[Aa][Ss]\s+(?P<stage>\S+))?", re.MULTILINE
+)
+
+
+def test_no_built_image_floats_on_an_unpinned_base(tracked: list[str]) -> None:
+    """No FROM may float: every base needs an explicit version tag or a digest.
+
+    A floating FROM has NO updater whatsoever: Renovate has no version to bump, so no PR is
+    raised, so no commit lands, so gitops never ticks and no rebuild ever runs. The base
+    drifts silently behind upstream.
+
+    An explicit tag is what makes the base a tracked dependency with a PR, CI and a review,
+    exactly like every pulled image in the fleet. A `:latest@sha256:...` digest pin is accepted
+    — that is a real, Renovate-bumpable pin, and it is the shape the k8s roles already use for
+    mutable-tag upstreams.
+
+    Multi-stage internal references (`FROM builder`) are skipped: a stage name declared
+    earlier in the same file is not an upstream image and has nothing to pin.
+    """
+    build_files = [
+        f
+        for f in tracked
+        if f.startswith("k8s/")
+        and not f.endswith(".md")
+        and _FROM_RE.search((_REPO / f).read_text(errors="ignore"))
+    ]
+    assert build_files, (
+        "no FROM-bearing build files found under k8s/ (discovery drifted?)"
+    )
+    floating = []
+    for f in build_files:
+        stages: set[str] = set()
+        for m in _FROM_RE.finditer((_REPO / f).read_text(errors="ignore")):
+            ref = m.group("ref")
+            if m.group("stage"):
+                stages.add(m.group("stage").lower())
+            # An earlier stage in the same file, not an upstream image.
+            if ref.lower() in stages:
+                continue
+            # A digest is a pin in its own right, whatever the tag says.
+            if "@sha256:" in ref:
+                continue
+            # Strip the registry host first so the `:5000` in `localhost:5000/foo` is never read as
+            # a tag.
+            tag = ref.rsplit("/", 1)[-1].partition(":")[2]
+            # A tag naming a LINE (`python:3.14-slim`, `debian:bookworm-slim`) re-points at every
+            # point release, and Renovate offers only a TAG change for it, so the tag reads pinned
+            # while the base drifts. Two dots separates a release (`2.35.4`, `4.133.0-ls358`)
+            # from a line, and a line tag must also carry a digest.
+            if not tag or tag == "latest" or tag.count(".") < 2:
+                floating.append(f"{f}: FROM {ref}")
+    assert not floating, (
+        "Build file(s) whose base image can still move. Renovate cannot bump a tag with no "
+        "version in it, nor the movement inside a line tag, so these have no update path — "
+        "not a PR, not an alert, not a rebuild. Pin an exact release tag, or keep the line "
+        "tag and add the @sha256 digest beside it:\n" + "\n".join(floating)
+    )
+
+
+def test_n8n_base_pins_in_lockstep() -> None:
+    """n8n's app image and its task runners' base must name the same tag.
+
+    The two images are version-coupled: the runners execute Code-node tasks on behalf of the
+    n8n they serve, and the runners Dockerfile pins pnpm to the base's own store version. A
+    skew does not fail the build — it surfaces at RUNTIME as every Code-node workflow timing
+    out while both pods stay Ready, which is precisely the `@n8n/di` failure. Renovate groups
+    them into one PR (the "n8n (manual — … lockstep: app + task runners)" packageRule); this
+    asserts the coupling actually held.
+
+    It does NOT see which way the version moved — both tags are `stable`, so a lockstep
+    downgrade compares equal. That is the ledger guard's job, below.
+
+    Compares the TAG and stops at the `@`. Both pins are `stable@sha256:...`, and their
+    digests necessarily DIFFER — they are two different images. What has to match is the
+    channel each one follows, because that is what decides they describe the same release.
+    The check reads the same way for a plain version pin, so it survives a move back to one.
+    """
+    app = re.search(
+        r"^n8n_k8s_image:\s*n8nio/n8n:([^@\s]+)",
+        (N8N_ROLE_DIR / N8N_PINS["n8nio/n8n"]).read_text(),
+        re.MULTILINE,
+    )
+    runners = re.search(
+        r"^FROM\s+n8nio/runners:([^@\s]+)",
+        (N8N_ROLE_DIR / N8N_PINS["n8nio/runners"]).read_text(),
+        re.MULTILINE,
+    )
+    assert app, "no `n8n_k8s_image: n8nio/n8n:<tag>` in the role defaults"
+    assert runners, "no `FROM n8nio/runners:<tag>` in Dockerfile-runners.j2"
+    assert app.group(1) == runners.group(1), (
+        f"n8n base pins have drifted apart: app follows {app.group(1)}, runners follows "
+        f"{runners.group(1)}. They are version-coupled — a skew surfaces as Code-node "
+        "workflows failing at runtime, not as a build error. Move both together."
+    )
+
+
+# The n8n base-pin ledger: a channel pin's version has to appear SOMEWHERE
+#
+# The lockstep guard above compares the two TAGS, and both are `stable`, so it passes equally on
+# a lockstep DOWNGRADE. The ledger (k8s/roles/n8n/base-pin-history.tsv) records the version
+# behind each digest, appended once per bump, and these guards tie it to the live pins and to
+# each other. The check is offline because `-p leakguard` fails any test that reaches the network.
+#
+# THE HOLE: editing the ledger's last line in place, instead of appending, passes both guards.
+# Closing it would mean reading the merge base out of git, which a shallow CI checkout may lack.
+
+
+def _live_digest(pin_file: str, image: str) -> str:
+    """The digest `pin_file` pins `image` at, in a `FROM` line or a `<key>_image:` default."""
+    text = (N8N_ROLE_DIR / pin_file).read_text()
+    m = re.search(
+        rf"^(?:FROM|\w+_image:)\s+{re.escape(image)}:[^@\s]+@(sha256:[0-9a-f]+)",
+        text,
+        re.M,
+    )
+    assert m, f"no digest-pinned `{image}:<tag>@sha256:...` in {pin_file}"
+    return m.group(1)
+
+
+def test_the_ledger_covers_both_n8n_pins() -> None:
+    """Non-vacuity. Every other guard here reads N8N_PINS, so an empty or narrowed mapping
+    would leave them all passing over nothing — the failure mode `KNOWN_CONSUMERS` in
+    test_probe_boundaries.py exists to catch. Named members, not a count, so the message says
+    which one went missing."""
+    assert set(N8N_PINS) == {"n8nio/n8n", "n8nio/runners"}
+    for image, pin_file in N8N_PINS.items():
+        assert (N8N_ROLE_DIR / pin_file).exists(), (
+            f"{pin_file} (the pin for {image}) is gone — move the ledger with it"
+        )
+    entries = parse_pin_history(N8N_PIN_HISTORY.read_text())
+    assert set(last_pin_per_image(entries)) == set(N8N_PINS), (
+        "the ledger records a different set of images than N8N_PINS names"
+    )
+
+
+def test_the_ledger_last_entry_is_the_live_pin() -> None:
+    """The append is what makes the version visible, so an un-appended bump must fail.
+
+    This is the assertion a Renovate digest-bump PR trips until whoever handles it resolves
+    the new digest to its version and appends a row — the manual half the group name names.
+    """
+    last = last_pin_per_image(parse_pin_history(N8N_PIN_HISTORY.read_text()))
+    for image, pin_file in N8N_PINS.items():
+        assert _live_digest(pin_file, image) == last[image].digest, (
+            f"{pin_file} pins a digest the ledger does not end with. Resolve it to its "
+            f"`org.opencontainers.image.version` label and APPEND a row to "
+            f"{N8N_PIN_HISTORY.name} — the header there has the commands."
+        )
+
+
+def test_the_ledger_records_no_silent_downgrade() -> None:
+    """A version decrease needs the DOWNGRADE-ACK note. See the module comment for why this
+    permits an acknowledged decrease rather than forbidding all of them."""
+    flagged = unacknowledged_downgrades(parse_pin_history(N8N_PIN_HISTORY.read_text()))
+    assert not flagged, "\n".join(flagged)
+
+
+_CLEAN = [
+    PinEntry("2.37.9", "n8nio/n8n", "sha256:" + "a" * 64, ""),
+    PinEntry("2.37.10", "n8nio/n8n", "sha256:" + "b" * 64, ""),
+    PinEntry("2.37.10", "n8nio/runners", "sha256:" + "c" * 64, ""),
+]
+
+
+def test_an_acknowledged_downgrade_is_clean() -> None:
+    """The escape hatch has to work, or the next withdrawn upstream release cannot be followed."""
+    assert (
+        unacknowledged_downgrades(
+            [
+                *_CLEAN,
+                PinEntry(
+                    "2.37.9",
+                    "n8nio/n8n",
+                    "sha256:" + "d" * 64,
+                    "DOWNGRADE-ACK: upstream unpromoted 2.37.10",
+                ),
+            ]
+        )
+        == []
+    )
+
+
+def test_a_downgrade_on_the_other_image_is_seen_too() -> None:
+    """Versions are compared per image. A single shared `previous` would let one image's
+    forward move mask the other's regression, which is the lockstep case this exists for."""
+    flagged = unacknowledged_downgrades(
+        [
+            *_CLEAN,
+            PinEntry("2.38.0", "n8nio/n8n", "sha256:" + "e" * 64, ""),
+            PinEntry("2.37.9", "n8nio/runners", "sha256:" + "f" * 64, ""),
+        ]
+    )
+    assert len(flagged) == 1 and flagged[0].startswith("n8nio/runners:")
+
+
+def test_a_malformed_ledger_row_raises_rather_than_being_skipped() -> None:
+    for bad, reason in (
+        ("2.37.10\tn8nio/n8n", "expected tab-separated"),
+        ("stable\tn8nio/n8n\tsha256:" + "a" * 64, "not a dotted numeric version"),
+        ("2.37.10\tn8nio/n8n\tsha256:short", "not a sha256 digest"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            parse_pin_history(bad)

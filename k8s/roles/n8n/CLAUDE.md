@@ -41,7 +41,7 @@ from `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
   `netpol-baseline-verify` proves that n8n's fence refuses a stranger.
 - **Pins:** `n8n_k8s_image` and the `FROM` of `Dockerfile-runners.j2` each name the upstream
   `:stable` channel tag with a digest beside it, and the two move in one Renovate PR
-  (`scripts/tests/test_renovate_dockerfiles.py::test_n8n_base_pins_in_lockstep`). A merged bump
+  (`tests/repo/renovate/test_renovate_dockerfiles.py::test_n8n_base_pins_in_lockstep`). A merged bump
   changes the n8n image ref and the runners' content tag, and `promote` rolls both.
 - **Port:** 5678 · **Depends on:** traefik, authelia
 - **Network:** the cluster pod network. The broker binds `0.0.0.0:5679` (n8n has no
@@ -171,7 +171,7 @@ unless someone resolves each digest by hand.
 
 `base-pin-history.tsv` records the version behind each adopted digest, append-only; its header
 carries the registry commands for resolving one.
-`scripts/tests/test_renovate_dockerfiles.py` fails until the row is appended, and fails again
+`tests/repo/renovate/test_renovate_dockerfiles.py` fails until the row is appended, and fails again
 if a version decreases with no `DOWNGRADE-ACK:` note; what it forbids is a SILENT decrease.
 
 ## Editing

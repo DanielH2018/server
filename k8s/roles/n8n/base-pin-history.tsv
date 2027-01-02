@@ -22,7 +22,7 @@
 #      final entry against the live pin, so an in-place edit passes while hiding the move.
 #   3. If a version goes down, add `DOWNGRADE-ACK: <why>` as the note.
 #
-# ENFORCED: scripts/tests/test_renovate_dockerfiles.py — the live digests must equal the last
+# ENFORCED: tests/repo/renovate/test_renovate_dockerfiles.py — the live digests must equal the last
 # entry per image, and versions must not decrease without the acknowledgement.
 #
 # version	image	digest	note

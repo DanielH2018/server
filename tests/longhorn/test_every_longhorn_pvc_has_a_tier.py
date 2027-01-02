@@ -12,7 +12,7 @@ of the backup plane. The namespace comes off the rendered PVC.
 Run: uv run pytest tests/longhorn/test_every_longhorn_pvc_has_a_tier.py
 """
 
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 from _helpers import load_defaults
 from _k8s_render import rendered_docs
 from lib.repo_paths import LONGHORN_RECONCILE_ROLE

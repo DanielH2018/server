@@ -4,7 +4,7 @@ import json
 from collections.abc import Sequence
 
 from lib import yaml_fast
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from lib.json_types import as_object
 from renderer.builders import edge
 from renderer.builders.payload import role_file, role_scripts

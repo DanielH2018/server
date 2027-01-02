@@ -193,7 +193,10 @@ def test_the_census_reads_validate_render_templates_imports():
     by_id = {hook_id: entry for hook_id, entry, _ in HOOKS}
     assert "validate-render-templates" in by_id, sorted(by_id)
     closure = import_closure(by_id["validate-render-templates"])
-    for module in ("scripts/lib/inventory_lists.py", "scripts/lib/render_context.py"):
+    for module in (
+        "scripts/lib/inventory_lists.py",
+        "scripts/renderer/renderer_lib/context.py",
+    ):
         assert (REPO / module).resolve() in closure, module
 
 
@@ -212,7 +215,9 @@ def test_a_hook_runs_when_any_module_its_entry_imports_changes(hook_id, entry, h
 def test_a_regex_matching_only_the_entry_is_flagged():
     entry = REPO / "scripts/validate/render_templates.py"
     hook = {"files": r"^scripts/validate/render_templates\.py$"}
-    assert "scripts/lib/render_context.py" in gaps(hook, import_closure(entry))
+    assert "scripts/renderer/renderer_lib/context.py" in gaps(
+        hook, import_closure(entry)
+    )
 
 
 def test_a_regex_matching_the_whole_closure_is_clean():

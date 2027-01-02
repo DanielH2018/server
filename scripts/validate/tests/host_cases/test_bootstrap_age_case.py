@@ -1,6 +1,6 @@
 """The age bootstrap case's verdicts, without a container.
 
-`validate_lib/bootstrap_age_case.py` runs only in CI's `host_packages` job, which has Docker.
+`host_cases/bootstrap_age_case.py` runs only in CI's `host_packages` job, which has Docker.
 This holds what it decides from a container's output: a green run passes, a red run fails, and a
 red run while snapshot.ubuntu.com answers 5xx gives no verdict.
 
@@ -12,8 +12,8 @@ from validate.host_package_cases import Cases
 import subprocess
 
 import pytest
-from validate.validate_lib import bootstrap_age_case as age_case
-from validate.validate_lib.host_container import CaseFailed, Container
+from validate.host_cases import bootstrap_age_case as age_case
+from validate.host_cases.host_container import CaseFailed, Container
 
 
 def _fake_age_container(monkeypatch, stdout, returncode=0, stderr="") -> list[str]:

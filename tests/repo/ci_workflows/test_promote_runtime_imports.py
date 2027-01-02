@@ -44,7 +44,7 @@ KNOWN_ENTRIES = {
 CHILD_ENTRIES = {
     "scripts/validate/host_packages.py": (
         "scripts/renderer/homelab_render.py",
-        "scripts/validate/validate_lib/host_fixtures.py",
+        "scripts/validate/host_cases/host_fixtures.py",
     ),
     "scripts/validate/render_diff_gates.py": ("scripts/renderer/homelab_render.py",),
 }

@@ -18,7 +18,7 @@ from pathlib import Path
 from lib.proc_testing import write_exec
 from lib.repo_paths import REPO
 from validate import bootstrap_kit
-from validate.validate_lib.bootstrap_plan import kit_pins
+from validate.host_cases.bootstrap_plan import kit_pins
 
 SCRIPT = REPO / "hosts" / "bootstrap-host.sh"
 KEYRING = REPO / "hosts" / "keys" / "homelab-archive-keyring.gpg"

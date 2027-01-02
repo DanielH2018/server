@@ -19,7 +19,7 @@
 #   LokiPiLogsSilent fires when no line of it reaches Loki in 3 hours.
 #
 # hosts/lib/tests/components/test_pi_log_forwarder_component.py runs the rendered configuration in
-# a real rsyslogd against a stub Loki. scripts/validate/validate_lib/log_forwarder_check.py runs the
+# a real rsyslogd against a stub Loki. scripts/validate/host_cases/log_forwarder_check.py runs the
 # installed unit under its sandbox, in CI's container cases.
 depends:
   - apparmor

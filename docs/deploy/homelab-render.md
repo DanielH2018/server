@@ -162,16 +162,15 @@ A role's templates render with these variables:
   *Ordering: `dependsOn`*);
 - `container_item`, the tag's own entry from that list;
 - `hosts`, one entry per `hosts/<host>/vars.yml`, holding that host's literal value of each key
-  in `scripts/lib/render_context.py:_HOSTS_KEYS`. `k8s_pi_client_ip` in `k8s/vars.yml` reads
+  in `scripts/renderer/renderer_lib/context.py:_HOSTS_KEYS`. `k8s_pi_client_ip` in `k8s/vars.yml` reads
   `hosts['daniel-pi0'].server_ip`, so it is daniel-pi0's address, not daniel-box's.
 
 The render is strict. A name that no layer supplies stops the render with an error naming it.
-The render guards under `scripts/validate/` print `STUB` instead, and lay stub values such as
-`server_ip` under every layer. The renderer does neither. An undefined attribute
-still takes its `| default(...)`.
+There is no second, lenient mode: the checks under `scripts/validate/` and the tests render the
+same way and pass each secret's stub. An undefined attribute still takes its `| default(...)`.
 
 The same rule holds one level down. A variable whose value names an undefined variable, such
-as `x: "{{ no_such_name }}"`, is left undefined rather than resolved to `STUB` or `None`, so a
+as `x: "{{ no_such_name }}"`, is left undefined rather than resolved to `None`, so a
 template that reads `x` stops the render. One that nothing reads costs nothing. Every
 inventory value resolves under the strict context, and host mode relies on the rule: it
 withholds the secret keys, so a value that reads one is dropped. A `hosts` entry carries only
@@ -331,7 +330,7 @@ A template or a role default names a file from its role, never from the tree's r
 `role_file('files/x.py')` is the path of a file in the role being rendered, and
 `role_file('files/x.yaml', role='crowdsec')` is one in a sibling role.
 `repo_file('hosts/lib/host_lib.py')` is a path from the repository root, for a file no role
-holds. `scripts/lib/role_files.py` defines both, and `make_env` registers them in every
+holds. `scripts/lib/role_files.py` defines both, and `strict_env` registers them in every
 environment. Each resolves from `role_path`, the rendering role's directory, which
 `render_context` sets. A test that renders a copy of a role therefore reads the copy, and a
 copy whose templates call `repo_file()` or name a sibling role is laid out as
@@ -656,7 +655,7 @@ subcommand prints the rest and exits 2. The job fetches `dyff` through
 the printed diff before merging a bump of a package the renderer imports.
 `renovate.json` disables automerge for the dependencies of the renderer (`jinja2`, `pyyaml`,
 `markupsafe`, and `pydantic` with its four), so a bump of one waits for that read.
-`scripts/tests/test_renovate_renderer_closure_no_automerge.py` holds the rule to the imports
+`tests/repo/renovate/test_renovate_renderer_closure_no_automerge.py` holds the rule to the imports
 of the renderer and to `uv.lock`. The operator ruled on 2026-11-07 that the job stays
 advisory and that these bumps never automerge.
 

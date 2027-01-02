@@ -18,7 +18,7 @@ import pytest
 
 from _k8s_render import pod_spec, rendered_docs
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib.host_manifest import MANIFEST
 
 HOSTS = ("daniel-box", "daniel-server", "daniel-pi0")

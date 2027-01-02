@@ -119,7 +119,7 @@ authority is written here to keep a later edit from widening it.
   `k3s_longhorn_nobackup_volumes` from `containers_list` with `longhorn_r2_claims`,
   `longhorn_weekly_claims` and `longhorn_nobackup_claims`. The ConfigMap renders the three keys,
   and the docs generators, the catalogue and the tier tests resolve the same expressions through
-  `scripts/lib/service_tiers.py:resolved_tier_lists`.
+  `scripts/renderer/template_filters/longhorn_groups.py:resolved_tier_lists`.
   `tests/test_longhorn_reconcile_render.py::test_the_configmap_tiers_are_the_three_lists_of_the_role_defaults`
   holds the two forms equal. The script reads all three for the group labels and the backup
   target.

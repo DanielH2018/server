@@ -23,8 +23,6 @@ def test_every_guard_exists():
 @pytest.mark.parametrize(
     "path",
     [
-        "scripts/tests/test_renovate_cosign_release.py",
-        "scripts/tests/test_renovate_flux_cli.py",
         "scripts/validate/tests/pins/test_validate_renovate_extract.py",
         "scripts/validate/tests/pins/test_validate_asset_pins.py",
         "scripts/validate/tests/pins/test_validate_cluster_pins.py",

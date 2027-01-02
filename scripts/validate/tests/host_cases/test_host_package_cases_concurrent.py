@@ -19,7 +19,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import host_package_cases as cases
-from validate.validate_lib import (
+from validate.host_cases import (
     bootstrap_age_case,
     bootstrap_case,
     bootstrap_repo_case,

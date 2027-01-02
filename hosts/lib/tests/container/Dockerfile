@@ -64,7 +64,7 @@ RUN --mount=type=secret,id=runner-ca,target=/run/runner-ca.crt,mode=0444 \
 # tests/repo/ci_workflows/test_host_test_image_predownloads.py fails on a case Depends these
 # lists lack.
 #
-# `validate_lib/node_package_case.py` installs each cluster node's real package, so the rest of
+# `host_cases/node_package_case.py` installs each cluster node's real package, so the rest of
 # each node's Depends downloads in that node's own transaction, without Recommends, as the case
 # resolves it. Only an amd64 leg runs the case, so the arm64 image skips these.
 RUN set -eu; \
@@ -89,7 +89,7 @@ RUN set -eu; \
             dbus libpam-systemd; \
     fi
 
-# `validate_lib/node_units_case.py` installs nut-client and netplan.io to run the files that
+# `host_cases/node_units_case.py` installs nut-client and netplan.io to run the files that
 # override them. They download in a transaction of their own: in one with the list below,
 # netplan.io changes what apt resolves, and the Pi package's makedev drops out of the cache.
 RUN set -eu; \

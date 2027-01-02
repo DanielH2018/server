@@ -18,7 +18,7 @@ from test_pi_firewall_and_maintenance import _reboot, slot_check, slot_of
 
 from lib.estate import REPO_INVENTORY
 from lib.proc_testing import fake_bin, run
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import REPO
 from reconcile_lib.lines import with_line
 from renderer.renderer_lib import host as host_mode

@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""The container case for a package that carries `secrets-unit` (H4.1c).
+
+`scripts/validate/host_package_cases.py` runs it after its other cases. The package is the
+`sealed` fixture of `hosts/lib/tests/container/fixture/`. The case:
+
+  * installs the `homelab-tools` build the job made, so the container runs the `sops` the hosts
+    run, and an `age` from the image;
+  * generates a throwaway age key in the container, writes it to the path the unit reads, and
+    encrypts a fake value of the fixture's secret to it;
+  * renders the fixture twice, once with the repo's ciphertext and once with that fake one, and
+    asserts the two builds differ only at the ciphertext path and in the manifest hash derived
+    from it;
+  * installs the fixture build, starts `homelab-secrets.service`, and reads the fake values from
+    the output and the credential the unit wrote;
+  * puts a different age key in place and restarts the unit, which must fail and leave the output
+    as it was. This is the case's red proof: a unit that read no key would pass the step above.
+
+The case starts the unit itself and does not rely on reconcile to do it.
+"""
+
+import json
+import shlex
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from lib import secret_store
+from validate import host_packages
+from validate.host_cases.host_container import CaseRun, CaseFailed, Container, expect
+from validate.host_cases.pi_host_seed import seed_pi_host
+from renderer.renderer_lib import host as host_mode
+from validate.host_cases.host_fixtures import (
+    HOST,
+    build,
+    pi_disarmed_variant,
+    pi_dropin_variant,
+    render_fixture,
+)
+
+AGE_KEY = "/etc/homelab/age.key"
+SOPS = "/usr/lib/homelab/bin/sops"
+KEY = "nut_monitor_password"
+FAKE = "fixture-only-not-a-secret"
+OUTPUT = "/etc/homelab-fixture/sealed.conf"
+CREDENTIAL = f"/run/credstore/{KEY}"
+PACKAGE_ROOT = f"hosts/{HOST}/root"
+CIPHERTEXT = f"{PACKAGE_ROOT}/usr/lib/homelab/secrets/values/{KEY}.sops.env"
+MANIFEST = f"{PACKAGE_ROOT}/usr/lib/homelab/manifest.json"
+HASH_FIELD = "secrets_inputs_sha256"
+NAME = "install a package that carries secrets-unit, then run homelab-secrets"
+Seal = Callable[[Container, str, str], str]
+
+
+def compare_builds(real: Path, fixture: Path) -> list[str]:
+    """What is wrong with the claim that two renders differ only at the ciphertext path.
+
+    The manifest records `secrets_inputs_sha256`, a digest over the ciphertext, so it differs
+    too. That one field is the only other difference allowed.
+    """
+    expected = {
+        f"- `{CIPHERTEXT}`: content changed",
+        f"- `{MANIFEST}`: content changed",
+    }
+    lines = host_packages.diff(real, fixture)
+    problems = [f"{line} is not expected" for line in lines if line not in expected]
+    problems += [f"{line} is missing" for line in sorted(expected - set(lines))]
+    try:
+        manifests = [
+            json.loads((side / MANIFEST).read_text()) for side in (real, fixture)
+        ]
+    except (OSError, ValueError) as exc:
+        return [*problems, f"a manifest is unreadable: {exc}"]
+    hashes = [manifest.pop(HASH_FIELD, None) for manifest in manifests]
+    if manifests[0] != manifests[1]:
+        problems.append(f"the manifests differ beyond {HASH_FIELD}")
+    if None in hashes or hashes[0] == hashes[1]:
+        problems.append(f"{HASH_FIELD} is absent or did not follow the ciphertext")
+    return problems
+
+
+def encrypt(c: Container, key: str, value: str) -> str:
+    """The value file of the secret `key`, encrypted in `c` to the public half of its age key."""
+    public = c.ok(f"age-keygen -y {AGE_KEY}").strip()
+    plain = f"{key}={value}\n"
+    # A scratch directory with no .sops.yaml above it, so only the flags choose the recipient.
+    c.ok(
+        f"rm -rf /tmp/seal && mkdir /tmp/seal && cd /tmp/seal && printf %s {shlex.quote(plain)}"
+        f" > plain && {SOPS} --encrypt --age {public} --input-type dotenv"
+        " --output-type dotenv plain > sealed"
+    )
+    return c.ok("cat /tmp/seal/sealed")
+
+
+def sealed_secrets(cases: CaseRun, c: Container, host: str) -> Path:
+    """The `secrets/` directory `seal_host` writes for `host` in container `c`."""
+    return cases.work / "build" / f"{host}-sealed-{c.name}" / "secrets"
+
+
+def seal_host(
+    cases: CaseRun,
+    c: Container,
+    host: str,
+    seal: Seal | None = None,
+) -> Path:
+    """Give `c` a throwaway age key, and return a `secrets/` directory to render `host` with.
+
+    A host package ships `secrets-unit` and the operator's ciphertext, which only that host's
+    key decrypts, and reconcile exits 1 when `homelab-secrets` cannot run. So `c` gets the
+    homelab-tools build, for its `sops`, and a fresh age key. Every credential and output key the
+    real package lists gets a value file in the directory, which holds a fake value encrypted to
+    that key.
+
+    Args:
+        cases: The `Cases` whose homelab-tools build is installed, and under whose `work` the
+            directory is made.
+        c: The container the key is made in.
+        host: The host whose package is rendered.
+        seal: Makes a secret's value file in `c`; `encrypt` unless a test passes a stand-in.
+
+    Raises:
+        CaseFailed: The job built no homelab-tools, or the package lists no credential.
+    """
+    seal = seal or encrypt
+    if not cases.tools:
+        raise CaseFailed(
+            "host_packages built no homelab-tools, so the container has no sops"
+        )
+    c.ok(
+        "DEBIAN_FRONTEND=noninteractive apt-get install -y"
+        f" /srv/debs/{cases.debs[cases.tools[0]].name}"
+    )
+    c.ok(f"install -d -m 0755 /etc/homelab && age-keygen -o {AGE_KEY}")
+    package = host_mode.render_host(host)
+    expect(bool(package.credentials), f"{host}'s package lists no credential to seal")
+    # An output's keys are decrypted by the unit too; without them homelab-secrets fails, and
+    # reconcile exits 1.
+    keys = {*package.credentials, *(k for out in package.outputs for k in out["keys"])}
+    secrets_dir = sealed_secrets(cases, c, host)
+    (secrets_dir / secret_store.VALUES_NAME).mkdir(parents=True)
+    for key in sorted(keys):
+        path = secret_store.value_file(key, secrets_dir)
+        path.write_text(seal(c, key, f"fixture-only-{key}"))
+    return secrets_dir
+
+
+def seal_pi(
+    cases: CaseRun,
+    c: Container,
+    seal: Seal | None = None,
+    make_deb: Callable[[Path, str, Path], Path] | None = None,
+) -> None:
+    """Rebuild the real Pi package and its two variants with a ciphertext `c` can decrypt.
+
+    `seal_host` makes the ciphertext, so only it and the manifest hash derived from it differ
+    from the real build. `cases.debs` then names the sealed builds, at the versions of the real
+    ones. `c` also gets the host state the Pi package's units need.
+
+    `seal` and `make_deb` default to `encrypt` and `build`; a test passes stand-ins.
+    """
+    make_deb = make_deb or build
+    secrets_dir = seal_host(cases, c, HOST, seal)
+    seed_pi_host(c)
+    root = secrets_dir.parent
+    head = root / "head"
+    package = host_mode.render_host(HOST, secrets_dir=secrets_dir)
+    host_mode.write_packages([package], head)
+    builds = {
+        "pi-head": head / "hosts" / HOST,
+        "pi-dropin": pi_dropin_variant(head, root / "dropin"),
+        "pi-disarmed": pi_disarmed_variant(root / "disarmed", secrets_dir),
+    }
+    for label, directory in builds.items():
+        deb = make_deb(directory, cases.versions[label], root / f"{label}-deb")
+        cases.add(label, deb, name=f"sealed-{c.name}-{deb.name}")
+
+
+def _body(cases: CaseRun, c: Container) -> None:
+    if not cases.tools:
+        raise CaseFailed(
+            "host_packages built no homelab-tools, so the container has no sops"
+        )
+    tools = f"/srv/debs/{cases.debs[cases.tools[0]].name}"
+    c.ok(f"DEBIAN_FRONTEND=noninteractive apt-get install -y {tools}")
+    c.ok(f"install -d -m 0755 /etc/homelab && age-keygen -o {AGE_KEY}")
+    sealed = encrypt(c, KEY, FAKE)
+    expect(FAKE not in sealed, "the fixture ciphertext holds a plaintext value")
+    build_root = cases.work / "build"
+    secrets_dir = build_root / "sealed-secrets"
+    path = secret_store.value_file(KEY, secrets_dir)
+    path.parent.mkdir(parents=True)
+    path.write_text(sealed)
+    real_out, fixture_out = build_root / "sealed-real", build_root / "sealed-fixture"
+    render_fixture("sealed", real_out)
+    fixture = render_fixture("sealed", fixture_out, secrets_dir=secrets_dir)
+    problems = compare_builds(real_out, fixture_out)
+    expect(not problems, "; ".join(problems))
+    version = f"{cases.versions['updater-head']}.5"
+    deb = build(fixture, version, build_root / "sealed-deb")
+    shutil.copy(deb, cases.work / "debs" / deb.name)
+    updater = cases.debs["updater-head"].name
+    c.ok(
+        "DEBIAN_FRONTEND=noninteractive apt-get install -y"
+        f" /srv/debs/{updater} /srv/debs/{deb.name} {tools}"
+    )
+    # Joins the reconcile the postinst queued, so it cannot overlap the unit started below.
+    c.sh("systemctl start homelab-reconcile.service")
+    status = c.sh("systemctl restart homelab-secrets.service").returncode
+    expect(status == 0, f"homelab-secrets.service exited non-zero ({status})")
+    want = f"password={FAKE}\n"
+    expect(c.read(OUTPUT) == want, f"{OUTPUT} holds {c.read(OUTPUT)!r}, not {want!r}")
+    got = c.read(CREDENTIAL)
+    expect(got == FAKE, f"{CREDENTIAL} holds {got!r}")
+    # The red proof: another key cannot decrypt the file, and the output stays as it was.
+    c.ok(f"cp {AGE_KEY} /tmp/real.key && age-keygen -o /tmp/other.key")
+    c.ok(f"install -m 0600 /tmp/other.key {AGE_KEY}")
+    status = c.sh("systemctl restart homelab-secrets.service").returncode
+    c.ok(f"install -m 0600 /tmp/real.key {AGE_KEY}")
+    expect(status != 0, "homelab-secrets.service succeeded with the wrong age key")
+    expect(c.read(OUTPUT) == want, "a failed decrypt changed the output")
+
+
+def run(cases: CaseRun) -> None:
+    """Boot a container, run the case, and record the verdict on `cases`."""
+    c = cases.boot("sealed")
+    if c is None:
+        return
+    try:
+        _body(cases, c)
+    except (CaseFailed, subprocess.SubprocessError) as exc:
+        cases.failed.append(NAME)
+        print(f"[FAIL] {c.name}: {NAME}: {exc}", file=sys.stderr)
+        journal = c.sh(
+            "journalctl -u homelab-secrets.service -u homelab-reconcile.service"
+            " -n 60 --no-pager -o short-monotonic"
+        ).stdout
+        print(f"::group::journal after {NAME}\n{journal}::endgroup::", file=sys.stderr)
+    else:
+        cases.passed.append(NAME)
+    finally:
+        c.remove()

@@ -9,7 +9,7 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_host_container_boot_sy
 
 import pytest
 
-from validate.validate_lib import host_container
+from validate.host_cases import host_container
 
 HOST_TUNING = "# /etc/sysctl.d/90-homelab-host-tuning.conf\nkernel.sysrq = 176\n"
 PI_TUNING = "# /etc/sysctl.d/90-homelab-pi-tuning.conf\nvm.swappiness=130\n"

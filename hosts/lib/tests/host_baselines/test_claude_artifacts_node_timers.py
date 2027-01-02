@@ -9,7 +9,7 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_claude_artifacts_node_tim
 import _host_packages
 import pytest
 
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import K8S_ROLES
 
 ARTIFACTS = K8S_ROLES / "artifacts"

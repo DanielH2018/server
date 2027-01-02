@@ -13,7 +13,7 @@ from _helpers import K8S_ROLES
 from _authelia_render import authelia_doc, pod_spec
 from _k8s_render import render_role_template
 from lib.json_types import as_object
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib.placeholders import Sentinels, placeholder_vars
 
 OPERATOR_PLACEHOLDER = "$argon2id$v=19$m=65536,t=3,p=4$operator"
@@ -48,7 +48,7 @@ def test_the_browser_accounts_are_rendered_in_none_of_the_operators_groups():
     added to the operator later is covered without editing this test.
     """
     live_users = users_database(authelia_doc("Secret", "authelia-config"))
-    ctx = render_context(ROLE, strict=True)
+    ctx = render_context(ROLE)
     browsers = {ctx["authelia_k8s_agent_user"], ctx["authelia_k8s_claude_unix_user"]}
     assert browsers <= live_users.keys(), (
         f"a homelab-ui login needs each of these accounts; found {sorted(live_users)}"
@@ -72,7 +72,7 @@ def test_each_user_renders_the_digest_resolved_for_that_user():
     operator's variable gives both users one password, and a swap gives each the other's.
     """
     operator = "operator"
-    ctx = render_context(ROLE, strict=True)
+    ctx = render_context(ROLE)
     claude, agent = ctx["authelia_k8s_claude_user"], ctx["authelia_k8s_agent_user"]
     unix = ctx["authelia_k8s_claude_unix_user"]
     secret: dict = as_object(

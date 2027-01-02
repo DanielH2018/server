@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import pytest
-from validate.validate_lib import bootstrap_case as case
+from validate.host_cases import bootstrap_case as case
 
 PREFIX = "homelab-host-test-bootstrap-"
 

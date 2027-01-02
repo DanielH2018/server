@@ -128,7 +128,7 @@ gauges, each on its own port (`k8s/roles/monitor-bridge/files/cli.py:main`).
 ## Module layout
 
 A row's fields other than `fn` stay literals, because
-`scripts/renderer/template_filters/py_table.py` parses the table without running it.
+`scripts/lib/py_table.py` parses the table without running it.
 
 ## Configuration is a parameter, not a module global
 

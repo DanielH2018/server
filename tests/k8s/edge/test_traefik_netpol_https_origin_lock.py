@@ -28,7 +28,7 @@ import pytest
 
 from lib import yaml_fast
 from lib.json_types import as_object
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import K8S_ROLES
 from _k8s_render import render_role_template
 from renderer.builders.isolation import BuilderError
@@ -39,7 +39,7 @@ SOURCES_VAR = "netpol_baseline_traefik_sources"
 HTTPS_POD_PORT = 8443
 HTTP_POD_PORT = 8000
 
-CTX = render_context(K8S_ROLES / ROLE, strict=True)
+CTX = render_context(K8S_ROLES / ROLE)
 
 # Named by inventory source so a failure says which caller the policy would drop.
 EXPECTED = {

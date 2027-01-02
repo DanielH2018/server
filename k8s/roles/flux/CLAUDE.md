@@ -70,7 +70,7 @@ so a regeneration diffs as the pipeline plus upstream's change.
   pin and fetches the release only on a miss. `sops_manifest_type_proof` also applies
   this file as it stands to a kind cluster, so a regeneration re-runs the in-cluster proof
   on the controller images. A `# renovate:` comment above each pin is what Renovate reads,
-  and `scripts/tests/test_renovate_flux_cli.py` fails a pin that lost it or drifted from
+  and `tests/repo/renovate/test_renovate_flux_cli.py` fails a pin that lost it or drifted from
   `flux_version`. For a bump by hand, set the `promote.yml` pin and the homelab-tools `flux`
   blocks yourself.
 - **The render check validates Flux objects against this file's CRDs**
@@ -83,7 +83,7 @@ DECIDED: the vendored Deployments meet each fleet guard by a render-time patch, 
 exemption row, with one exception. These
 controllers apply every service, and an exemption would be a lasting hole for that workload.
 The role's builder passes the file through `flux_components`
-(`scripts/renderer/template_filters/flux_components.py:flux_components`), which:
+(`scripts/renderer/builders/flux_components.py:flux_components`), which:
 
 - merges `flux_pod_patch` into each Deployment: `revisionHistoryLimit`, `enableServiceLinks:
   false`, and a pod-level `runAsUser`/`runAsGroup` of 65534, the uid each image declares;

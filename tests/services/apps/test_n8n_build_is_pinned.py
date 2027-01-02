@@ -64,7 +64,7 @@ def test_renovate_reads_the_pin_from_the_dockerfile() -> None:
     pattern = manager["managerFilePatterns"][0].strip("/")
     (match_string,) = manager["matchStrings"]
     # Renovate's JS named group `(?<v>` is Python's `(?P<v>`; the same rewrite
-    # scripts/tests/test_renovate_managers.py applies to every manager. A non-capturing
+    # tests/repo/renovate/test_renovate_managers.py applies to every manager. A non-capturing
     # `(?:` passes through unchanged.
     match_re = re.compile(match_string.replace("(?<", "(?P<"))
     assert re.search(pattern, DOCKERFILE.relative_to(REPO).as_posix()), (

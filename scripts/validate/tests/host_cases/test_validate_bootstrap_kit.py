@@ -14,8 +14,8 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
 from validate import bootstrap_kit
-from validate.validate_lib.bootstrap_plan import SCRIPT, kit_pins
-from validate.validate_lib.host_container import CaseFailed
+from validate.host_cases.bootstrap_plan import SCRIPT, kit_pins
+from validate.host_cases.host_container import CaseFailed
 
 SCRIPT_TEXT = SCRIPT.read_text()
 TOOLS: dict = as_object(

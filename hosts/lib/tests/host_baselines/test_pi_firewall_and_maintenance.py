@@ -22,7 +22,7 @@ from test_pi_sshd_apt_and_tuning import seeded_pi
 
 from lib.estate import REPO_INVENTORY
 from lib.proc_testing import fake_bin, run, write_exec
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib import host as host_mode
 
 LAN = "allow from {lan} to any port 22 proto tcp"

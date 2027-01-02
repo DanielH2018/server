@@ -12,8 +12,8 @@ services is derived from it. Three consumers read it:
   Discord and the email tier follows the tier field. An ingress probe behind SSO never
   reaches its service, so it stays `warning` in every tier.
 
-`scripts/lib/service_tiers.py` and the docs generators read the same functions the
-renderer runs. `lib.guard_jinja_env` registers `in_service_tier`, so its `ValueError` reaches the
+`longhorn_groups.resolved_tier_lists` and the docs generators read the same functions the
+renderer runs. `environment.strict_env` registers `in_service_tier`, so its `ValueError` reaches the
 operator as a `FilterError` prefixed with the filter's name.
 """
 

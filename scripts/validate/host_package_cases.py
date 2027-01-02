@@ -23,37 +23,37 @@ packages from a repository signed with a throwaway key with `python3 -m http.ser
   * cold-install the head version on a fresh container;
   * install the real Pi package by hand on a fresh container, and `systemd-sysctl --cat-config`
     reads its sysctl.d files and sets vm.swappiness from them, and its log forwarder pushes a
-    line under its sandbox and stops when asked (`validate_lib/log_forwarder_check.py`); then change its
+    line under its sandbox and stops when asked (`host_cases/log_forwarder_check.py`); then change its
     drop-in on homelab-updater.timer, and the timer, which has an enable link (H3.9b), stays
     active;
   * install the real Pi package by hand on a fresh container, then upgrade to one rendered
     without homelab-reboot.timer's enable link, and that timer, which was active, is
-    stopped with no reboot (H3.8b's disarm; `validate_lib/disarm_case.py`).
+    stopped with no reboot (H3.8b's disarm; `host_cases/disarm_case.py`).
 
 A last case installs a fixture package that carries `secrets-unit` with a ciphertext encrypted to
-a throwaway age key, and runs `homelab-secrets` (H4.1c; `validate_lib/secrets_case.py`). Another
+a throwaway age key, and runs `homelab-secrets` (H4.1c; `host_cases/secrets_case.py`). Another
 installs a package that owns a conffile, then the `conffile` fixture, whose line-arm edit lands in
 that conffile, and upgrades the owner twice under `--force-confold`: once with its conffile
 unchanged and once changed. Each upgrade records whether dpkg kept the local file or held the
-package back, and the line must survive to the next reconcile (`validate_lib/conffile_case.py`).
+package back, and the line must survive to the next reconcile (`host_cases/conffile_case.py`).
 Another holds a host on a package whose
 unit cannot start, and the updater then tries each newer version once
-(`validate_lib/hold_case.py`).
+(`host_cases/hold_case.py`).
 Another installs the Ubuntu packages that daniel-server's
 and daniel-box's units override, puts each shipped override on them, and starts it
-(`validate_lib/node_units_case.py`). Another installs daniel-server's
+(`host_cases/node_units_case.py`). Another installs daniel-server's
 and daniel-box's real packages, each sealed as the Pi's is, on a container named after the node,
-and asserts no unit failed (`validate_lib/node_package_case.py`). The last cases run
+and asserts no unit failed (`host_cases/node_package_case.py`). The last cases run
 `hosts/bootstrap-host.sh --local-build` on a container named after each host, then the offline
 branch with a break-glass kit, the kit's two red fixtures, a local build whose Depends only
-the homelab repository satisfies (H7.15a; `validate_lib/bootstrap_case.py`) and a host made from
-the *Adding a host* walkthrough (H7.15d; `validate_lib/fixture_host_case.py`). The last runs the
+the homelab repository satisfies (H7.15a; `host_cases/bootstrap_case.py`) and a host made from
+the *Adding a host* walkthrough (H7.15d; `host_cases/fixture_host_case.py`). The last runs the
 script without `--local-build` on daniel-pi0, against the test repository with a rewritten copy of
-the script that pins its throwaway key (`validate_lib/bootstrap_repo_case.py`). A last
-case runs step 3 with real apt on an image holding no age (`validate_lib/bootstrap_age_case.py`);
+the script that pins its throwaway key (`host_cases/bootstrap_repo_case.py`). A last
+case runs step 3 with real apt on an image holding no age (`host_cases/bootstrap_age_case.py`);
 it gives no verdict, not a failure, when snapshot.ubuntu.com answers 5xx or not at all.
 
-The bootstrap cases (`validate_lib/bootstrap_case.py`) run only under `--bootstrap`, which runs
+The bootstrap cases (`host_cases/bootstrap_case.py`) run only under `--bootstrap`, which runs
 them and nothing else. CI runs them in a job of their own, `host_packages_bootstrap`, beside the
 legs that run every other group: on one runner their offline builds and the other groups slowed
 each other, and they ran 338-477 s against 214-271 s for the next-longest group.
@@ -83,7 +83,7 @@ reconcile component and maintainer scripts.
 The case groups, the three `Cases` methods, each case module's `run` and one
 `node_package_case` per node, run concurrently on
 `--jobs` threads, each in its own scratch directory under `--work`, and each group's output is
-written as one block when it ends (`validate_lib/case_groups.py`).
+written as one block when it ends (`host_cases/case_groups.py`).
 
 Usage:
     uv run python scripts/validate/host_package_cases.py --image homelab-host-test:26.04 \\
@@ -110,8 +110,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from lib.cli_help import ArgumentParser
-from validate.validate_lib.case_groups import groups, report, run_groups, shard_arg
-from validate.validate_lib.host_container import (
+from validate.host_cases.case_groups import groups, report, run_groups, shard_arg
+from validate.host_cases.host_container import (
     CaseBody,
     LAST_SUCCESS,
     PORT,
@@ -126,8 +126,8 @@ from validate.validate_lib.host_container import (
     release_fetched,
     success_timestamp,
 )
-from validate.validate_lib import bootstrap_case, secrets_case
-from validate.validate_lib.host_fixtures import (
+from validate.host_cases import bootstrap_case, secrets_case
+from validate.host_cases.host_fixtures import (
     DROPIN,
     DROPIN_CHANGED,
     HOST,
@@ -148,7 +148,7 @@ from validate.validate_lib.host_fixtures import (
     render_fixture,
     updater_variant,
 )
-from validate.validate_lib.log_forwarder_check import expect_forwarder_ships
+from validate.host_cases.log_forwarder_check import expect_forwarder_ships
 
 LOCK_HELD = "/run/test-lock.held"
 PKGCACHE = "/var/cache/apt/pkgcache.bin"

@@ -99,9 +99,9 @@ def _case_input_members() -> set[str]:
 def test_case_inputs_cover_the_cases_script_its_imports_and_the_image_context() -> None:
     members = _case_input_members()
     named = {
-        "scripts/validate/validate_lib/host_fixtures.py",
-        "scripts/validate/validate_lib/host_container.py",
-        "scripts/validate/validate_lib/bootstrap_case.py",
+        "scripts/validate/host_cases/host_fixtures.py",
+        "scripts/validate/host_cases/host_container.py",
+        "scripts/validate/host_cases/bootstrap_case.py",
         DOCKERFILE,
     }
     assert named <= members, (

@@ -2,7 +2,7 @@
 
 The table is the one place a check is declared. The registry and the gate sets
 derive from it in Python, and the docs fragments derive from it through
-`scripts/renderer/template_filters/py_table.py`, which parses the module instead of running it. What is
+`scripts/lib/py_table.py`, which parses the module instead of running it. What is
 left to check is that each derivation reads what the table says.
 
 The rows carry no secret, so nothing here reads one.
@@ -15,7 +15,7 @@ import check
 import registry
 from bridge.types import PushCheck
 from check_table import CHECKS
-from renderer.template_filters.py_table import py_table
+from lib.py_table import py_table
 
 
 _TABLE = Path(__file__).resolve().parents[2] / "files" / "check_table.py"

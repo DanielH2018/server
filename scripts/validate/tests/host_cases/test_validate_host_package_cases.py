@@ -18,7 +18,7 @@ import pytest
 from lib import proc_testing
 from renderer.renderer_lib import host as host_mode
 from validate import host_package_cases as cases
-from validate.validate_lib import host_fixtures as fx
+from validate.host_cases import host_fixtures as fx
 
 BOX = "10.0.0.215"
 

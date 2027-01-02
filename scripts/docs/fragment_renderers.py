@@ -24,7 +24,7 @@ def render_longhorn_tiers(d: dict) -> str:
 
     Args:
         d: the `longhorn-backup` role's defaults (schedule, retain and arm flags) laid over the k3s
-            role's, with the three tier lists resolved by `lib.service_tiers`.
+            role's, with the three tier lists resolved by `longhorn_groups.resolved_tier_lists`.
     """
     r2 = list(d["k3s_longhorn_r2_volumes"])
     weekly = list(d["k3s_longhorn_weekly_volumes"])

@@ -16,10 +16,10 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import REPO
-from validate.validate_lib import bootstrap_case as case
-from validate.validate_lib import bootstrap_repo_case as repo_case
-from validate.validate_lib import fixture_host_case as fixture_case
-from validate.validate_lib.host_container import Container, uid_problems
+from validate.host_cases import bootstrap_case as case
+from validate.host_cases import bootstrap_repo_case as repo_case
+from validate.host_cases import fixture_host_case as fixture_case
+from validate.host_cases.host_container import Container, uid_problems
 
 SCRIPT = case.SCRIPT.read_text()
 DEBS = (

@@ -10,7 +10,7 @@ THE PRECEDENCE RULE LIVES HERE, ONCE. ``inventory_layers`` is the order Ansible 
 role defaults < the shared vars files < a host's own file. ``render_context`` builds its render
 context on top of it, adding the stubs and the Jinja resolution a template render needs.
 The docs generators take the layers RAW: a page prints what the inventory says, and an
-expanded or ``STUB``-ed value would be a value no file holds.
+expanded or stubbed value would be a value no file holds.
 
 WHERE IT READS. An ``Inventory`` names the files, defaulting to the repo's own. A test
 points one at a ``tmp_path`` tree; nothing here reads a module constant past it.

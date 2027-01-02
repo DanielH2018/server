@@ -17,7 +17,7 @@ import pytest
 from _helpers import K8S_ROLES
 from _k8s_render import rendered_role_docs
 from lib.proc_testing import fake_bin, run
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 
 SCRIPT = K8S_ROLES / "qbittorrent/files/netns-reset.sh"
 

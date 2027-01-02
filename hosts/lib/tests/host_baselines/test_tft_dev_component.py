@@ -11,7 +11,7 @@ import _host_packages
 import pytest
 
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-box"

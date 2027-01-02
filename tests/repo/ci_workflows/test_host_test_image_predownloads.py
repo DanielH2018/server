@@ -14,7 +14,7 @@ from pathlib import Path
 from _helpers import REPO
 from lib import yaml_fast
 from lib.json_types import as_object
-from validate.validate_lib.node_package_case import BUS_PACKAGES, NODES, SERVER_PACKAGES
+from validate.host_cases.node_package_case import BUS_PACKAGES, NODES, SERVER_PACKAGES
 
 HOSTS = REPO / "hosts"
 DOCKERFILE = HOSTS / "lib" / "tests" / "container" / "Dockerfile"

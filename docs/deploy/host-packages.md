@@ -148,7 +148,7 @@ installs nothing.
   two lines also stays until `--clear-hold`.
 
 The updater reads no other stop. `DEPLOY_HOLD` holds `promote` and never held a host package.
-`scripts/validate/validate_lib/hold_case.py` runs the whole path against real apt and systemd.
+`scripts/validate/host_cases/hold_case.py` runs the whole path against real apt and systemd.
 
 ## Stopping the CrowdSec probe on daniel-pi0
 
@@ -1010,7 +1010,7 @@ The `arm64` build ships only the tools daniel-pi0's packages name. To give a sec
     ```
 
 1. Add the host to every other set that names hosts:
-    - `NAMED` in `scripts/validate/validate_lib/package_roots.py`, as `homelab-<host>`, which both
+    - `NAMED` in `scripts/validate/host_cases/package_roots.py`, as `homelab-<host>`, which both
       `host_packages` scans read;
     - `NEVER_CANARY` in `hosts/lib/builder_rollout_gate.py`. This PR changes both
       `hosts/<host>` and `hosts/daniel-box`. Neither is a canary, so the builder publishes both

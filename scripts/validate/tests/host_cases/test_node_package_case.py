@@ -12,9 +12,9 @@ import pytest
 from _helpers import partial_fake
 from validate.host_package_cases import Cases
 from renderer.renderer_lib.host_package import Package
-from validate.validate_lib.host_container import CaseFailed, Container
+from validate.host_cases.host_container import CaseFailed, Container
 
-from validate.validate_lib.node_package_case import (
+from validate.host_cases.node_package_case import (
     _install,
     unit_problems,
 )

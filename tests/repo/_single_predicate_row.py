@@ -209,6 +209,27 @@ SINGLE_PREDICATE_CHECK_IS_A_ROW = Census(
         }
     ),
     allow={
+        **{
+            f"tests/repo/renovate/test_renovate_{name}.py": (
+                "a join of renovate.json's rules or managers, resolved as Renovate resolves "
+                "them by `_renovate.py`, against the pins the tree holds"
+            )
+            for name in (
+                "annotated_pins",
+                "base_image_automerge",
+                "develop_channels",
+                "dockerfiles",
+                "flux_cli",
+                "manager_overlap",
+                "package_rules",
+            )
+        },
+        "tests/repo/docs/test_mkdocs_config.py": (
+            "a join of mkdocs.yml's sidebar and its unlisted pages against the tracked pages"
+        ),
+        "tests/repo/docs/test_vale_scope.py": (
+            "a join of prek.toml's `files:` regex and .vale.ini against the docs site's pages"
+        ),
         "tests/repo/ci_workflows/test_ci_apt_fallback_mirror.py": (
             "a join of the setup action's first step against the apt steps of every "
             "workflow's jobs"

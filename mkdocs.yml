@@ -200,7 +200,7 @@ exclude_docs: |
 # Built and served, and out of the sidebar. The sidebar holds the pages the operator uses
 # (ADR-0044). `scripts/docs/build_docs.py:search_the_sidebar` keeps these pages out of the search
 # too, so a page listed under `nav:` is the only kind the search returns. Links to them work.
-# `scripts/tests/test_mkdocs_config.py` fails on a page that is in neither list.
+# `tests/repo/docs/test_mkdocs_config.py` fails on a page that is in neither list.
 #
 # DECIDED: the finished target-architecture plans are deleted, and each rule still in force has a
 # live page; the rest of docs/archive stays. The `archive-2026-12` git tag keeps the plans

@@ -10,7 +10,7 @@ release, with `additionalProperties: false` throughout. It is vendored under
 
 Unknown keys are asserted across the whole document, values only under
 `authentication_backend.file.password` and `notifier`. The schema is stricter than the parser on
-values: it refuses the `STUB` stand-ins for the OIDC client secret and the JWKS key, and a
+values: it refuses the stub stand-ins for the OIDC client secret and the JWKS key, and a
 `notifier.smtp.sender` its own `oneOf` matches under both branches.
 
 The password block gets the value check because the parser accepts the legacy spelling

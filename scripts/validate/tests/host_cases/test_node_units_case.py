@@ -6,7 +6,7 @@ it decides from the container's output, with a green and a red input for each th
 Run: uv run pytest scripts/validate/tests/host_cases/test_node_units_case.py
 """
 
-from validate.validate_lib.node_units_case import (
+from validate.host_cases.node_units_case import (
     WIFI_FILES,
     WIFI_OLD,
     nut_monitor_problems,

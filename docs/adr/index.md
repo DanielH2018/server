@@ -92,7 +92,7 @@ several decisions together and links each one.
 A record's number lives in its file name, its `id:` and the `# DECIDED:` markers in code. No text
 a reader sees carries it. The heading, the `title:` and the sidebar entry are the same short
 title-case sentence, and another page links the record by that title.
-`scripts/tests/test_mkdocs_config.py` holds the headings to the sidebar.
+`tests/repo/docs/test_mkdocs_config.py` holds the headings to the sidebar.
 
 ## When to write one
 

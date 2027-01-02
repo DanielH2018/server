@@ -16,7 +16,7 @@ import pytest
 from _helpers import REPO
 from _setup_render import COMPONENTS, render_component_text, role_context
 from lib import yaml_fast
-from lib.guard_jinja_env import template_env
+from renderer.renderer_lib.environment import strict_env
 from lib.json_types import as_object
 
 
@@ -65,7 +65,7 @@ def pin(session: Session, name: str):
     """One value the session's pins file exports."""
     root = COMPONENTS / session.component
     module = (
-        template_env(root / "templates")
+        strict_env(root / "templates")
         .get_template(session.pins)
         .make_module(role_context(root))
     )

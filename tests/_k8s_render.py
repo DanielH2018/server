@@ -21,13 +21,12 @@ import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
 from _role_census import role_dirs
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from render_share import shared_value
 from renderer.renderer_lib.bundle import KUSTOMIZATION
 from renderer.builders import role as builder
 from renderer.renderer_lib.cluster import (
     RenderedTag,
-    template_context,
     render_tag,
     role_context,
 )
@@ -259,7 +258,7 @@ def host_context() -> dict:
     `render_context` with no role's defaults: the plane directory holds no defaults file. Not
     cached: resolving the inventory is cheap next to the render itself.
     """
-    return render_context(K8S_ROLES, strict=True)
+    return render_context(K8S_ROLES)
 
 
 def render_role_template(
@@ -333,7 +332,7 @@ def _template_context(role: str, overrides: dict | None) -> dict:
     if role in _entry_names():
         return role_context(role, stubs)
     return {
-        **template_context(K8S_ROLES / role, stubs),
+        **render_context(K8S_ROLES / role, overrides=stubs),
         "manifests_service": role,
     }
 

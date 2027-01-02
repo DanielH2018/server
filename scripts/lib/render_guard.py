@@ -1,45 +1,19 @@
 #!/usr/bin/env python3
-"""Shared helpers for the render-guard scripts and other Ansible-inventory readers.
+"""The Ansible inventory, read without Ansible.
 
-Used by ``validate/render_lib/k8s.py``, plus the other scripts that read the same Ansible
-inventory.
-
-Each render guard renders Jinja templates with stubbed variables and asserts the output is valid
-(YAML for the first, shell for the second). The pieces that are identical in both —
-the repo path anchors, the non-secret fallback context, the plaintext-YAML loader, the numbered-
-source dumper, and the base stub-undefined class — live here so they stay in sync instead of
-being hand-copied.
-
-The inventory readers at the bottom (``host_files``, ``k8s_services``) serve a wider set:
-``deploy_tags.py`` and ``service_catalog.py`` both walked ``host_vars/`` and parsed the
-service list themselves, and each carried its own copy of the ``_``-prefix exclusion.
-The path anchors come from ``repo_paths.py`` and are re-exported here for the callers that
-already import them from this module; a script that wants only a path imports
-``repo_paths`` directly and skips the ``jinja2`` import this module costs.
-
-Imported as ``from lib.render_guard import ...`` after the caller's own ``sys.path``
-bootstrap puts ``scripts/`` on the path (`.claude/rules/python-layout.md`).
+The plaintext-YAML loader, the host and service readers (``host_files``, ``k8s_services``) and
+the numbered-source dumper that the render checks print on a failure. The path anchors come
+from ``repo_paths.py`` and are re-exported here for the callers that already import them from
+this module.
 """
 
 import copy
 import functools
 import sys
-from collections.abc import Iterable, Iterator
-from typing import Any, cast
 from pathlib import Path
-
-from jinja2 import (
-    ChainableUndefined,
-    Environment,
-    FileSystemLoader,
-    StrictUndefined,
-    Undefined,
-)
-
 
 from lib import yaml_fast
 from lib.git import git
-from lib.role_files import repo_file, role_file
 from lib.container_entry import ContainerEntry, parse_containers_list
 from lib.inventory_lists import K8S_HOST, host_names, host_vars_file
 from lib.repo_paths import (
@@ -53,41 +27,6 @@ __all__ = [
     "K8S_HOST",
     "REPO",
 ]
-
-
-# DECIDED: secret values render as stubs, so a rendered-manifest guard must key on field names
-# and assert a non-empty denominator, never on credential-shaped values.
-class StubUndefined(ChainableUndefined):
-    """A Jinja undefined value that renders as the literal ``STUB`` instead of raising.
-
-    Used for any undefined variable — a SOPS secret, a host fact — so structural
-    rendering never aborts on a missing value. Tolerates attribute/item access,
-    iteration, and concatenation (Jinja's ``indent`` filter prepends a newline via
-    ``+``, so ``{{ secret | indent(n) }}`` needs ``__add__``).
-    """
-
-    _FILL = "STUB"
-
-    def __str__(self) -> str:  # {{ secret }}
-        return self._FILL
-
-    def __iter__(self) -> Iterator[object]:  # {% for x in undefined %}
-        return iter(())
-
-    def __add__(self, other: object) -> str:  # {{ secret | indent(n) }}
-        return str(self) + str(other)
-
-    def __radd__(self, other: object) -> str:
-        return str(other) + str(self)
-
-
-class StrictChainableUndefined(ChainableUndefined, StrictUndefined):
-    """An undefined that raises when it is printed, iterated or tested, as Ansible's does.
-
-    It stays chainable, so `hosts['x'].missing | default('y')` still renders its default,
-    as it does under Ansible. `homelab-render` renders with it, where the guards keep
-    `StubUndefined`.
-    """
 
 
 def load_yaml(path: Path) -> dict:
@@ -112,64 +51,9 @@ def _parsed_mapping(text: str) -> dict:
     return loaded if isinstance(loaded, dict) else {}
 
 
-# Anything still missing renders via StubUndefined, which suffices for a structural check.
-BASE_CONTEXT = {
-    "email": "stub@example.com",
-    "server_ip": "10.0.0.1",
-}
-
-
 def dump_numbered(text: str) -> None:
     for i, line in enumerate(text.splitlines(), 1):
         print(f"  {i:3d}| {line}", file=sys.stderr)
-
-
-def make_env(
-    dirs: Iterable[Path | str] = (), undefined_cls: type[Undefined] = StubUndefined
-) -> Environment:
-    """The one Jinja Environment factory the render guards and the renderer build on.
-
-    Carries the given template dirs on the loader, the stub-undefined class, and the whitespace
-    flags matching Ansible's Templar so rendered output matches a real deploy. Its globals are
-    ``lib.role_files``' ``role_file`` and ``repo_file``. It registers no filter: ``lib.guard_jinja_env.register_ansible_filters(make_env(...))`` adds the Ansible
-    ones, and ``template_env`` does that over a template directory.
-
-    With no ``dirs`` the environment has an empty loader, which is the form a test takes to
-    render a template's text or a task's expression through ``from_string``. A bare
-    ``jinja2.Environment()`` has neither the whitespace flags nor the filters, and the
-    ``tests-build-no-bare-jinja-environment`` row of
-    ``scripts/tests/test_census_rows_test_renders.py`` refuses one in a test.
-    """
-    env = Environment(
-        loader=FileSystemLoader([str(d) for d in dirs]),
-        undefined=undefined_cls,
-        trim_blocks=True,
-        lstrip_blocks=False,
-        keep_trailing_newline=True,
-    )
-    # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
-    cast(dict[str, Any], env.globals).update(
-        role_file=role_file,
-        repo_file=repo_file,
-    )
-    return env
-
-
-def pad_to_source_newlines(source: str, text: str) -> str:
-    """`text`, padded with newlines until it ends in as many as `source` does.
-
-    This is ansible-core's `TemplateEngine._post_render_mutation`, which the template module,
-    the template lookup and var resolution all apply. It pairs with an environment whose
-    `keep_trailing_newline` is False: Jinja drops the source's last newline, and the engine
-    appends only the newlines the render comes up short. A render that already ends in enough
-    keeps its own, so the label wrapper's closing `}}` line adds none after the YAML dump's.
-    """
-    missing = _newlines_at_end(source) - _newlines_at_end(text)
-    return text + "\n" * missing if missing > 0 else text
-
-
-def _newlines_at_end(text: str) -> int:
-    return len(text) - len(text.rstrip("\n"))
 
 
 def host_files(host_vars: Path = HOST_VARS) -> list[Path]:

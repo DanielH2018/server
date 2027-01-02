@@ -51,7 +51,7 @@ from renderer.renderer_lib.bundle import (
     reserved_tags,
 )
 from renderer.builders import role as builder
-from renderer.renderer_lib.context import template_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib.environment import RenderError
 from renderer.renderer_lib.key_models import key_errors, keys_model
 from renderer.renderer_lib.ordering import (
@@ -211,8 +211,8 @@ def tag_context(
     overrides: dict,
     inventory: Inventory = REPO_INVENTORY,
 ) -> dict:
-    """`template_context` with `container_item`, the entry the role templates read, set to `tag`'s."""
-    ctx = template_context(role_dir, overrides, inventory)
+    """`render_context` with `container_item`, the entry the role templates read, set to `tag`'s."""
+    ctx = render_context(role_dir, overrides=overrides, inventory=inventory)
     ctx["container_item"] = next(e for e in ctx["services"] if e["name"] == tag)
     return ctx
 

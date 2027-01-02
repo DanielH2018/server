@@ -7,7 +7,7 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_log_forwarder_check.py
 
 import pytest
 
-from validate.validate_lib import log_forwarder_check as check
+from validate.host_cases import log_forwarder_check as check
 
 CONFIG, SHADOW = check.OFF_LIMITS
 HELD = {check.LOG: True, check.AUDIT_LOG: True, CONFIG: False, SHADOW: False}

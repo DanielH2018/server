@@ -16,7 +16,7 @@ import pytest
 from lib import yaml_fast
 from lib.estate import REPO_INVENTORY
 from lib.json_types import as_object
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import REPO
 from reconcile_lib import lines
 from renderer.renderer_lib import host as host_mode

@@ -90,7 +90,7 @@ from lib.repo_paths import (
     LONGHORN_BACKUP_ROLE,
     REPO,
 )
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 from renderer.renderer_lib.host_spec import ComponentFile, load_spec
 from secrets_mgmt.rotation_tools import DEFAULT_TIER_DAYS
 

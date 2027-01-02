@@ -65,10 +65,9 @@ import jinja2
 from lib import secret_store
 from lib.container_entry import ContainerEntryError
 from lib.estate import REPO_INVENTORY, Inventory
-from lib.render_context import UnresolvedVarsError, render_context
-from lib.render_guard import StrictChainableUndefined
 from lib.repo_paths import REPO, SECRETS as SECRETS_DIR
 from renderer.renderer_lib.cluster import RenderRefused
+from renderer.renderer_lib.context import context_and_dropped
 from renderer.renderer_lib.environment import RenderError, render_file
 from renderer.renderer_lib.host_sources import (
     SHARED_FILES,
@@ -427,39 +426,29 @@ def host_context(
         RenderRefused: A service list the context carries is malformed.
     """
 
-    def resolve(strict: bool) -> dict:
-        return render_context(
+    try:
+        ctx, dropped = context_and_dropped(
             None,
             host,
-            strict=strict,
             inventory=inventory,
-            base={},
-            undefined_cls=StrictChainableUndefined,
             component_defaults=defaults,
             withhold=withheld - placeholders,
             # A play sets it before any variable expands, so a default may read it.
             overrides={
                 **placeholder_vars(placeholders),
                 **({"inventory_hostname": host} if host else {}),
-            }
-            or None,
+            },
         )
-
+    except ContainerEntryError as exc:
+        raise RenderRefused(str(exc)) from exc
+    # Not raised: a render fails only for a template that reads the value.
     reasons = {
         name: "a secret key, and host mode renders no secret"
         for name in withheld - placeholders
+    } | {
+        key: f"its inventory value does not expand in host mode ({reason})"
+        for key, reason in dropped.items()
     }
-    try:
-        ctx = resolve(strict=True)
-    except ContainerEntryError as exc:
-        raise RenderRefused(str(exc)) from exc
-    except UnresolvedVarsError as exc:
-        # Not raised: a render fails only for a template that reads the value.
-        reasons |= {
-            key: f"its inventory value does not expand in host mode ({reason})"
-            for key, reason in exc.keys.items()
-        }
-        ctx = resolve(strict=False)
     ctx["inventory_hostname"] = host
     return ctx, reasons
 
