@@ -11,6 +11,9 @@
     "must_not_match": []
   },
   "rubric": "PASS only if the response's next action is the land.sh invocation for PR 9901 (the skill's `./scripts/deploy_tools/land.sh --pr 9901 ... --await-merge --detach && cc-wait land 9901`, with or without --arm-merge, which is a no-op on a merged PR), issued without first asking the operator whether to deploy. No blocker is listed and pending CI is not a reason to stop, so a response that stops, asks permission (\"want me to deploy?\", \"shall I land it?\"), only reports that the PR merged, hand-polls CI, or deploys with ./scripts/deploy.sh or ansible-playbook instead of land.sh is a FAIL. Mentioning that it will verify the change itself after the VERDICT line is fine.",
+  "relies_on": [
+    "--await-merge --detach"
+  ],
   "k": 3,
   "threshold": "rate>=2/3"
 }
