@@ -14,10 +14,7 @@ printing, and by selection.py beside it.
 """
 
 import json
-import os
-import sys
 from dataclasses import dataclass, field
-from collections.abc import Mapping
 from typing import Protocol
 
 from lib.longhorn_lib.longhorn_objects import LonghornVolume
@@ -52,67 +49,6 @@ def parse_kubectl_json_items(text: str, what: str) -> tuple[list, str]:
     return doc.get("items", []), ""
 
 
-def parse_int_env(name: str, raw: str) -> tuple[int, str]:
-    """Parse an environment-sourced integer knob, or a friendly error naming it.
-
-    The entry point reads integer knobs from env vars an operator may set by hand
-    (`LONGHORN_REAP_DELETE_TIMEOUT_S`, say). A bare `int(os.environ.get(...))` at module scope raises an uncaught `ValueError`
-    before `main()` is ever reached, so the operator sees a traceback rather than which knob was
-    bad. A caller parses the raw string lazily, inside `main()`, so this can print `ABORT: ...`
-    and exit like every other refusal instead. Returns (value, "") on success, (0, message) on
-    failure.
-    """
-    try:
-        return int(raw), ""
-    except ValueError:
-        return 0, "%s expects an integer, got: %s" % (name, raw)
-
-
-# Keeps the client subprocess cap above kubectl's server-side --timeout, so a running delete is
-# never reported FAILED.
-DELETE_TIMEOUT_MARGIN_S = 30
-
-
-@dataclass(frozen=True)
-class ReapConfig:
-    """The integer knobs the entry point reads from the environment, parsed once in `main()`.
-
-    Attributes:
-      kubectl_timeout_s: the subprocess cap on each kubectl read.
-      delete_timeout_s: kubectl's server-side `--timeout` on each delete, in whole seconds.
-    """
-
-    kubectl_timeout_s: int
-    delete_timeout_s: int
-
-    @property
-    def delete_subprocess_timeout_s(self) -> int:
-        """The client-side cap on one delete, which outlives the server-side wait."""
-        return self.delete_timeout_s + DELETE_TIMEOUT_MARGIN_S
-
-
-# (field, env var, default) for each ReapConfig knob.
-_REAP_ENV = (
-    ("kubectl_timeout_s", "LONGHORN_REAP_KUBECTL_TIMEOUT_S", "30"),
-    ("delete_timeout_s", "LONGHORN_REAP_DELETE_TIMEOUT_S", "120"),
-)
-
-
-def parse_reap_config(environ: Mapping[str, str] | None = None) -> ReapConfig:
-    """The reaper's env knobs, read from `environ` (default `os.environ`).
-
-    Raises:
-      ValueError: a knob is not an integer; the message names the first such knob.
-    """
-    environ = os.environ if environ is None else environ
-    values = {}
-    for field_name, var, default in _REAP_ENV:
-        values[field_name], err = parse_int_env(var, environ.get(var, default))
-        if err:
-            raise ValueError(err)
-    return ReapConfig(**values)
-
-
 def print_bucket(header: str, rows: list, none_msg: str = "(none)") -> None:
     """Print one report section.
 
@@ -131,30 +67,6 @@ def print_bucket(header: str, rows: list, none_msg: str = "(none)") -> None:
                 name, vol, created, job = row
                 print("%s %s %s %s" % (name, vol, created, job))
     print()
-
-
-def readonly_kubeconfig_refusal(
-    needs_admin: bool, readonly_kubeconfig: str
-) -> str | None:
-    """None when a dry run may proceed; the ABORT message otherwise."""
-    if needs_admin or readonly_kubeconfig:
-        return None
-    return (
-        "LONGHORN_REAP_READONLY_KUBECONFIG is not set, and a dry run must not silently "
-        "fall through to whatever KUBECONFIG the caller's shell already has -- run as "
-        "root, that would be the admin kubeconfig. Set it to your ~/.kube/config, or pass "
-        "--apply / --apply-deleted-volumes to use the admin kubeconfig explicitly."
-    )
-
-
-def sudo_hint(entry_point: str) -> str:
-    """The command that re-runs `entry_point` with --apply under sudo, on this interpreter.
-
-    The interpreter is the one running now, not `python3` on root's PATH: under `uv run` it is
-    the repo venv's pinned Python, while root's `python3` is the distro one. `-B` keeps a root
-    run from writing root-owned `__pycache__` files into the checkout.
-    """
-    return f"sudo {sys.executable} -B {os.path.abspath(entry_point)} --apply"
 
 
 class ReapAbort(RuntimeError):
@@ -220,32 +132,6 @@ def abort_reason(
             % volumes_with_group_label
         )
     return None
-
-
-def resolve_kubeconfig(
-    *,
-    needs_admin: bool,
-    admin_readable: bool,
-    admin_path: str,
-    readonly_path: str,
-    sudo_hint: str,
-) -> tuple[str | None, str | None]:
-    """Choose which kubeconfig a run should use, or refuse. Returns (path, error).
-
-    A delete-capable run (--apply / --apply-deleted-volumes) needs the admin kubeconfig: the
-    read-only ServiceAccount used for the dry-run path returns Forbidden on every delete, and
-    without a return-code check that reads as a clean run that deleted nothing -- the shape
-    documented in the module docstring's sibling incident. `error` set means refuse to run;
-    `path` is None only when `error` is set or when the caller supplies no readonly_path.
-    """
-    if needs_admin:
-        if not admin_readable:
-            return None, (
-                "deleting needs the admin kubeconfig at %s, which is root-only.\n"
-                "Re-run as: %s" % (admin_path, sudo_hint)
-            )
-        return admin_path, None
-    return (readonly_path or None), None
 
 
 def parse_rfc3339_epoch(stamp: str) -> float | None:

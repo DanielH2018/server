@@ -71,7 +71,7 @@ def test_run_targets_prints_the_count(capsys):
     payload = _targets_body(_target("node"))
 
     code = pi_plane.run_targets(
-        argparse.Namespace(pi=False),
+        argparse.Namespace(pi=False, dry_run=False, json=False),
         client=observability.Client(
             fetch=lambda url, resolve=None: json.dumps(payload)
         ),
@@ -83,7 +83,9 @@ def test_run_targets_prints_the_count(capsys):
 def test_run_targets_with_no_target_listed_is_unreadable(capsys):
     client = observability.Client(fetch=lambda *_, **__: json.dumps(_targets_body()))
     with pytest.raises(observability.Unreadable):
-        pi_plane.run_targets(argparse.Namespace(pi=False), client=client)
+        pi_plane.run_targets(
+            argparse.Namespace(pi=False, dry_run=False, json=False), client=client
+        )
     assert "targets up" not in capsys.readouterr().out
 
 
@@ -95,7 +97,7 @@ def _run_targets_one_down():
     payload = _targets_body(_target("node"), target)
 
     return pi_plane.run_targets(
-        argparse.Namespace(pi=False),
+        argparse.Namespace(pi=False, dry_run=False, json=False),
         client=observability.Client(
             fetch=lambda url, resolve=None: json.dumps(payload)
         ),

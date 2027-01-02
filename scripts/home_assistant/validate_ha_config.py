@@ -6,8 +6,8 @@ then validates:
   1. YAML syntax across the whole !include tree.
   2. Duplicate mapping keys (HA rejects them; stock PyYAML silently keeps the last).
   3. Broken !include targets.
-  4. Malformed inline Jinja and custom_templates/*.jinja (added in a later step) — a syntax-only
-     parse, no rendering.
+  4. Malformed inline Jinja and custom_templates/*.jinja — a syntax-only parse, no
+     rendering.
 
 It does NOT do HA schema validation (unknown keys, integration options) — that needs the real
 `hass --script check_config` in a Docker HA image (out of scope; the deploy catches it live).
@@ -443,12 +443,14 @@ def validate(role_dir: Path = ROLE_DIR) -> list[str]:
     """
     with tempfile.TemporaryDirectory(dir=SCRATCH_ROOT) as tmp:
         dest = Path(tmp)
+        # First, because a listed file that is missing stops the assembly.
+        errors = shipped_dir_list_errors(role_dir)
         try:
             assemble_config(role_dir, dest)
-        except HAConfigError as exc:
-            return [str(exc)]
-        errors, trees = load_config(dest)
-        errors += shipped_dir_list_errors(role_dir)
+        except (HAConfigError, OSError) as exc:
+            return [*errors, str(exc)]
+        load_errors, trees = load_config(dest)
+        errors += load_errors
         errors += jinja_errors(trees, dest / "custom_templates")
         errors += macro_bool_coercion_errors(trees, dest / "custom_templates")
         # State-model guardrails (freshness, entity-resolution, override tripwire, structural).

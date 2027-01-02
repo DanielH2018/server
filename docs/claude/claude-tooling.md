@@ -26,12 +26,10 @@ declarations in the order `--help` prints them, and
 that list. A census row, `probe-cli-parser-names-no-subcommand`, fails when `cli_parser.py`
 builds a subcommand's parser itself.
 
-The registry also drives dispatch: `main()` calls an entry's callable directly. Four
-subcommands with a callable (`health`, `targets`, `metric`, `loki-query`) answer from it only
-for some flags, so `main()` routes them by hand
-(`scripts/diagnostics/probe.py:ROUTED_IN_MAIN`). A subcommand with no callable streams through
-`plan()` in `scripts/diagnostics/probe_lib/curl_pipeline.py`, which also declares the
-subcommands that only stream.
+The registry also drives dispatch: `main()` calls an entry's `run` with the parsed arguments,
+whatever flags were typed. `--dry-run` works before or after the subcommand, and a declaration
+with `dry_run=False` refuses it
+(`scripts/diagnostics/tests/probe_cli/test_probe_requests.py::test_dry_run_is_refused_by_a_subcommand_that_cannot_print_its_reads`).
 
 ### Exit codes and the verdict line
 

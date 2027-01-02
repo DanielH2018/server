@@ -12,7 +12,7 @@ Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_reso
 import collections
 
 from _k8s_render import sharing_tag_renders
-from _probe_health_fixtures import fake_kubectl
+from _probe_health_fixtures import current_checkout, fake_kubectl
 from diagnostics.probe_lib import health, health_kubectl, health_render
 from diagnostics.probe_lib.health_rollout import Workload
 from lib.repo_paths import K8S_ROLES
@@ -133,6 +133,22 @@ def test_the_gate_reads_only_the_pods_the_workload_itself_labels():
 
     health._fetch_workload("pihole-2", "homelab", fake_kubectl(answer))
     assert "app=pihole,instance=pihole-2" in asked[-1]
+
+
+def test_an_old_object_of_another_kind_does_not_answer_for_a_declared_workload(capsys):
+    """After a Deployment became a DaemonSet, the Deployment left behind is not the workload."""
+
+    def answer(args):
+        return _pihole("jellyfin") if "daemonset" in args else None
+
+    code = health.run_health(
+        "jellyfin",
+        served="prod",
+        tools=fake_kubectl(answer),
+        stale_reason=current_checkout,
+    )
+    assert code == 1
+    assert "jellyfin: MISSING" in capsys.readouterr().out
 
 
 def _rendered_workloads():

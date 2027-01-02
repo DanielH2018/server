@@ -12,6 +12,7 @@ EXPECTED_MODULES = frozenset(
         "alerts",
         "arr",
         "builder",
+        "cert",
         "claude_spend",
         "flux",
         "ha",
@@ -51,7 +52,7 @@ def _modules_with_an_entry_point() -> set[str]:
 
 
 def test_every_module_with_an_entry_point_backs_a_subcommand():
-    registered = {s.module for s in subcommands.SUBCOMMANDS if s.module}
+    registered = {s.module for s in subcommands.SUBCOMMANDS}
     assert _modules_with_an_entry_point() == EXPECTED_MODULES
     assert registered == EXPECTED_MODULES
 

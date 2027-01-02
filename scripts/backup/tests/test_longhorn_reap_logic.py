@@ -13,30 +13,6 @@ from backup.longhorn_reap_lib import logic
 from _reap_entrypoint_harness import _backup
 
 
-def test_resolve_kubeconfig_uses_readonly_when_no_delete_is_requested():
-    path, err = logic.resolve_kubeconfig(
-        needs_admin=False,
-        admin_readable=False,
-        admin_path="/etc/rancher/k3s/k3s.yaml",
-        readonly_path="/home/ubuntu/.kube/config",
-        sudo_hint="sudo x --apply",
-    )
-    assert err is None
-    assert path == "/home/ubuntu/.kube/config"
-
-
-def test_resolve_kubeconfig_uses_admin_when_readable_and_needed():
-    path, err = logic.resolve_kubeconfig(
-        needs_admin=True,
-        admin_readable=True,
-        admin_path="/etc/rancher/k3s/k3s.yaml",
-        readonly_path="/home/ubuntu/.kube/config",
-        sudo_hint="sudo x --apply",
-    )
-    assert err is None
-    assert path == "/etc/rancher/k3s/k3s.yaml"
-
-
 # classify_backups: FLOOR 1 (current tier has produced nothing)
 
 

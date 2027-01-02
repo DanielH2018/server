@@ -121,13 +121,13 @@ FAIL, SKIP = postflight.FAIL, postflight.SKIP
     ("check", "status", "result", "phrase"),
     [
         pytest.param(_arr, 401, FAIL, "prowlarr_api_key", id="arr-refuses-the-key"),
-        pytest.param(_arr, 0, SKIP, "unreachable", id="arr-on-the-other-node"),
+        pytest.param(_arr, 0, FAIL, "did not answer", id="arr-silent"),
         pytest.param(_ha, 401, FAIL, "re-mint", id="ha-refuses-the-token"),
         pytest.param(_ha, 403, FAIL, "re-mint", id="ha-forbids-the-token"),
         pytest.param(_ha, 0, FAIL, "token not checked", id="ha-unreachable"),
         pytest.param(_ha, 502, FAIL, "token not checked", id="ha-erroring"),
         pytest.param(_authelia, 503, FAIL, "not serving", id="authelia-erroring"),
-        pytest.param(_authelia, 0, SKIP, "unreachable", id="authelia-unreachable"),
+        pytest.param(_authelia, 0, FAIL, "did not answer", id="authelia-silent"),
         pytest.param(_authelia, 302, SKIP, "forward-auth", id="authelia-portal"),
     ],
 )

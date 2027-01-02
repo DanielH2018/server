@@ -248,9 +248,6 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         "-n", dest="last", type=int, default=5, help="builds and failures to show"
     )
     parser.add_argument("--since", default="24h", help="journal window, e.g. 6h or 2d")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="print the read without making it"
-    )
 
 
 BUILDER = Subcommand(

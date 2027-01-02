@@ -1,7 +1,6 @@
 """The kubectl argv builders `probe.py health` runs its queries through.
 
-Split out of probe_lib/health.py, which had grown to 938 lines. Pure argv construction: nothing
-here runs a command.
+Pure argv construction: nothing here runs a command.
 
 health.py keeps the gate itself. `health_rollout.py` formats a Deployment/DaemonSet verdict,
 `health_cronjob.py` a CronJob one.

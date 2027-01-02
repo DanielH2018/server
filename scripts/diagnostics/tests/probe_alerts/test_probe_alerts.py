@@ -74,6 +74,12 @@ def test_run_query_sends_the_until_window_to_loki():
     assert abs(window_start - end) < 2e9
 
 
+def test_alerts_since_is_the_window_days_names():
+    parse = subcommands.build_parser().parse_args
+    assert parse(["alerts", "--since", "36h"]).days == 1.5
+    assert parse(["alerts"]).days == 7
+
+
 def test_since_not_further_back_than_until_is_a_usage_error():
     with pytest.raises(core.UsageError):
         core.since_window_ns("1d", "2d")

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The backups reaper's hand-made mode, run as real subprocesses.
+"""The backups reaper's hand-made mode, run against a stub cluster.
 
 Sibling of `test_longhorn_reap_backups_cli.py`, which covers the default strays mode. What these
 pin is the I/O shell around `select_hand_made`: what --apply deletes, how --claim and
 --seed-floor narrow it, and which flags each mode refuses. The selection itself is covered
 against fixtures in `test_longhorn_reap_selectors.py`.
 
-The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.py`.
+The stub cluster is in `_reap_entrypoint_harness.py`.
 
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_backups_modes_cli.py
 """
@@ -53,18 +53,15 @@ def _hand_made_fixtures():
     }
 
 
-def test_hand_made_apply_deletes_what_its_rotation_superseded(tmp_path):
+def test_hand_made_apply_deletes_what_its_rotation_superseded():
     # pvc-b holds one rotation backup, below the default floor of 2, so its backup stays.
     proc, calls = _run(
         ["--mode", "hand-made", "--apply"],
         _hand_made_fixtures(),
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
     assert _delete_names(calls) == ["seed-pvc-a", "backup-old"]
     assert [c for c in calls if "delete" in c][0] == [
-        "kubectl",
         "-n",
         "longhorn-system",
         "delete",
@@ -75,23 +72,19 @@ def test_hand_made_apply_deletes_what_its_rotation_superseded(tmp_path):
     ]
 
 
-def test_hand_made_raised_floor_keeps_what_the_default_floor_would_delete(tmp_path):
+def test_hand_made_raised_floor_keeps_what_the_default_floor_would_delete():
     proc, calls = _run(
         ["--mode", "hand-made", "--seed-floor", "3", "--apply"],
         _hand_made_fixtures(),
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
     assert _delete_names(calls) == []
 
 
-def test_hand_made_claim_narrows_the_apply_to_one_pvc(tmp_path):
+def test_hand_made_claim_narrows_the_apply_to_one_pvc():
     proc, calls = _run(
         ["--mode=hand-made", "--claim=wg-easy-config", "--seed-floor=1", "--apply"],
         _hand_made_fixtures(),
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
     # Every backup clears a floor of 1, so only the claim keeps sonarr-config's.
@@ -130,10 +123,10 @@ def _stray_fixtures():
     ],
 )
 def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
-    tmp_path, args, fixtures, candidate, count
+    args, fixtures, candidate, count
 ):
     """A short list reads as cheap, while the spend is ~1.28 Class C per stored block."""
-    proc, calls = _run(args, fixtures, tmp_path)
+    proc, calls = _run(args, fixtures)
     assert proc.returncode == 0, proc.stderr
     assert candidate in proc.stdout
     assert f"dry run — {count} " in proc.stdout
@@ -164,8 +157,8 @@ def test_every_modes_dry_run_names_its_candidate_and_cost_and_deletes_nothing(
         "misspelt-claim-never-widens-the-apply",
     ],
 )
-def test_a_flag_that_belongs_to_another_mode_is_rejected(tmp_path, args):
+def test_a_flag_that_belongs_to_another_mode_is_rejected(args):
     """A mode flag silently ignored would read as a scope the run did not have."""
-    proc, calls = _run(args, {"volumes": []}, tmp_path)
+    proc, calls = _run(args, {"volumes": []})
     assert proc.returncode == 64, proc.stdout
     assert calls == []

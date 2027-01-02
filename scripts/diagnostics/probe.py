@@ -53,23 +53,15 @@ observability's `CertExpiringSoon` rule).
 """
 
 import argparse
-import os
 import subprocess
 import sys
-from collections.abc import Callable
 
 # Use `core.<name>` for anything tests monkeypatch: a `from core import` binds a snapshot the patch
 # never reaches.
-from diagnostics.probe_lib import core, health_checkout
+from diagnostics.probe_lib import core
 from lib import observability
 from diagnostics.probe_lib.cli_parser import verdict_line
-from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
 from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
-from diagnostics.probe_lib.health import (
-    k8s_deploy_args,
-    k8s_pods_args,
-)
-
 from diagnostics.probe_lib.subcommands import (
     BY_NAME,
     build_parser,
@@ -82,11 +74,8 @@ from lib.exit_codes import (
     PROBE_USAGE_ERROR,
 )
 from lib.kubectl import (
-    DEFAULT_CLUSTER,
     MissingKubectl,
     WrongCluster,
-    kubectl_argv,
-    nodes_args,
 )
 
 
@@ -96,7 +85,7 @@ def verdict_path(ns: argparse.Namespace) -> str | None:
     None for a subcommand that judges nothing, and for `--dry-run` and `--json`, whose stdout
     is a command list or one JSON document that a trailing line would break.
     """
-    if getattr(ns, "dry_run", False) or getattr(ns, "json", False):
+    if ns.dry_run or getattr(ns, "json", False):
         return None
     if ns.cmd == "ha":
         return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
@@ -107,11 +96,7 @@ def verdict_path(ns: argparse.Namespace) -> str | None:
     return ns.cmd
 
 
-def main(
-    argv: list[str] | None = None,
-    *,
-    plan: Callable[[argparse.Namespace], list[list[str]]] = plan,
-) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Parse argv, run the matching subcommand, and return its exit code.
 
     A verdict subcommand's output ends with one `PROBE-VERDICT: <ok|fail|skip|unreadable> (...)`
@@ -133,14 +118,17 @@ def main(
         return 0
     if ns.cmd is None:
         parser.error("the following arguments are required: cmd")
+    subcommand = BY_NAME[ns.cmd]
+    if ns.dry_run and not subcommand.dry_run:
+        parser.error(f"{ns.cmd} has no --dry-run")
     path = verdict_path(ns)
     try:
-        rc = _dispatch(ns, plan)
+        rc = subcommand.run(ns)
     except observability.Unreadable:
         # The exception printed its message to stderr when it was built.
         rc = PROBE_UNREADABLE
     except (WrongCluster, MissingKubectl, subprocess.TimeoutExpired) as exc:
-        # Around every route, `health` included: an escaping exception exits 1, the `fail` verdict.
+        # An escaping exception exits 1, the `fail` verdict.
         print(f"{ns.cmd}: {exc}", file=sys.stderr)
         rc = PROBE_UNREADABLE
     except core.UsageError:
@@ -160,77 +148,6 @@ def main(
         if line:
             print(line)
     return rc
-
-
-# Routed by hand in `_dispatch`, because the callable answers only some invocations; the rest
-# stream through `plan()`.
-ROUTED_IN_MAIN = frozenset({"health", "targets", "metric", "loki-query"})
-
-
-def _routed(name: str, *args: object, **kwargs: object) -> int:
-    """Run the `run` of the subcommand `name`, which must have one, and return its exit code."""
-    run = BY_NAME[name].run
-    if run is None:
-        raise LookupError(f"probe.py subcommand {name!r} has no callable")
-    return run(*args, **kwargs)
-
-
-def _dispatch(
-    ns: argparse.Namespace,
-    plan: Callable[[argparse.Namespace], list[list[str]]],
-) -> int:
-    """Run the subcommand `ns` names and return its exit code.
-
-    `health` and the handler-table subcommands answer directly from an API or from
-    kubectl. `metric`/`loki-query` without `--json`/`--dry-run` use the
-    formatted view; every other subcommand falls through to the streaming `curl` pipeline
-    built by `plan()`. `targets` is checked ahead of that fallback, because `targets --json`
-    still streams.
-
-    `plan` is injectable so a test can see which invocations reach the streaming path without
-    SOPS or the network.
-    """
-    if ns.cmd == "health":
-        if ns.dry_run:
-            ns_name = core.k8s_namespace()
-            # First, because it is what decides whether the rest runs at all.
-            print(
-                " ".join(kubectl_argv(*nodes_args()))
-                + f"   # refuses unless this serves the {DEFAULT_CLUSTER} cluster"
-            )
-            print(" ".join(kubectl_argv(*k8s_deploy_args(ns.container, ns_name))))
-            print(
-                " ".join(
-                    kubectl_argv(
-                        *k8s_deploy_args(ns.container, ns_name, kind="daemonset")
-                    )
-                )
-                + "   # only if the Deployment lookup misses"
-            )
-            print(" ".join(kubectl_argv(*k8s_pods_args(ns.container, ns_name))))
-            return 0
-        if not ns.here and (primary := health_checkout.primary_run(ns.container)):
-            print(
-                f"health: {len(primary.stale)} file(s) here are behind origin/master, such "
-                f"as {primary.stale[0]}. Running from {primary.cwd}; --here runs it here.",
-                file=sys.stderr,
-                flush=True,
-            )
-            os.chdir(primary.cwd)
-            os.execve(primary.argv[0], primary.argv, primary.env)
-        return _routed("health", ns.container)
-    if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
-        return _routed("targets", ns)
-    if ns.cmd not in ROUTED_IN_MAIN and BY_NAME[ns.cmd].run is not None:
-        return _routed(ns.cmd, ns)
-    if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:
-        return _routed(ns.cmd, ns)
-    stages = plan(ns)
-    if ns.dry_run:
-        for stage in stages:
-            print(" ".join(stage))
-        return 0
-    return stream_pipeline(stages, redact=output_redaction(ns.cmd))
 
 
 if __name__ == "__main__":

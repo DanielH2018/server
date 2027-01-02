@@ -1,6 +1,6 @@
 """`probe.py`'s building blocks: durations, formatted output, a Service's ClusterIP, the curl GET.
 
-`test_probe_curl_pipeline.py` covers which host and URL each streaming subcommand asks, and
+`test_probe_requests.py` covers which host and URL each subcommand asks, and
 `test_probe_main.py` the exit code and verdict line.
 """
 

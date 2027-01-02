@@ -190,6 +190,15 @@ def test_validate_reports_structural_error(tmp_path):
     assert any("duplicate key" in e for e in errors)
 
 
+def test_validate_names_a_listed_root_file_that_does_not_exist(tmp_path):
+    role = tmp_path / "role"
+    _write(
+        role / "defaults/main.yml",
+        yaml.safe_dump({"home_assistant_root_files": ["gone.yaml"]}),
+    )
+    assert "home_assistant_root_files names gone.yaml" in validate(role)[0]
+
+
 def _role_with_shipped_list(
     tmp_path,
     listed,

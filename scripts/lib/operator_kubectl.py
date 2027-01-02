@@ -105,6 +105,7 @@ def for_mode(
     kubeconfig: Callable[[], Path | None] = find_kubeconfig,
     readable: Callable[[Path], bool] = lambda path: os.access(path, os.R_OK),
     run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    timeout: float = DEFAULT_TIMEOUT_S,
 ) -> Kubectl:
     """The runner for a dry run or for an apply.
 
@@ -118,6 +119,7 @@ def for_mode(
         kubeconfig: picks the kubeconfig a dry run reads through.
         readable: says whether this user can read the k3s kubeconfig.
         run: the process boundary, handed to `runner`.
+        timeout: seconds one call may take.
 
     Raises:
         KubectlFailed: an apply by a user who cannot read the k3s kubeconfig, whose message
@@ -135,7 +137,7 @@ def for_mode(
     chosen = K3S_KUBECONFIG if apply else kubeconfig()
     if chosen is None:
         raise MissingKubectl("no readable kubeconfig on this host")
-    kubectl = runner(chosen, binary, run=run)
+    kubectl = runner(chosen, binary, run=run, timeout=timeout)
     refusal = cluster and cluster_refusal(cluster, served_cluster(kubectl))
     if refusal:
         raise KubectlFailed(f"{chosen}: {refusal}")

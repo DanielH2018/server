@@ -41,7 +41,7 @@ import os
 import sys
 from collections import defaultdict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from diagnostics.probe_lib import core
 from lib import observability
@@ -133,37 +133,45 @@ def summary(bucket: str, c: Census) -> list[str]:
     return lines
 
 
-def purge(
-    session: B2Session, hidden: dict[str, list[Version]]
-) -> tuple[int, int, list[str]]:
+@dataclass
+class Purge:
+    """What one purge did.
+
+    Attributes:
+        deleted: How many versions it deleted.
+        gone: How many the lifecycle rule had removed after the listing.
+        failures: One `name: error` line per refused name.
+        unanswered: The error of the call B2 never answered, which ended the run, or None.
+    """
+
+    deleted: int = 0
+    gone: int = 0
+    failures: list[str] = field(default_factory=list)
+    unanswered: str | None = None
+
+
+def purge(session: B2Session, hidden: dict[str, list[Version]]) -> Purge:
     """Delete every version of each name in `hidden`, bypassing its governance retention.
 
     A name's uploads go before its hide markers, and its first refused delete ends that name,
-    so no refusal makes a pruned object current again.
-
-    Returns:
-        (deleted, gone, failures): the count deleted, the count the lifecycle rule removed
-        after the listing, and one `name: error` line per refused name.
-
-    Raises:
-        B2Error: a call that B2 never answered, which ends the run.
+    so no refusal makes a pruned object current again. A call B2 never answers ends the run.
     """
-    deleted = gone = 0
-    failures = []
+    done = Purge()
     for name, versions in hidden.items():
         for v in sorted(versions, key=lambda v: v.action == "hide"):
             try:
                 session.delete(name, v.file_id, bypass_governance=True)
             except B2Error as exc:
                 if exc.code is None:
-                    raise
+                    done.unanswered = f"{name}: {exc}"
+                    return done
                 if exc.code != FILE_NOT_PRESENT:
-                    failures.append(f"{name}: {exc}")
+                    done.failures.append(f"{name}: {exc}")
                     break
-                gone += 1
+                done.gone += 1
             else:
-                deleted += 1
-    return deleted, gone, failures
+                done.deleted += 1
+    return done
 
 
 def run(session: B2Session, bucket: str, apply: bool) -> tuple[int, list[str]]:
@@ -178,14 +186,21 @@ def run(session: B2Session, bucket: str, apply: bool) -> tuple[int, list[str]]:
     lines = summary(bucket, c)
     if not apply:
         return OK, [*lines, f"{TAG}: dry run, nothing deleted; --apply to delete"]
-    deleted, gone, failures = purge(session, c.hidden)
-    line = f"{TAG}: deleted {deleted} versions, {gone} already gone, {session.class_c} Class C"
-    if failures:
-        return FAILED, [
-            *lines,
-            f"{line}; FAILED {len(failures)}, each name stays hidden and a second run "
-            f"retries it: {failures[0]}",
-        ]
+    done = purge(session, c.hidden)
+    line = (
+        f"{TAG}: deleted {done.deleted} versions, {done.gone} already gone, "
+        f"{session.class_c} Class C"
+    )
+    if done.failures:
+        line += (
+            f"; FAILED {len(done.failures)}, each name stays hidden and a second run "
+            f"retries it: {done.failures[0]}"
+        )
+    if done.unanswered:
+        line += f"; STOPPED, a second run deletes the rest: {done.unanswered}"
+        return TEMP_FAIL, [*lines, line]
+    if done.failures:
+        return FAILED, [*lines, line]
     return OK, [*lines, line]
 
 

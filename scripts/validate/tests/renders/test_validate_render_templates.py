@@ -70,6 +70,7 @@ def test_the_hook_matches_every_path_a_family_selects():
 
 def test_a_role_file_selects_the_k8s_family_alone():
     assert _chosen("k8s/roles/longhorn/files/x.sh.j2") == {"k8s"}
+    assert _chosen("k8s/roles/longhorn/files/x.sh") == {"k8s"}
     assert _chosen("k8s/roles/longhorn/defaults/main.yml") == {"k8s"}
 
 

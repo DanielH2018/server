@@ -182,12 +182,13 @@ def check_alert_plane() -> tuple[str, str]:
 
 
 def _unreachable(app: str, detail: str) -> tuple[str, str]:
-    """An app that does not answer is a placement or transport fact, not a bad credential.
+    """An app that does not answer fails its check, without blaming the credential.
 
-    `core.get_status()` returns status 0 when curl or ssh itself failed. Reporting that as "the
-    key doesn't match" sends someone to rotate a key that is fine.
+    `core.get_status()` returns status 0 when curl or ssh itself failed, and both callers reach
+    a pod on either node. Reporting it as "the key doesn't match" sends someone to rotate a key
+    that is fine.
     """
-    return SKIP, f"{app} unreachable from this host (pod on another node?) — {detail}"
+    return FAIL, f"{app} did not answer, credential not checked — {detail}"
 
 
 def check_arr_key(app: str) -> tuple[str, str]:
@@ -261,10 +262,8 @@ def check_authelia() -> tuple[str, str]:
     backend and returns Authelia's own `{"status":"OK"}`. From daniel-box with the pod on
     daniel-server it answers HTTP 200.
 
-    A status of 0 means curl itself failed on both paths, which is the placement fact
-    `_unreachable` describes for the *arr checks — not an outage. Reporting it as "Authelia
-    is not serving" would be a false alarm on the fleet's most load-bearing service
-    whenever the run was on the node Authelia is not on.
+    A status of 0 means curl itself failed on both paths, and the route reaches either node,
+    so Authelia did not answer.
     """
     missing = [
         name
@@ -332,7 +331,9 @@ def main(argv: list[str] | None = None) -> int:
             status, detail = check()
         except Skip as exc:
             status, detail = SKIP, str(exc)
-        except Exception as exc:  # a check must never mask the checks after it
+        except (Exception, observability.Unreadable) as exc:
+            # Unreadable is a SystemExit, which `Exception` does not cover, and a check must
+            # never mask the checks after it.
             status, detail = FAIL, f"{type(exc).__name__}: {exc}"
         failures += status == FAIL
         passed += status == OK

@@ -8,7 +8,10 @@ decrypts nothing, so it needs none of that module's autouse stubs.
 Run: uv run pytest scripts/diagnostics/tests/probe_landing/test_postflight_runner.py
 """
 
+import pytest
+
 from diagnostics import postflight
+from lib import observability
 
 
 def only_checks(monkeypatch, checks):
@@ -32,14 +35,16 @@ def test_a_workload_with_no_service_skips_not_fails(monkeypatch):
     assert postflight.main([]) == 0
 
 
-def test_check_raising_does_not_abort_the_run(monkeypatch):
+@pytest.mark.parametrize("error", [ValueError, observability.Unreadable])
+def test_check_raising_does_not_abort_the_run(monkeypatch, capsys, error):
     """One check blowing up must not hide the checks after it."""
 
     def boom():
-        raise ValueError("bad json")
+        raise error("bad json")
 
     only_checks(monkeypatch, [("x", boom), ("y", lambda: (postflight.OK, "fine"))])
     assert postflight.main([]) == 1
+    assert "1 of 2 checks OK." in capsys.readouterr().out
 
 
 def test_an_ok_check_prints_only_in_the_count(monkeypatch, capsys):

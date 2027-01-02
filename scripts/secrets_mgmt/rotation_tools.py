@@ -10,6 +10,7 @@ other module in the package can import.
 
 import datetime as dt
 import os
+from pathlib import Path
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -69,9 +70,15 @@ _HEADER = """\
 def save_registry(reg: Registry, path: str | os.PathLike = REGISTRY_FILE) -> None:
     """Write `reg` back to the registry, managed header first and keys sorted."""
     body = yaml.safe_dump(dump_registry(reg), sort_keys=True, default_flow_style=False)
-    with open(path, "w") as fh:
-        fh.write(_HEADER)
-        fh.write(body)
+    replace_file(Path(path), _HEADER + body)
+
+
+def replace_file(path: Path, text: str) -> None:
+    """Write `text` as `path` through a temporary file, so a killed run leaves the old file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text)
+    os.replace(temporary, path)
 
 
 # Each tier's rotation cadence in days, or None for a tier with none. The generated tier table
