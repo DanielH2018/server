@@ -1,62 +1,45 @@
-"""The read of what the daniel-box timer ruled about each server batch's PR, one call on its host.
+"""What the daniel-box timer ruled about each server batch's PR, passed through its journal.
 
-`status.with_rulings` runs `rulings_command` on the landing host and reads the reply through
-`rulings`. `autoland.run` prints the lines, with this module's two words.
+`autoland.run` ends a pass's rulings with `rulings_line`. `status.with_rulings` runs
+`rulings_command` on the landing host and reads the reply through `rulings`. The journal carries
+the line because the agent user, who may coordinate batches, cannot read the operator's home.
 """
 
+import dataclasses
 import json
-import re
-from collections.abc import Sequence
+from collections.abc import Mapping
+
+from dev.fanout_lib.pr_hold import Hold
 
 UNIT = "homelab-claude-fanout-server-lander.service"
-# Journal lines read back. A pass prints one per open candidate PR, and two passes are needed.
-RULING_LINES = 200
-ELIGIBLE = "eligible, its coordinator lands it"
-# `pipeline_timeline.py:_HOLD` reads the same word.
-INELIGIBLE = "ineligible, "
-_RULING = re.compile(r"^#(\d+) batch \S+: (.+)$")
+_LINE = "rulings "
+# Six passes. A timer that stopped longer ago than this rules on nothing.
+SINCE = "-1h"
 
 
-def rulings_command(prs: Sequence[str]) -> str:
-    """Print the unit's state and invocation id, then its journal lines about `prs`, as JSON."""
+def rulings_line(ruled: Mapping[str, Hold]) -> str:
+    """The one line that carries a pass's rulings: PR number to hold, as JSON."""
+    holds = {pr: dataclasses.asdict(hold) for pr, hold in ruled.items()}
+    return f"{_LINE}{json.dumps(holds)}"
+
+
+def rulings_command() -> str:
+    """Print the newest pass's `rulings_line`, or nothing when no recent pass printed one."""
     return (
-        f"systemctl show -p ActiveState -p InvocationID {UNIT}; "
-        f"journalctl -u {UNIT} -o json -n {RULING_LINES} --no-pager "
-        "--output-fields=MESSAGE,_SYSTEMD_INVOCATION_ID 2>/dev/null "
-        f'| grep -E \'"MESSAGE":"#({"|".join(prs)}) \''
+        f"journalctl -u {UNIT} -o cat --since={SINCE} --no-pager 2>/dev/null "
+        f"| grep '^{_LINE}' | tail -n 1"
     )
 
 
-def rulings(stdout: str) -> dict[str, str]:
-    """PR number -> why the newest pass ruled the PR ineligible, or "" for an eligible one.
+def rulings(stdout: str) -> dict[str, Hold]:
+    """PR number -> its hold, from `rulings_command`'s reply.
 
-    Args:
-        stdout: `rulings_command`'s reply.
-
-    Returns:
-        The ruling from the newest line about each PR. A PR the newest pass did not name has
-        merged, closed or left the pass's record window, and has no entry, unless that pass
-        still runs and may not have reached it.
+    A PR with no entry was not open when the pass read GitHub, or left its record window.
     """
-    props, newest = {}, {}
-    for line in stdout.splitlines():
-        if not line.startswith("{"):
-            name, _, value = line.partition("=")
-            props[name] = value
-            continue
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        found = _RULING.match(str(entry.get("MESSAGE") or ""))
-        if found:
-            newest[found.group(1)] = (
-                entry.get("_SYSTEMD_INVOCATION_ID"),
-                found.group(2),
-            )
-    running = props.get("ActiveState") in ("active", "activating")
-    return {
-        pr: ruling.removeprefix(INELIGIBLE) if ruling.startswith(INELIGIBLE) else ""
-        for pr, (invocation, ruling) in newest.items()
-        if running or invocation == props.get("InvocationID")
-    }
+    try:
+        ruled = json.loads(stdout.removeprefix(_LINE))
+    except ValueError:
+        return {}
+    if not isinstance(ruled, dict):
+        return {}
+    return {str(pr): Hold.parse(hold) for pr, hold in ruled.items()}

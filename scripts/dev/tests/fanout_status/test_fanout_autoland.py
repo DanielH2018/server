@@ -17,7 +17,6 @@ from _review_fakes import PR, _finding, _pipeline, _report
 
 from dev.fanout_lib import autoland
 from dev.fanout_lib.autoland import Boundaries
-from dev.fanout_lib.lander_read import ELIGIBLE
 from dev.fanout_lib.review.review_record import Record
 from lib.proc_testing import run as run_process
 
@@ -129,20 +128,20 @@ def test_a_pr_touching_the_landing_paths_own_surface_is_ineligible_with_that_rea
 
 def test_a_pr_that_renames_a_file_is_ineligible():
     moved = {"path": "docs/moved.md", "changeType": "RENAMED"}
-    assert autoland.problems(_record(), _pr(files=[moved])) == (
+    assert autoland.problems(_record(), _pr(files=[moved])).text == (
         "it changes the lander's own surface: docs/moved.md (renamed)"
     )
 
 
 def test_a_pr_no_landing_has_tested_is_eligible():
     """The review pipeline leaves such a PR a draft, and `land.sh` gives it its CI run."""
-    assert autoland.problems(_record(ci_gate=""), _pr()) == ""
+    assert not autoland.problems(_record(ci_gate=""), _pr())
 
 
 @pytest.mark.parametrize(
     ("files", "ruling"),
     [
-        (["scripts/dev/tests/test_x.py"], ELIGIBLE),
+        (["scripts/dev/tests/test_x.py"], ": eligible, "),
         (["pyproject.toml", "scripts/dev/tests/test_x.py"], "surface: pyproject.toml"),
         ([".claude/skills/deploy/SKILL.md"], "own surface: .claude/skills/"),
         ([".claude/hooks/guard.py"], "own surface: .claude/hooks/"),
@@ -180,10 +179,10 @@ def test_the_command_a_pass_sends_reads_the_records_a_review_saved(tmp_path):
     one.boundaries.tools = dataclasses.replace(one.tools, run=at_the_login)
     one.run(tmp_path, dry_run=True)
     ruled = one.ruled or {}
-    assert ruled["5001"] == ""
-    assert "1 findings remain" in ruled["5002"]
-    assert "timed out" in ruled["5003"]
-    assert "Which host first?" in ruled["5004"]
+    assert not ruled["5001"]
+    assert "1 findings remain" in ruled["5002"].text
+    assert "timed out" in ruled["5003"].text
+    assert "Which host first?" in ruled["5004"].text
 
 
 def test_an_unreadable_daniel_server_is_a_logged_line_and_exit_zero(tmp_path):
@@ -202,7 +201,7 @@ def test_each_logins_records_are_judged_when_another_login_is_unreadable(tmp_pat
     gauge = tmp_path / "waits.prom"
     _, text = run.run(tmp_path, gauge=gauge)
     assert "claude@daniel-box records unreadable" in text
-    assert f"#5001 batch 5001: {ELIGIBLE}" in text
+    assert "#5001 batch 5001: eligible, " in text
     # A gauge from half the records would clear the other half's alert.
     assert not gauge.exists()
 
@@ -224,7 +223,7 @@ def test_a_dry_run_judges_and_sweeps_nothing(tmp_path):
     gauge = tmp_path / "waits.prom"
     _, text = run.run(tmp_path, dry_run=True, gauge=gauge)
     assert run.swept == [] and not gauge.exists()
-    assert ELIGIBLE in text
+    assert ": eligible, " in text
 
 
 def test_a_pass_sweeps_landed_worktrees_passing_over_open_pr_branches(tmp_path):

@@ -388,7 +388,7 @@ daniel-server too. `claude-update-agent` moves the agent user's copy.
 ## Autonomous-role contract (`claude-fanout-server-lander`, the rulings on server batches' PRs)
 
 - **Scope:** it lands nothing. Each pass prints whether the open PR of each reviewed batch, of
-  daniel-server or of the agent user, passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads those lines. It
+  daniel-server or of the agent user, passes `scripts/dev/fanout_lib/autoland.py:problems`, and `place status` reads the pass's rulings from its journal. It
   also sweeps finished batches' worktrees and pages once for a coordinator project
   with a waiting batch that no session holds.
 - **Mode:** `claude_code_fanout_server_lander_enabled`. The PR that sets it to false also deletes the

@@ -32,7 +32,7 @@ from deploy_tools.land_lib.detach import (
     result_in,
 )
 from deploy_tools.land_lib.outcome import Verdict
-from dev.fanout_lib import operator_waits
+from dev.fanout_lib.pr_hold import Hold, Reason
 from dev.fanout_lib.land_result import (
     VERDICT_LINE,
     clears_by_itself,
@@ -194,7 +194,7 @@ def out_of_time(pr: str) -> dict:
     return {"type": "result", "is_error": False, "result": f"{text}\n{pr}"}
 
 
-def left_reviewed(pr: str, fixed: str, head: str, hold: str) -> dict:
+def left_reviewed(pr: str, fixed: str, head: str, hold: Hold) -> dict:
     """The batch's final report for a reviewed fix whose PR `hold` keeps from landing.
 
     Args:
@@ -205,7 +205,7 @@ def left_reviewed(pr: str, fixed: str, head: str, hold: str) -> dict:
             carries no landing command.
     """
     passed = f"{fixed} of {pr} passed its review at head {head[:8]}"
-    if operator_waits.reason_of(hold) == "operator-step":
+    if hold.reason is Reason.OPERATOR_STEP:
         text = (
             "needs input: pass its operator step to the operator before anyone lands it: "
             f"{hold}. The {passed}."

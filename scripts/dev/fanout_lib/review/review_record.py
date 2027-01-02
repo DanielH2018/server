@@ -12,6 +12,7 @@ from pathlib import Path as _Path
 
 
 from dev.fanout_lib.brief import ISSUES_HEADING
+from dev.fanout_lib.pr_hold import FREE, Hold
 from dev.fanout_lib.sizing import DEFAULT, REVIEWER, Rung
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.record_store import SAVED_FORMAT, records
@@ -89,7 +90,7 @@ class Record:
     head: str = ""
     # The VERDICT line of the landing the pipeline ran, "" when it ran none.
     verdict: str = ""
-    land_hold: str = ""
+    land_hold: Hold = FREE
     # The PR body's lines whose closing keyword `land.sh` refuses, as the pipeline first read them.
     stray_refs: list[str] = field(default_factory=list)
     # The ruling a reviewer asked the operator for (`operator_hold.hold`), "" when none.

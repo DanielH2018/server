@@ -124,7 +124,7 @@ def test_an_agent_users_pr_the_server_lander_would_land_lands_as_a_draft(tmp_pat
     pipeline.run_all()
     assert run.readied == []
     assert run.lands[0][0].endswith("land.sh")
-    assert _record(tmp_path)["land_hold"] == ""
+    assert _record(tmp_path)["land_hold"]["text"] == ""
 
 
 def test_an_operators_pr_on_the_landers_surface_lands_on_either_host(tmp_path):
@@ -158,7 +158,7 @@ def test_an_agent_users_pr_the_pipeline_does_not_land_stays_a_draft(
     assert pipeline.run_all()["result"] == f"Opened {PR}"
     assert run.readied == [] and run.lands == []
     record = _record(tmp_path)
-    assert record["land_hold"] == hold and record["person_lands"] is True
+    assert record["land_hold"]["text"] == hold and record["person_lands"] is True
     assert f"Not landed by the pipeline: {hold}." in run.comments[0]
     assert "It stays a draft" in run.comments[0]
 

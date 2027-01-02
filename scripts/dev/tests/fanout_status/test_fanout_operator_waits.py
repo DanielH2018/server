@@ -1,8 +1,5 @@
 """The waiting gauge `fanout.py land-server` writes: what counts as waiting on a person.
 
-The reason table is driven through the real `autoland.problems`, so a rewording of a reason
-there fails here rather than silently dropping that reason to zero.
-
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_operator_waits.py
 """
 
@@ -14,12 +11,13 @@ from test_fanout_autoland import _pr, _record
 
 from dev.fanout_lib import autoland, operator_waits
 from dev.fanout_lib.autoland import Boundaries
+from dev.fanout_lib.pr_hold import Reason
 
 # 2026-10-18T01:00:00Z, the stamp `_record` puts in every record's file name.
 SAVED = 1792285200.0
 NOW = SAVED + 3600
 SAMPLE = re.compile(
-    r'^homelab_awaiting_operator(_oldest_seconds)?\{reason="[a-z-]+"\} \d+$'
+    r'^homelab_awaiting_operator_oldest_seconds\{reason="[a-z-]+"\} \d+$'
 )
 
 
@@ -41,16 +39,17 @@ def _gauge(tmp_path, server, prs, box=(), ssh=None):
     return gauge, "\n".join(lines)
 
 
-def _count(text, reason):
+def _oldest(text, reason):
     found = re.search(
-        rf'^homelab_awaiting_operator\{{reason="{reason}"\}} (\d+)$', text, re.M
+        rf'^homelab_awaiting_operator_oldest_seconds\{{reason="{reason}"\}} (\d+)$',
+        text,
+        re.M,
     )
     assert found, f"no sample for reason={reason}: {text}"
     return int(found[1])
 
 
-def test_every_waiting_reason_is_named_by_the_text_problems_returns():
-    """The named members: each reason a person must clear, reached through `problems` itself."""
+def test_problems_gives_every_reason_its_code():
     cases = {
         "lander-surface": (
             _record(),
@@ -63,14 +62,14 @@ def test_every_waiting_reason_is_named_by_the_text_problems_returns():
         "ci-gate": (_record(ci_gate="failed: pytest"), _pr()),
         "review-incomplete": (_record(review_error="timed out"), _pr()),
     }
-    assert set(cases) == {*operator_waits.REASONS, *operator_waits.COORDINATOR_REASONS}
+    assert set(cases) == set(Reason)
     for reason, (rec, pr) in cases.items():
-        assert operator_waits.reason_of(autoland.problems(rec, pr)) == reason, reason
+        assert autoland.problems(rec, pr).reason == reason
 
 
 def test_a_reason_the_coordinator_owns_is_left_out_of_the_gauge(tmp_path):
     gauge, _ = _gauge(tmp_path, [_record()], [_pr(headRefOid="b" * 40)])
-    assert all(_count(gauge.read_text(), r) == 0 for r in operator_waits.REASONS)
+    assert all(_oldest(gauge.read_text(), r) == 0 for r in operator_waits.REASONS)
 
 
 def test_held_server_prs_count_with_the_oldest_ones_age_from_its_record(tmp_path):
@@ -82,12 +81,11 @@ def test_held_server_prs_count_with_the_oldest_ones_age_from_its_record(tmp_path
     )
     text = gauge.read_text()
     assert gauge.stat().st_mode & 0o777 == 0o644
-    assert _count(text, "needs-input") == 2
-    assert 'homelab_awaiting_operator_oldest_seconds{reason="needs-input"} 7200' in text
+    assert _oldest(text, "needs-input") == 7200
     assert all(
         SAMPLE.match(line) for line in text.splitlines() if not line.startswith("#")
     )
-    assert _count(text, "lander-surface") == 0
+    assert _oldest(text, "lander-surface") == 0
 
 
 def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
@@ -98,8 +96,8 @@ def test_a_box_batch_counts_only_what_holds_its_own_landing(tmp_path):
     prs = [_pr(6001), _pr(6002, files=[{"path": ".claude/settings.json"}])]
     gauge, _ = _gauge(tmp_path, [], prs, box=box)
     text = gauge.read_text()
-    assert _count(text, "needs-input") == 1
-    assert _count(text, "lander-surface") == 0
+    assert _oldest(text, "needs-input") == 3600
+    assert _oldest(text, "lander-surface") == 0
 
 
 def _stamps(tmp_path):

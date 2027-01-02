@@ -3,7 +3,7 @@
 WHY. A batch of the agent user lands its own PR when its review pipeline can (`review/review_ci.py:pipeline_lands`). A PR the pipeline did not land waits for the session that
 coordinates the batch, which runs `land.sh`. This command runs on daniel-box from
 `homelab-claude-fanout-server-lander.timer`, judges each such PR and prints one line for it, and
-`place status` reads those lines back through `lander_read.py`. The unit, this subcommand and the
+`place status` reads the pass's last line, its rulings as JSON, through `lander_read.py`. The unit, this subcommand and the
 state directory keep the name they had when the command also landed PRs: the unit ships in a host
 package and the code in the checkout, so a rename would fail each pass between the two.
 
@@ -43,7 +43,8 @@ from pathlib import Path
 from dev.fanout_lib import coordinators, operator_hold, operator_waits, own_surface
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.clean import sweep_runs
-from dev.fanout_lib.lander_read import ELIGIBLE, INELIGIBLE
+from dev.fanout_lib.pr_hold import FREE, Hold, Reason
+from dev.fanout_lib.lander_read import rulings_line
 from dev.fanout_lib.status import held_batches
 from dev.fanout_lib.target import SERVER
 from dev.fanout_lib.transport import Tools
@@ -147,8 +148,8 @@ def newest_per_pr(records: Sequence[dict]) -> dict[int, dict]:
     return newest
 
 
-def problems(rec: dict, pr: dict) -> str:
-    """Why this PR needs more than a `land.sh` run, or "" when it needs only that.
+def problems(rec: dict, pr: dict) -> Hold:
+    """Why this PR needs more than a `land.sh` run; nothing holds one that needs only that.
 
     The first reason wins, except that a PR that waits on the operator says so first
     (`operator_hold.first`). A batch that did not end `pr` keeps its outcome as the reason,
@@ -156,8 +157,10 @@ def problems(rec: dict, pr: dict) -> str:
 
     `rec` is the batch's review record, `pr` the PR as GitHub reads it now.
     """
-    if rec.get("outcome") != "pr":
-        return f"the batch ended '{rec.get('outcome')}', not 'pr'"
+    ended = rec.get("outcome")
+    if ended != "pr":
+        waits = Reason.NEEDS_INPUT if ended == Reason.NEEDS_INPUT else None
+        return Hold(f"the batch ended '{ended}', not 'pr'", waits)
     ask = str(rec.get("operator_ask") or "")
     unfit = _record_problem(rec, pr)
     if unfit:
@@ -170,23 +173,26 @@ def problems(rec: dict, pr: dict) -> str:
     # A record with no gate is a PR no landing has tested, and `land.sh` gives it its CI run.
     gate = str(rec.get("ci_gate") or "")
     if gate and not gate.startswith("passed"):
-        return f"the CI gate did not pass ({gate})"
-    return ""
+        return Hold(f"the CI gate did not pass ({gate})", Reason.CI_GATE)
+    return FREE
 
 
-def _record_problem(rec: dict, pr: dict) -> str:
-    """Why the review record does not vouch for the PR's head, or "" when it does."""
+def _record_problem(rec: dict, pr: dict) -> Hold:
+    """Why the review record does not vouch for the PR's head."""
     if not rec.get("reviewed") or rec.get("review_error"):
-        return f"the review did not complete ({rec.get('review_error') or 'no review phase'})"
+        why = rec.get("review_error") or "no review phase"
+        return Hold(f"the review did not complete ({why})", Reason.REVIEW_INCOMPLETE)
     if rec.get("remaining"):
-        return f"{rec['remaining']} findings remain after the fix round"
+        left = f"{rec['remaining']} findings remain after the fix round"
+        return Hold(left, Reason.FINDINGS_REMAIN)
     reviewed = str(rec.get("head") or "")
     if not reviewed:
-        return "the record names no reviewed head (written before the field existed)"
+        return Hold("the record names no reviewed head")
     head = str(pr.get("headRefOid") or "")
     if head != reviewed:
-        return f"the head moved since the review ({reviewed[:8]} -> {head[:8]})"
-    return ""
+        moved = f"the head moved since the review ({reviewed[:8]} -> {head[:8]})"
+        return Hold(moved, Reason.HEAD_MOVED)
+    return FREE
 
 
 def read_records(
@@ -216,12 +222,12 @@ def run(
     dry_run: bool = False,
     out: Callable[[str], None] = print,
     gauge: Path | None = None,
-) -> tuple[int, dict[str, str] | None]:
+) -> tuple[int, dict[str, Hold] | None]:
     """One pass: read, then judge every candidate PR and print one line for each.
 
     Returns the exit code, 0 or 1 when GitHub could not be read, and the rulings: PR number to
-    why it is ineligible, "" for an eligible one, or None when GitHub or every login could not
-    be read. With `gauge`, a pass that read every source also writes the waiting gauge there
+    its hold, false for an eligible one, or None when GitHub or every login could not be read.
+    With `gauge`, a pass that read every source also writes the waiting gauge there
     (`fanout_lib/operator_waits.py`). A dry run writes nothing and sweeps nothing.
     """
     read = [read_records(b.tools, login, out) for login in b.logins]
@@ -237,9 +243,10 @@ def run(
     candidates = {n: r for n, r in newest.items() if n in prs}
     out(f"{len(newest)} PRs in the last records, {len(candidates)} still open")
     ruled = {str(n): problems(r, prs[n]) for n, r in sorted(candidates.items())}
-    for number, why in ruled.items():
-        ruling = f"{INELIGIBLE}{why}" if why else ELIGIBLE
+    for number, hold in ruled.items():
+        ruling = f"ineligible, {hold}" if hold else "eligible, its coordinator lands it"
         out(f"#{number} batch {candidates[int(number)].get('batch')}: {ruling}")
+    out(rulings_line(ruled))
     if dry_run:
         return 0, ruled
     if gauge is not None and None not in read:
