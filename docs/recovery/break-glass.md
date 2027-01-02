@@ -814,6 +814,8 @@ Steps:
     When memory is short, free only the ones you need. The replacement's events
     can then say `Waiting for detach`. Expect under a minute, going by the test reported with
     Longhorn's fix. It can still take about 6 minutes, until Kubernetes force-detaches the volume.
+    Force-delete only once `kubectl get nodes` shows daniel-server as `NotReady`. While it still
+    shows `Ready`, the cluster refuses Longhorn's early detach.
     Longhorn then attaches the volume on daniel-box from its local replica.
 
     `LonghornVolumeDetachedWhileUnmounting` can then fire. That is expected here: Longhorn

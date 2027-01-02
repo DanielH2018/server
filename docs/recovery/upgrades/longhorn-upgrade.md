@@ -189,6 +189,13 @@ through Flux. `k3s_longhorn_version` records where it stands. Four lessons carry
   with one pod down. The cost is that a hop runs the old and new webhooks side by side for
   one pod's start.
 
+- **Check whether the release lets the detach policy go.** `longhorn-detach-after-unmount` stands in
+  for a check that longhorn-manager v1.13.1 lacks. Look in the release notes for
+  [longhorn issue 14183](https://github.com/longhorn/longhorn/issues/14183) or
+  [14838](https://github.com/longhorn/longhorn/issues/14838). If either is listed, remove the policy
+  after the hop is verified, by the longhorn role's `CLAUDE.md`. Until then it does no harm. Delete
+  this item with the policy.
+
 ### Expected-red node conditions
 
 Two node-CR conditions read `False` here and neither is an upgrade failure:
