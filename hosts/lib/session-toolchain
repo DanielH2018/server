@@ -27,8 +27,9 @@ tools=${TOOLS:?}
 clone=${CLONE:?}
 operator=${OPERATOR_HOME:?}
 
+# Closes the lock: a child that outlives this script would keep it, and the next run could not start.
 as_ctl() {
-  runuser -u "${CTL:?}" -- env HOME="${CTL_HOME:?}" TMPDIR=/tmp PATH=/usr/bin:/bin "$@"
+  runuser -u "${CTL:?}" -- env HOME="${CTL_HOME:?}" TMPDIR=/tmp PATH=/usr/bin:/bin "$@" 9<&-
 }
 
 # A refresh under a live session would reset the tree it reads. The controller makes the file, and
@@ -91,7 +92,8 @@ fi
 if [[ ! -d "$clone/.git" ]]; then
   as_ctl git clone --quiet "https://github.com/${CLONE_REPO:?}.git" "$clone"
 else
-  as_ctl git -C "$clone" fetch --quiet origin master
+  # Maintenance that detached would still write packs while the chgrp and chmod below run.
+  as_ctl git -C "$clone" -c maintenance.autoDetach=false fetch --quiet origin master
   as_ctl git -C "$clone" reset --quiet --hard origin/master
 fi
 # The venv the project hooks run in; the session sets UV_NO_SYNC and never writes it.

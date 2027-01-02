@@ -8,13 +8,16 @@ Run: uv run pytest hosts/lib/tests/host_baselines/test_h737_box_components.py
 """
 
 import fcntl
+import os
 import re
+import signal
 
 import _host_packages
 import pytest
 from _helpers import REPO
 from _setup_render import render_component_text
 
+from lib.git_testing import git, init_repo, scrubbed_env
 from lib.proc_testing import fake_bin, path_with, run, write_exec
 from renderer.renderer_lib import host as host_mode
 
@@ -168,6 +171,33 @@ def test_a_run_holding_the_lock_leaves_the_tools_and_clone_alone(setup):
         run(["bash", str(script)], env=env, check=True)
     assert not (trees["tools"] / ".local/bin/uv").exists()
     assert not calls.exists()
+
+
+def test_a_child_that_outlives_the_setup_does_not_hold_the_lock(setup, tmp_path):
+    """The unit takes the lock right after the setup, and a held lock fails the day's run."""
+    script, _home, trees, _calls, env = setup
+    pid = tmp_path / "pid"
+    write_exec(tmp_path / "bin/git", f"sleep 60 >/dev/null 2>&1 &\necho $! > {pid}\n")
+    run(["bash", str(script)], env=env, check=True)
+    try:
+        with open(trees["ctl"] / "run.lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    finally:
+        # Raises when the child is gone, which would make the free lock prove nothing.
+        os.kill(int(pid.read_text()), signal.SIGKILL)
+
+
+def test_the_fetch_runs_gits_maintenance_in_the_foreground(setup, tmp_path):
+    """A detached repack would write into the clone while the script regroups it."""
+    script, _home, trees, _calls, env = setup
+    origin = init_repo(tmp_path / "origin", initial_commit="first")
+    git(tmp_path, "clone", "-q", str(origin), str(trees["clone"]))
+    (tmp_path / "bin/git").unlink()
+    trace = tmp_path / "trace"
+    run(["bash", str(script)], env=scrubbed_env(**env, GIT_TRACE=str(trace)))
+    started = re.findall(r"run_command: git maintenance run .*", trace.read_text())
+    assert started
+    assert all(line.endswith(" --no-detach") for line in started), started
 
 
 def test_the_setup_clears_the_home_mountpoint_without_following_a_link(

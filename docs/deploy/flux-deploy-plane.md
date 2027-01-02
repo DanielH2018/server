@@ -1588,6 +1588,12 @@ A flux-owned service retires through its own render, in this order:
    objects must read `NotFound`, before the next step.
    `scripts/validate/tests/renders/test_validate_cross_plane_retirement.py` renders the
    emptied form.
+1. **If the entry has a `hostname`, an earlier PR sets `probe: false` on it in `k8s/services.yml`,
+   and `promote` applies that PR before the next step.** The `observability` tag renders the probe
+   target and the service's own tag renders its route, so a single PR that removes both can leave
+   the probe running after the route is gone, which fires a false `IngressProbeFailed`
+   (`scripts/renderer/template_filters/ingress_probes.py:ingress_probe_targets`,
+   `tests/services/scraping/test_blackbox_ingress_targets.py::test_a_new_entry_gets_a_target_and_probe_false_removes_one`).
 1. **The retiring PR removes the `containers_list` entry and the role.** It carries a
    `Removes-Object:` line for each object with no prune exemption in every directory the tag
    still renders: `cluster/<tag>/` and each suffixed kind, whose objects arm 3 counts for

@@ -130,7 +130,7 @@ def test_the_runner_runs_as_the_controller_with_its_own_lock() -> None:
     assert directive(unit, "User") == [CTL_USER]
     assert directive(unit, "SupplementaryGroups") == [SESSION_USER]
     assert directive(unit, "ExecStart")[0].startswith(
-        "/usr/bin/flock -n /var/lib/renovate-agent-ctl/run.lock"
+        "/usr/bin/flock -n -E 75 /var/lib/renovate-agent-ctl/run.lock"
     ), (
         "fs.protected_regular=2 refuses an O_CREAT open of another user's lock in /run/lock"
     )
