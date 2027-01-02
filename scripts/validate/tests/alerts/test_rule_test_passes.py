@@ -49,10 +49,12 @@ class Tree:
         self.others = 0
         alert_rules.check_tree(
             run=self.run,
-            render=dict,
-            render_rules=set,
-            render_loki_rules=set,
-            render_alloy=lambda: "",
+            render=lambda: alert_rules.Renders(
+                files=dict.fromkeys(alert_rules.RENDERED, ""),
+                rule_keys=set(),
+                loki_rule_keys=set(),
+                alloy_config="",
+            ),
             rules_dir=self.rules,
             tests_dir=self.tests,
             jobs=2,

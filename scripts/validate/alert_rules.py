@@ -38,7 +38,7 @@ RULER, below).
 
 The rendered `prometheus.yml` holds no stubbed value, so the stubbing changes nothing promtool
 reads. The stubbed `alertmanager.yml` reads `email` as a placeholder address, which amtool
-accepts as it accepts the real one. `FLOOR` names the rendered files the run must find. A
+accepts as it accepts the real one. `RENDERED` names the rendered files the run must find. A
 render that stopped producing one fails instead of checking nothing.
 
 THE RULE CONVENTIONS. `scripts/validate/alert_conventions.py:rule_problems` holds the rule
@@ -188,18 +188,6 @@ RENDERED = {
     "loki-homelab.yaml": (LOKI_ROLE, "ConfigMap", "loki-homelab-config", "loki.yaml"),
     "traefik.yml": ("traefik", "ConfigMap", "traefik-static", "traefik.yml"),
 }
-
-FLOOR = frozenset(
-    {
-        "prometheus.yml",
-        "alertmanager.yml",
-        "homelab.tmpl",
-        "config.yaml",
-        "loki.yaml",
-        "loki-homelab.yaml",
-        "traefik.yml",
-    }
-)
 
 # `{{ .Status }}` is the Watchdog's payload and is required whatever the source holds.
 ALERTMANAGER_SOURCE = ROLE_DIR / "templates" / "config" / "alertmanager.yml.j2"
@@ -473,8 +461,8 @@ def _rendered_objects(role: str) -> dict[tuple[str, str], dict[str, str]]:
 def rendered_files() -> dict[str, str]:
     """The text of every file `RENDERED` names, from its role's render.
 
-    A file whose object or key the render does not produce is left out, which `FLOOR` turns
-    into a problem rather than a silent skip.
+    A file whose object or key the render does not produce is left out, which
+    `floor_problems` turns into a problem rather than a silent skip.
 
     Raises:
         RuntimeError: a role failed to render.
@@ -488,10 +476,10 @@ def rendered_files() -> dict[str, str]:
 
 
 def floor_problems(found: Mapping[str, str]) -> list[str]:
-    """A problem for each `FLOOR` file the render did not produce."""
+    """A problem for each `RENDERED` file the render did not produce."""
     return [
         f"{key}: the render produced no such file, so nothing checked it"
-        for key in sorted(FLOOR - found.keys())
+        for key in sorted(RENDERED.keys() - found.keys())
     ]
 
 
@@ -564,6 +552,37 @@ def rendered_alloy_config() -> str:
     )
 
 
+@dataclass(frozen=True)
+class Renders:
+    """What the tree check reads from the rendered roles.
+
+    Attributes:
+        files: The text of every file `RENDERED` names that the render produced.
+        rule_keys: The `prometheus-rules` ConfigMap's data keys.
+        loki_rule_keys: The `loki-homelab-rules` ConfigMap's data keys.
+        alloy_config: loki-homelab's Alloy config.
+    """
+
+    files: Mapping[str, str]
+    rule_keys: set[str]
+    loki_rule_keys: set[str]
+    alloy_config: str
+
+
+def renders() -> Renders:
+    """The live roles' renders.
+
+    Raises:
+        RuntimeError: a role failed to render, or renders no Alloy config.
+    """
+    return Renders(
+        files=rendered_files(),
+        rule_keys=rendered_rule_keys(),
+        loki_rule_keys=rendered_loki_rule_keys(),
+        alloy_config=rendered_alloy_config(),
+    )
+
+
 def loki_group_problems(keys: set[str], rules_dir: Path = LOKI_RULES_DIR) -> list[str]:
     """A problem for each group the Loki rule files and their ConfigMap disagree on.
 
@@ -586,31 +605,28 @@ def tool_checks(
     tests_dir: Path = RULE_TESTS_DIR,
     loki_rules_dir: Path = LOKI_RULES_DIR,
 ) -> list[list[str]]:
-    """The tool invocations for every discovered input, as `alert_tools.sh` argv lists."""
-    checks = []
-    if "alertmanager.yml" in rendered:
-        checks.append(["amtool", "check-config", str(rendered["alertmanager.yml"])])
-    if "prometheus.yml" in rendered:
-        checks.append(
-            [
-                "promtool",
-                "check",
-                "config",
-                "--syntax-only",
-                str(rendered["prometheus.yml"]),
-            ]
-        )
-    if "config.yaml" in rendered:
-        checks.append(
-            ["otelcol-contrib", "validate", "--config", str(rendered["config.yaml"])]
-        )
-    checks += [
-        ["loki", *LOKI_ARGS, str(rendered[name])]
-        for name in ("loki.yaml", "loki-homelab.yaml")
-        if name in rendered
+    """The tool invocations for every discovered input, as `alert_tools.sh` argv lists.
+
+    Args:
+        rendered: Where each file `RENDERED` names is written.
+        rules_dir: The Prometheus rule files.
+        tests_dir: Their promtool tests.
+        loki_rules_dir: The Loki ruler's rule files.
+    """
+    checks = [
+        ["amtool", "check-config", str(rendered["alertmanager.yml"])],
+        [
+            "promtool",
+            "check",
+            "config",
+            "--syntax-only",
+            str(rendered["prometheus.yml"]),
+        ],
+        ["otelcol-contrib", "validate", "--config", str(rendered["config.yaml"])],
+        ["loki", *LOKI_ARGS, str(rendered["loki.yaml"])],
+        ["loki", *LOKI_ARGS, str(rendered["loki-homelab.yaml"])],
+        ["traefik", *TRAEFIK_ARGS, str(rendered["traefik.yml"])],
     ]
-    if "traefik.yml" in rendered:
-        checks.append(["traefik", *TRAEFIK_ARGS, str(rendered["traefik.yml"])])
     checks += [
         ["promtool", "check", "rules", str(p)] for p in sorted(rules_dir.glob("*.yaml"))
     ]
@@ -628,14 +644,11 @@ def tool_checks(
 
 def check_tree(
     run: Runner = run_tool,
-    render: Callable[[], dict[str, str]] | None = None,
-    render_rules: Callable[[], set[str]] | None = None,
+    render: Callable[[], Renders] = renders,
     rules_dir: Path = RULES_DIR,
     tests_dir: Path = RULE_TESTS_DIR,
-    render_loki_rules: Callable[[], set[str]] | None = None,
     loki_rules_dir: Path = LOKI_RULES_DIR,
     render_cases: Path = RENDER_CASES,
-    render_alloy: Callable[[], str] | None = None,
     jobs: int = os.process_cpu_count() or 1,
     passes_dir: Path | None = None,
     every_rule: bool = False,
@@ -644,17 +657,11 @@ def check_tree(
 
     Args:
         run: Runs one tool invocation.
-        render: Returns the rendered files; `rendered_files` unless a test passes another.
-        render_rules: Returns the rendered rule keys; `rendered_rule_keys` unless a test
-            passes another.
+        render: Returns the renders to check; a test passes its own.
         rules_dir: The rule files.
         tests_dir: Their promtool tests.
-        render_loki_rules: Returns the rendered Loki rule keys; `rendered_loki_rule_keys`
-            unless a test passes another.
         loki_rules_dir: The Loki ruler's rule files.
         render_cases: The alert groups and expected text of the notification renders.
-        render_alloy: Returns loki-homelab's rendered Alloy config; `rendered_alloy_config`
-            unless a test passes another.
         jobs: The most tool calls to run at once, which also sets how finely a rule-test file
             is split (`validate_lib/rule_test_parts.py`). `run` must be safe to call from
             that many threads.
@@ -664,33 +671,28 @@ def check_tree(
             observe.
     """
     try:
-        found = (render or rendered_files)()
-        keys = (render_rules or rendered_rule_keys)()
-        loki_keys = (render_loki_rules or rendered_loki_rule_keys)()
-        alloy_config = (render_alloy or rendered_alloy_config)()
+        rendered = render()
     except RuntimeError as err:
         # A Go expression outside a raw block usually lands here, as a Jinja syntax error.
         return [str(err)]
-    problems = floor_problems(found) + rule_problems(
-        keys,
-        rules_dir,
-        tests_dir,
-    )
+    found = rendered.files
+    if missing := floor_problems(found):
+        return missing
+    problems = rule_problems(rendered.rule_keys, rules_dir, tests_dir)
     problems += host_rule_problems(rules_dir)
-    problems += loki_group_problems(loki_keys, loki_rules_dir)
+    problems += loki_group_problems(rendered.loki_rule_keys, loki_rules_dir)
     # Over part of the tree, a row whose rule is in the other part would read as stale.
     whole_tree = (rules_dir, loki_rules_dir) == (RULES_DIR, LOKI_RULES_DIR)
-    if whole_tree and "alertmanager.yml" in found:
+    if whole_tree:
         problems += retry_problems(
             [*sorted(rules_dir.glob("*.yaml")), *sorted(loki_rules_dir.glob("*.yaml"))],
             found["alertmanager.yml"],
         )
-    if "alertmanager.yml" in found and "homelab.tmpl" in found:
-        problems += go_template_problems(
-            ALERTMANAGER_SOURCE.read_text(),
-            found["alertmanager.yml"],
-            found["homelab.tmpl"],
-        )
+    problems += go_template_problems(
+        ALERTMANAGER_SOURCE.read_text(),
+        found["alertmanager.yml"],
+        found["homelab.tmpl"],
+    )
     with tempfile.TemporaryDirectory(prefix="alert-rules-", dir=SCRATCH_ROOT) as tmp:
         paths = {}
         for key, text in found.items():
@@ -735,7 +737,7 @@ def check_tree(
                 if passed:
                     passes.remember(test_file)
         alloy_path = Path(tmp) / ALLOY_CONFIG_KEY
-        alloy_path.write_text(alloy_config)
+        alloy_path.write_text(rendered.alloy_config)
         code, output = run(["alloy", "run", str(alloy_path)])
         if code != 0:
             problems.append(

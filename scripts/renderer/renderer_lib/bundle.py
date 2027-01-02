@@ -30,8 +30,7 @@ A placeholder render with `--role` writes, for each tag it names:
 directory names, and a `secretGenerator` that makes the Secret `homelab-cluster-vars` from
 them. Its Kustomization decrypts the copies with the cluster's own key (`cluster_vars_files`).
 Each member needs a rule in `FOOTPRINT_RULES` that names the tags its files count for. A deploy
-tag may not take the root's name, a member's name, a name in `RESERVED_NAMES` or a per-tag
-kind's suffix (`reserved_tags`).
+tag may not take the root's name, a member's name or a per-tag kind's suffix (`reserved_tags`).
 
 The classification `digests` applies:
 
@@ -107,10 +106,6 @@ DECRYPTION = {"provider": "sops", "secretRef": {"name": SOPS_AGE_SECRET}}
 # Every shared kind, a closed literal set (C3 *Shared kinds*). D3.3a adds `cluster-vars`,
 # D5.3b2 `soak` and D5's namespace PR `homelab-namespace`, each in the PR that renders it.
 SHARED_KINDS: frozenset[str] = frozenset({CLUSTER_VARS, "soak", HOMELAB_NAMESPACE})
-# D5's shared kinds, reserved before any PR rendered them, a closed literal set (D5.1a1). A
-# member cannot join `SHARED_KINDS` before its file exists, so this list kept a deploy tag from
-# taking its name meanwhile. A name stays here after it joins, as both have.
-RESERVED_NAMES: frozenset[str] = frozenset({"soak", "homelab-namespace"})
 
 
 @dataclass(frozen=True)
@@ -150,12 +145,11 @@ def reserved_tags(
 ) -> list[str]:
     """The sorted deploy tags in `tags` that take a name the bundle reserves (C3).
 
-    A reserved name is the root's, a shared kind's, one in `RESERVED_NAMES`, or any name
-    ending in a per-tag kind's suffix, so no tag's Kustomization can collide with another
-    tag's `-deferred`, `-snapshot`, `-prepull`, `-precheck` or `-verify` one
-    (D4.2, D5.1a1).
+    A reserved name is the root's, a shared kind's, or any name ending in a per-tag kind's
+    suffix, so no tag's Kustomization can collide with another tag's `-deferred`, `-snapshot`,
+    `-prepull`, `-precheck` or `-verify` one (D4.2, D5.1a1).
     """
-    names = {ROOT} | set(kinds) | RESERVED_NAMES
+    names = {ROOT} | set(kinds)
     return sorted(t for t in set(tags) if t in names or split_kind(t)[1] is not None)
 
 

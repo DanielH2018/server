@@ -180,6 +180,22 @@ def test_a_pin_set_outside_its_role_file_is_flagged(repo, capsys, path, text):
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "verdict"),
+    [
+        ("# k3s_longhorn_version: v1.11.0\na: b\n", cluster_pins.CLEAN),
+        ("a: 'k3s_longhorn_version: v1.11.0'\n", cluster_pins.CLEAN),
+        ("a: 1\n---\nb: 'x # y'\nk3s_longhorn_version: v1\n", cluster_pins.REFUSED),
+        ("a: !custom x  # k3s_longhorn_version\n", cluster_pins.UNJUDGED),
+    ],
+    ids=["comment", "quoted-text", "second-document", "unparsable"],
+)
+def test_a_file_mentioning_a_pin_is_judged_by_what_it_parses_to(repo, text, verdict):
+    base = _commit(repo, {K3S: "k3s_longhorn_version: v1.12.1\n"})
+    head = _commit(repo, {"k8s/vars.yml": text})
+    assert cluster_pins.check(base, head, repo) == verdict
+
+
 OLD_K3S, LOWER_K3S = "v1.37.1+k3s1", "v1.37.0+k3s1"
 SUM_A, SUM_B = "a" * 64, "b" * 64
 

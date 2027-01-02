@@ -13,7 +13,6 @@ from, so the check validates against the CRD the cluster serves at the pinned re
 import enum
 import functools
 import json
-import re
 from pathlib import Path
 from typing import Final, Literal
 
@@ -23,14 +22,12 @@ import jsonschema.protocols
 import jsonschema.validators
 
 from lib import yaml_fast
-from lib.json_types import JsonObject, JsonValue, as_list, as_object
+from lib.json_types import JsonObject, as_list, as_object
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 
 # Must track the cluster: validating a 1.37 field against 1.36 schemas reports a good manifest as
 # invalid, and a removed field passes. A test ties this and the vendored tag to k3s_version.
 K8S_SCHEMA_VERSION = "1.37"
-
-_OCTAL_LITERAL = re.compile(r"^0o[0-7]+$")
 
 
 class _NoSchema(enum.Enum):
@@ -41,31 +38,6 @@ class _NoSchema(enum.Enum):
 
 # Returned by schema_error for a kind the upstream OpenAPI spec does not describe — a CRD.
 NO_SCHEMA: Final = _NoSchema.NO_SCHEMA
-
-
-def normalise_octal(node: JsonValue) -> JsonValue:
-    """Convert YAML-1.2 octal literals (``0o444``) to the ints kubectl reads them as.
-
-    PyYAML implements YAML **1.1**, where ``0o444`` is not a number and parses as the STRING
-    "0o444"; the parser behind ``kubectl`` reads it as 292. So a manifest that is correct live
-    arrives here with a string in an integer field, and the schema check would report four
-    perfectly good ``defaultMode: 0o444`` volumes as type errors.
-
-    This is not a guess about which parser wins: live objects rendered from such a template
-    carried ``secret.defaultMode: 292``, which is 0444.
-
-    (The comment above mosquitto's ``defaultMode: 288`` claims the opposite, that kubectl reads
-    ``0o440`` as a string. The live values disagree with it. Decimal is still the unambiguous
-    spelling and mosquitto is fine as it stands, so nothing is changed there — but do not take
-    that comment as the reason to avoid octal literals.)
-    """
-    if isinstance(node, dict):
-        return {k: normalise_octal(v) for k, v in node.items()}
-    if isinstance(node, list):
-        return [normalise_octal(v) for v in node]
-    if isinstance(node, str) and _OCTAL_LITERAL.match(node):
-        return int(node, 8)
-    return node
 
 
 CORE_SCHEMA_DIR = (
@@ -244,9 +216,7 @@ def crd_schema_error(
         return f"the CRD schema for {group}/{version} {kind} is invalid: {exc.message}"
     if validator is None:
         return NO_SCHEMA
-    error = jsonschema.exceptions.best_match(
-        validator.iter_errors(normalise_octal(doc))
-    )
+    error = jsonschema.exceptions.best_match(validator.iter_errors(doc))
     if error is None:
         return None
     where = ".".join(str(p) for p in error.absolute_path) or "<root>"
@@ -279,9 +249,7 @@ def schema_error(doc: dict) -> str | None | Literal[_NoSchema.NO_SCHEMA]:
     validator = (validators or {}).get((group, version, kind))
     if validator is None:
         return crd_schema_error(doc)
-    error = jsonschema.exceptions.best_match(
-        validator.iter_errors(normalise_octal(doc))
-    )
+    error = jsonschema.exceptions.best_match(validator.iter_errors(doc))
     if error is None:
         return None
     where = ".".join(str(p) for p in error.absolute_path)

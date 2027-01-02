@@ -3,6 +3,8 @@
 Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_retries.py
 """
 
+from dataclasses import replace
+
 import pytest
 import yaml
 
@@ -99,11 +101,12 @@ def test_a_named_rule_is_clean_and_its_row_is_flagged_once_nothing_needs_it(tmp_
 
 
 def test_the_alert_rule_check_reads_the_wait_from_the_rendered_route():
-    found = alert_rules.rendered_files()
-    config = found["alertmanager.yml"]
+    rendered = alert_rules.renders()
+    config = rendered.files["alertmanager.yml"]
     assert "group_wait: 15m" in config
-    found["alertmanager.yml"] = config.replace("group_wait: 15m", "group_wait: 30s")
+    changed = config.replace("group_wait: 15m", "group_wait: 30s")
+    files = {**rendered.files, "alertmanager.yml": changed}
     problems = alert_rules.check_tree(
-        run=lambda argv: (0, "SUCCESS"), render=lambda: found
+        run=lambda argv: (0, "SUCCESS"), render=lambda: replace(rendered, files=files)
     )
     assert any("posts on one bad reading" in problem for problem in problems)

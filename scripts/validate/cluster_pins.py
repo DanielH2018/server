@@ -19,11 +19,10 @@ A pin changes when its value changes. The check reads each pin from whichever fi
 `k8s/roles/` holds the key at each SHA, so a PR that moves the key into another role at
 the same version is no bump, and neither the decrease nor the alone check applies to it.
 
-The key set anywhere else under `k8s/` or in a vars file is refused: a vars file, play vars, `include_role`
-vars and `set_fact` override a role default, so a pin there would move the deployed version
-while the role file stays put. That scan matches the key at any indent, as YAML `key:` or flow
-`{key: v}`, in every YAML file under `k8s/` and `estate/`, in `hosts/vars.yml` and in each
-`hosts/<host>/vars.yml`. A `-e` passed at run time is outside its reach.
+The key set anywhere else under `k8s/` or in a vars file is refused: a value there could override
+the role default, so it would move the deployed version while the role file stays put. That scan
+parses every file that mentions the key and looks for it at any depth. It covers every YAML file
+under `k8s/` and `estate/`, `hosts/vars.yml` and each `hosts/<host>/vars.yml`.
 
 There is no bypass. docs/deploy/landing/landing.md, *A cluster pin moves forward, one step, alone in
 its PR*, says what to do with a refused PR.
@@ -54,6 +53,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
 
+import yaml
 from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.cluster_pin import (
@@ -67,6 +67,7 @@ from lib.cluster_pin import (
     version,
 )
 from lib.git import git, git_stdout
+from lib.json_types import JsonValue
 from lib.path_kinds import is_doc
 from lib.repo_paths import REPO
 
@@ -225,91 +226,42 @@ def k3s_values_at(sha: str, repo: Path = REPO) -> K3sPin:
     return K3sPin(values[0], values[1], sums)
 
 
-# A quote opens a scalar after whitespace or `{[,:`; a quote inside a bare word, as in `x's`,
-# opens none.
-QUOTE_OPENERS = " \t{[,:"
-# What may precede a quoted scalar once whitespace is skipped; `-` and `?` are block indicators.
-SCALAR_STARTERS = "{[,:"
-# A tag, an anchor or a flow `?` explicit-key indicator, which sit between a collection
-# indicator and the scalar they apply to.
-NODE_PROPERTY = re.compile(r"(^|[\s{\[,])([!&]\S*|\?)$")
-
-
-def opens_scalar(line: str, i: int, closed: int) -> bool:
-    """Whether the quote at `line[i]` starts a quoted scalar, not text inside a plain one.
-
-    `closed` is the index of the quote that closed the last quoted scalar, or -1.
-    """
-    if i == 0:
-        return True
-    if line[i - 1] not in QUOTE_OPENERS:
-        return False
-    if line[i - 1] == ":":
-        # A `:` with no space after it is an indicator only behind a quoted key.
-        return len(line[: i - 1].rstrip(" \t")) - 1 == closed
-    before = line[:i].rstrip(" \t")
-    while True:
-        if not before.strip(" \t-?") or before[-1] in SCALAR_STARTERS:
-            return True
-        prop = NODE_PROPERTY.search(before)
-        if not prop:
-            return False
-        before = before[: prop.start(2)].rstrip(" \t")
-
-
-def code_part(line: str) -> str:
-    """`line` with its comment cut off, so a key quoted in the comment is not read.
-
-    A comment starts at an unquoted `#` that opens the line or follows a space or tab. U+00A0
-    and the other characters `isspace()` takes are part of a plain scalar. A `#` inside a
-    value, as in `{note: "see #1", ...}`, starts none, so an assignment after it still counts.
-    An unclosed quote keeps the rest of the line, which errs toward reading an assignment.
-    """
-    quote, escaped, closed = "", False, -1
-    for i, char in enumerate(line):
-        if quote:
-            # A double-quoted YAML scalar escapes with `\`, a single-quoted one with `''`.
-            if escaped:
-                escaped = False
-            elif char == "\\" and quote == '"':
-                escaped = True
-            elif char == quote == "'" and line[i + 1 : i + 2] == "'":
-                escaped = True
-            elif char == quote:
-                quote, closed = "", i
-        elif char in "\"'" and opens_scalar(line, i, closed):
-            quote = char
-        elif char == "#" and (i == 0 or line[i - 1] in " \t"):
-            return line[:i]
-    return line
-
-
-def assigns(key: str, line: str) -> bool:
-    """Whether `line` assigns `key` at any indent: YAML `key:` or a flow `{key: v}`.
-
-    A key quoted in the line's comment is no assignment.
-    """
-    return bool(re.search(rf"""(^|[\s{{,"'-]){key}["']?\s*:""", code_part(line)))
+def holds_key(key: str, node: JsonValue) -> bool:
+    """Whether a mapping at any depth of the parsed YAML `node` has `key`."""
+    if isinstance(node, dict):
+        return key in node or any(holds_key(key, value) for value in node.values())
+    return isinstance(node, list) and any(holds_key(key, item) for item in node)
 
 
 def files_assigning(key: str, sha: str, repo: Path = REPO) -> list[str]:
-    """Every file a render reads vars from that assigns `key` at `sha`."""
-    hits = git("grep", "-n", "-F", key, sha, "--", *VARS_YAML, cwd=repo, check=False)
+    """Every file a render reads vars from that assigns `key` at `sha`.
+
+    Raises:
+        Unjudged: a file that mentions `key` does not parse as YAML.
+    """
+    hits = git("grep", "-l", "-F", key, sha, "--", *VARS_YAML, cwd=repo, check=False)
     if hits.returncode not in (0, 1):
         raise Unjudged(f"git grep for {key} at {sha[:9]} failed: {hits.stderr}")
-    found: dict[str, None] = {}
+    found = []
     for hit in hits.stdout.splitlines():
-        _sha, path, _lineno, line = hit.split(":", 3)
-        if assigns(key, line):
-            found[path] = None
-    return list(found)
+        path = hit.split(":", 1)[1]
+        text = git_stdout("show", f"{sha}:{path}", cwd=repo)
+        try:
+            docs = list(yaml_fast.safe_load_all(text))
+        except (yaml.YAMLError, ValueError) as exc:
+            raise Unjudged(
+                f"{path}: mentions {key} and does not parse as YAML at {sha[:9]}"
+            ) from exc
+        if holds_key(key, docs):
+            found.append(path)
+    return found
 
 
 def overrides(sha: str, repo: Path = REPO) -> list[str]:
     """A refusal for each file at `sha` that assigns a pin, other than the role file holding it.
 
-    Inventory, play vars and task vars take precedence over role defaults, so a pin set there
-    would move the deployed version while the role file, which `pins_at` reads, stays the same.
+    Estate, cluster and host vars take precedence over role defaults, so a pin set there would move the
+    deployed version while the role file, which `pins_at` reads, stays the same.
     """
     found: list[str] = []
     for key in PINS:

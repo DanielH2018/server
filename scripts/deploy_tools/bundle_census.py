@@ -284,7 +284,7 @@ def census(
     names = published | kinds
     reserved = [
         f"{tag} is published under a name the bundle reserves: the root's, a shared "
-        "kind's, a RESERVED_NAMES member's, or one ending in a per-tag kind's suffix"
+        "kind's, or one ending in a per-tag kind's suffix"
         for tag in reserved_tags(published, kinds)
     ]
     flux = out / FLUX_DIR
