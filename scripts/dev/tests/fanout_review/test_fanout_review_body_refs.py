@@ -27,7 +27,7 @@ def test_a_stray_keyword_is_rewritten_by_the_implementer_and_the_pr_lands(tmp_pa
     assert "### Why the two fixes #11620 proposes are not in this PR" in prompt
     assert run.lands[0][0].endswith("land.sh")
     assert pipeline.record.stray_refs == [HEADING.splitlines()[-1]]
-    assert pipeline.record.land_hold == ""
+    assert not pipeline.record.land_hold
 
 
 def test_a_body_still_stray_after_the_resume_ends_needs_input_and_lands_nothing(

@@ -20,11 +20,10 @@ WHAT COUNTS. Only a reason that a person must clear:
 - `findings-remain`: findings left after the fix round, which hold the batch.
 - `needs-input`: the batch ended `needs-input`, as one whose review did not complete does.
 
-An eligible PR waits on the session that coordinates the batch and is not counted. So does a
-reason in `COORDINATOR_REASONS`: a head that moved since the review, a CI gate
-that did not pass, and a record that ended `pr` with no completed review. `reason_of` names
-those too, so `place status` reads them as `needs-input`, and the gauge leaves them out. A PR-based wait ends when its PR closes or merges, so a record
-counts only while its PR is open. Its age runs from the record's save time, which is when
+An eligible PR waits on the session that coordinates the batch and is not counted. So does a PR
+held for any other `pr_hold.Reason`: a head that moved since the review, a CI gate that did not
+pass, and a record that ended `pr` with no completed review. A PR-based wait ends when its PR
+closes or merges, so a record counts only while its PR is open. Its age runs from the record's save time, which is when
 the batch handed the PR over. On daniel-box, the operator's batch lands its own PR whatever it
 touches, so its record counts only as `needs-input` or `findings-remain`.
 
@@ -34,8 +33,8 @@ would hide every other reason.
 
 Each pass also stamps every counted PR wait into `operator-waits.json` beside the lander's
 logs: `{"pr", "reason", "since"}` when a pass first sees the PR held for that reason,
-and `until` when a later pass sees it held for another reason or not at all. The gauge says
-how many waits are open; the stamps say which PR's wait ended when, and
+and `until` when a later pass sees it held for another reason or not at all. The gauge gives
+the age of the oldest open wait; the stamps say which PR's wait ended when, and
 `scripts/dev/pipeline_timeline.py` joins them into `waited_h`. A stamp has the pass's resolution (10 minutes).
 
 A pass that could not read one of those records or GitHub writes nothing. The file then ages, and
@@ -45,84 +44,54 @@ report the unread waits as cleared.
 
 import json
 import os
-import re
 import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 
-from dev.fanout_lib import operator_hold
+from dev.fanout_lib.pr_hold import Hold, Reason
 from dev.fanout_lib.record_store import saved_at
 
 TEXTFILE = Path("/var/lib/node-exporter-textfile/fanout_operator_waits.prom")
+# The reasons a person must clear, and the gauge's labels.
 REASONS = (
-    "lander-surface",
-    "operator-step",
-    "findings-remain",
-    "needs-input",
+    Reason.LANDER_SURFACE,
+    Reason.OPERATOR_STEP,
+    Reason.FINDINGS_REMAIN,
+    Reason.NEEDS_INPUT,
 )
-# Rulings each pass repeats until the batch's coordinator acts. Not gauge labels.
-COORDINATOR_REASONS = ("head-moved", "ci-gate", "review-incomplete")
-_PROBLEM_REASONS = (
-    (
-        re.compile(r"^it changes the lander's own surface|at the listing cap$"),
-        "lander-surface",
-    ),
-    (
-        re.compile("^(?:" + "|".join(map(re.escape, operator_hold.PREFIXES)) + ")"),
-        "operator-step",
-    ),
-    (re.compile(r"^\d+ findings remain after the fix round$"), "findings-remain"),
-    (re.compile(r"^the batch ended 'needs-input'"), "needs-input"),
-    (re.compile(r"^the head moved since the review "), "head-moved"),
-    (re.compile(r"^the CI gate did not pass "), "ci-gate"),
-    (re.compile(r"^the review did not complete "), "review-incomplete"),
-)
-_BOX_REASONS = frozenset({"findings-remain", "needs-input"})
+_BOX_REASONS = frozenset({Reason.FINDINGS_REMAIN, Reason.NEEDS_INPUT})
 STAMPS_FILE = "operator-waits.json"
 # A closed stamp is kept this long; the timeline reads a window of days, never months.
 STAMP_KEEP_S = 60 * 86400
 
 
-def reason_of(problem: str) -> str:
-    """The waiting reason a `problems` text names, or "" for one it does not name.
-
-    One of `REASONS`, which wait on a person, or of `COORDINATOR_REASONS`.
-    """
-    for pattern, reason in _PROBLEM_REASONS:
-        if pattern.search(problem):
-            return reason
-    return ""
-
-
-def counted_reason(host: str, problem: str) -> str:
-    """The reason the gauge counts `problem` under for `host` ("server" or "box"), else "".
+def counted_reason(host: str, hold: Hold) -> Reason | None:
+    """The reason the gauge counts `hold` under for `host` ("server" or "box"), else None.
 
     Only a reason in `REASONS` counts. "box" is a record of the operator's on daniel-box, whose
     batch lands its own PR whatever it touches, so only the reasons in `_BOX_REASONS` hold it.
     """
-    reason = reason_of(problem)
-    if reason not in REASONS or (host == "box" and reason not in _BOX_REASONS):
-        return ""
-    return reason
+    counted = _BOX_REASONS if host == "box" else REASONS
+    return hold.reason if hold.reason in counted else None
 
 
 def waits(
-    judged: Iterable[tuple[str, Mapping]],
-    box: Iterable[tuple[str, Mapping]],
-) -> dict[str, list[float]]:
+    judged: Iterable[tuple[Hold, Mapping]],
+    box: Iterable[tuple[Hold, Mapping]],
+) -> dict[Reason, list[float]]:
     """Each reason's wait start times.
 
     Args:
-        judged: (problem text, record) for each PR `autoland.run` ruled on.
-        box: (problem text, record) for each PR of the operator's daniel-box batches still open.
+        judged: (hold, record) for each PR `autoland.run` ruled on.
+        box: (hold, record) for each PR of the operator's daniel-box batches still open.
     """
-    out: dict[str, list[float]] = {r: [] for r in REASONS}
+    out: dict[Reason, list[float]] = {r: [] for r in REASONS}
     for host, pairs in (("server", judged), ("box", box)):
-        for problem, rec in pairs:
-            reason = counted_reason(host, problem)
-            if not reason:
+        for hold, rec in pairs:
+            reason = counted_reason(host, hold)
+            if reason is None:
                 continue
             start = saved_at(str(rec.get("file") or ""))
             if start is not None:
@@ -178,18 +147,11 @@ def record_stamps(path: Path, held: Mapping[int, str], now: float) -> None:
     write(path, json.dumps(stamps, sort_keys=True) + "\n")
 
 
-def render(starts: Mapping[str, list[float]], now: float) -> str:
-    """The textfile body: a count and an oldest age for every reason, 0 included."""
+def render(starts: Mapping[Reason, list[float]], now: float) -> str:
+    """The textfile body: an oldest age for every reason, 0 included."""
     lines = [
-        "# HELP homelab_awaiting_operator Fan-out work that waits on a person, by reason.",
-        "# TYPE homelab_awaiting_operator gauge",
-    ]
-    lines += [
-        f'homelab_awaiting_operator{{reason="{r}"}} {len(starts.get(r, []))}'
-        for r in REASONS
-    ]
-    lines += [
-        "# HELP homelab_awaiting_operator_oldest_seconds Age of the oldest such wait; 0 when none.",
+        "# HELP homelab_awaiting_operator_oldest_seconds Age of the oldest fan-out wait on a "
+        "person, by reason; 0 when none.",
         "# TYPE homelab_awaiting_operator_oldest_seconds gauge",
     ]
     for r in REASONS:

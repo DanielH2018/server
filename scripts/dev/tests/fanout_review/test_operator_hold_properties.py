@@ -11,8 +11,9 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_operator_hold_properties
 from hypothesis import given
 from hypothesis import strategies as st
 
-from dev.fanout_lib import autoland, operator_hold, operator_waits, own_surface
+from dev.fanout_lib import autoland, operator_hold, own_surface
 from dev.fanout_lib.account import OPERATOR_AUTHOR
+from dev.fanout_lib.pr_hold import Reason
 
 SENTENCE = "Do not land this PR until the operator rules again."
 _LINES = st.lists(st.text(st.characters(codec="utf-8"), max_size=40), max_size=6)
@@ -23,7 +24,7 @@ def test_the_11429_sentence_anywhere_in_any_case_holds_the_pr(before, after, cas
     body = "\n".join([*before, case(SENTENCE), *after])
     held = operator_hold.hold(body)
     assert held
-    assert operator_waits.reason_of(held) == "operator-step"
+    assert held.reason is Reason.OPERATOR_STEP
 
 
 _OTHER_HOLDS = st.sampled_from(
@@ -49,9 +50,9 @@ def test_a_question_leads_whatever_else_holds_the_pr(ask, other):
     alone = own_surface.pr_problems(pr, "1345")
     held = own_surface.pr_problems(pr, "1345", review_ask=ask)
     assert alone
-    assert held.startswith(operator_hold.REVIEW + ask.strip())
-    assert alone in held
-    assert operator_waits.reason_of(held) == "operator-step"
+    assert held.text.startswith(operator_hold.REVIEW + ask.strip())
+    assert alone.text in held.text
+    assert held.reason is Reason.OPERATOR_STEP
 
 
 HEAD = "a" * 40
@@ -96,6 +97,6 @@ _PR_CHANGES = st.fixed_dictionaries(
 def test_a_pr_lands_only_when_nothing_at_all_holds_it(record, pr, ask):
     rec = {**_LANDABLE_RECORD, **record, "operator_ask": ask}
     why = autoland.problems(rec, {**_LANDABLE_PR, **pr})
-    assert (why == "") is (not record and not pr and not ask)
+    assert (not why) is (not record and not pr and not ask)
     if ask and "outcome" not in record:
-        assert why.startswith(operator_hold.REVIEW + ask)
+        assert why.text.startswith(operator_hold.REVIEW + ask)

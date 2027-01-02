@@ -40,10 +40,11 @@ from dev.fanout_lib.review.review_land import (
     land,
     out_of_time,
 )
-from dev.fanout_lib import operator_hold, operator_waits, own_surface
+from dev.fanout_lib import operator_hold, own_surface
 from dev.fanout_lib.review.review_prompts import ci_fix_prompt
 from dev.fanout_lib.review.review_record import Phase, Record
 from dev.fanout_lib.brief import lands
+from dev.fanout_lib.pr_hold import Hold, Reason
 
 TAIL_LINES = 40
 # The cap on one failed job's log in the resume prompt.
@@ -200,9 +201,9 @@ def pipeline_lands(pipe: BatchRun, head: str) -> bool:
         pr = None
     asks = operator_hold.hold("", record.operator_ask)
     if not isinstance(pr, dict):
-        record.land_hold = operator_hold.first(asks, "the PR could not be read")
+        record.land_hold = operator_hold.first(asks, Hold("the PR could not be read"))
     elif str(pr.get("headRefOid") or "") != head:
-        moved = f"the head moved from {head[:8]}"
+        moved = Hold(f"the head moved from {head[:8]}", Reason.HEAD_MOVED)
         record.land_hold = operator_hold.first(asks, moved)
     else:
         record.land_hold = own_surface.pr_problems(pr, pipe.batch, record.operator_ask)
@@ -322,8 +323,8 @@ def left_to_a_person(pipe: BatchRun, why: str, step: str) -> dict:
     """
     record = pipe.record
     asks = operator_hold.hold(pr_body(pipe), record.operator_ask)
-    hold = record.land_hold = operator_hold.first(asks, why)
-    if operator_waits.reason_of(hold) == "operator-step":
+    hold = record.land_hold = operator_hold.first(asks, Hold(why))
+    if hold.reason is Reason.OPERATOR_STEP:
         # The hold comes last, because `status_view.one_line` cuts what follows the question.
         text = (
             "pass its operator step to the operator before anyone lands it. "

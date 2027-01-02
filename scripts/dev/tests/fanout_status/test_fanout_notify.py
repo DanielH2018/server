@@ -26,7 +26,7 @@ from dev.fanout_lib.notify import (
     page_command,
 )
 from dev.fanout_lib.review.review_record import Record
-from dev.fanout_lib.operator_hold import REVIEW
+from dev.fanout_lib.pr_hold import Hold, Reason
 from dev.fanout_lib.target import Target
 from lib.repo_paths import REPO as REPO_ROOT
 
@@ -141,7 +141,7 @@ def test_a_needs_input_batch_with_an_open_pr_starts_no_page(tmp_path, b) -> None
         {"b": dataclasses.replace(AGENTS, host="not-an-agent-host")},
         {"record": None},
         {"record": {"outcome": "failed"}},
-        {"record": {"land_hold": f"{REVIEW}pick a route"}},
+        {"record": {"land_hold": Hold("pick a route", Reason.OPERATOR_STEP)}},
         {"saved": "20261222T085950Z"},
     ],
     ids=[

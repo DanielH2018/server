@@ -672,11 +672,12 @@ the two.
 - **Abort valves:** none for the rulings, which change nothing outside daniel-box. The sweep
   keeps `clean`'s refusals, named above.
 - **Evidence:** `journalctl -u homelab-claude-fanout-server-lander` has one line per candidate PR,
-  `eligible` or `ineligible` with the reason. An unreadable login logs a line and exits 0, because the host may be off for
+  `eligible` or `ineligible` with the reason, then one `rulings` line that carries them all as
+  JSON. `place status` reads only that last line (`scripts/dev/fanout_lib/lander_read.py`). An unreadable login logs a line and exits 0, because the host may be off for
   maintenance; an unreadable GitHub exits 1 and pages. A pass that read every login and GitHub also writes
-  `homelab_awaiting_operator{reason}` and its `_oldest_seconds` twin to
-  `/var/lib/node-exporter-textfile/fanout_operator_waits.prom`: the PRs and batches that wait
-  on a person (`scripts/dev/fanout_lib/operator_waits.py`). `FanoutBatchNeedsInput` pages on
+  `homelab_awaiting_operator_oldest_seconds{reason}` to
+  `/var/lib/node-exporter-textfile/fanout_operator_waits.prom`: the age of the oldest PR or batch
+  that waits on a person (`scripts/dev/fanout_lib/operator_waits.py`). `FanoutBatchNeedsInput` pages on
   that age for a batch that ended `needs-input`, so disarming the timer also deletes that rule
   and the delay in `scripts/dev/fanout_lib/notify.py:gauge_counts`.
   Each clean run also writes `claude-fanout-server-lander.prom`, which pages a timer that
@@ -688,7 +689,7 @@ Each pass also stamps every PR held for a counted reason into
 `~/.local/state/fanout-server-lander/operator-waits.json`: `{"pr", "reason", "since"}` on the
 first pass that sees the hold, and `until` on the first pass that does not
 (`operator_waits.restamp`). `pipeline_timeline.py` joins the stamps into `waited_h`. The
-gauge above counts the open waits; the stamps say which PR's wait ended when. A
+gauge above gives the age of the oldest open wait; the stamps say which PR's wait ended when. A
 stamp has the pass's 10-minute resolution, and a closed one is kept 60 days.
 
 ## Autonomous-role contract (`claude-pipeline-timeline`, a daily snapshot of the PR timeline)
