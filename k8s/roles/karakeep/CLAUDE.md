@@ -114,6 +114,9 @@ nightly runs
   Settings, then Background Jobs, and run *Reindex All Bookmarks*. Only the operator holds an
   admin login. No session has one, and no Job or CronJob starts the reindex, so a session that
   finds search empty after a meilisearch bump reports it and stops.
+- **A full reindex is Meilisearch's memory peak, so size its limit for that and not for its use at
+  rest.** `MEILI_MAX_INDEXING_MEMORY` caps it
+  (`k8s/roles/karakeep/builder.py:meilisearch_deployment`).
 - Search returns results again once the job's queue drains. The queue is the search-indexing
   count on the same page.
 
