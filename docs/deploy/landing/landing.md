@@ -389,7 +389,7 @@ the changed set's own tags still join it.
 
 **The changed set names the k8s tags the landing gates, not the PR's paths.** The promotion step
 reads the k8s entries at the merge commit (`land_lib/promotion.py:split_k8s`), drops the derived
-ones and keeps those `--tags` named. It then adds the changed set's tags, so a shared template
+ones and keeps those `--tags` named. It then adds the changed set's tags, so a shared builder
 or an inventory edit gates exactly the tags whose render moved. A `cluster-vars` change moves
 the footprint of every substituting tag.
 

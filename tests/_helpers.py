@@ -22,7 +22,6 @@ from lib.repo_paths import (
     K8S_ROLES as K8S_ROLES,
     REPO,
     SECRETS as SECRETS,
-    SHARED_TPL as SHARED_TPL,
     TESTS as TESTS,
 )
 

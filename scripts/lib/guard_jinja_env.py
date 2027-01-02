@@ -30,7 +30,6 @@ from jinja2 import Environment, Undefined
 
 from lib.k8s_yaml import to_json_stub
 from lib.render_guard import (
-    SHARED_TPL,
     StubUndefined,
     make_env,
 )
@@ -199,11 +198,7 @@ def register_ansible_filters(env: Environment) -> Environment:
 def template_env(
     template_dir: Path, undefined_cls: type[Undefined] = StubUndefined
 ) -> Environment:
-    """The environment for one template directory plus the shared ``k8s/templates/``.
-
-    Every guard loads that pair — a role's own templates and the shared fragments they include —
-    so the pair lives here rather than in each guard's call.
-    """
+    """The environment for one template directory, with every Ansible filter registered."""
     return register_ansible_filters(
-        make_env([template_dir, SHARED_TPL], undefined_cls=undefined_cls)
+        make_env([template_dir], undefined_cls=undefined_cls)
     )

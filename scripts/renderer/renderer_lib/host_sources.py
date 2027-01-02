@@ -14,7 +14,6 @@ from typing import cast
 
 import jinja2
 
-from lib.guard_jinja_env import SHARED_TPL
 from lib.estate import role_defaults
 from renderer.renderer_lib.cluster import RenderRefused
 from renderer.renderer_lib.environment import strict_env
@@ -148,12 +147,11 @@ def confined(directory: Path, src: str) -> Path:
 
 
 class ConfinedLoader(jinja2.BaseLoader):
-    """The renderer's loader, refusing a template that resolves outside its search roots.
+    """The renderer's loader, refusing a template that resolves outside the component.
 
     `{% include %}`, `{% import %}` and `{% extends %}` load by name through the loader, and
     jinja's `FileSystemLoader` follows a symlink there. A link in the component to a file
-    outside it would otherwise be read into the package. The roots are the component
-    directory and the shared `k8s/templates/` the environment also searches. Nothing else
+    outside it would otherwise be read into the package. Nothing else
     in host mode reads a file a component names: `lookup` is registered only when the
     environment is given a context, and `_render_unit` does not give it one.
     """
@@ -161,14 +159,13 @@ class ConfinedLoader(jinja2.BaseLoader):
     def __init__(self, inner: jinja2.BaseLoader, directory: Path) -> None:
         self.inner = inner
         self.directory = directory
-        self.roots = [directory.resolve(), SHARED_TPL.resolve()]
 
     def get_source(
         self, environment: jinja2.Environment, template: str
     ) -> tuple[str, str | None, Callable[[], bool] | None]:
         source, filename, uptodate = self.inner.get_source(environment, template)
-        if filename is not None and not any(
-            Path(filename).resolve().is_relative_to(root) for root in self.roots
+        if filename is not None and not Path(filename).resolve().is_relative_to(
+            self.directory.resolve()
         ):
             raise RenderRefused(
                 f"{self.directory}: template {template!r} is outside the component"

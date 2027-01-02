@@ -29,7 +29,7 @@ class RenderError(RuntimeError):
 def strict_env(
     templates: Path, undefined_cls: type[jinja2.Undefined] = StrictChainableUndefined
 ) -> jinja2.Environment:
-    """The strict environment over `templates`, then the shared directory, with every filter.
+    """The strict environment over `templates`, with every filter.
 
     Host and package modes and the setup guard render host components here. It drops a last
     newline, and `render_file` pads as Ansible does, so an `{% include %}` loses its last one.
@@ -41,7 +41,7 @@ def strict_env(
 
 
 def renderer_env(templates: Path) -> jinja2.Environment:
-    """The strict environment a role's templates render in: its own directory, then the shared one.
+    """The strict environment a role's templates render in, over the role's own directory.
 
     The template census in `scripts/renderer/tests/` parses every template through this
     environment, so a filter or test the renderer lacks fails there before a render meets it.
@@ -85,7 +85,7 @@ def loader_name(env: jinja2.Environment, path: Path) -> str:
     for root in cast(jinja2.FileSystemLoader, env.loader).searchpath:
         if path.is_relative_to(root):
             return path.relative_to(root).as_posix()
-    raise RenderError(f"{path} is outside the role's templates and k8s/templates/")
+    raise RenderError(f"{path} is outside the role's templates")
 
 
 def evaluate(env: jinja2.Environment, expression: str, variables: dict) -> object:

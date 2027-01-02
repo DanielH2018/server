@@ -46,7 +46,6 @@ from lib.repo_paths import (
     HOST_VARS,
     K8S_SERVICES,
     REPO,
-    SHARED_TPL,
 )
 
 __all__ = [
@@ -56,7 +55,6 @@ __all__ = [
     "K8S_HOST",
     "REPO",
     "SERVICES_IN_TREE",
-    "SHARED_TPL",
     "StrictChainableUndefined",
     "StubUndefined",
     "dump_numbered",
@@ -150,7 +148,7 @@ def make_env(
     Carries the given template dirs on the loader, the stub-undefined class, and the whitespace
     flags matching Ansible's Templar so rendered output matches a real deploy. Its globals are
     ``lib.role_files``' ``role_file`` and ``repo_file``. It registers no filter: ``lib.guard_jinja_env.register_ansible_filters(make_env(...))`` adds the Ansible
-    ones, and ``template_env`` does that over a template directory and ``k8s/templates/``.
+    ones, and ``template_env`` does that over a template directory.
 
     With no ``dirs`` the environment has an empty loader, which is the form a test takes to
     render a template's text or a task's expression through ``from_string``. A bare

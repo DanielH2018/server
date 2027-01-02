@@ -45,11 +45,10 @@ JupyterLab on daniel-server for the sports analytics milestone. See
 - **A notebook that shows play-by-play credits nflverse**, because play-by-play is CC BY 4.0.
   `k8s/roles/jupyterlab/files/notebooks/team_epa.ipynb` carries the line.
 
-## The image installs polars and nflreadpy from a shared template
+## The image installs polars and nflreadpy
 
-- **`k8s/roles/jupyterlab/templates/Dockerfile.j2` includes `k8s/templates/Dockerfile-sports-python.j2`**,
-  which holds the `polars` and `nflreadpy` pins. No DAG imports either, so airflow's image
-  installs neither.
+- **`k8s/roles/jupyterlab/templates/Dockerfile.j2` holds the `polars` and `nflreadpy` pins.** No
+  DAG imports either, so airflow's image installs neither.
 - **The base is the slim Python image, not Airflow's.** The notebook needs no Airflow, and
   the repo's Python pin group moves the `FROM` with every other Python pin.
 

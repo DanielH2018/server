@@ -6,7 +6,6 @@ Run: uv run pytest scripts/lib/tests/utils/test_guard_jinja_env.py
 import pytest
 
 from lib import guard_jinja_env as aje
-from lib.repo_paths import SHARED_TPL
 
 
 def test_bool_renders_the_string_false_the_way_a_deploy_does():
@@ -15,7 +14,7 @@ def test_bool_renders_the_string_false_the_way_a_deploy_does():
     Rendering it the Python way is the failure this whole registration exists to prevent, so
     assert the rendered branch rather than the filter's identity.
     """
-    env = aje.register_ansible_filters(aje.make_env([SHARED_TPL]))
+    env = aje.register_ansible_filters(aje.make_env())
     assert (
         env.from_string("{% if 'false' | bool %}yes{% else %}no{% endif %}").render()
         == "no"

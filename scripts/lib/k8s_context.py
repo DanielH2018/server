@@ -19,7 +19,6 @@ from jinja2.environment import TemplateExpression
 from lib.container_entry import ContainerEntry
 from lib.guard_jinja_env import ansible_bool
 from lib.render_guard import (
-    SHARED_TPL,
     StubUndefined,
     make_env,
     pad_to_source_newlines,
@@ -83,7 +82,7 @@ _PURE_TEMPLATE = re.compile(r"^\{\{\s*(?P<expr>[^{}]+?)\s*\}\}$")
 @functools.cache
 def _expansion_env(undefined_cls: type[Undefined]) -> Environment:
     """The environment `resolve_vars` expands values in, built once per undefined class."""
-    env = make_env([SHARED_TPL], undefined_cls=undefined_cls)
+    env = make_env(undefined_cls=undefined_cls)
     env.keep_trailing_newline = False
     # `bool` is an Ansible filter, not a Jinja builtin; without it a valid group_var fails to
     # render.

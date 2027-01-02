@@ -40,10 +40,9 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         "`templates/` outside `templates/config/` that is no Dockerfile and no `.sh.j2` is "
         "one nothing renders, or the start of a second manifest path, whatever its "
         "extension. A payload a builder embeds lives under `templates/config/`, where "
-        "`renderer.builders.payload` reads it. `k8s/templates/` holds the "
-        "Dockerfile fragments that more than one role's image includes."
+        "`renderer.builders.payload` reads it."
     ),
-    files=lambda: tracked("k8s/roles/*/templates/*", "k8s/templates/*"),
+    files=lambda: tracked("k8s/roles/*/templates/*"),
     offence=_manifest_template,
     red=(
         Subject("k8s/roles/a/templates/deployment.yaml.j2"),
@@ -52,14 +51,12 @@ NO_ROLE_SHIPS_A_MANIFEST_TEMPLATE = Census(
         Subject("k8s/roles/a/templates/deployment.yaml"),
         Subject("k8s/roles/a/templates/deployment.j2"),
         Subject("k8s/roles/a/templates/job.json.j2"),
-        Subject("k8s/templates/widget.yml.j2"),
     ),
     green=(
         Subject("k8s/roles/a/templates/config/settings.yaml.j2"),
         Subject("k8s/roles/a/templates/Dockerfile.j2"),
         Subject("k8s/roles/a/templates/Dockerfile-runners.j2"),
         Subject("k8s/roles/a/templates/drill.sh.j2"),
-        Subject("k8s/templates/Dockerfile-sports-python.j2"),
     ),
     must_find=frozenset({"k8s/roles/karma/templates/config/karma.yaml.j2"}),
 )

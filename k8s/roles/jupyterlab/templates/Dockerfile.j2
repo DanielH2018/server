@@ -1,11 +1,14 @@
 FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
-{# JupyterLab first, so the sports stack below installs with these versions held. Altair draws a
+{# JupyterLab first, so polars and nflreadpy below install with these versions held. Altair draws a
    polars `DataFrame.plot`, and psycopg reads the store. #}
 RUN pip install --no-cache-dir "jupyterlab==4.7.0" "altair==6.4.0" "psycopg[binary]==3.3.10"
 
-{% include 'Dockerfile-sports-python.j2' %}
-
+{# Every package the image already holds is held at its version, so nflreadpy's requirements
+   cannot move one. #}
+RUN pip list --format=freeze > /tmp/installed.txt \
+    && pip install --no-cache-dir "polars==2.2.0" "nflreadpy==0.1.5" --constraint /tmp/installed.txt \
+    && rm /tmp/installed.txt
 
 {# The notebooks, and the model `win_probability.ipynb` imports. #}
 COPY *.ipynb win_probability.py /home/notebook/git/

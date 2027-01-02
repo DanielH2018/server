@@ -20,7 +20,6 @@ def _writers() -> list[str]:
         rel
         for rel in tracked(
             "k8s/roles/*/templates/*.j2",
-            "k8s/templates/*.j2",
             "k8s/roles/*/builder.py",
             "k8s/roles/*/builder_lib/*.py",
             "scripts/renderer/builders/*.py",

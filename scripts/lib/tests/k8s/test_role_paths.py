@@ -17,7 +17,7 @@ def test_role_of_names_the_role_and_subdirectory():
 
 @pytest.mark.parametrize(
     "path",
-    ["k8s/templates/macros.j2", "ansible/roles/setup/k3s/tasks/main.yml"],
+    ["k8s/services.yml", "ansible/roles/setup/k3s/tasks/main.yml"],
     ids=["outside-a-role", "outside-the-k8s-tree"],
 )
 def test_role_of_names_nothing_outside_a_k8s_role(path):

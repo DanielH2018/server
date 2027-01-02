@@ -15,9 +15,8 @@
 # homelab-updater installs every host package as root, and builder/ and lib/ reach the
 # archive signing key.
 hosts/
-# The secrets, who decrypts them, and what the renderer reads.
+# The secrets and who decrypts them.
 secrets/
-k8s/templates/
 # The interpreter and packages land.sh, the builder and the renderer run under.
 pyproject.toml
 uv.lock
