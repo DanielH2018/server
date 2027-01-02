@@ -205,11 +205,22 @@ def decide(
 
     With `supersede_on`, a verification in flight that `supersede.supersedable` allows does
     not wait: T is promoted over it unless `supersede.refusal` or T's forward-only tags or
-    snapshot roles refuse, and then `decide` runs again with the wait.
+    snapshot roles refuse, and then `decide` runs again with the wait. A candidate that would be
+    held waits the same way, because the verification in flight may end in a reset, which
+    decides again from another `prod`.
 
     `isolate_by` is the `reads.clock` time at which a run stops waiting for the commits
     before a serial one. The first such wait sets it.
     """
+
+    def wait_out(candidate: str, why: str) -> Decision:
+        """Decide again once the verification in flight has settled."""
+        print(
+            f"promote.py: {candidate} waits rather than supersede {prod}: {why}",
+            file=sys.stderr,
+        )
+        return decide(reads, False, isolate_by)
+
     try:
         settled = verify.wait_settled(
             reads.hold,
@@ -332,6 +343,8 @@ def decide(
                     verify.bundle_digests(target_bundle),
                 ):
                     tags = ",".join(changed)
+                    if flight:
+                        return wait_out(candidate, f"T changes {tags}, suspended")
                     return Decision(
                         "held",
                         reason=f"{candidate} changes {tags}, suspended at last-good and "
@@ -348,6 +361,8 @@ def decide(
             if problems := forward_only.gate(
                 reads, lower, prod, candidate, FIRST_RUN_WALK_MAX
             ):
+                if flight:
+                    return wait_out(candidate, "T fails the forward-only gate")
                 return Decision(
                     "held",
                     reason=f"{candidate} fails the forward-only gate: "
@@ -388,11 +403,7 @@ def decide(
                 if not flight or decision.hold_form == "reset":
                     return decision
                 why = "T names a forward-only tag or a snapshot role"
-            print(
-                f"promote.py: {candidate} waits rather than supersede {prod}: {why}",
-                file=sys.stderr,
-            )
-            return decide(reads, False, isolate_by)
+            return wait_out(candidate, why)
     except READ_ERRORS as err:
         return Decision("error", reason=str(err))
 

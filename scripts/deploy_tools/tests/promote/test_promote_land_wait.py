@@ -106,6 +106,19 @@ def test_a_change_that_raced_the_gate_onto_a_suspended_tag_waits_for_the_hold():
     assert sim.sleeps == 1
 
 
+def test_an_unread_hold_does_not_end_a_suspended_wait():
+    before = {"own": "own-a", "footprint": "a"}
+    after = {"own": "own-b", "footprint": "b", "suspended": True}
+    sim = Sim(
+        polls=[at(P)],
+        holds=[forge.ForgeError("HTTP 502"), f"{P} failed=texbrain"],
+        published={M: {"headlamp": after}, P: {"headlamp": before}},
+    )
+    result = sim.wait()
+    assert (result.verdict, result.cause) == ("deploy-failed", "promote-held")
+    assert sim.sleeps == 1
+
+
 def test_a_settled_wait_tells_a_moved_tag_from_its_dependent():
     applied = [
         *at(M, "traefik"),

@@ -315,14 +315,16 @@ def read_sources(reads: Reads, revision: str) -> tuple[dict, Artifact]:
     return sources, anchor(sources[SOURCE], revision)
 
 
-def bound_t0(reads: Reads, inputs: Inputs, artifact: Artifact) -> float:
+def bound_t0(
+    reads: Reads, inputs: Inputs, artifact: Artifact, deadline: float
+) -> float:
     """T0: the earliest of R's first store, as two records date it, and the two later stamps.
 
     A source-controller restart re-stamps the artifact, and kustomize-controller may create R's
     pods before this one, so either record of the first store is T0 whenever it survives.
+    A transient read is retried until `deadline`.
     """
     path = f"/api/v1/namespaces/{FLUX_NAMESPACE}/pods"
-    deadline = reads.clock() + inputs.wait_seconds
     pods = retry_transient(reads, deadline, lambda: reads.api(path))["items"]
     own = [p["metadata"] for p in pods if p["metadata"]["name"] == inputs.own_pod]
     events = retry_transient(reads, deadline, lambda: reads.api(NEW_ARTIFACTS))["items"]
@@ -407,14 +409,17 @@ def await_ready(
 
 
 def workload_pods(
-    reads: Reads, inputs: Inputs, namespaces: Iterable[str], t0: float
+    reads: Reads,
+    inputs: Inputs,
+    namespaces: Iterable[str],
+    t0: float,
+    deadline: float,
 ) -> dict[tuple, WorkloadPod]:
     """Each pod created after T0 whose owner chain ends in a Deployment, DaemonSet or StatefulSet.
 
-    A transient read is retried for up to `inputs.wait_seconds`, because a k3s upgrade's API
-    server restart can land after its Kustomization reads Ready.
+    A transient read is retried until `deadline`, because a k3s upgrade's API server restart can
+    land after its Kustomization reads Ready.
     """
-    deadline = reads.clock() + inputs.wait_seconds
 
     def api(path: str) -> dict:
         return retry_transient(reads, deadline, lambda: reads.api(path))
@@ -467,6 +472,7 @@ def judge_pods(
     before: dict,
     base: str,
     verdict: Verdict,
+    deadline: float,
 ) -> None:
     """The restart legs over every in-scope pod R created, read after the wait.
 
@@ -475,7 +481,7 @@ def judge_pods(
     A retry must be of the whole call, because the range window is computed from the clock.
     """
     namespaces = _namespaces(inputs, scope)
-    pods = workload_pods(reads, inputs, namespaces, t0)
+    pods = workload_pods(reads, inputs, namespaces, t0, deadline)
     judged, advisory = judged_pods(reads, pods, scope.services)
     for label, service in advisory:
         print(
@@ -707,7 +713,7 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     )
 
     def failing(names: Collection[str]) -> frozenset[str]:
-        t0 = bound_t0(reads, inputs, artifact)
+        t0 = bound_t0(reads, inputs, artifact, deadline)
         return retry_transient(
             reads, deadline, lambda: failing_before(reads, names, t0, base)
         )
@@ -723,9 +729,9 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
     if not scope.services:
         print("soak: R changes no service; nothing to judge")
         return verdict
-    t0 = bound_t0(reads, inputs, artifact)
+    t0 = bound_t0(reads, inputs, artifact, judge_deadline)
     namespaces = _namespaces(inputs, scope)
-    first = workload_pods(reads, inputs, namespaces, t0)
+    first = workload_pods(reads, inputs, namespaces, t0, judge_deadline)
     before = {
         owned.pod["metadata"].get("uid"): restart_counts(owned.pod)
         for owned in first.values()
@@ -759,7 +765,9 @@ def soak(reads: Reads, inputs: Inputs) -> Verdict:
         retry_transient(
             reads,
             judge_deadline,
-            lambda: judge_pods(reads, inputs, scope, t0, before, base, verdict),
+            lambda: judge_pods(
+                reads, inputs, scope, t0, before, base, verdict, judge_deadline
+            ),
         )
 
     alerts = read_alerts()

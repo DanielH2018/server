@@ -17,6 +17,7 @@ from lib.git import (
     tracked_matching,
 )
 from lib.git_testing import commit, init_repo
+from lib.proc_testing import fake_bin, path_with
 
 
 def _repo(path, **files):
@@ -51,6 +52,14 @@ def test_a_fetch_another_fetch_beat_is_run_again(race):
 def test_a_fetch_that_failed_for_another_reason_is_final():
     fetch, left = _fetch("fatal: unable to access: Could not resolve host", "")
     assert past_a_fetch_race(fetch).returncode == 1 and left == [""]
+
+
+def test_a_fetch_origin_never_answers_reads_as_a_failed_fetch(tmp_path, monkeypatch):
+    bin_dir = fake_bin(tmp_path, git="exec sleep 30\n")
+    monkeypatch.setenv("PATH", path_with(bin_dir))
+    done = lib_git.fetch("master", cwd=tmp_path, timeout=0.2)
+    assert done.returncode != 0
+    assert "no answer from origin" in done.stderr
 
 
 def test_an_inherited_git_dir_does_not_redirect_the_call(tmp_path, monkeypatch):

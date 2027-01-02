@@ -606,10 +606,11 @@ def land_wait(
             line = f"waiting on {waiting}{unread}"
             if widened:
                 line += f" (every name: {widened})"
+        hold, hold_read = None, False
         try:
-            hold = forge_state.parse_hold(reads.hold()).reason
+            hold, hold_read = forge_state.parse_hold(reads.hold()).reason, True
         except READ_ERRORS as err:
-            hold, line = None, f"{line}; {HOLD_VARIABLE} could not be read: {err}"
+            line = f"{line}; {HOLD_VARIABLE} could not be read: {err}"
         if hold is not None and root_alone:
             return WaitResult(
                 WaitVerdict.UNCHANGED,
@@ -635,7 +636,8 @@ def land_wait(
                 hold_sha=hold.partition(" ")[0],
                 hold_owner=hold_owner(hold, own),
             )
-        if all_paused:
+        # An unread hold may be the one that says `decide` refused this change to a suspended tag.
+        if all_paused and hold_read:
             return WaitResult(
                 WaitVerdict.SUSPENDED,
                 SUSPENDED_CAUSE,

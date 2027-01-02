@@ -20,7 +20,7 @@ from functools import cache, partial
 
 from lib import gh_rate_limit
 from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED, CI_UNPROVEN
-from lib.git import git, git_stdout, past_a_fetch_race
+from lib.git import fetch, git, git_stdout
 from lib.repo_paths import REPO
 from deploy_tools import ci_stall
 from deploy_tools.promote_lib.ci_contexts import CI_CONTEXTS_SOURCE, read_ci_contexts
@@ -164,9 +164,7 @@ def verdict_for(
 def _fetch_tip() -> str:
     # Runs from the primary checkout without the git-tree lock: a fetch touches neither HEAD nor the
     # working tree.
-    past_a_fetch_race(
-        lambda: git("fetch", "-q", "origin", "master", check=False)
-    ).check_returncode()
+    fetch("master").check_returncode()
     return git_stdout("rev-parse", "origin/master")
 
 
