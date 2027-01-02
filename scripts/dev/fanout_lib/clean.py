@@ -586,7 +586,7 @@ def clean_run(
         `(kept, failed)`, the batch ids of each.
     """
     kept, failed = [], []
-    for i, b in enumerate(run.batches):
+    for b in run.batches:
         if b.removed_at:
             out(f"{b.batch} on {b.login}: removed earlier ({b.removed_at})")
             continue
@@ -609,23 +609,16 @@ def clean_run(
         verdict, line = read_clean_result(proc)
         out(f"{b.batch} on {b.login}: {line}")
         if verdict == "removed":
-            run.batches[i] = dataclasses.replace(
-                b, removed_at=datetime.now(UTC).isoformat()
-            )
-            manifest_mod.save(run, root=root)
+            gone = dataclasses.replace(b, removed_at=datetime.now(UTC).isoformat())
+            manifest_mod.record(run, b, gone, root)
         elif verdict == "failed":
             failed.append(b.batch)
         else:
             kept.append(b.batch)
             settles = line.endswith((UNIT_ACTIVE, PID_BUSY))
             left = b.kept_streak_cleared() if settles else b.kept_by_clean(line)
-            # `Batch.extra` holds the streak and is left out of equality. An unchanged batch is not
-            # saved, because the save writes back the whole run, without a batch launched since.
-            if left.to_json() != b.to_json():
-                run.batches[i] = left
-                manifest_mod.save(run, root=root)
-    if all(b.removed_at for b in run.batches):
-        manifest_mod.retire(run.run_id, root)
+            manifest_mod.record(run, b, left, root)
+    manifest_mod.retire(run.run_id, root)
     return kept, failed
 
 
@@ -681,21 +674,17 @@ def sweep_runs(
             _restart_streaks(run, open_branches, tools, root)
             retire_gone_trees(run, tools, root, say)
             kept, _failed = clean_run(run, tools, root, out=say, wanted=wanted)
-            stopped = [
-                i
-                for i, b in enumerate(run.batches)
-                if b.batch in kept and b.sweep_stopped
-            ]
-            for i in stopped:
-                b = run.batches[i]
-                run.batches[i] = b.stopped_at_merge(tools.merged_pr(b.branch, b.repo))
-                manifest_mod.save(run, root=root)
+            for b in run.batches:
+                if b.batch not in kept or not b.sweep_stopped:
+                    continue
+                merged = tools.merged_pr(b.branch, b.repo)
+                manifest_mod.record(run, b, b.stopped_at_merge(merged), root)
                 say(
                     f"{b.batch} on {b.login}: kept by {SWEEP_KEPT_LIMIT} cleans in a row "
                     f"with the same line, so the sweep runs no more legs for it; read its "
                     f"unlanded commits, then `fanout.py place abandon {run.run_id} {b.batch}`"
                 )
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             say(f"manifest not written: {exc}")
 
 
@@ -703,10 +692,8 @@ def _restart_streaks(
     run: Manifest, open_branches: frozenset[str], tools: Tools, root: _Path
 ) -> None:
     """Clear the streak of each batch in `run` whose branch has a PR its stop did not see."""
-    updated = [_after_new_prs(b, open_branches, tools) for b in run.batches]
-    if any(new is not old for new, old in zip(updated, run.batches, strict=True)):
-        run.batches[:] = updated
-        manifest_mod.save(run, root=root)
+    for b in run.batches:
+        manifest_mod.record(run, b, _after_new_prs(b, open_branches, tools), root)
 
 
 def _after_new_prs(b: Batch, open_branches: frozenset[str], tools: Tools) -> Batch:

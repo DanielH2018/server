@@ -24,8 +24,12 @@ from dev.fanout_lib.target import (
     worktree_path,
 )
 from dev.fanout_lib.transport import Tools
+from dev.fanout_lib.unit_state import UNIT_NOT_LOADED, stop_command
 
-LAUNCH_TIMEOUT_S = 120.0
+# The host ends a launch command itself after this long. The wait here is longer by more than ssh's
+# connect timeout, so a command still running there never outlives the wait.
+HOST_TIMEOUT_S = 120
+LAUNCH_TIMEOUT_S = HOST_TIMEOUT_S + 30.0
 # Tells a headless run that a text-only end of turn is a progress report and the brief's completion
 # condition ends the run. The path is relative to a checkout of this repo.
 SYSTEM_PROMPT_FILE = "scripts/dev/fanout_lib/headless_system_prompt.md"
@@ -466,6 +470,9 @@ _CLEANUP_STEPS = frozenset(
     {"worktree add", "worktree lock", "systemd-run", _SNAPSHOT_STEP}
 )
 
+# `timeout` exits 124 when TERM ended the command and 137 when KILL did.
+_TIMED_OUT = (124, 137)
+
 _EXISTS_STEP = "exists"
 _REMOTE_STEP = "remote branch"
 
@@ -483,13 +490,47 @@ def _attribute_failure(stderr: str) -> str | None:
 
 
 def _run(
-    tools: Tools, host: str, command: str, stdin: str | None, step: str
+    tools: Tools,
+    host: str,
+    command: str,
+    stdin: str | None,
+    step: str,
+    starts: str = "",
 ) -> subprocess.CompletedProcess:
-    """Run `command` through `tools.run`, turning a timeout into a `LaunchError`."""
+    """Run `command` on `host`, which ends it there after `HOST_TIMEOUT_S`.
+
+    Giving up here would not end a command on the host, which could go on to start an agent
+    that no manifest names.
+
+    Args:
+        starts: the unit `command` starts, if any. A timeout can fall after the start, so
+            that unit is stopped before this raises.
+
+    Raises:
+        LaunchError: the command timed out.
+    """
+    bounded = f"timeout -k 5 {HOST_TIMEOUT_S} bash -c {shlex.quote(command)}"
     try:
-        return tools.run(host, command, LAUNCH_TIMEOUT_S, stdin)
+        proc = tools.run(host, bounded, LAUNCH_TIMEOUT_S, stdin)
+        if proc.returncode not in _TIMED_OUT:
+            return proc
     except subprocess.TimeoutExpired:
-        raise LaunchError(f"{step} timed out after {LAUNCH_TIMEOUT_S}s") from None
+        pass
+    message = f"{step} timed out after {HOST_TIMEOUT_S}s"
+    if starts:
+        message += _stop_unit(tools, host, starts)
+    raise LaunchError(message)
+
+
+def _stop_unit(tools: Tools, host: str, unit: str) -> str:
+    """Stop `unit` on `host`; return a message suffix when it may still run, else ""."""
+    try:
+        proc = tools.run(host, stop_command(unit), 30.0, None)
+        if proc.returncode in (0, UNIT_NOT_LOADED):
+            return ""
+    except subprocess.TimeoutExpired:
+        pass
+    return f"; {unit} may be running there, so run on {host}: {stop_command(unit)}"
 
 
 def _cleanup_worktree(
@@ -567,8 +608,7 @@ def _launch_elsewhere(
     if refused:
         cleanup = _cleanup_worktree(tools, host, batch, target) or ""
         raise LaunchError(f"claim: {refused}{cleanup}")
-    # From here the claim is held and a failure must give it back. A refused `systemd-run` removes
-    # the tree (`_CLEANUP_STEPS`); a timeout keeps it, as the unit may be live.
+    # From here the claim is held and a failure must give it back.
     try:
         proc = _run(
             tools,
@@ -576,10 +616,12 @@ def _launch_elsewhere(
             systemd_run_command(batch, target, rung=rung),
             None,
             "systemd-run",
+            unit_name(batch, target),
         )
     except LaunchError as exc:
         released = release_batch_branch(tools, batch, issues, target)
-        raise LaunchError(str(exc) + released) from None
+        cleanup = _cleanup_worktree(tools, host, batch, target) or ""
+        raise LaunchError(str(exc) + cleanup + released) from None
     if proc.returncode != 0:
         released = release_batch_branch(tools, batch, issues, target)
         try:
@@ -656,10 +698,10 @@ def launch(
             batch that failed — and the message says to `clean` it first; nothing is
             removed. The batch's branch having an open PR that `continues` does not name,
             or a copy on origin with no merged PR, refuses the same way; one with a merged
-            PR is deleted from origin. A `worktree add`/`worktree lock` failure (or a timeout, which is a
-            hung git step in practice — see the `DECIDED:` note above the cleanup check)
+            PR is deleted from origin. A `worktree add`/`worktree lock` failure
             removes the half-made tree and its branch before raising, folding a cleanup
-            failure into the same message; so does a refused `systemd-run`. A `fetch` or
+            failure into the same message; so does a refused `systemd-run`. A timeout stops
+            the unit first, then does the same. A `fetch` or
             `brief write` failure, or one this can't attribute, leaves the tree in place.
         rung: the model and effort the implementer runs at (`fanout_lib.sizing`).
         continues: the open PR `pr_to_continue` found. The tree then checks out its head,
@@ -668,9 +710,6 @@ def launch(
             own project milestone lets the batch claim. None names no launcher, and any
             project refuses the claim.
     """
-    # DECIDED: no exit or timeout from this call can happen after the unit is live, because
-    # `systemd-run` without `--scope` hands off and returns at once. So the cleanup below never
-    # removes a worktree a live unit needs.
     origin = _origin_branch(tools, batch, target, continues)
     login = target.account.login(host)
     if not target.is_server:
@@ -693,6 +732,7 @@ def launch(
                 launch_command(batch, target, rung, origin),
                 brief_text,
                 "launch",
+                unit_name(batch, target),
             )
         except LaunchError as exc:
             message = str(exc) + (_cleanup_worktree(tools, login, batch, target) or "")

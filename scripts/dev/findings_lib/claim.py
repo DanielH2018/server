@@ -169,23 +169,6 @@ def claim_is_live(
     return verdict != REMOVABLE, reason
 
 
-def another_claim_blocks(issue: Issue, worktree: str) -> bool:
-    """Whether a claim by someone else is the only thing standing in ``worktree``'s way.
-
-    Cheap and pure, so `cmd_claim` reads it before paying for `worktree_facts` — several git
-    calls per registered worktree, on a batch where most issues are unclaimed.
-
-    An issue `plan_claim` would refuse anyway answers False even when a claim sits on it:
-    `plan_claim` is the single authority on those refusals, and reaping a claim off such an
-    issue would post a release to no purpose. There are three — closed, held for the operator, and outside
-    the `claude` register — and this list has to stay level with `plan_claim`'s.
-    """
-    if not issue.is_open or issue.hold or "claude" not in issue.labels:
-        return False
-    held = issue.holder
-    return bool(held) and held != worktree
-
-
 def stale_holder(
     issue: Issue,
     trees: list[Worktree],

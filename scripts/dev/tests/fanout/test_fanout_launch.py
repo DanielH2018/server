@@ -7,6 +7,7 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_launch.py
 
 import dataclasses
 import json
+import shlex
 import subprocess
 from datetime import UTC, datetime
 
@@ -21,6 +22,7 @@ from dev.fanout_lib.launch import (
     launch_command,
     remove_worktree_command,
     systemd_run_command,
+    unit_name,
     unit_path,
     venv_sync_command,
 )
@@ -189,6 +191,7 @@ def test_launch_writes_the_brief_over_stdin_then_starts_the_unit():
     assert len(run.calls) == 1
     host, cmd, stdin = run.calls[0]
     assert host == "daniel-server" and stdin == "BRIEF"
+    assert shlex.split(cmd)[:6] == ["timeout", "-k", "5", "120", "bash", "-c"]
     steps = ("worktree add", " sync --frozen", "cat > ", "systemd-run")
     assert [cmd.index(s) for s in steps] == sorted(cmd.index(s) for s in steps)
     assert batch.unit == "fanout-b" and batch.host == "daniel-server"
@@ -220,7 +223,7 @@ def test_a_failed_step_is_named_and_removes_only_a_tree_it_may_have_half_made(
     said = f"{step or 'launch command'} failed ({code}): {stderr}"
     assert str(excinfo.value).startswith(said)
     cleanup = [remove_worktree_command("b")] if tree_removed else []
-    assert [command for _, command, _ in run.calls[1:]] == cleanup
+    assert [shlex.split(command)[-1] for _, command, _ in run.calls[1:]] == cleanup
 
 
 def test_a_failed_cleanup_is_folded_into_the_launch_error():
@@ -244,7 +247,27 @@ def test_a_launch_timeout_still_cleans_up_and_raises():
     run.answers_by_call = [subprocess.TimeoutExpired(cmd="git", timeout=120.0)]
     with pytest.raises(LaunchError, match="timed out"):
         launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
-    assert len(run.calls) == 2 and "worktree remove --force" in run.calls[1][1]
+    _, stop, cleanup = run.calls
+    assert stop[1] == f"systemctl --user stop {unit_name('b')}"
+    assert "worktree remove --force" in cleanup[1]
+
+
+def test_a_launch_the_host_ended_for_time_stops_its_unit_then_cleans_up():
+    tools, run = fake_tools({"daniel-server": ok("")})
+    run.answers_by_call = [subprocess.CompletedProcess([], 124, stdout="", stderr="")]
+    with pytest.raises(LaunchError, match="launch timed out"):
+        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
+    _, stop, cleanup = run.calls
+    assert stop[1] == f"systemctl --user stop {unit_name('b')}"
+    assert "worktree remove --force" in cleanup[1]
+
+
+def test_a_unit_a_timed_out_launch_could_not_stop_is_named():
+    tools, run = fake_tools({"daniel-server": ok("")})
+    silent = subprocess.TimeoutExpired(cmd="ssh", timeout=1)
+    run.answers_by_call = [silent, silent]
+    with pytest.raises(LaunchError, match=f"{unit_name('b')} may be running there"):
+        launch(tools, "daniel-server", "b", "BRIEF", issues=[1])
 
 
 def test_manifest_round_trips_outside_the_repo(tmp_path):

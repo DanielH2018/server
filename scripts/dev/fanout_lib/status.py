@@ -141,10 +141,6 @@ def status_command(batches: Sequence[Batch]) -> str:
     return "; ".join(_one(b) for b in batches)
 
 
-def stop_command(unit: str) -> str:
-    return f"systemctl --user stop {unit}"
-
-
 _SECTION_NAMES = ("stderr", "report", "ended", "verdict")
 
 

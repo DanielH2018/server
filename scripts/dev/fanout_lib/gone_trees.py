@@ -36,7 +36,7 @@ def retire_gone_trees(
     call. The branch is left as it is: the row goes, not the commits, and `place abandon` is
     still the way to drop those.
     """
-    for i, b in enumerate(run.batches):
+    for b in run.batches:
         if b.removed_at or not b.sweep_stopped or not _issues_closed(b, tools):
             continue
         try:
@@ -47,10 +47,8 @@ def retire_gone_trees(
             continue
         if proc.returncode != 0 or proc.stdout.strip() != "gone":
             continue
-        run.batches[i] = dataclasses.replace(
-            b, removed_at=datetime.now(UTC).isoformat()
-        )
-        manifest_mod.save(run, root=root)
+        gone = dataclasses.replace(b, removed_at=datetime.now(UTC).isoformat())
+        manifest_mod.record(run, b, gone, root)
         say(
             f"{b.batch} on {b.login}: its tree {b.worktree} is gone and its issues are "
             f"closed, so the sweep records it removed; branch {b.branch} is left as it is"

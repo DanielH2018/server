@@ -8,7 +8,7 @@ prints what these return; `gh_calls.run` is the only thing that executes them.
 from datetime import date
 
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from dev.findings_lib.milestone import (
     branch_of,
@@ -322,8 +322,9 @@ def plan_claim(
     launched_by: str | None = None,
     closing_heads: frozenset[str] = frozenset(),
     continues: str | None = None,
+    holder_is_stale: Callable[[], bool] = lambda: False,
 ) -> list[list[str]]:
-    """Plans the gh argv to claim ``issue`` for ``worktree``.
+    """Plans the gh argv to claim ``issue`` for ``worktree``: the comment first, then the edits.
 
     ``closing_heads`` holds the head branch of each open PR whose body closes the issue, by
     `issue_model.pr_refs`, the read `next` withholds such an issue on. ``continues`` names
@@ -347,6 +348,9 @@ def plan_claim(
     `place launch` names for another repo's batch. A project that branch owns does not bar
     the claim, and the issue stays in the project.
 
+    ``holder_is_stale`` is asked only when another worktree's claim is what stands in the
+    way. True plans the claim, which the caller posts after releasing that one.
+
     The comment is the whole claim. `findings.main` then syncs the issue's board Status to
     In Progress.
 
@@ -357,7 +361,7 @@ def plan_claim(
     Raises:
         ClaimRefused: the issue is closed, lacks the `claude` label, carries an operator hold,
             carries a Not Before date after ``today``, has an open blocker, sits in
-            another branch's open project, another worktree already holds it, or an open
+            another branch's open project, another worktree holds it live, or an open
             PR closes it.
     """
     if not issue.is_open:
@@ -407,7 +411,7 @@ def plan_claim(
             "branch, or a batch it launches, claims from its backlog; "
             f"`milestone remove {n} --worktree {owner}` takes it out"
         )
-    if held:
+    if held and not holder_is_stale():
         raise ClaimRefused(f"already claimed by `{held}`")
     if closing_heads - {continues}:
         raise ClaimRefused(

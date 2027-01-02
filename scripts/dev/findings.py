@@ -96,7 +96,7 @@ issues outside the `claude` register, RELEASES a claim it finds stale and takes 
 and treats re-claiming its own claim as a no-op; `release` refuses any claim but its own.
 Before it writes
 anything, `claim` checks that `--worktree` would not read STALE the moment the claim lands,
-and refuses with `--force` named unless it is passed. `claims` lists every claim, warning on
+and refuses with `--force` named unless it is passed. `claims --all` lists every claim, warning on
 stderr (but still rendering) if the worktree read failed; `reap` refuses outright on that
 same failure, and `claim` leaves a stale claim standing rather than reaping on a guess.
 `claim` takes every issue it can and refuses the rest, so one held issue does not cost

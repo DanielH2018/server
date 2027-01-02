@@ -524,6 +524,10 @@ them back beside the fields, so a `clean` run by one build does not erase what a
 recorded. `to_json` never nests them under an `extra` key, because a reader that passes every
 key to the `Batch` constructor skips the whole run on a key it has no field for.
 
+`scripts/dev/fanout_lib/manifest.py:record` saves a change to one batch, under a lock and over
+what the file holds. So a clean that runs for minutes keeps what `place resume` or
+`place abandon` saved meanwhile.
+
 A batch's `batch`, `host`, `worktree`, `branch` and `unit` are plain words: letters, digits
 and `_+./:@-`, with no leading `-`. So are a run's `run_id` and `orchestrator_branch`. The
 fan-out commands name these fields unquoted in the shell text they run on a host, and a

@@ -21,7 +21,11 @@ from dev.fanout_lib.manifest import (
     SWEEP_KEPT_LIMIT,
     Batch,
     Manifest,
+    add,
+    all_runs,
+    load,
     path as manifest_path,
+    record,
     retired_path,
     save,
 )
@@ -63,6 +67,44 @@ def test_a_second_pass_makes_no_remote_call_for_a_batch_already_removed(tmp_path
     assert not manifest_path(manifest.run_id, tmp_path).exists()
     retired = json.loads(retired_path(manifest.run_id, tmp_path).read_text())
     assert all(b["removed_at"] for b in retired["batches"])
+
+
+def test_a_sweep_keeps_what_another_command_saved_while_a_leg_ran(tmp_path):
+    manifest = _manifest(tmp_path, [B1, B2])
+    tools, calls = fake_tools(
+        answers={"daniel-box": ok("kept: /w1 not merged"), "daniel-server": ok("")}
+    )
+
+    def run(host, command, timeout, stdin=None):
+        if host == "daniel-box":
+            other = load(manifest.run_id, tmp_path)
+            resumed = other.batches[1].resumed_for_conflict()
+            record(other, other.batches[1], resumed, tmp_path)
+            gone = dataclasses.replace(resumed, removed_at="abandoned")
+            record(other, resumed, gone, tmp_path)
+        return calls(host, command, timeout, stdin)
+
+    sweep_runs(
+        dataclasses.replace(tools, run=run), frozenset(), lambda _: None, tmp_path
+    )
+    first, second = load(manifest.run_id, tmp_path).batches
+    assert first.sweep_kept.passes == 1
+    assert (second.removed_at, second.conflict_resumes) == ("abandoned", 1)
+
+
+def test_a_batch_added_after_an_earlier_one_was_removed_is_live_again(tmp_path):
+    """A launch adds its batches one at a time, and a clean can finish one in between."""
+    run = Manifest("20260101T000010Z", "o", [])
+    add(run, B1, tmp_path)
+    cleaned = load(run.run_id, tmp_path)
+    gone = dataclasses.replace(B1, removed_at="t")
+    record(cleaned, B1, gone, tmp_path)
+    assert not manifest_path(run.run_id, tmp_path).exists()
+    add(run, B2, tmp_path)
+    assert [b.to_json() for b in all_runs(tmp_path)[0].batches] == [
+        gone.to_json(),
+        B2.to_json(),
+    ]
 
 
 def test_an_unreachable_host_is_a_failure_not_a_kept_tree(tmp_path, capsys):
