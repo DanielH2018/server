@@ -136,7 +136,8 @@ def deployment(ctx: Context) -> Manifest:
             # EBUSY. Outside /srv/artifacts, or the index lists it as a host.
             {"name": "artifacts-stars", "mountPath": "/srv/stars"},
         ],
-        # The index is built per request from ~50 files; the pod is idle between page loads.
+        # The pod is idle between page loads. Only its first index parses every artifact, which
+        # takes about 3s at this CPU limit.
         "resources": workload.container_resources(
             cpu_limit="500m", mem_limit="128Mi", cpu_request="10m", mem_request="32Mi"
         ),
