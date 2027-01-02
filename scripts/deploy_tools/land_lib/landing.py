@@ -31,6 +31,7 @@ from deploy_tools.land_lib import gh_read
 from deploy_tools.land_lib.tools import Classifier, Tools
 from deploy_tools.land_lib.transitions import Transitions
 from lib import gh_rate_limit
+from lib.git import fetch
 from lib.json_types import JsonObject, as_list, as_object, as_object_list
 
 BRANCH = "master"
@@ -348,10 +349,12 @@ class Landing:
         """git in the PRIMARY checkout, never raising; callers read returncode."""
         return self.tools.git(*args, cwd=self.opts.primary, check=False)
 
+    def fetch(self, *refs: str) -> subprocess.CompletedProcess[str]:
+        """One fetch of `refs` into the PRIMARY checkout, never raising (`lib.git.fetch`)."""
+        return fetch(*refs, cwd=self.opts.primary, run=self.tools.git)
+
     def fetch_branch(self, *refs: str) -> None:
         """Fetch origin/master and `refs` into the primary checkout, retrying a failed attempt.
-
-        It writes no `FETCH_HEAD`, which every landing on the host would share.
 
         Raises:
             Outcome: `refused`, once every attempt failed, naming git's own message. With
@@ -360,9 +363,7 @@ class Landing:
         """
         why = f"could not fetch origin/{BRANCH} in {len(FETCH_BACKOFF_S) + 1} attempts"
         for wait in (*FETCH_BACKOFF_S, None):
-            fetched = self.git(
-                "fetch", "-q", "--no-write-fetch-head", "origin", *refs, BRANCH
-            )
+            fetched = self.fetch(*refs, BRANCH)
             if fetched.returncode == 0:
                 return
             if wait is not None:
