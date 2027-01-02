@@ -1,9 +1,7 @@
 """The gate Job in `<tag>-verify`: one run of a CronJob per role revision, copied from it.
 
-Under Ansible, `k8s/cronjob-gate` runs `kubectl create job --from=cronjob/<name>` after each
-deploy, so a CronJob-only role's new image runs once before the schedule reaches it. Under Flux
-the renderer writes that Job instead. A role opts a CronJob
-in through `flux_cronjob_gates` in its `defaults/main.yml` (`RoleDefaults.cronjob_gates`), and
+The Job runs a CronJob-only role's new image once, before the schedule reaches it. A role opts a
+CronJob in through `flux_cronjob_gates` in its `defaults/main.yml` (`RoleDefaults.cronjob_gates`), and
 `DIR/cluster/<tag>-verify/` then holds the Job `<cronjob>-deploy-gate-<spec digest8>`:
 
 - its spec is the CronJob's `jobTemplate.spec`, as `restart.py` stamped it, less

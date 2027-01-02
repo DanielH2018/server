@@ -127,7 +127,11 @@ class Touched:
 
 
 def _joined(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
-    """Yield `(pid, call text)` for each finished syscall, joining a split one."""
+    """Yield `(pid, call text, finished)` for each syscall line.
+
+    A syscall the log splits is yielded twice: its first part with `finished` False, then the
+    joined text with True.
+    """
     unfinished: dict[int, str] = {}
     for raw in lines:
         match = _LINE.match(raw.rstrip("\n"))

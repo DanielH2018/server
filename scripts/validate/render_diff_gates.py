@@ -2,11 +2,8 @@
 """Refuse a PR whose render diff Flux would apply unsafely (D4.4, D5.1d, D5.1f, D6.12).
 
 This gate renders the cluster at the PR's base and head with `homelab-render cluster` and
-refuses five shapes. It was `cross_plane_order.py` until D6.12, when every k8s role was
-flux-owned and its arm 1, the order between a flux-owned and an Ansible-owned tag along one
-dependency edge, lost its subject. R4.7 deleted arm 4, the retirement arm, with the play's
-teardown. The numbers of the arms that stay are kept, because docs and commit messages cite
-them. A tag counts for arm 2 whenever its
+refuses five shapes. Arms 1 and 4 are retired, and the others keep their numbers because docs
+and commit messages cite them. A tag counts for arm 2 whenever its
 `cluster/<tag>/` or `cluster/<tag>-deferred/` output moves, an image bump included.
 
 - **Arm 2, edge first.** A tag that is a k8s entry at both ends gains a `dependsOn` edge onto
@@ -167,7 +164,7 @@ def problems(base: Snapshot, head: Snapshot) -> list[str]:
 def removal_problems(
     base: Snapshot, head: Snapshot, declared: Iterable[str]
 ) -> list[str]:
-    """Arms 3 and 4: what the PR deletes from the cluster without saying so, one line each.
+    """Arm 3: what the PR deletes from the cluster without saying so, one line each.
 
     Args:
         declared: The objects a `Removes-Object` line in the PR's commits declares.

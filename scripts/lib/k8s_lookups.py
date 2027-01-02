@@ -4,8 +4,7 @@ A template or a role default names one with `role_file('<path>', role='<role>')`
 builder reads one with `role_file(ctx, "<path>", role="<role>")`, or `role_scripts` for a script.
 
 `scripts/secrets_mgmt/consumers.py` asks this of the whole tree, so a secret a reader renders
-out of another role's file credits that reader too. `narrow_lib/secret_keys.py` asks it of a
-checkout to narrow a secrets change.
+out of another role's file credits that reader too.
 """
 
 import re

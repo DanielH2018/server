@@ -34,7 +34,7 @@ def test_red_and_no_verdict_each_end_the_landing_with_a_name(
 def _step_3_over_master(
     landing, tmp_path, monkeypatch, green: list[bool]
 ) -> tuple[list[str], Outcome | None]:
-    """Run step 3's wait on the first of a scratch master's commits; None when it returned.
+    """Run the master CI wait on the first of a scratch master's commits; None when it returned.
 
     `green[i]` says whether commit i went green. A commit that did not has no check run and
     no check suite at all, which is what GitHub left for a dropped push event. The
@@ -109,13 +109,13 @@ def test_step_3_names_the_tip_when_no_commit_from_the_merge_on_has_a_run(
 ):
     """The run-less merge commit is the tip, or every commit after it is run-less too.
 
-    No re-run converges until somebody merges something, so step 3 must not end
+    No re-run converges until somebody merges something, so the wait must not end
     `ci-timeout` (whose resume is a re-run). Its own verdict names the tip, whichever route
     out it then offers.
     """
     shas, ended = _step_3_over_master(landing, tmp_path, monkeypatch, green)
     tip = shas[-1]
-    assert ended is not None, "no commit is green, so step 3 cannot accept a verdict"
+    assert ended is not None, "no commit is green, so the wait cannot accept a verdict"
     detail = ended.error or ""
     assert ended.verdict != "ci-timeout", detail
     assert ended.rc != 75, detail

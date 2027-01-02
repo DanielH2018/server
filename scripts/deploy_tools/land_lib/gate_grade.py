@@ -18,7 +18,7 @@ from deploy_tools.land_lib.outcome import Cause, Verdict
 
 
 class Grade(NamedTuple):
-    """How step 6 ends a landing, before what a hand still owes is counted.
+    """How the health verdict ends a landing, before what a hand still owes is counted.
 
     Attributes:
         verdict: `settled`, `unhealthy` or `deferred`.

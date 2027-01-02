@@ -4,10 +4,9 @@ Each phase is a function in its own module; this is the only place that knows th
 `run` turns the Outcome a phase raises into a return value, so main() has one thing to print
 and one thing to annotate.
 
-THE STEP HEADERS ARE OWNED HERE, ALL OF THEM. `== N/M  <label>` used to be printed by each
-phase with `/6` written out seven times against eight prints, so the denominator was a
-constant nobody could check. `_STEPS` is now the single ordered list and `M` is its length,
-which makes the count true by construction. `== arm` and `== 0/M` stay outside the numbering
+THE STEP HEADERS ARE OWNED HERE, ALL OF THEM. `_STEPS` is the single ordered list, and `M` in
+`== N/M  <label>` is its length. Name a phase by its label elsewhere, never by its number, which
+moves when a phase joins the list. `== arm` and `== 0/M` stay outside the numbering
 because they are conditional on `--arm-merge` and `--await-merge`; a landing without them
 still runs steps 1 to M.
 
@@ -23,13 +22,13 @@ and frozen; `plane` is a read-only property over it:
 | `classify.grade_with_masters_code` (it may renew the landing) | `merge_sha`, `opts.await_merge`, `opts.since`, `tools.behind` | -- |
 | `closing_refs.close_stranded` | `opts.pr` | `warnings` |
 | `classify.classify` | `merge_sha`, `opts.since`, `opts.primary` | `classification` (frozen: the plane note and its inputs), `resolved_tags`, `needs_diff` |
-| `classify.reaches_host_inputs` (in step 1) | `classification`, `needs_diff` | `host_candidate` |
+| `classify.reaches_host_inputs` | `classification`, `needs_diff` | `host_candidate` |
 | `classify.shortcut_if_nothing` | `resolved_tags`, `plane`, `classification`, `needs_diff`, `host_candidate` | -- |
-| `slots.held` (from step 2 to the verdict, or to a promotion that gates no tag) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start` | `give_up_slot` |
+| `slots.held` (from the master CI wait to the verdict, or to a promotion that gates no tag) | `opts.merge_timeout`, `opts.merge_poll`, `ledger.t_start` | `give_up_slot` |
 | `ci.wait_master_ci` | `merge_sha`, `opts.ci_timeout` | `ledger.t_ci` |
-| `host_wait.host_targets` (in step 2, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
+| `host_wait.host_targets` (once CI is green, only when `host_candidate`) | `host_candidate`, `merge_sha`, `opts.primary` | `host_targets`, and `host_candidate` cleared when none differ |
 | `deploy.deploy_phase` | `resolved_tags`, `needs_diff`, `host_targets`, `classification`, `opts.since`, `opts.primary`, `merge_sha`, `opts.clear_deploy_hold` | `resolved_tags`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `hold_note`, `ledger.tags_label`, `ledger.cause`, `ledger.t_deploy` |
-| `host_wait.wait_for_hosts` (step 4) | `host_targets`, `merge_sha`, `opts.pr`, `opts.primary` | -- |
+| `host_wait.wait_for_hosts` | `host_targets`, `merge_sha`, `opts.pr`, `opts.primary` | -- |
 | `health_verdict.health` | `resolved_tags`, `host_targets`, `named_k8s_tags`, `flux_tags`, `suspended_tags`, `moved_tags`, `widened`, `deployed_at`, `plane`, `classification` | `ledger.cause` |
 
 Every phase may end the landing by raising an `Outcome`, and the last one always does.
@@ -62,7 +61,7 @@ from deploy_tools.land_lib.core.landing_state import State
 
 
 def _step_resolve(ln: Landing) -> None:
-    """Step 1 and 1½: the merge commit, any issue GitHub left open, then what this PR reaches."""
+    """Resolve the merge commit, any issue GitHub left open, then what this PR reaches."""
     classify.resolve(ln)
     classify.grade_with_masters_code(ln)
     closing_refs.close_stranded(ln)

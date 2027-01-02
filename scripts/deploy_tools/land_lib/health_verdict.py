@@ -1,4 +1,4 @@
-"""Step 6: the health verdict, and the plane a healthy deploy can still leave open.
+"""The last phase: the health verdict, and the plane a healthy deploy can still leave open.
 
 The gate is the half a settled promotion cannot speak to: readiness flips a
 Deployment to Available before a bad liveness probe starts killing it. It is asked with

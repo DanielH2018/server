@@ -1,4 +1,4 @@
-"""Step 5's wait: a k8s tag lands through `promote` and Flux.
+"""The promotion wait: a k8s tag lands through `promote` and Flux.
 
 Flux applies every k8s `containers_list` entry once `promote` moves `prod`. `split_k8s` therefore
 takes every such tag out of `resolved_tags`. A tag `--tags` named is kept for the
@@ -51,7 +51,7 @@ from deploy_tools.promote_lib.wait import WaitVerdict
 
 
 def gated_tags(ln: Landing) -> list[str]:
-    """The tags step 7 gates: those a promotion applied.
+    """The tags the health verdict gates: those a promotion applied.
 
     A tag suspended at the merge commit is left out, as Flux applied nothing for it.
     """

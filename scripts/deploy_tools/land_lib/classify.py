@@ -1,4 +1,4 @@
-"""Steps 1 and 1½: the merge commit, and what this PR reaches -- read BEFORE any wait.
+"""The resolving phase: the merge commit, and what this PR reaches -- read BEFORE any wait.
 
 A PR that reaches no service tag, no rotated secret, no host package and no path that may
 move the bundle has nothing to wait for, and CI on the merge commit is not this landing's gate.
@@ -37,7 +37,7 @@ def _classified[**P, R](
 
 
 def resolve(ln: Landing) -> None:
-    """Step 1: the merge commit, and a fresh origin/master in the primary checkout."""
+    """The merge commit, and a fresh origin/master in the primary checkout."""
     ln.ledger.t_merged = ln.tools.clock()
     sha = (ln.view("mergeCommit").get("mergeCommit") or {}).get("oid") or ""
     if not sha:
@@ -187,7 +187,7 @@ def classify(ln: Landing) -> None:
             )
         ln.needs_diff = True
         say(
-            f"file list truncated; deriving from the diff since {ln.opts.since} in step 4"
+            f"file list truncated; deriving from the diff since {ln.opts.since} before the promotion wait"
         )
 
 

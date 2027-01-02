@@ -25,7 +25,7 @@ class Decision:
     """What `decide` concluded.
 
     Attributes:
-        verdict: `promote`, `held`, `current` or `error`.
+        verdict: `promote`, `held`, `current`, `deferred` or `error`.
         target: T for `promote`, empty otherwise.
         digest: the digest of `sha-<T>` for `promote`, empty otherwise.
         reason: why, for every verdict but `promote`.

@@ -255,7 +255,7 @@ def cmd_close(args: argparse.Namespace, tools: FindingsTools) -> int:
         tools: the process boundaries every gh call goes through.
 
     Returns:
-        2 if ``--pr`` is combined with anything but ``--fixed``, or ``--reason`` is missing
+        `FINDINGS_BAD_ARGS` if ``--pr`` is combined with anything but ``--fixed``, or ``--reason`` is missing
         from a not-planned close; 0 otherwise.
     """
     outcome = "fixed" if args.fixed else "refuted" if args.refuted else "accepted"

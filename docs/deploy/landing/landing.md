@@ -284,7 +284,7 @@ keeps its slot. The operator ruled this on 2026-11-28
 
 A batch leaves out a draft these rules bar, and inside the window it leaves out every k8s
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
-can still pass while another landing is between its merge and its step 1, because the rule
+can still pass while another landing is between its merge and its wait for a slot, because the rule
 counts slots only. A lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in

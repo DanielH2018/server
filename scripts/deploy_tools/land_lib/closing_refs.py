@@ -4,7 +4,7 @@ GitHub can list an issue as a PR's closing reference and never close it, so `fin
 offers work master already holds. The cause is unknown, so the landing checks the result
 rather than the trigger.
 
-`close_stranded` runs in step 1: a later step can crash or wait for hours while `findings.py next`
+`close_stranded` runs while the PR resolves: a later phase can crash or wait for hours while `findings.py next`
 offers the issue, and a docs-only PR ends there. A failed read or close changes neither the verdict
 token nor the exit code, which report the deploy. It goes on `Landing.warnings`, because the
 `VERDICT:` line is all `cc-wait land` prints once a landing ends, through a lander unit too.

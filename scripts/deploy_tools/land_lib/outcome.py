@@ -70,7 +70,7 @@ class Cause(StrEnum):
     wait and the commit's CI has passed since, so the detail names the dispatch that promotes it
     (`stopped_promotion.py`).
 
-    `gate-unreadable` rides beside `deferred` from step 6 for a health gate that could not grade
+    `gate-unreadable` rides beside `deferred` for a health gate that could not grade
     a workload: it could not read its store, or its tree was older than `origin/master`, past
     every retry. Nothing gates health again after it, so `land_probe` reads it as a give-up
     rather than a plain deferral. A promotion wait that found no kubectl or no readable

@@ -1,7 +1,7 @@
-"""Step 4: wait on the promotion that applies this PR, or say why there is nothing to wait on.
+"""The promotion phase: wait on the promotion that applies this PR, or say why there is nothing to wait on.
 
 Every `k8s/services.yml` entry is a k8s service, so `promote` and
-Flux apply every tag, and a host's package reaches it through the host wait in step 5.
+Flux apply every tag, and a host's package reaches it through the host wait, the phase after this one.
 """
 
 from typing import NoReturn
@@ -80,7 +80,7 @@ def _waits_on_promotion(ln: Landing) -> bool:
 
 
 def deploy_phase(ln: Landing) -> None:
-    """Step 4, end to end: derive, split, wait on promotion, stamp the ledger.
+    """The promotion phase, end to end: derive, split, wait on promotion, stamp the ledger.
 
     The split comes first (`promotion.split_k8s`), and a tag it leaves behind names no k8s entry,
     so nothing can apply it. A landing whose PR moves the bundle, or changes code the promotion
@@ -109,7 +109,7 @@ def deploy_phase(ln: Landing) -> None:
     # The gate renders the merge commit from a snapshot: the primary checkout may not hold it.
     ln.deployed_at = ln.merge_sha
     promotion.wait_on_promotion(ln)
-    # Step 5's own time on the board, the promotion wait included.
+    # This phase's own time on the board, the promotion wait included.
     ln.ledger.t_deploy = ln.tools.clock()
     if not ln.flux_tags:
         if ln.host_targets and not ln.plane:

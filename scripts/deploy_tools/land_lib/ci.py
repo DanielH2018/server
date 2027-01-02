@@ -1,4 +1,4 @@
-"""Step 2, the master CI wait on the merge commit."""
+"""The master CI wait on the merge commit."""
 
 from lib.exit_codes import (
     CI_GREEN,
@@ -20,10 +20,10 @@ def wait_master_ci(ln: Landing, sha: str) -> None:
     if rc == CI_GREEN:
         return
     if rc == CI_RED:
-        why = f"master CI is RED on {sha}"
+        why = "master CI is RED"
         if _turned_master_red(ln, sha):
             ln.ledger.cause = Cause.OWN_RED
-            why += ", and green on its first parent, so this PR's change turned it red"
+            why += f" on {sha} and green on its first parent, so this PR's change turned it red"
         ln.die(f"{why} — land.sh deployed nothing itself", 1, Verdict.CI_RED)
     if rc == CI_PENDING:
         ln.die(
@@ -45,7 +45,7 @@ def wait_master_ci(ln: Landing, sha: str) -> None:
 def _turned_master_red(ln: Landing, sha: str) -> bool:
     """Whether master CI is red on the merge commit `sha` itself and green on its first parent.
 
-    The wait's red may be a descendant's or the tip's, which another PR can have caused.
+    The wait's red may be master's tip's, which another PR can have caused.
     """
     parent = ln.git("rev-parse", "--verify", f"{sha}^1")
     first = parent.stdout.strip()

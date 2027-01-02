@@ -337,8 +337,8 @@ def _launch_locked(
     # Only a server batch lands through `land.sh`; another repo's PR lands with its own tooling.
     if target.is_server and over_landing_queue(tools):
         return FANOUT_PLACE_NOTHING_PLACED
-    # Read the registered keys before the first ssh so a gh outage refuses having spent no
-    # connection against the ssh limit.
+    # Read the registered keys before any host's readings, so a gh outage refuses having spent
+    # no ssh connection on them.
     registered = registered_keys(tools)
     if isinstance(registered, str):
         error(f"{registered} — refusing to launch")

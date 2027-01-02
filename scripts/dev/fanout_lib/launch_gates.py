@@ -1,12 +1,12 @@
-"""The refusals `launch` applies to a batch grouping before it spends an ssh connection.
+"""The refusals `launch` applies to a batch grouping before it places any of it.
 
-Each gate prints its own reason and returns True to refuse, so `cmd_launch` reads as a list of
-refusals rather than a nest of conditions. Three read the issue bodies: `refuse_shared_files`,
+Each gate prints its own reason when it refuses. Three read the issue bodies: `refuse_shared_files`,
 `refuse_live_shared_files` and `refuse_solo_only`. `over_landing_queue` reads how many
-landings deploy-ui lists in flight. The rest read the placement and the live run manifests.
+landings deploy-ui lists in flight. The rest read the placement and the live run manifests, and
+`still_running` asks a batch's host whether its agent runs.
 
-The shared-file check exists because the triage step groups issues so no two batches share an
-Ansible role, and that rule never covers the shared code under `scripts/`. Two batches with
+The shared-file check exists because the triage step groups issues so no two batches share a
+role, and that rule never covers the shared code under `scripts/`. Two batches with
 different role groupings can both cite `scripts/diagnostics/probe_lib/alerts.py`, and two
 agents then fix the same defect. The check reads the same body citations the orchestrator
 groups by, so a grouping that missed one is refused here rather than discovered at merge.

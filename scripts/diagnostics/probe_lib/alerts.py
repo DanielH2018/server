@@ -209,7 +209,7 @@ def format_alert_episodes(
     """A count line, then one row per `service/alertname`, still-firing ones first. Pure.
 
     A row carries the alert's episode count and total firing time. An alert is still firing
-    when its newest sample is within the splitting gap of `now`. `show_all` lists every
+    when its newest sample is within `_GAP_STEPS` query steps of `now`. `show_all` lists every
     episode, newest first, with both ends of each, in place of the grouped rows. An empty
     list renders an all-clear line naming the window.
     """
@@ -254,7 +254,7 @@ def format_alert_episodes(
 def still_firing(
     recorded: Sequence[JsonObject], now: float, step_s: float
 ) -> list[JsonObject]:
-    """The series in `recorded` whose newest sample is within the splitting gap of `now`. Pure."""
+    """The series in `recorded` with a sample in the last `_GAP_STEPS` query steps. Pure."""
 
     def newest(series: JsonObject) -> float:
         values = as_list(series.get("values") or [], "values")

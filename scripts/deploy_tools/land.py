@@ -105,6 +105,7 @@ reaches only a setup role, which no landing applies.
 `deferred` means this landing gave up waiting and a re-run completes it: no promotion covered
 the merge in time, the builder has not published the host package, or the health gate could
 not grade a workload (exit 75), so the deploy went ungraded. Re-run land.sh to grade it.
+
 EVERY LANDING RUNS ON daniel-box. Asked for on another host, `land.sh` starts the same landing
 on daniel-box and copies its log and its exit code back, so `--detach`, `--verdict-file` and
 `cc-wait land <pr>` work there unchanged. The landing goes on when the copy is killed or loses its
@@ -117,6 +118,7 @@ any host and as any user, ends `refused` with exit 75 before it forks or merges 
 Its `LAND-RESULT:` line carries `cause=landing-live`, and its verdict names the live
 landing's host, pid and log and the `cc-wait land <n>` command that waits on it.
 `land_lib/pr_lock.py` has the rule.
+
 `refused` is the exit-77 stop and every other exit-1 stop: the landing policy, a PR closed
 unmerged or with changes requested, or a read, a fetch or a checkout of origin/master that
 failed. `handoff-timeout` is land.sh giving up on a lander unit that is
@@ -126,7 +128,7 @@ host's `deferred` when the builder reports a failing reason and has published no
 that host at or after the merge, so no updater fire can apply it: fix the builder (`probe.py
 builder`), then re-run. Bad arguments (64) print no verdict.
 A PR whose tag Flux applies waits on `promote_lib/wait.py:land_wait`, whose verdicts are settled |
-deploy-failed | gave-up | suspended. A tag suspended at the merge commit applies nothing
+deploy-failed | gave-up | suspended | unchanged. A tag suspended at the merge commit applies nothing
 until a PR resumes it, so the wait and the gate leave it out. `suspended` means every such
 tag of the PR is suspended; the landing prints `nothing-to-deploy` and exits 0, unless a host
 package or a plane owed a hand decides the verdict. The suspend PR itself ends this way,

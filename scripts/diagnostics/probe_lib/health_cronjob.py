@@ -1,7 +1,6 @@
 """The CronJob half of `probe.py health` — a role with a CronJob and no rollout to gate on.
 
-Split out of probe_lib/health.py, which had grown to 938 lines. `format_cronjob_health` is the
-analog of `health_rollout.format_k8s_health` for a CronJob-only role such as configarr: a
+`format_cronjob_health` is the analog of `health_rollout.format_k8s_health` for a CronJob-only role such as configarr: a
 CronJob has no rollout, so the gate reads its most recent owned Job instead.
 
 WHAT "NOT FOUND" IS ALLOWED TO MEAN governs the absence messages here too — health.py's module
@@ -39,7 +38,7 @@ ROLE_DIGEST8 = "homelab/role-digest8"
 
 @dataclass(frozen=True)
 class FluxRevision:
-    """A Flux-owned role's reference for `format_cronjob_health`, in place of `applied_at`.
+    """A Flux-owned role's reference for `format_cronjob_health`.
 
     Attributes:
         digest8: The first eight characters of Kustomization `<tag>`'s `CONTENT_DIGEST`, or
@@ -246,21 +245,22 @@ def format_schedule_gated(
     cronjob: Mapping | None,
     latest_job: Mapping | None,
     pods: Mapping | None,
-    revision: FluxRevision | None,
+    revision: FluxRevision,
     now: datetime,
 ) -> tuple[str, int]:
     """(text, exit code) for a Flux-owned CronJob whose schedule is its gate.
 
     No gate Job carries the revision, so `_flux_revision_failure` would fail it for good. The
-    revision's apply time stands in for `applied_at` instead, and is never optional here:
+    revision's apply time is the reference instead, and one that cannot be read fails:
 
       - No Job yet: a pass for one schedule period after the apply, the longest a firing can
         take to arrive, and a failure after it.
-      - A Job: `format_cronjob_health`'s release-record path, against the apply time.
+      - A Job: `format_cronjob_health`, against the apply time.
     """
     if cronjob is None:
-        return format_cronjob_health(name, cronjob, latest_job, pods, None, now)
-    if not isinstance(revision, FluxRevision) or revision.applied_at is None:
+        return format_cronjob_health(name, cronjob, latest_job, pods, revision, now)
+    age = seconds_since(revision.applied_at, now)
+    if revision.applied_at is None or age is None:
         return (
             f"{name}: the role's Flux Kustomization records no apply time for the "
             "revision it applies (no `status.history` entry for its "
@@ -273,12 +273,10 @@ def format_schedule_gated(
         )
     schedule = (cronjob.get("spec") or {}).get("schedule")
     interval = _schedule_interval_seconds(schedule)
-    age = seconds_since(revision.applied_at, now)
-    if interval is None or age is None:
+    if interval is None:
         return (
-            f"{name}: no Job has run yet, and either its schedule ({schedule!r}) or the "
-            f"revision's apply time ({revision.applied_at!r}) cannot be read as an interval "
-            "— failing closed rather than guess",
+            f"{name}: no Job has run yet, and its schedule ({schedule!r}) cannot be read as "
+            "an interval — failing closed rather than guess",
             1,
         )
     if age > interval:
@@ -324,7 +322,7 @@ def format_cronjob_health(
     cronjob: Mapping | None,
     latest_job: Mapping | None,
     pods: Mapping | None,
-    deploy_applied_at: FluxRevision | str | None,
+    reference: FluxRevision | str,
     now: datetime,
 ) -> tuple[str, int]:
     """(text, exit code) for one CronJob-only workload's post-deploy verification.
@@ -334,29 +332,22 @@ def format_cronjob_health(
     recent Job run for it instead: the gate Job a Flux role's `-verify` Kustomization applies,
     or the next scheduled firing if that hasn't landed.
 
-    For a Flux-owned role `deploy_applied_at` is a `FluxRevision`. With no gate Job carrying
+    `reference` is a `FluxRevision` for a CronJob a gate Job runs. With no gate Job carrying
     the revision Flux applies this fails, and otherwise `latest_job` is that gate or newer, so
     it is gated directly as the first path below does.
 
-    For any other role, two paths, chosen by comparing `latest_job`'s creation time against
-    `deploy_applied_at` (`release_stamp.yml`'s `applied_at` for this service, or None when
-    unreadable):
+    For a schedule-gated CronJob `reference` is the time Flux first applied the revision, and
+    `latest_job`'s creation time picks one of two paths:
 
-      - `latest_job` is newer than the deploy (a scheduled firing or a hand-created run since the
-        deploy) — gated directly on IT: it must have succeeded, and no container in
-        its pod may have restarted.
-      - `latest_job` predates the deploy, or `deploy_applied_at` is unreadable — the gate this
-        role's own deploy should have run either did not run or has not been read yet. Falls
-        back to the CronJob's own schedule: the previous run must have succeeded, and its age
-        must be within CRONJOB_STALE_MULTIPLIER schedule intervals — a schedule shape this
-        cannot size an interval for (anything but plain daily/weekly) fails closed rather than
-        guess.
+      - `latest_job` is newer than the apply (a scheduled firing or a hand-created run) — gated
+        directly on IT: it must have succeeded, and no container in its pod may have restarted.
+      - `latest_job` predates the apply. Falls back to the CronJob's own schedule: the previous
+        run must have succeeded, and its age must be within CRONJOB_STALE_MULTIPLIER schedule
+        intervals — a schedule shape this cannot size an interval for (anything but plain
+        daily/weekly) fails closed rather than guess.
 
-    This does not distinguish "the image never started" from "the application failed". The
-    retired `k8s/cronjob-gate` role was lenient on the latter because it ran on every deploy,
-    including ones where the failure is a known-transient dependency; this is a general
-    health read with no such context, so it is a plain pass/fail, the same as
-    `format_k8s_health`.
+    This does not distinguish "the image never started" from "the application failed": it is a
+    plain pass/fail, the same as `format_k8s_health`.
     """
     if cronjob is None:
         return (
@@ -380,25 +371,21 @@ def format_cronjob_health(
             1,
         )
 
-    if isinstance(deploy_applied_at, FluxRevision):
-        failure = _flux_revision_failure(name, job_name, deploy_applied_at)
+    if isinstance(reference, FluxRevision):
+        failure = _flux_revision_failure(name, job_name, reference)
         if failure:
             return failure, 1
         # `latest_owned_job` takes the newest Job of a set holding the revision's gate, so
-        # `latest_job`
-        # is that gate or a later firing.
+        # `latest_job` is that gate or a later firing.
         fresh = True
     else:
-        deploy_age = seconds_since(deploy_applied_at, now)
-        fresh = deploy_age is None or job_age < deploy_age
+        apply_age = seconds_since(reference, now)
+        fresh = apply_age is not None and job_age < apply_age
 
     outcome = _job_outcome(latest_job)
     if outcome == "running":
         # A scheduled run that started after the gate passed ends by itself.
-        later = (
-            isinstance(deploy_applied_at, FluxRevision)
-            and job_name != deploy_applied_at.gate
-        )
+        later = isinstance(reference, FluxRevision) and job_name != reference.gate
         return (
             f"{name}: {job_name} has not finished yet — cannot confirm success",
             PROBE_ROLLING if later else 1,

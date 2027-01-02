@@ -33,9 +33,8 @@ def completed_backup_records(backups: list[dict]) -> list[Backup]:
 
     A backup with no name or no `.status.volumeName` is dropped for the same reason
     `classify_backups` drops it: an empty volume name is never in `existing_volumes`, so it
-    would read as stranded on an association that was never real. Restricting to Completed
-    matters too — Longhorn's `retain` never prunes an Error backup, so those are the strays
-    reaper's own path, not this selection's.
+    would read as stranded on an association that was never real. A backup in Error is
+    dropped too: no mode of the reaper deletes one, and Longhorn's `retain` never prunes it.
     """
     return [
         b
