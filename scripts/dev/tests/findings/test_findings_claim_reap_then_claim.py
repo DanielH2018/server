@@ -8,6 +8,8 @@ Run: uv run pytest scripts/dev/tests/findings/test_findings_claim_reap_then_clai
 
 import json
 
+import pytest
+
 from _findings_fakes import Fakes, build_tools, facts, make_issue
 
 from dev.findings import main
@@ -70,6 +72,16 @@ def test_claim_still_refuses_a_live_claim(capsys):
     assert f"already claimed by `{OTHER}`" in capsys.readouterr().err
     assert not any("Released: `" in a for c in calls.gh for a in c)
     assert not any(f"Claim: `{MINE}`" in a for c in calls.gh for a in c)
+
+
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]], ids=["real", "dry-run"])
+def test_claim_keeps_a_stale_claim_on_an_issue_it_then_refuses(capsys, dry_run):
+    issue = _held_by_other()
+    issue["blockedBy"] = {"nodes": [{"number": 5, "state": "OPEN", "url": "u"}]}
+    tools, calls = build_tools(Fakes(issues=[issue], view=issue, worktree_facts=STALE))
+    assert main(["claim", "1132", "--worktree", MINE, *dry_run], tools) == 3
+    assert "#1132 refused: blocked by" in capsys.readouterr().err
+    assert calls.gh == []
 
 
 def test_claim_leaves_a_session_that_started_after_the_first_read(capsys):

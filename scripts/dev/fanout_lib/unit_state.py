@@ -4,7 +4,7 @@
 `transport.read_host` appends it to the headroom command when a host holds uncleaned batches,
 behind `MARKER` so the headroom parse never sees it.
 
-This module holds the command, the marker and `throttled_note`, which reads the memory
+This module also holds the command that stops a unit, and `throttled_note`, which reads the memory
 properties the command adds. Deciding whether a unit has stopped stays with
 `status.parse_status`, which is what `place status` uses, so the two cannot disagree about it.
 """
@@ -24,6 +24,12 @@ THROTTLED_PRESSURE = 50.0
 THROTTLED = "throttled"
 GIB = 1024**3
 CGROUP_ROOT = "/sys/fs/cgroup"
+# What `stop_command` exits with for a unit that has already ended.
+UNIT_NOT_LOADED = 5
+
+
+def stop_command(unit: str) -> str:
+    return f"systemctl --user stop {unit}"
 
 
 def unit_props_command(b: Batch, cgroup_root: str = CGROUP_ROOT) -> str:

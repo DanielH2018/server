@@ -25,7 +25,6 @@ from lib.progress import count_line
 from lib.worktrees import WorktreeFacts
 from dev.findings_lib.claim import (
     PEER_UNREADABLE,
-    another_claim_blocks,
     branch_is_held,
     claim_is_live,
     claim_states,
@@ -36,7 +35,6 @@ from dev.findings_lib.issue_model import Issue, now_iso, today_utc
 from dev.findings_lib.milestone import branch_of, open_numbers, reservations
 from dev.findings_lib.plans import (
     ClaimRefused,
-    bars_claim,
     plan_claim,
     plan_release,
 )
@@ -52,11 +50,11 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
     one bad issue: a fan-out claims several issues at once, and losing four good claims
     because the fifth is held for the operator would mean re-running and re-reading everything.
 
-    REAP-THEN-CLAIM. `next` offers an issue whose claim is stale — deliberately, since that
-    is what `reap` exists to clear — but `plan_claim` refused ANY claim, live or not. So a
-    session did what `next` told it to and got exit 3 with no route forward, and nothing in
-    the repo invoked `reap` to clear the claim. A stale claim is released here, under the
-    reason `reap` would have given, and the claim proceeds.
+    `next` offers an issue whose claim is stale. That claim is released here, under the
+    reason `reap` would have given, once nothing else refuses the new one.
+
+    Two sessions can both post a claim, and the first one holds the issue. So the issue is
+    filed under this branch's milestone only after the read-back shows this claim won.
 
     STALE AT BIRTH. One guard covers both, because both are the same question asked of the
     same value: would the claim this command is about to write read as stale the moment it
@@ -124,32 +122,14 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
         reserved_by = reservations(
             [issue], tools.owner_name, branch=args.worktree, gh_json=tools.gh_json
         ).get(number)
-        barred = reserved_by is not None and bars_claim(reserved_by, args.launched_by)
-        # A stale claim on a reserved issue stands: reaping it would free nothing here.
-        if another_claim_blocks(issue, args.worktree) and not barred:
+
+        @functools.cache
+        def stale(issue: Issue = issue) -> tuple[str, str] | None:
             # Fail-safe like `cmd_reap`: a transient git error must not read as every worktree gone.
             # Asked again on a second read, because a session may have started and claimed after
             # the first one.
-            stale = stale_on(facts, issue) and stale_on(tools.worktree_facts(), issue)
-            if stale:
-                holder, why = stale
-                run(
-                    plan_release(
-                        issue,
-                        worktree=holder,
-                        when=now_iso(),
-                        reason=f"reaped by `{args.worktree}`: {why}",
-                    ),
-                    args.dry_run,
-                    tools,
-                )
-                print(f"#{number} reaped stale claim by `{holder}` — {why}")
-                if args.dry_run:
-                    # The release was only printed, so a re-read still shows the old claim.
-                    print(f"#{number} would be claimed by `{args.worktree}`")
-                    continue
-                # Re-read so `plan_claim` sees the release comment just posted.
-                issue = _load_issue(number, tools)
+            return stale_on(facts, issue) and stale_on(tools.worktree_facts(), issue)
+
         try:
             plans = plan_claim(
                 issue,
@@ -173,6 +153,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                     else frozenset()
                 ),
                 continues=args.continues,
+                holder_is_stale=lambda stale=stale: stale() is not None,
             )
         except ClaimRefused as exc:
             print(f"#{number} refused: {exc.reason}", file=sys.stderr)
@@ -189,11 +170,26 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
                 f"{'would file' if args.dry_run else 'filed'} it under `{milestone}`"
             )
             continue
-        run(plans, args.dry_run, tools)
+        if issue.holder and (found := stale()):
+            holder, why = found
+            run(
+                plan_release(
+                    issue,
+                    worktree=holder,
+                    when=now_iso(),
+                    reason=f"reaped by `{args.worktree}`: {why}",
+                ),
+                args.dry_run,
+                tools,
+            )
+            verb = "would reap" if args.dry_run else "reaped"
+            print(f"#{number} {verb} stale claim by `{holder}` — {why}")
         if args.dry_run:
+            run(plans, args.dry_run, tools)
             print(f"#{number} would be claimed by `{args.worktree}`")
             continue
-        # Read back: two sessions can both post a claim, and the first one holds it.
+        comment, *filing = plans
+        run([comment], args.dry_run, tools)
         winner = _load_issue(number, tools).holder
         if winner is None:
             # Not a race: no holder in the read-back means the read failed (bad trailer, or past
@@ -208,6 +204,7 @@ def cmd_claim(args: argparse.Namespace, tools: FindingsTools) -> int:
             print(f"#{number} lost the race to `{winner}`")
             refused = True
             continue
+        run(filing, args.dry_run, tools)
         print(f"#{number} claimed by `{args.worktree}`")
     return 3 if refused else 0
 
@@ -395,7 +392,7 @@ CLAIM = Subcommand(
     help="claim issues for a worktree",
     example=example_command("claim 1234 1235 --worktree worktree-my-branch"),
     epilog="`claim` itself reaps a claim that `next` marks stale, so a refusal here means "
-    "the claim is LIVE: find the other session before you take the issue. `claims` shows "
+    "the claim is LIVE: find the other session before you take the issue. `claims --all` shows "
     "who holds what, and `reap` releases the claims whose worktree is gone. An issue "
     "in another branch's open project milestone is refused too: that project's branch "
     "claims it, a batch it launched claims it with --launched-by, or `milestone remove` "

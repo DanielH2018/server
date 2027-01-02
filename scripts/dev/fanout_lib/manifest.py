@@ -1,10 +1,11 @@
 """The run manifest: ~/.claude/fanout/<run-id>.json, outside every checkout — spec §4."""
 
+import contextlib
 import dataclasses
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field, fields
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -14,10 +15,14 @@ from typing import NamedTuple
 from dev.fanout_lib.account import Account, account_of
 from dev.fanout_lib.sizing import DEFAULT
 from dev.fanout_lib.target import SERVER
+from lib.flock import lock_file
 
 MANIFEST_DIR = Path.home() / ".claude" / "fanout"
 # A subdirectory, so the non-recursive `*.json` globs never list a retired run.
 RETIRED = "retired"
+# Held for one read and write of a manifest. `launch_lock` is another lock, which a launch holds for
+# minutes. Not `*.json`, which the globs read as a run.
+UPDATE_LOCK = "manifests.lock"
 CONFLICT_RESUMES = "conflict_resumes"
 SWEEP_KEPT = "sweep_kept"
 # How many cleans in a row may read the same `kept:` line before the sweep stops running that
@@ -296,28 +301,86 @@ def exists(run_id: str, root: Path = MANIFEST_DIR) -> bool:
     return path(run_id, root).exists() or retired_path(run_id, root).exists()
 
 
+@contextlib.contextmanager
+def _updating(root: Path) -> Iterator[None]:
+    """Hold `UPDATE_LOCK` under `root`, waiting for another process's update to end."""
+    root.mkdir(parents=True, exist_ok=True)
+    fd = lock_file(str(root / UPDATE_LOCK), wait=True)
+    assert fd is not None
+    try:
+        yield
+    finally:
+        os.close(fd)
+
+
+def add(run: Manifest, batch: Batch, root: Path = MANIFEST_DIR) -> None:
+    """Save `run` with `batch` added to the batches its file holds, and update `run.batches`."""
+    with _updating(root):
+        stored = load(run.run_id, root).batches if exists(run.run_id, root) else []
+        run.batches[:] = [*stored, batch]
+        save(run, root)
+
+
+def record(run: Manifest, old: Batch, new: Batch, root: Path = MANIFEST_DIR) -> None:
+    """Save the change from `old` to `new` in `run`'s file, and update `run.batches` from it.
+
+    A clean runs for minutes between loading a run and saving a batch, and a `place abandon` or
+    `place resume` can save the same run meanwhile. So only the keys that differ between `old`
+    and `new` are written, over the entry the file holds. The run is retired once every batch
+    carries `removed_at`, and a retired run no longer changes.
+
+    Raises:
+        OSError: the file could not be read or written.
+        ValueError: the file is not a manifest, or has no batch of that id.
+    """
+    before, after = old.to_json(), new.to_json()
+    if before == after:
+        return
+    with _updating(root):
+        stored = load(run.run_id, root)
+        if refused := without_batch(stored, old.batch):
+            raise ValueError(refused)
+        if path(run.run_id, root).exists():
+            index = [b.batch for b in stored.batches].index(old.batch)
+            entry = stored.batches[index].to_json()
+            kept = {k: v for k, v in entry.items() if k in after or k not in before}
+            changed = {
+                k: v for k, v in after.items() if k not in before or before[k] != v
+            }
+            stored.batches[index] = Batch.from_json({**kept, **changed})
+            save(stored, root)
+            _retire_finished(stored, root)
+        run.batches[:] = stored.batches
+
+
+def _retire_finished(
+    run: Manifest, root: Path, replace: Callable[[Path, Path], None] = os.replace
+) -> None:
+    if all(b.removed_at for b in run.batches):
+        retired = retired_path(run.run_id, root)
+        retired.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(FileNotFoundError):
+            replace(path(run.run_id, root), retired)
+
+
 def retire(
     run_id: str,
     root: Path = MANIFEST_DIR,
     replace: Callable[[Path, Path], None] = os.replace,
 ) -> None:
-    """Move a run whose every batch carries `removed_at` out of the live set.
+    """Move a run out of the live set if every batch carries `removed_at`.
 
-    `clean` and `abandon` call this instead of deleting the file. A deleted manifest made a
+    The file is moved and not deleted. A deleted manifest made a
     live `cc-wait fanout` watch on the run fail every read with "no fan-out run", and that
     watch then stopped reporting the other runs it named. A retired run still loads,
     so `status` reports each batch as `cleaned` and the watch ends `finished`. Every reader of
     the live set sees what it saw after a deletion, because none of them looks in `RETIRED`.
 
-    A run already retired has no live file, and the call is a no-op: `clean` reaches it again
-    on a second pass over a run it finished earlier.
+    `record` retires the run it finishes, so this moves only one whose writer died in between.
+    A run already retired has no live file, and the call is a no-op.
     """
-    retired = retired_path(run_id, root)
-    retired.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        replace(path(run_id, root), retired)
-    except FileNotFoundError:
-        return
+    with _updating(root):
+        _retire_finished(load(run_id, root), root, replace)
 
 
 def save(
@@ -327,6 +390,7 @@ def save(
 ) -> Path:
     """Write the manifest as `<root>/<run_id>.json`, creating `root` if needed.
 
+    It writes the whole run, so a change to a saved run goes through `add` or `record`.
     The write is atomic — a temporary file in the same directory, then `os.replace`. `clean`
     saves after every single removal, so a crash mid-write is a crash mid-run rather than a
     rare edge: a truncated file leaves `remote_fanout_lines` silently skipping the run in the

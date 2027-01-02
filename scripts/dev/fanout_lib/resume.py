@@ -418,7 +418,9 @@ def resume_batch(tools: Tools, b: Batch, request: str, rung: sizing.Rung) -> Non
         launch.LaunchError: the call failed or timed out. The worktree and its branch are left as
             they were, whichever step failed.
     """
-    proc = launch_mod._run(tools, b.login, resume_command(b, rung), request, "resume")
+    proc = launch_mod._run(
+        tools, b.login, resume_command(b, rung), request, "resume", starts=b.unit
+    )
     if proc.returncode != 0:
         step = launch_mod._attribute_failure(proc.stderr) or "resume command"
         raise launch_mod.LaunchError(
@@ -485,8 +487,7 @@ def _resume_locked(
     """Check, gate and start the resume; the caller holds the launch lock."""
     root = args.manifest_root
     run = manifest_mod.load(args.run_id, root=root)
-    index = next(i for i, b in enumerate(run.batches) if b.batch == args.batch)
-    b = run.batches[index]
+    b = next(b for b in run.batches if b.batch == args.batch)
     dirs = [args.log_dir] if args.log_dir else None
     found = resumable(run.run_id, b, tools, args.log, dirs)
     if isinstance(found, str):
@@ -508,8 +509,7 @@ def _resume_locked(
         error(" ".join(f"{b.batch} on {b.login}: {exc}".split()))
         return FANOUT_PLACE_FAILED
     resumed = found.batch.resumed_for_conflict()
-    run.batches[index] = resumed
-    manifest_mod.save(run, root=root)
+    manifest_mod.record(run, b, resumed, root)
     print(
         f"run {run.run_id}: resumed {b.batch} on {b.login} for {found.pr} "
         f"(resume {resumed.conflict_resumes} of {MAX_RESUMES}); "

@@ -412,10 +412,9 @@ def _launch_locked(
                 cited_paths=cited,
                 excused_paths=tuple(p for p in allowed_here if p in cited),
             )
-            run.batches.append(launched)
             # Saved per batch: a launch killed between batches would otherwise leave running agents
             # no manifest names.
-            manifest_mod.save(run, root=args.manifest_root)
+            manifest_mod.add(run, launched, args.manifest_root)
         except launch_mod.LaunchError as exc:
             released = (
                 claims_mod.release_for_orchestrator(tools, numbers, holder)
@@ -429,7 +428,6 @@ def _launch_locked(
             if not run.batches:
                 error("launched before this failure: none")
                 return FANOUT_PLACE_FAILED
-            manifest_mod.save(run, root=args.manifest_root)
             launched = ", ".join(b.batch for b in run.batches)
             error(f"launched before this failure: {launched} (run {run.run_id})")
             return FANOUT_PLACE_FAILED
@@ -437,7 +435,6 @@ def _launch_locked(
     if not run.batches:
         error("launched nothing: every issue's claim was refused")
         return FANOUT_PLACE_NOTHING_PLACED
-    manifest_mod.save(run, root=args.manifest_root)
     pairs = ", ".join(f"{b.batch} -> {b.login} ({b.rung})" for b in run.batches)
     # `findings.py release` names the holder, so print it where the orchestrator reads.
     held = f"; claims held under `{holder}`" if target.is_server else ""

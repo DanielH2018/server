@@ -158,11 +158,13 @@ def test_claim_loses_a_race_and_reports_who_won(capsys):
             issues=[before],
             view={1132: [before, after_rival_won]},
             worktree_facts=LIVE,
+            milestone_titles={WT: "Opt-in milestones"},
         )
     )
     assert main(["claim", "1132", "--worktree", WT], tools) == 3
     assert f"lost the race to `{rival}`" in capsys.readouterr().out
-    assert any(c[:3] == ["issue", "comment", "1132"] for c in calls.gh)
+    # The issue stays where the winner filed it.
+    assert [c[:3] for c in calls.gh] == [["issue", "comment", "1132"]]
 
 
 def test_reap_refuses_to_release_anything_when_git_fails():

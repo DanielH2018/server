@@ -17,15 +17,12 @@ from datetime import UTC, datetime
 
 
 from dev.fanout_lib import manifest as manifest_mod
-from dev.fanout_lib import status as status_mod
 from dev.fanout_lib.clean import clean_one_leg, read_clean_result
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.target import SERVER_TARGET, Target, resolve
 from dev.fanout_lib.transport import Tools
+from dev.fanout_lib.unit_state import UNIT_NOT_LOADED, stop_command
 from lib.cli_help import error
-
-# `systemctl stop`'s exit code for a unit that is not loaded.
-UNIT_NOT_LOADED = 5
 
 
 def remote_abandon_command(
@@ -116,15 +113,13 @@ def cmd_abandon(args: argparse.Namespace, tools: Tools) -> int:
     """Discard one unmerged batch's tree and branch, record it, and release its claims.
 
     The removal is recorded in the manifest before the release runs: the tree is gone either
-    way, and `launch` reads `removed_at` to allow a relaunch of those issues. Once every batch
-    carries one, the manifest is saved and then retired, as `clean` does it.
+    way, and `launch` reads `removed_at` to allow a relaunch of those issues.
 
     Returns:
         0 when the tree, the branch and the claims are all gone; 1 otherwise.
     """
     run = manifest_mod.load(args.run_id, root=args.manifest_root)
-    index = next(i for i, b in enumerate(run.batches) if b.batch == args.batch)
-    b = run.batches[index]
+    b = next(b for b in run.batches if b.batch == args.batch)
     if b.removed_at:
         print(f"{b.batch} on {b.login}: removed earlier ({b.removed_at})")
         return 0
@@ -144,12 +139,8 @@ def cmd_abandon(args: argparse.Namespace, tools: Tools) -> int:
         error(f"{b.batch} on {b.login}: {line}")
         return 1
     print(f"{b.batch} on {b.login}: {line}")
-    run.batches[index] = dataclasses.replace(
-        b, removed_at=datetime.now(UTC).isoformat()
-    )
-    manifest_mod.save(run, root=args.manifest_root)
-    if all(x.removed_at for x in run.batches):
-        manifest_mod.retire(run.run_id, args.manifest_root)
+    gone = dataclasses.replace(b, removed_at=datetime.now(UTC).isoformat())
+    manifest_mod.record(run, b, gone, args.manifest_root)
     return 0 if release_batch(tools, run, b, target, "abandoned") else 1
 
 
@@ -171,7 +162,7 @@ def cmd_stop(args: argparse.Namespace, tools: Tools) -> int:
             print(f"{b.batch} on {b.login}: cleaned ({b.removed_at})")
             continue
         try:
-            proc = tools.run(b.login, status_mod.stop_command(b.unit), 30.0, None)
+            proc = tools.run(b.login, stop_command(b.unit), 30.0, None)
         except subprocess.TimeoutExpired:
             error(f"{b.batch} on {b.login}: stop timed out")
             failed = True
