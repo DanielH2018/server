@@ -90,8 +90,8 @@ Prefer fewer, better cases. One case per target is enough until a real miss show
 2. **Keep the case only when it fails without the skill.** Run it once more with
    `EVAL_AGENT_DIRS` pointing at a folder that holds `<name>.md` with the same frontmatter and
    the body "You are a helpful Claude Code session." A case that passes both ways measures the
-   model. `skeptic/003` is the one exception: it passes both ways, and it stays because clearing
-   a finding nobody could check would hide a real fault.
+   model. Two such cases stay, because a miss would do real harm: `skeptic/003` keeps a finding
+   nobody could check, and `land-after-merge/002` stops at another session's deploy hold.
 3. **Cite paths that exist.** A fixture for a new service goes under `k8s/roles/`, marked "(a new
    role, not yet merged)".
 4. **Give everything an earlier step would have gathered, and forbid tool calls in a sentence.**
