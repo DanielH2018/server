@@ -41,7 +41,8 @@ ExecStartPre=+/usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin /usr/lib/homela
 ExecStartPre=/usr/lib/homelab/bin/uv python install -q --no-bin {{ host_python_version }}
 # -n: never queue; a run still going when the next one fires means something is wrong. Lock in the
 # controller's home: fs.protected_regular=2 blocks creating it in sticky /run/lock.
-ExecStart=/usr/bin/flock -n {{ pins.ctl_home }}/run.lock \
+# A held lock exits 75, which still fails the unit: that day's run is lost, so it pages.
+ExecStart=/usr/bin/flock -n -E 75 {{ pins.ctl_home }}/run.lock \
   /usr/lib/homelab/bin/uv run --no-project --no-python-downloads --python {{ host_python_version }} \
   /usr/lib/homelab/renovate-agent/renovate_agent.py
 # The same run's verdict for node_exporter's textfile collector (M6 batch B4). It runs only when
