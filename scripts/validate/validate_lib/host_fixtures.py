@@ -6,7 +6,7 @@ the fixture homelab-daniel-pi0 in three versions, rendered by the real renderer 
 `hosts/lib/tests/container/fixture/`, a fourth, `sealed`, that carries `secrets-unit`
 (H4.1c), and a fifth, `conffile`, whose line-arm edit lands in another package's conffile; a
 homelab-updater whose unit changes; a copy of the real homelab-daniel-pi0 whose drop-in on the updater's timer changes; the real homelab-daniel-pi0
-rendered with its SD-health timer's enable link dropped; and the apt repository, in
+rendered with its weekly reboot timer's enable link dropped; and the apt repository, in
 suite `homelab`, that serves a chosen set of them. `publish` signs that repository's `InRelease`
 with a throwaway ed25519 key, generated once per process, and writes the key's public keyring
 into the repository as TEST_KEYRING. The test image's source names that keyring in
@@ -41,7 +41,7 @@ KEYRING = "/usr/share/keyrings/homelab-archive-keyring.gpg"
 UNIT_DIR = "/usr/lib/systemd/system"
 UNIT_CHANGE = "Environment=HOMELAB_FIXTURE=unit-changed"
 DROPIN = f"{UNIT_DIR}/{UPDATER}.timer.d/50-homelab.conf"
-DISARMED_TIMER = "homelab-kernel-upgrade.timer"
+DISARMED_TIMER = "homelab-reboot.timer"
 # The real Pi drop-in's daily time, and the one its changed copy fires at instead.
 DROPIN_MINUTE = "03:05:00"
 DROPIN_CHANGED = "03:10:00"
@@ -130,7 +130,7 @@ def pi_dropin_variant(head: Path, out: Path) -> Path:
 def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
     """Render the real homelab-daniel-pi0 with DISARMED_TIMER's link dropped under `out`; return it.
 
-    The render reads a copy of the hosts tree whose pi-tuning component has no enable line
+    The render reads a copy of the hosts tree whose host-maintenance component has no enable line
     for the timer, the edit an operator makes to disarm one. `secrets_dir` holds the ciphertext
     the package carries.
 
@@ -142,7 +142,7 @@ def pi_disarmed_variant(out: Path, secrets_dir: Path = SECRETS) -> Path:
         shutil.copytree(REPO / "hosts", hosts, ignore=shutil.ignore_patterns("tests"))
         # A `shared:` file resolves from the copied tree's parent.
         (hosts.parent / "scripts").symlink_to(REPO / "scripts")
-        component = hosts / "components" / "pi-tuning" / "component.yml"
+        component = hosts / "components" / "host-maintenance" / "component.yml"
         link = f"\n  {DISARMED_TIMER}: timers.target\n"
         text = component.read_text()
         if text.count(link) != 1:

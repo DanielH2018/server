@@ -50,7 +50,6 @@ ALLOW_SSH_ROOT_USER = {
 SLOT_CHECKED = {
     "homelab-apt-autoremove": "daniel-pi0",
     "homelab-firmware-update": "daniel-box",
-    "homelab-kernel-upgrade": "daniel-pi0",
 }
 HOMELAB_TOOLS = ("uv", "vale", "flux", "dyff")
 

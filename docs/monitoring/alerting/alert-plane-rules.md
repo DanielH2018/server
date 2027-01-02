@@ -372,9 +372,6 @@ A missed run delays work and hides no damage:
 - `homelab-claude-rc-restart` (daniel-box) is a weekly `try-restart` that
   adopts an update. A miss only delays the update, and a deadline would page from the
   install until the first run.
-- `homelab-kernel-upgrade` (daniel-pi0) installs kernel packages before the Sunday reboot.
-  A missed Sunday leaves the kernel one week older. A hand stop lasts until the next package
-  install, and `hosts/lib/tests/host_baselines/test_pi_kernel_window.py` holds the enable link.
 
 ## Scrape-target rules
 

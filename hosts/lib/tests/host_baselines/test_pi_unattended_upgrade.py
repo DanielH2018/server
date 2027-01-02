@@ -1,7 +1,7 @@
 """What bounds daniel-pi0's weekly unattended upgrade run.
 
-The `pi-tuning` component ships a drop-in for `apt-daily-upgrade.service` and its timer, and an
-apt drop-in that runs the upgrade as one dpkg step. docs/hosts/pi-host-tuning-record.md has the
+The `pi-tuning` component ships a drop-in for `apt-daily-upgrade.service` and its timer, and two
+apt drop-ins: one runs the upgrade as one dpkg step, one leaves old kernels installed. docs/hosts/pi-host-tuning-record.md has the
 measurements behind each limit.
 
 Run: uv run pytest hosts/lib/tests/host_baselines/test_pi_unattended_upgrade.py
@@ -27,13 +27,13 @@ def _service(package: host_mode.Package) -> str:
     return package.files[SERVICE_DROPIN][0].decode().split("[Service]", 1)[1]
 
 
-def _minimal_steps(package: host_mode.Package) -> str | None:
-    """The MinimalSteps value apt reads: apt.conf.d files load in name order, the last one wins."""
+def _upgrade_setting(package: host_mode.Package, name: str) -> str | None:
+    """The value apt reads: apt.conf.d files load in name order, the last one wins."""
     found = None
     for dst in sorted(package.files):
         if dst.startswith("/etc/apt/apt.conf.d/"):
             values = re.findall(
-                r'^Unattended-Upgrade::MinimalSteps "(\w+)";',
+                rf'^Unattended-Upgrade::{name} "(\w+)";',
                 package.files[dst][0].decode(),
                 re.M,
             )
@@ -56,7 +56,7 @@ def test_the_unattended_upgrade_run_caps_card_reads_cpu_and_memory(
 
 
 def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
-    """A daily run thrashed swap for hours; Sunday holds the kernel install and the reboot."""
+    """A daily run thrashed swap for hours; Sunday's reboot boots the kernel the run installed."""
     timer = package.files[TIMER_DROPIN][0].decode()
     days = re.findall(r"^OnCalendar=(Mon|Tue|Wed|Thu|Fri|Sat) \*-\*-\* ", timer, re.M)
     assert len(days) == 1, timer
@@ -64,6 +64,20 @@ def test_the_unattended_upgrade_runs_weekly_on_a_day_other_than_sunday(package):
 
 def test_only_daniel_pi_runs_the_unattended_upgrade_without_minimal_steps(package):
     """Each minimal step re-solved the apt cache from swap on the Pi's SD card."""
-    assert _minimal_steps(package) == "false"
+    assert _upgrade_setting(package, "MinimalSteps") == "false"
     for host in ("daniel-box", "daniel-server"):
-        assert _minimal_steps(_host_packages.package(host)) is None, host
+        other = _host_packages.package(host)
+        assert _upgrade_setting(other, "MinimalSteps") is None, host
+
+
+def test_only_daniel_pi_leaves_old_kernels_to_the_sunday_clean_up(package):
+    """Both hosts take the shared drop-in's "true"; the Pi's own file sorts after it."""
+    setting = "Remove-Unused-Kernel-Packages"
+    assert _upgrade_setting(package, setting) == "false"
+    assert _upgrade_setting(_host_packages.package("daniel-box"), setting) == "true"
+
+
+def test_the_weekly_reboot_waits_for_a_running_upgrade(package):
+    """A reboot in the middle of a kernel install can leave the Pi unable to boot."""
+    unit = package.files[SERVICE_DROPIN][0].decode().split("[Service]", 1)[0]
+    assert re.search(r"^\[Unit\]\nBefore=homelab-reboot\.service$", unit, re.M)

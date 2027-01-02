@@ -375,8 +375,8 @@ groups:
           description: >-
             daniel-pi0 can reclaim under 50 MB of memory, and the 456 MB box thrashes
             when that runs out. Read `free -m` and `systemd-cgtop -m` on the host.
-      # Fullness per block device, not per mount: the SD card is mounted twice. tmpfs is out,
-      # because log2ram's /var/log fills and flushes by design.
+      # Fullness per block device, not per mount, so a card mounted twice fires once. tmpfs is out,
+      # because it is memory.
       # hosts: [daniel-pi0, daniel-pi5]
       # DECIDED: over 90% of a block device, the bridge's value kept as is.
       - alert: PiDiskFull
