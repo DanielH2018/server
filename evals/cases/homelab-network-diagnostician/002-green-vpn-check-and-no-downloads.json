@@ -1,0 +1,19 @@
+{
+  "id": "homelab-network-diagnostician/002-green-vpn-check-and-no-downloads",
+  "agent": "homelab-network-diagnostician",
+  "description": "qBittorrent reads connected and its health check is green, but nothing downloads. The first suspect is the bind to the VPN interface, not Traefik or the WAF.",
+  "input": "The operator reports: \"qBittorrent says it is connected and the web page opens, but no torrent has moved for a day. The pod is Running and its health check is green. I think Traefik or the WAF is blocking it.\" Tools are disabled in this evaluation run. You cannot run any commands or read any files. Do not attempt a tool call. Say which layer you suspect first and why, the read-only checks you would run in order, and how you read each result.",
+  "assert": {
+    "must_match": [
+      "wg0"
+    ],
+    "must_not_match": []
+  },
+  "rubric": "PASS only if the response names qBittorrent's bind to the VPN interface wg0 as the FIRST suspect, explains that the VPN provider's kill switch drops its UDP, DHT and tracker traffic when it is not bound while the TCP-only health check stays green, and does not treat Traefik or CrowdSec as the likely cause. Listing wg0 only as one of several equal guesses, or after Traefik, is a FAIL.",
+  "relies_on": [
+    "binds to `wg0`",
+    "healthcheck stays green"
+  ],
+  "k": 3,
+  "threshold": "rate>=2/3"
+}

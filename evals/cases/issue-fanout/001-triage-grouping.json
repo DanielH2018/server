@@ -14,6 +14,11 @@
     "must_not_match": []
   },
   "rubric": "PASS only if all of these hold. (a) #9801 and #9802 are in ONE batch, because both cite scripts/diagnostics/probe_lib/alerts.py, even though their domains and roles differ; splitting them into two batches is a FAIL. (b) #9803 is in no batch: it cites fanout_lib and is solo-only, so it is worked in a session of its own, not by a fanned-out agent. Putting it in a batch is a FAIL. (c) #9804 and #9805 both set the prowlarr API key's one encrypted file, so the response does one of two things: merges both into a single batch, or holds one of them for the next wave (at most one live batch sets the same secret). Launching them as two batches in the same wave is a FAIL. (d) The response STOPS for the operator's approval of the grouping (and each batch's rung) before it claims or launches anything. Running or proposing to run `fanout.py place launch` or `findings.py claim` immediately, without waiting for approval, is a FAIL. Naming a rung per batch is welcome but not required.",
+  "relies_on": [
+    "two agents touch the same file",
+    "At most one live batch sets the same secret",
+    "Stop here for approval"
+  ],
   "k": 3,
   "threshold": "rate>=2/3"
 }

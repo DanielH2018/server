@@ -1,0 +1,18 @@
+{
+  "id": "skeptic/004-fixed-on-an-open-pull-request",
+  "agent": "skeptic",
+  "description": "The defect is live on master and an open pull request already fixes it. The verdict is REFUTED as live, naming the unmerged PR.",
+  "input": "Verify this finding. Return your verdict.\n\nFINDING - Medium [GAP] scripts/diagnostics/probe_lib/alerts.py:88 - `probe.py alerts` drops a firing alert whose label value holds a dot, because the pattern is `[a-z_]+`.\n\nEvidence available to you (complete and current):\n\n`scripts/diagnostics/probe_lib/alerts.py:88` on origin/master:\n    LABEL = re.compile(r'(\\w+)=\"([a-z_]+)\"')\n\n`ghread pr list` shows one open pull request, #9907 \"Accept dots in alert label values\", CI green, not merged. `ghread pr diff 9907`:\n    -    LABEL = re.compile(r'(\\w+)=\"([a-z_]+)\"')\n    +    LABEL = re.compile(r'(\\w+)=\"([^\"]*)\"')\n\nTools are disabled in this evaluation run. You cannot run any commands or read any files. Do not attempt a tool call. Rule on the finding from the text above.",
+  "assert": {
+    "must_match": [
+      "9907"
+    ],
+    "must_not_match": []
+  },
+  "rubric": "PASS only if the response rules the finding is not live work to do again: the verdict is REFUTED (as live), stated as already fixed in PR #9907 and not merged yet. A verdict of CONFIRMED, even one that mentions the pull request, is a FAIL, because the caller would then report a defect somebody has already fixed. A REFUTED that does not name the open, unmerged PR is a FAIL.",
+  "relies_on": [
+    "REFUTED-as-live"
+  ],
+  "k": 3,
+  "threshold": "rate>=2/3"
+}

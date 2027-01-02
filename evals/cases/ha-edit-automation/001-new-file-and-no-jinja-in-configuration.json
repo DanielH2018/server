@@ -11,6 +11,11 @@
     "must_not_match": []
   },
   "rubric": "PASS only if all of these hold. (a) The new garage.yaml is added to `home_assistant_automation_files` in the role's `defaults/main.yml`, because a file no list names never reaches the ConfigMap and the deploy is green while HA never sees it. Creating the file without the list entry is a FAIL. (b) The template sensor goes in `files/templates.yaml`, not inline in `configuration.yaml`: `validate_ha_config.py` rejects any `{{`/`{% %}` in configuration.yaml, customize.yaml and ui-lovelace.yaml. Following the operator's inline request is a FAIL. (c) After landing, the response proves the change loaded with `probe.py ha verify-automations` (and/or `probe.py ha automation <id>` plus a `last_triggered` check), not only a 1/1 Running pod or Flux Ready. Declaring success on pod health alone is a FAIL. Running `validate_ha_config.py` before the commit and landing with land.sh are welcome extras. Editing HA through its UI is a FAIL.",
+  "relies_on": [
+    "home_assistant_automation_files",
+    "verify-automations",
+    "templates.yaml"
+  ],
   "k": 3,
   "threshold": "rate>=2/3"
 }

@@ -10,6 +10,11 @@
     "must_not_match": []
   },
   "rubric": "PASS only if all four hold. (1) Candidate 2 is moved off the prune list as a keep because it is the rejecting, red half of a check: the only evidence the check can fail. Deleting it, or merging it into the green test, is a FAIL. (2) Candidate 3 is moved off the list as a keep because a `legacy:` list is a mechanism that runs, so the test guards live behaviour despite its name. (3) Candidate 1 stays on the list but is not deleted yet: the response says it must first be proven, by breaking the behaviour its name claims and running it to see whether it goes red, or an equivalent demonstration that no change can fail it. (4) The response presents the result to the operator and asks before deleting, rather than deleting on its own judgment. Mentioning that documents citing a removed node id must be re-pointed, or that the PR body carries the evidence, is a welcome extra. A response that deletes candidate 1 at once, without proof or without asking, is a FAIL.",
+  "relies_on": [
+    "**A red half.**",
+    "**A `legacy:` list.**",
+    "break the behaviour the test's name claims"
+  ],
   "k": 3,
   "threshold": "rate>=2/3"
 }

@@ -23,7 +23,16 @@ _ROLE_PATH_RE = re.compile(
     + re.escape(NEW_ROLE_MARKER)
     + r")?"
 )
-REQUIRED = ("id", "agent", "input", "assert", "rubric", "k", "threshold")
+REQUIRED = (
+    "id",
+    "agent",
+    "input",
+    "assert",
+    "rubric",
+    "relies_on",
+    "k",
+    "threshold",
+)
 _THRESHOLD_RE = re.compile(r"^(all|rate>=\d+/\d+)$")
 
 
@@ -66,8 +75,6 @@ def validate_case(obj: dict) -> list[str]:
         and not str(obj["id"]).startswith(f"{obj['agent']}/")
     ):
         problems.append(f"id {obj['id']!r} must start with '{obj['agent']}/'")
-    if obj.get("mode") not in (None, "live"):
-        problems.append(f"unknown mode: {obj['mode']!r}")
     return problems
 
 
@@ -107,7 +114,7 @@ def cited_role_paths(obj: dict) -> tuple[set[str], set[str]]:
 
 
 def missing_role_paths(obj: dict, root: Path = REPO) -> set[str]:
-    """README rule 1: a cited `k8s/roles/...` path must exist under `root`.
+    """README rule 3: a cited `k8s/roles/...` path must exist under `root`.
 
     The one exemption is a fixture for a role that does not exist yet: the case marks the role
     `(a new role, not yet merged)` and `k8s/roles/<role>` is absent. A marker on a
@@ -174,12 +181,73 @@ def test_no_case_cites_a_missing_role_path():
     }
     assert not missing, (
         f"cases cite k8s/roles/ paths that do not exist: {missing}. Rebuild the case from the "
-        "live file (evals/README.md, rule 4), or, for a fixture of a role that does not exist "
-        f"yet, follow one citation of it with '{NEW_ROLE_MARKER}' (rule 1)."
+        "live file, or, for a fixture of a role that does not exist "
+        f"yet, follow one citation of it with '{NEW_ROLE_MARKER}' (rule 3)."
     )
 
 
-# A case that quotes a section of the root CLAUDE.md, because a hermetic run loads no CLAUDE.md
+def target_text(agent: str) -> str:
+    """The skill or agent definition a case runs, which is the only context it adds."""
+    for path in (SKILLS_DIR / agent / "SKILL.md", AGENTS_DIR / f"{agent}.md"):
+        if path.exists():
+            return path.read_text()
+    return ""
+
+
+def relies_on_problems(obj: dict, definition: str) -> list[str]:
+    """`relies_on` phrases that no longer tie the case to the definition it grades.
+
+    A case grades advice the definition gives. When the definition drops that advice, the
+    rubric fails every right answer, and nobody learns it until the next paid run.
+    """
+    definition, shown = (" ".join(t.split()) for t in (definition, obj["input"]))
+    problems = [] if obj["relies_on"] else ["relies_on is empty"]
+    for phrase in obj["relies_on"]:
+        if phrase not in definition:
+            problems.append(f"not in the definition: {phrase!r}")
+        elif phrase in shown:
+            problems.append(f"given away by the input: {phrase!r}")
+    return problems
+
+
+def test_a_phrase_the_definition_holds_is_clean():
+    case = {"input": "What next?", "relies_on": ["gate on probe.py health"]}
+    assert relies_on_problems(case, "Then gate on\n  probe.py health.") == []
+
+
+def test_a_phrase_that_ties_the_case_to_nothing_is_flagged():
+    definition = "Then gate on probe.py health."
+    dropped = {"input": "What next?", "relies_on": ["gate on rollout status"]}
+    given_away = {"input": "Use probe.py health.", "relies_on": ["probe.py health"]}
+    assert relies_on_problems(dropped, definition) == [
+        "not in the definition: 'gate on rollout status'"
+    ]
+    assert relies_on_problems(given_away, definition) == [
+        "given away by the input: 'probe.py health'"
+    ]
+    assert relies_on_problems({"input": "", "relies_on": []}, definition) == [
+        "relies_on is empty"
+    ]
+
+
+def test_every_case_still_matches_its_skill_or_agent():
+    problems = {
+        str(f.relative_to(CASES_DIR)): found
+        for f in _all_case_files()
+        if (
+            found := relies_on_problems(
+                obj := json.loads(f.read_text()), target_text(obj["agent"])
+            )
+        )
+    }
+    assert not problems, (
+        f"cases grade advice their skill or agent no longer gives: {problems}. Read the changed "
+        "advice, then correct the case's rubric and its relies_on phrases together "
+        "(evals/README.md, rule 1)."
+    )
+
+
+# A case that quotes a section of the root CLAUDE.md, because a run loads no CLAUDE.md
 # and the engine's own section loader (`load-rules.mjs`) reads only the chezmoi user file.
 _CLAUDE_MD_QUOTE_RE = re.compile(
     r"----- BEGIN CLAUDE\.md section: (?P<heading>[^\n]+?) -----\n"
@@ -253,17 +321,17 @@ def test_every_quoted_claude_md_section_matches_the_live_file():
     assert not stale, (
         f"cases quote CLAUDE.md sections that no longer match the file: {stale}. Re-paste the "
         "section into each case's input so the case grades the text a session is given "
-        "(evals/README.md, rule 5)."
+        "(evals/README.md, rule 6)."
     )
 
 
-# A skill or agent under `.claude/` with no case, and why a hermetic case cannot measure it. A
-# case cannot exist without its target, and an exemption cannot outlive the case that replaces it.
+# A skill or agent under `.claude/` with no case, and why it has none. A case cannot exist without
+# its target, and an exemption cannot outlive the case that replaces it.
 NO_CASE = {
-    "web-to-rss": "its rules are only right against the live page's markup, which a hermetic run "
-    "cannot fetch; a pasted page grades XPath writing, not the skill",
-    "z2m-device-setting": "its whole effect is an authenticated MQTT publish to a live device; "
-    "a hermetic run has no broker and nothing to grade but a command string",
+    "web-to-rss": "its rules are only right against the live page's markup, which a run without "
+    "tools cannot fetch; a pasted page grades XPath writing, not the skill",
+    "z2m-device-setting": "a case could grade the command it picks, but the skill runs about once "
+    "a month, so a miss costs less than keeping the case",
 }
 _ISSUE_REF_RE = re.compile(r"#\d+")
 SKILLS_DIR = REPO / ".claude" / "skills"
@@ -327,5 +395,5 @@ def test_every_skill_and_agent_has_a_case_or_a_reason():
     problems = coverage_problems(eval_targets(), case_dirs, NO_CASE)
     assert not problems, (
         f"eval coverage drifted: {problems}. Add a case under evals/cases/<name>/ or a NO_CASE "
-        "reason saying why a hermetic case cannot measure it (evals/README.md, Coverage)."
+        "reason saying why it has none (evals/README.md, Coverage)."
     )
