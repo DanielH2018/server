@@ -49,25 +49,9 @@ from lib.repo_paths import (
 )
 
 __all__ = [
-    "BASE_CONTEXT",
     "HOST_VARS",
-    "HOST_VARS_IN_TREE",
     "K8S_HOST",
     "REPO",
-    "SERVICES_IN_TREE",
-    "StrictChainableUndefined",
-    "StubUndefined",
-    "dump_numbered",
-    "host_files",
-    "host_layer",
-    "k8s_services",
-    "k8s_services_at",
-    "load_yaml",
-    "make_env",
-    "pad_to_source_newlines",
-    "render_or_error",
-    "service_tags_at",
-    "services_file",
 ]
 
 
@@ -188,21 +172,6 @@ def _newlines_at_end(text: str) -> int:
     return len(text) - len(text.rstrip("\n"))
 
 
-def render_or_error(
-    env: Environment, name: str, ctx: dict
-) -> tuple[str | None, str | None]:
-    """Render template ``name`` with ``ctx`` (also injected as globals so imported macros see it).
-
-    Return ``(rendered, None)`` on success or ``(None, "render error: <Type>: <msg>")`` — the
-    identical error format all three guards wrapped their render call in.
-    """
-    env.globals.update(ctx)
-    try:
-        return env.get_template(name).render(**ctx), None
-    except Exception as exc:
-        return None, f"render error: {type(exc).__name__}: {exc}"
-
-
 def host_files(host_vars: Path = HOST_VARS) -> list[Path]:
     """Every host's vars file, in ``host_names`` order.
 
@@ -225,11 +194,6 @@ def copy_host_files(dest: Path, host_vars: Path = HOST_VARS) -> Path:
     return dest
 
 
-def services_file(host_vars: Path) -> Path:
-    """``k8s/services.yml`` in the tree whose hosts directory is `host_vars`."""
-    return host_vars.resolve().parent / K8S_SERVICES.relative_to(REPO)
-
-
 def host_layer(host_vars: Path, host: str) -> dict:
     """`host`'s own vars file, ``{}`` for a host without one."""
     return load_yaml(host_vars_file(host, host_vars))
@@ -245,7 +209,6 @@ def k8s_services(path: Path = K8S_SERVICES) -> tuple[ContainerEntry, ...]:
 
 
 # As git names it: `git show` and `git ls-tree` address a path in a tree, not on disk.
-HOST_VARS_IN_TREE = HOST_VARS.relative_to(REPO).as_posix()
 SERVICES_IN_TREE = K8S_SERVICES.relative_to(REPO).as_posix()
 
 

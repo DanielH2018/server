@@ -7,7 +7,7 @@ without running privileged
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=dri-device-plugin` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/squat/generic-device-plugin` (`dri_device_plugin_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

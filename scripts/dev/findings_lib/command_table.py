@@ -44,7 +44,6 @@ SUBCOMMANDS: tuple[Subcommand, ...] = (
     export_cli.EXPORT,
     register_cli.SYNC_LABELS,
     register_cli.SYNC_BOARD,
-    register_cli.VERIFY,
     next_cli.NEXT,
     new_issue_probe.NEW_ISSUES,
 )

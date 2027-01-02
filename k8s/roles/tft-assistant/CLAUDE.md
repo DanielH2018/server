@@ -6,7 +6,7 @@ image and its source are [`DanielH2018/tft-assistant`](https://github.com/Daniel
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=tft-assistant` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/tft-assistant` (`tft_assistant_k8s_image`)
 - **Route:** `tft.<domain>` · `tft.local.<domain>`, Authelia one_factor
 - **Claims:** `tft-assistant-data` (no backup (StorageClass longhorn-nobackup)),

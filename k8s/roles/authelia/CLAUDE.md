@@ -10,7 +10,7 @@ the builder embeds in the `authelia-config` Secret.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=authelia` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `authelia/authelia` (`authelia_k8s_image`), `redis` (`authelia_k8s_redis_image`)
 - **Route:** `auth.<domain>` · `auth.local.<domain>`, no Authelia
 - **Claims:** `authelia-config` (daily -> R2), `authelia-redis-data` (no backup (StorageClass

@@ -1,7 +1,5 @@
 """Each lint rule as a clean/flagged pair over a one-file repo."""
 
-import json
-
 import pytest
 
 from lib.inventory_lists import host_names
@@ -65,41 +63,6 @@ def test_dir_without_slash_is_flagged(tmp_path):
     assert ("CLAUDE.md#A", "dir-without-slash") in {
         (f.unit, f.rule) for f in lint_sections(repo, None)
     }
-
-
-_RENOVATE = {
-    "customManagers": [
-        {
-            "managerFilePatterns": ["/(^|/)v\\.yml$/"],
-            "matchStrings": [
-                "_image:\\s*(?<depName>[^:\\s@]+):(?<currentValue>[^\\s@]+)"
-            ],
-        }
-    ]
-}
-
-
-def _pinned_repo(tmp_path, doc):
-    repo = _repo(tmp_path, doc)
-    (repo / "renovate.json").write_text(json.dumps(_RENOVATE))
-    (repo / "d" / "v.yml").write_text("app_image: org/app:1.2\napp_port: 80\n")
-    git(repo, "add", "-A")
-    return {(f.unit, f.rule) for f in lint_sections(repo, None)}
-
-
-def test_renovate_pin_is_flagged(tmp_path):
-    assert ("CLAUDE.md#A", "renovate-pin") in _pinned_repo(
-        tmp_path, "## A\n`d/v.yml:app_image`\n"
-    )
-
-
-def test_renovate_pin_file_and_unmanaged_key_are_clean(tmp_path):
-    assert (
-        _pinned_repo(
-            tmp_path, "## A\n`d/v.yml` holds `app_image`; `d/v.yml:app_port`\n"
-        )
-        == set()
-    )
 
 
 def test_unresolved_atom_is_flagged(tmp_path):

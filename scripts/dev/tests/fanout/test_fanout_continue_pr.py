@@ -6,7 +6,8 @@ Run: uv run pytest scripts/dev/tests/fanout/test_fanout_continue_pr.py
 import pytest
 
 from dev.fanout_lib.branch_pr import OpenPr
-from dev.fanout_lib.launch import worktree_add_command, worktree_path
+from dev.fanout_lib.launch import worktree_add_command
+from dev.fanout_lib.target import worktree_path
 from dev.fanout_lib.place import main
 from dev.fanout_lib.target import Target
 from lib.git_testing import commit, git_out, init_repo, scrub_process_git_env

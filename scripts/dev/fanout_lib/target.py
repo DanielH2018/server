@@ -26,6 +26,9 @@ REGISTER_CHECKOUTS: dict[str, str | None] = {
 # The interpreter a unit runs repo Python with; `fanout_lib.session_banner.HEALTH_CMD` pins the same one.
 HEADLESS_PYTHON = "3.15.3"
 
+# Where in its worktree another repo's batch holds a snapshot of this repo.
+SNAPSHOT_DIR = ".fanout/server"
+
 
 @dataclass(frozen=True)
 class Target:
@@ -85,6 +88,16 @@ def branch_name(batch: str, account: Account = OWN) -> str:
     """
     prefix = account.prefix
     return f"worktree-{prefix}+fanout-{batch}" if prefix else f"worktree-fanout-{batch}"
+
+
+def worktree_path(batch: str, target: Target = SERVER_TARGET) -> str:
+    """The worktree `launch` makes for `batch`."""
+    return f"{target.checkout}/.claude/worktrees/fanout-{batch}"
+
+
+def snapshot_root(batch: str, target: Target) -> str:
+    """Where another repo's batch holds its snapshot of this repo."""
+    return f"{worktree_path(batch, target)}/{SNAPSHOT_DIR}"
 
 
 def registered_repos() -> list[str]:

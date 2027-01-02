@@ -26,38 +26,23 @@ Usage::
 """
 
 import json
-import re
 import statistics
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 
 from dev.fanout_lib.land_result import VERDICT_LINE
-from dev.fanout_lib.record_store import STATE_DIR
+from dev.fanout_lib.record_store import STATE_DIR, records
 from dev.fanout_lib.review.api import CONFIDENCE_FLOOR
 from lib.cli_help import ArgumentParser
-
-# `<batch>-<YYYYMMDDTHHMMSSZ>.json`, as `BatchRun.save` names a record.
-_STAMP = re.compile(r"-(\d{8})T\d{6}Z\.json$")
 
 
 def load(dirs: list[Path], since: str = "") -> list[dict]:
     """Every readable record under `dirs` saved on or after `since` (`YYYY-MM-DD`)."""
-    cut = since.replace("-", "")
-    records = []
-    for directory in dirs:
-        for path in sorted(directory.glob("*.json")):
-            stamp = _STAMP.search(path.name)
-            if not stamp or stamp.group(1) < cut:
-                continue
-            try:
-                record = json.loads(path.read_text())
-            except OSError, ValueError:
-                continue
-            if isinstance(record, dict):
-                records.append(record)
-    return records
+    cut = datetime.fromisoformat(since).replace(tzinfo=UTC) if since else None
+    return [saved.record for d in dirs for saved in records(d, cut)]
 
 
 def summarize(rows: list[dict]) -> dict:

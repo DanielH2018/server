@@ -9,7 +9,7 @@ from `k8s/roles/n8n/templates/Dockerfile-runners.j2` and
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=n8n` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/n8n-runners` (built here), `n8nio/n8n` (`n8n_k8s_image`),
   `alpine` (`k8s_alpine_image`)
 - **Route:** `n8n.<domain>` · `n8n.local.<domain>`, Authelia two_factor

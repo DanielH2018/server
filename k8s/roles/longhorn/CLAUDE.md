@@ -9,7 +9,7 @@ A bad apply here detaches volumes under every stateful service while host probes
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

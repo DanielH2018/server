@@ -5,7 +5,7 @@ Run: uv run pytest scripts/lib/tests/k8s/test_role_paths.py
 
 import pytest
 
-from lib.role_paths import RolePath, is_test_path, role_for, role_of, tag_for
+from lib.role_paths import RolePath, role_for, role_of, tag_for
 
 
 def test_role_of_names_the_role_and_subdirectory():
@@ -34,23 +34,6 @@ def test_role_of_names_nothing_outside_a_k8s_role(path):
 )
 def test_role_for_names_no_role_for_a_document_or_a_setup_path(path):
     assert role_for(path) is None
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "tests/deploy/test_deploy_order.py",
-        "k8s/roles/monitor-bridge/tests/check_bodies/test_b2_storage.py",
-        "scripts/conftest.py",
-        "k8s/roles/sonarr/files/test_helper.py",
-    ],
-)
-def test_a_test_path_is_flagged(path):
-    assert is_test_path(path)
-
-
-def test_a_role_shipped_file_is_no_test_path():
-    assert not is_test_path("k8s/roles/monitor-bridge/files/checks/service.py")
 
 
 def test_tag_for_keeps_only_a_declared_role():

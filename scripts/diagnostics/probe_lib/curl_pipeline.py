@@ -3,15 +3,13 @@
 Split out of probe.py, which had grown to 697 lines. `plan()` turns parsed arguments into the
 command pipeline a streaming subcommand runs, and `stream_pipeline()` runs one. The
 subcommands that answer from an API instead never reach here — `probe.py`'s `main()` dispatches
-those through the `REGISTRY` in `probe_lib/subcommands.py`. The two subcommands that only
+those through `BY_NAME` in `probe_lib/subcommands.py`. The two subcommands that only
 stream, `loki-labels` and `cert`, are declared at the bottom of this module.
 
-The runner is named `stream_pipeline`, not `run_pipeline` as it was in probe.py. Inside
-`probe_lib/` a module-level `run_*` means "this module backs a subcommand":
-`lib.cli_registry.package_entry_points` collects those names, and
-`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` asserts the set is exactly the named
-subcommand backends. Moving the function in under its old name would have added this module to
-that set. `main()`'s own docstring already called this path the streaming one.
+The runner is named `stream_pipeline`, not `run_pipeline`, because inside `probe_lib/` a
+module-level `run_*` means "this module backs a subcommand":
+`scripts/diagnostics/tests/probe_landing/test_probe_registry.py` asserts that the modules
+defining one are exactly the subcommand backends.
 
 The file is `curl_pipeline.py` rather than `pipeline.py` because
 `scripts/deploy_tools/land_lib/pipeline.py` already holds that basename, and

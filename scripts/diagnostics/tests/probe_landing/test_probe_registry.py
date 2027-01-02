@@ -1,11 +1,11 @@
-"""probe's REGISTRY names a `module=` for every `probe_lib` module that defines an entry point.
+"""Every `probe_lib` module that defines an entry point backs a subcommand of probe.py."""
 
-Checked against the literal names below, not against whatever `package_entry_points` returns.
-"""
+import importlib
+import inspect
+import pkgutil
 
 import diagnostics.probe_lib as probe_lib
 from diagnostics.probe_lib import subcommands
-from lib.cli_registry import package_entry_points
 
 EXPECTED_MODULES = frozenset(
     {
@@ -33,8 +33,27 @@ EXPECTED_MODULES = frozenset(
 )
 
 
-def test_package_entry_points_matches_the_known_modules():
-    assert package_entry_points(probe_lib) == sorted(EXPECTED_MODULES)
+def _modules_with_an_entry_point() -> set[str]:
+    """The public modules of `probe_lib` that themselves define a `run_*` function."""
+    found = set()
+    for info in pkgutil.iter_modules(probe_lib.__path__):
+        if info.name.startswith("_") or info.ispkg:
+            continue
+        module = importlib.import_module(f"{probe_lib.__name__}.{info.name}")
+        if any(
+            name.startswith("run_")
+            and inspect.isfunction(obj)
+            and obj.__module__ == module.__name__
+            for name, obj in vars(module).items()
+        ):
+            found.add(info.name)
+    return found
+
+
+def test_every_module_with_an_entry_point_backs_a_subcommand():
+    registered = {s.module for s in subcommands.SUBCOMMANDS if s.module}
+    assert _modules_with_an_entry_point() == EXPECTED_MODULES
+    assert registered == EXPECTED_MODULES
 
 
 def test_the_list_shows_how_to_type_each_subcommand():
@@ -42,7 +61,3 @@ def test_the_list_shows_how_to_type_each_subcommand():
     assert len(lines) == len(subcommands.SUBCOMMANDS)
     (cert,) = [line for line in lines if line.startswith("cert ")]
     assert cert == "cert [--sni SNI] target  # served TLS cert subject/dates"
-
-
-def test_registry_completeness_guard_accepts_the_real_registry():
-    subcommands.REGISTRY.assert_complete(EXPECTED_MODULES)  # must not raise

@@ -22,7 +22,8 @@ from deploy_tools.land_lib.core.queue_state import Kind
 from lib.json_types import JsonValue, as_object
 from deploy_tools.promote_lib.serial import PIN_ROLES, is_serial
 from lib.path_kinds import moves_the_bundle
-from lib.role_paths import is_test_path, role_for
+from lib.path_kinds import is_test_path
+from lib.role_paths import role_for
 
 QUOTA_FLOOR = 1500
 QUOTA_RESET_FAR_S = 15 * 60

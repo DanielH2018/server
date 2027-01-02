@@ -14,6 +14,7 @@ from dev.fanout_lib.target import (
     SERVER_TARGET,
     Target,
     branch_name,
+    snapshot_root,
 )
 from dev.findings_lib.cited_refs import cited_paths
 from dev.findings_lib.issue_model import (
@@ -110,17 +111,6 @@ def operator_comments(issue: Issue) -> tuple[Comment, ...]:
         for c in ordered_comments(issue.comments)
         if c.by_operator and not _is_bookkeeping(c.body)
     )
-
-
-def _worktree_path(batch: str, target: Target = SERVER_TARGET) -> str:
-    # Duplicated from launch.worktree_path rather than imported, to avoid an import cycle; a
-    # contract test in test_fanout_cli.py asserts they stay equal.
-    return f"{target.checkout}/.claude/worktrees/fanout-{batch}"
-
-
-def _snapshot_root(batch: str, target: Target) -> str:
-    # Mirrors launch.snapshot_root, duplicated for the same reason as `_worktree_path`.
-    return f"{_worktree_path(batch, target)}/.fanout/server"
 
 
 def lands(repo: str, account: Account) -> bool:
@@ -522,7 +512,7 @@ def render_brief(
         # The agent's cwd is the other repo, which has no `findings.py`; use the batch's snapshot of
         # `origin/master`. `--project`, not `--directory`, keeps the cwd so a relative `--body-file`
         # resolves.
-        snapshot = _snapshot_root(batch, target)
+        snapshot = snapshot_root(batch, target)
         findings = (
             f"`uv run --project {snapshot} python {snapshot}/scripts/dev/findings.py open "
             f"--repo {target.repo}`"

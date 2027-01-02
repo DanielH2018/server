@@ -129,8 +129,8 @@ def test_a_hand_edited_block_is_flagged(tmp_path):
 
     page = roles / "sonarr" / "CLAUDE.md"
     doc = page.read_text()
-    assert "`land.sh --tags=sonarr`" in doc
-    page.write_text(doc.replace("`land.sh --tags=sonarr`", "`land.sh --tags=sonar`", 1))
+    assert "`land.sh` gates the rollout" in doc
+    page.write_text(doc.replace("`land.sh` gates", "`land.sh` waits for", 1))
     assert g.stale_k8s_docs(write=False, estate=estate, k8s_roles=roles) == [
         "k8s/sonarr"
     ]

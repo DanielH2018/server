@@ -22,16 +22,6 @@ from lib.render_guard import load_yaml as _load_yaml
 from lib.repo_paths import has_builder
 from lib.service_tiers import resolved_tier_lists
 
-__all__ = [
-    "ClaimDecl",
-    "LonghornTiers",
-    "backup_tier",
-    "claim_index",
-    "claim_names",
-    "claim_tiers",
-    "load_longhorn_tier_lists",
-]
-
 
 # A k8s role declares a PVC in its builder's render or as a `k8s_claims` entry; a `claimName:`
 # reference declares nothing, so `claim_index` is built across every role first.
@@ -227,16 +217,6 @@ def claim_index(k8s_roles: Path = K8S_ROLES) -> dict[str, str | None]:
     return index
 
 
-def claim_names(role_dir: Path) -> list[str]:
-    """Every PVC claim a k8s role declares or references, resolved where its defaults allow.
-
-    An expression the role's own defaults cannot resolve is returned as written (the catalogue
-    reports those as unknown); `gen_role_glance.py` lists the names, and `backup_tier` below
-    classifies them.
-    """
-    return [claim.name for claim in _role_claims(role_dir)]
-
-
 def load_longhorn_tier_lists(
     k3s_defaults: Path = K3S_DEFAULTS,
     group_vars: dict | None = None,
@@ -402,15 +382,6 @@ def backup_tier(
     return "; ".join(seen)
 
 
-def owner_stance(tags: str = "") -> str:
-    """What applies a k8s service, as one clause.
-
-    The glance prints it in place of the deploy tag, because no command deploys such a tag.
-
-    Args:
-        tags: the entry's deploy tags, comma-joined. When given, the gate names them as a
-            literal `--tags=<tags>`, whose `=` form gives the glance's wrap no space to
-            break at.
-    """
-    tag = f"`land.sh --tags={tags}`" if tags else "`land.sh`"
-    return f"Flux, through `promote`; {tag} gates the rollout"
+def owner_stance() -> str:
+    """What applies a k8s service, as one clause."""
+    return "Flux, through `promote`; `land.sh` gates the rollout"

@@ -9,7 +9,7 @@ modcache and the prefs Job work, and lists the outages behind them.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=qbittorrent` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `lscr.io/linuxserver/qbittorrent` (`qbittorrent_k8s_image`),
   `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `qbittorrent.local.<domain>` (LAN only), Authelia one_factor

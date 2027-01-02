@@ -15,19 +15,13 @@ from dev.fanout_lib.review.review_land import (
     VERDICT_LINE,
     login,
 )
-from dev.fanout_lib.review.review_record import (
-    CONFIDENCE_FLOOR,
-    RECORD_NAME,
-    SAVED_FORMAT,
-)
+from dev.fanout_lib.review.review_record import CONFIDENCE_FLOOR
 
 __all__ = [
     "CONFIDENCE_FLOOR",
     "LAND_SH",
     "MERGE_CONFLICT",
     "PR_CI_RED",
-    "RECORD_NAME",
-    "SAVED_FORMAT",
     "VERDICT_LINE",
     "Pipeline",
     "login",

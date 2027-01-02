@@ -24,11 +24,6 @@ from lib.render_guard import (
     pad_to_source_newlines,
 )
 
-__all__ = [
-    "failed_key",
-    "resolve_vars",
-]
-
 # The heavy-tier filters a role's DEFAULTS call, which `resolve_vars` must evaluate. A value that
 # calls one missing from this list renders as STUB.
 #

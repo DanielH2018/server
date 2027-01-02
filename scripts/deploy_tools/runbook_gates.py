@@ -19,34 +19,20 @@ Usage:
 """
 
 import importlib
-from collections.abc import Callable
 import sys
 
 
 from lib.cli_help import HELP_FLAGS
-from lib.cli_registry import Registry
 from lib.exit_codes import USAGE_ERROR
 
 LIB = "deploy_tools.runbook_gates_lib"
 
 
-def _runs(module: str) -> Callable[[list[str]], int]:
-    """A callable that imports `module` only when its runbook is chosen, then runs its `main`.
-
-    Imported lazily on purpose. The daily etcd check runs `etcd-restore --gate 3` under
-    `uv run --no-project` when the checkout has no `.venv`, so only the stdlib is there.
-    `longhorn-upgrade` and `pinned-rotation` import `lib.yaml_fast`, which needs PyYAML, so
-    importing every runbook up front would fail that check.
-    """
-
-    def run(argv: list[str]) -> int:
-        return importlib.import_module(f"{LIB}.{module}").main(argv)
-
-    return run
-
-
-REGISTRY = Registry("runbook_gates")
-for _name, _module, _description in (
+# Each runbook, its module under `LIB`, and where the runbook is. Names only: `main` imports the one
+# module it runs. The daily etcd check runs `etcd-restore --gate 3` under `uv run --no-project`
+# when the checkout has no `.venv`, so only the stdlib is there, and `longhorn-upgrade` and
+# `pinned-rotation` import `lib.yaml_fast`, which needs PyYAML.
+RUNBOOKS = (
     (
         "etcd-restore",
         "etcd_restore",
@@ -77,29 +63,31 @@ for _name, _module, _description in (
         "pinned_rotation",
         "docs/deploy/secret-rotation.md's pinned-secret procedure, before `change-key`",
     ),
-):
-    REGISTRY.add(_name, _runs(_module), _description, module=_module)
+)
+
+
+def _listing() -> list[str]:
+    width = max(len(name) for name, _, _ in RUNBOOKS)
+    return [f"{name:<{width}}  {where}" for name, _, where in RUNBOOKS]
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the runbook `argv[0]` names with the rest of `argv`, and return its exit code."""
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--list"]:
-        print("\n".join(REGISTRY.render_list()))
+        print("\n".join(_listing()))
         return 0
     if argv[:1] and argv[0] in HELP_FLAGS:
         print((__doc__ or "").strip())
         return 0
-    if not argv or argv[0] not in REGISTRY:
+    module = next((m for name, m, _ in RUNBOOKS if argv[:1] == [name]), None)
+    if module is None:
         if argv:
             print(f"unknown runbook: {argv[0]}", file=sys.stderr)
         print((__doc__ or "").strip(), file=sys.stderr)
-        print("\nRunbooks:\n  " + "\n  ".join(REGISTRY.render_list()), file=sys.stderr)
+        print("\nRunbooks:\n  " + "\n  ".join(_listing()), file=sys.stderr)
         return USAGE_ERROR
-    handler = REGISTRY.get(argv[0]).func
-    if handler is None:
-        raise LookupError(f"runbook {argv[0]!r} has no callable")
-    return handler(argv[1:])
+    return importlib.import_module(f"{LIB}.{module}").main(argv[1:])
 
 
 if __name__ == "__main__":

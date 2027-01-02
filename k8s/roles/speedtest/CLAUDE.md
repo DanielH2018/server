@@ -5,7 +5,7 @@
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=speedtest` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `lscr.io/linuxserver/speedtest-tracker` (`speedtest_k8s_image`)
 - **Route:** `speedtest.local.<domain>` (LAN only), Authelia one_factor
 - **Claim:** `speedtest-config` (no backup (StorageClass longhorn-nobackup))

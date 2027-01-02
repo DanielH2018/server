@@ -8,7 +8,7 @@ mechanics behind the rules below.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=code-server` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/code-server` (built here)
 - **Route:** `code-server.<domain>` · `code-server.local.<domain>`, Authelia two_factor
 - **Claims:** `code-server-config` (no backup (listed in k3s_longhorn_nobackup_volumes)),

@@ -36,15 +36,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import pytest
 
-__all__ = [
-    "commit",
-    "git",
-    "git_out",
-    "init_repo",
-    "scrub_process_git_env",
-    "scrubbed_env",
-]
-
 # Fixed identity so author-line assertions read the same on CI and a workstation.
 AUTHOR_NAME = "t"
 AUTHOR_EMAIL = "t@example.invalid"

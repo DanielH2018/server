@@ -10,7 +10,7 @@ render through that builder (`docs/deploy/homelab-render.md`, *A role's builder*
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=loki-homelab` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `grafana/alloy` (`loki_homelab_k8s_alloy_image`), `grafana/loki`
   (`k8s_loki_image`)
 - **Route:** `loki-homelab.local.<domain>` (no browser page, LAN only), no Authelia

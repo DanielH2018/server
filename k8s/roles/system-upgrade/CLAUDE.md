@@ -7,7 +7,7 @@ nothing else upgrades k3s. The decision is
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=system-upgrade` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `rancher/system-upgrade-controller` (`system_upgrade_controller_image`), `python`
   (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
