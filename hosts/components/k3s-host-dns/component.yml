@@ -5,8 +5,8 @@
 # loaded through `component: pi-resolver` so no host forks it.
 #
 # A rebuilt host starts with the systemd-resolved stub symlink. dpkg replaces the link with the file
-# in step 5 of hosts/bootstrap-host.sh, the unit starts in the same step, and step 6 refuses to stop
-# systemd-resolved until the forwarder answers.
+# in step 5 of hosts/bootstrap-host.sh, and the unit starts in the same step. systemd-resolved stays
+# enabled, as step 6 of that script says.
 #
 # No pod reads this file. It names only a loopback address, which k3s refuses to hand kubelet, so
 # k3s writes a resolv.conf of its own, naming 8.8.8.8 and its IPv6 twin, for the pods that take
