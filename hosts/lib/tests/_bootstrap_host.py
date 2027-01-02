@@ -192,7 +192,6 @@ class FakeHost:
         )
         self._stub("groupadd", f'echo "groupadd $*" >> {self.log}')
         self._stub("usermod", f'echo "usermod $*" >> {self.log}')
-        self._stub("dig", "echo 192.0.2.1")
         self._stub("cloud-init", f'echo "cloud-init $*" >> {self.log}')
         self._stub("update-grub", f'echo "update-grub" >> {self.log}')
         self._stub("rkhunter", f'echo "rkhunter $*" >> {self.log}')

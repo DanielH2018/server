@@ -24,7 +24,7 @@
 #   5  create the users homelab-<hostname> declares in sysusers.d, then install homelab-tools,
 #      homelab-updater and homelab-<hostname>, then systemd-sysusers and systemd-tmpfiles --create
 #      (--local-build builds the three .deb files from the clone, then installs them)
-#   6  the Pi, daniel-box and daniel-server: stop and disable systemd-resolved
+#   6  the Pi: stop and disable systemd-resolved
 #   7  where the package ships the integrity scans: the first rkhunter and AIDE baselines, and
 #      the mask on the aide package's dailyaidecheck.timer. A missing database on a host whose
 #      logs show it had one is refused; --rebaseline writes a new one after the operator looks.
@@ -746,25 +746,13 @@ if [ -n "$k3s_unit" ]; then
 fi
 stop_after 5
 
-if [ "$host" = daniel-pi0 ] || [ "$host" = daniel-box ] || [ "$host" = daniel-server ]; then
+# DECIDED: daniel-box and daniel-server keep systemd-resolved. Their netplan wait-online passes
+# --dns and starts it anyway, and `disable` takes its sockets too, so boot skips the network wait.
+if [ "$host" = daniel-pi0 ]; then
     # Never before step 5: apt-get reaches Ubuntu's archive through the stub resolver that
     # resolv.conf links to.
     [ ! -L "$ROOT/etc/resolv.conf" ] ||
         die "/etc/resolv.conf is still a symlink after the install, so stopping systemd-resolved would leave this host without DNS"
-    # daniel-box's file names only 127.0.0.1, so the forwarder must answer before resolved stops.
-    # A public name proves the forwarder, not Pi-hole.
-    if [ "$host" = daniel-box ]; then
-        answered=no
-        for _ in 1 2 3 4 5 6 7 8; do
-            if [ -n "$(dig +short +time=2 +tries=1 @127.0.0.1 github.com 2> /dev/null)" ]; then
-                answered=yes
-                break
-            fi
-            sleep "${BOOTSTRAP_DNS_RETRY_DELAY:-2}"
-        done
-        [ "$answered" = yes ] ||
-            die "coredns-host.service does not answer on 127.0.0.1, so stopping systemd-resolved would leave this host without DNS"
-    fi
     if [ "$(systemctl is-enabled systemd-resolved.service 2> /dev/null)" = enabled ]; then
         systemctl disable systemd-resolved.service || die "cannot disable systemd-resolved.service"
         echo "bootstrap-host: disabled systemd-resolved.service"

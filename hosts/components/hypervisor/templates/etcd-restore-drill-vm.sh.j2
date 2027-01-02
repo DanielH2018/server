@@ -514,8 +514,8 @@ boot_guests() {
   fence_check "${ips[@]}"
 }
 
-# coredns-host.service is the fourth unit: step 6 refuses to stop systemd-resolved until it answers
-# on 127.0.0.1.
+# coredns-host.service is the fourth unit: the installed /etc/resolv.conf names only 127.0.0.1, and
+# the k3s start pulls images by name.
 BD_UNMASKED=(k3s.service homelab-reconcile.service homelab-secrets.service coredns-host.service)
 
 # `timeout` execs a program and cannot run ssh_guest, so it takes the argv ssh_guest takes.
