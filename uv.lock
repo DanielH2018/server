@@ -168,7 +168,7 @@ wheels = [
 [[package]]
 name = "claude-worktree"
 version = "0.1.0"
-source = { git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=c8ec20b9c79513b90fb60ffe9ffb47b1bc4b08a2#c8ec20b9c79513b90fb60ffe9ffb47b1bc4b08a2" }
+source = { git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=8466f632f702eaa3b58232871b4e12b9c388ae32#8466f632f702eaa3b58232871b4e12b9c388ae32" }
 
 [[package]]
 name = "click"
@@ -1149,7 +1149,7 @@ dev = [
 ]
 lint = [
     { name = "actionlint-py" },
-    { name = "claude-worktree", git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=c8ec20b9c79513b90fb60ffe9ffb47b1bc4b08a2" },
+    { name = "claude-worktree", git = "https://github.com/DanielH2018/dotfiles?subdirectory=home%2Fdot_local%2Fshare%2Fclaude-worktree&rev=8466f632f702eaa3b58232871b4e12b9c388ae32" },
     { name = "pyright", extras = ["nodejs"], specifier = "==1.1.414" },
     { name = "ruff", specifier = ">=0.16" },
     { name = "rumdl", specifier = "==0.4.4" },
