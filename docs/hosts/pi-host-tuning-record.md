@@ -232,7 +232,15 @@ Renovate group moves its version and the cluster DaemonSet's together.
 ## Resolver and hostname
 
 `/etc/resolv.conf` is a static file that lists the cluster Pi-hole first and a public resolver behind
-it. systemd-resolved is disabled. daniel-box renders the same template.
+it. systemd-resolved is disabled on daniel-pi0. daniel-box renders the same template.
+
+`hosts/bootstrap-host.sh` leaves systemd-resolved on daniel-box and daniel-server, so do not disable
+it there. netplan's `systemd-networkd-wait-online` drop-in passes `--dns` on those hosts, so every
+boot starts resolved through `systemd-resolved-monitor.socket`. `systemctl disable
+systemd-resolved.service` also disables that socket, because the unit lists its two sockets in
+`Also=`. wait-online then exits at once, `network-online.target` is reached without waiting, and
+`SystemdUnitsFailed` fires, as on daniel-box at its restart of 2027-01-02. A running resolved changes
+no lookup, because `/etc/resolv.conf` is a static file.
 
 **The order is the whole failover.** The client tries Pi-hole first on every query, because `rotate`
 stays unset. While Pi-hole is down, each lookup waits 2 s and then asks the public resolver. It goes

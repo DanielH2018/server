@@ -301,7 +301,9 @@ tests:
               description: >-
                 Tempo's blocklist poll failed in the last 15 minutes, so stored traces are
                 unsearchable and retention deletes nothing. Read the Tempo pod's log for the
-                poll error, and restart the pod once the object store answers.
+                poll error. A restart does not clear a damaged block: the runbook says how to
+                delete it.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#tempoblocklistpollfailing
 
   # Tempo is down for 25 minutes and its first poll fails, so the counter returns at the 1 it had.
   - interval: 1m
@@ -330,7 +332,9 @@ tests:
               description: >-
                 Tempo's blocklist poll failed in the last 15 minutes, so stored traces are
                 unsearchable and retention deletes nothing. Read the Tempo pod's log for the
-                poll error, and restart the pod once the object store answers.
+                poll error. A restart does not clear a damaged block: the runbook says how to
+                delete it.
+              runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#tempoblocklistpollfailing
       - eval_time: 85m
         alertname: TempoBlocklistPollFailing
         exp_alerts: []
