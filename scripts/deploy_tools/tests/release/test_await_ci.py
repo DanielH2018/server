@@ -12,7 +12,6 @@ from deploy_tools import await_ci, ci_stall
 import pytest
 from ci_verdict import CheckRun, CheckSuite
 
-from deploy_tools.land_lib import options
 
 GATE = "prek (lint + validate + tests + secrets)"
 REQUIRED = frozenset({GATE})
@@ -80,17 +79,6 @@ def test_no_verdict_sha_does_not_resolve_to_an_unrelated_tip():
         "aaa", fetch_tip=lambda: "ccc", is_ancestor=lambda _a, _b: False
     )
     assert resolved == "aaa"
-
-
-def test_empty_required_set_refuses_rather_than_disarming(capsys):
-    """An operator empties CI_CONTEXTS to disarm the gate, and await_ci names that
-    as a disarmed gate before it reads GitHub, rather than reporting a verdict."""
-
-    def wait(sha, *_args, **_kwargs):
-        return 0, await_ci.verdict_for(sha, lambda _s: [], frozenset())
-
-    assert await_ci.main(["abc"], wait=wait, token=lambda: "t") == 2
-    assert capsys.readouterr().out == ""
 
 
 def _suite(status, conclusion, runs):
@@ -181,33 +169,6 @@ def _wait_on_dropped(suites, descendant_runs, late_runs=()):
     )
 
 
-@pytest.mark.parametrize("suites", [(), (_actions_suite("queued"),)])
-def test_an_anonymous_wait_stays_well_under_the_hourly_quota(suites):
-    """An anonymous host shares 60 requests an hour across its anonymous readers.
-
-    With no `suites` GitHub never ran CI for the SHA, and ten descendants stay pending. A
-    queued Actions suite is instead a run that never registers.
-    """
-    budget = options.Options.ci_timeout
-    clock = _Clock()
-    requests = []
-
-    code, _msg = await_ci.wait(
-        "old",
-        budget,
-        await_ci.poll_interval(20, False, budget),
-        sleep=clock.sleep,
-        clock=clock,
-        fetch=lambda sha: requests.append(sha) or [],
-        fetch_suites=lambda sha: requests.append(sha) or list(suites),
-        descendants=lambda _s: [f"d{i}" for i in range(await_ci.DESCENDANT_LIMIT)],
-        fetch_tip=lambda: "d9",
-        walk_descendants=False,
-    )
-    assert code == 75
-    assert len(requests) <= 30
-
-
 def test_wait_takes_a_green_descendant_of_a_dropped_push():
     code, msg = _wait_on_dropped([], GREEN)
     assert code == 0
@@ -221,56 +182,11 @@ def test_wait_does_not_take_a_descendant_while_an_actions_suite_is_queued():
     assert msg.startswith("old:") and "never ran CI" not in msg
 
 
-def test_a_dropped_push_whose_descendant_ci_is_in_flight_times_out_saying_why():
-    """The reject half of CI_UNPROVEN: a run on its way makes a re-run converge."""
-    code, msg = _wait_on_dropped([], RUNNING)
-    assert code == 75
-    assert "GitHub never ran CI" in msg and "re-run converges" in msg
-
-
 def test_a_late_push_whose_run_registers_after_the_grace_keeps_its_own_verdict():
     """The reject half: a run arriving after the grace is a late push, not a dropped one."""
     code, msg = _wait_on_dropped([], GREEN, late_runs=RUNNING)
     assert code == 75
     assert msg.startswith("old:") and "never ran CI" not in msg
-
-
-def _run_less_tip(chain, tip="tip"):
-    return await_ci.run_less_tip(
-        "old",
-        fetch=lambda _s: [],
-        fetch_suites=lambda _s: [],
-        descendants=lambda _s: chain,
-        fetch_tip=lambda: tip,
-    )
-
-
-def test_run_less_tip_names_the_tip_when_no_commit_from_the_sha_has_ci():
-    assert _run_less_tip(["next", "tip"]) == "tip"
-    assert _run_less_tip([], tip="old") == "old"
-    # No descendants because `old` is off master, not because it is the tip.
-    assert _run_less_tip([], tip="other") == ""
-
-
-def test_wait_keeps_polling_past_a_red_descendant_while_a_later_one_is_in_flight():
-    """At merge time: the fix's CI is still running when the red one is found."""
-    clock = _Clock()
-
-    def fetch(sha):
-        if sha == "fix":
-            return GREEN if clock.now >= 600 else RUNNING
-        return RED if sha == "red" else []
-
-    code, msg = _wait(
-        "old",
-        fetch,
-        clock=clock,
-        descendants=lambda _s: ["red", "fix"],
-        fetch_tip=lambda: "fix",
-    )
-    assert code == await_ci.CI_UNPROVEN, msg
-    assert "fix" in msg and "gh workflow run promote.yml" in msg
-    assert "deploy.sh" not in msg, msg
 
 
 def test_a_run_less_tip_names_ci_then_a_promote_dispatch_with_the_full_sha():
@@ -289,53 +205,19 @@ def test_a_run_less_tip_names_ci_then_a_promote_dispatch_with_the_full_sha():
     assert "deploy.sh" not in msg, msg
 
 
-def _wait_past_reds(runs_by_sha, chain, queued=()):
-    """wait() on dropped `m` over a fixed descendant `chain`; returns (code, msg, elapsed).
-
-    A commit with runs has a completed Actions suite, one in `queued` a queued one, and any
-    other none.
-    """
+def test_a_red_descendant_of_a_dropped_push_ends_the_wait_at_once():
+    """The red never changes, so the wait names the way out without using its budget."""
     clock = _Clock()
-    suites = {sha: [_actions_suite("completed")] for sha in runs_by_sha}
-    suites |= {sha: [_actions_suite("queued")] for sha in queued}
     code, msg = _wait(
-        "m",
-        lambda s: runs_by_sha.get(s, []),
+        "old",
+        lambda sha: RED if sha == "red" else [],
         clock=clock,
-        suites=lambda s: suites.get(s, []),
-        descendants=lambda _s: chain,
-        fetch_tip=lambda: chain[-1],
+        descendants=lambda _s: ["red", "fix"],
+        fetch_tip=lambda: "fix",
     )
-    return code, msg, clock.now
-
-
-@pytest.mark.parametrize(
-    "between",
-    [{"d2": [CheckRun(GATE, "completed", "cancelled")]}, {}],
-    ids=["cancelled-by-the-next-push", "push-dropped-too"],
-)
-def test_a_descendant_with_no_verdict_between_reds_does_not_hold_the_wait_to_its_deadline(
-    between,
-):
-    code, msg, elapsed = _wait_past_reds(
-        {"d1": RED, "d3": RED, **between}, ["d1", "d2", "d3"]
-    )
-    assert code == await_ci.CI_RED, msg
-    assert elapsed < await_ci.DROPPED_PUSH_GRACE_S + 20, (elapsed, msg)
-
-
-def test_a_run_less_tip_after_a_red_descendant_ends_ci_unproven():
-    """D2 is the master tip and has no CI run, so only dispatching CI converges."""
-    code, msg, _elapsed = _wait_past_reds({"d1": RED}, ["d1", "d2"])
     assert code == await_ci.CI_UNPROVEN, msg
-    assert "gh workflow run ci.yml --ref master" in msg, msg
-
-
-def test_a_tip_with_an_actions_suite_after_a_red_descendant_ends_red_at_the_deadline():
-    """The reject half: a tip whose CI is queued may still settle, so it is no dispatch case."""
-    code, msg, _elapsed = _wait_past_reds({"d1": RED}, ["d1", "d2"], queued=["d2"])
-    assert code == await_ci.CI_RED, msg
-    assert "gh workflow run" not in msg, msg
+    assert clock.now == await_ci.DROPPED_PUSH_GRACE_S
+    assert "red, the nearest later commit" in msg and "-f sha=fix`" in msg, msg
 
 
 _DRAFT_RUN = [

@@ -25,7 +25,7 @@ Help on stdout with exit 0 reached cc-wait as a malformed description.
 asked for `--help` alone still answers with exit 0.
 
 A USAGE ERROR EXITS 64. argparse's own `error()` exits 2, which many entry points here also
-return as an outcome (`CI_DISARMED`, `PUBLISH_PUSHED_NO_PR`), so a mistyped
+return as an outcome (`RENDER_REFUSED`, `PUBLISH_PUSHED_NO_PR`), so a mistyped
 flag read as a real result. `ArgumentParser` below is argparse's with `error()` exiting
 `lib.exit_codes.USAGE_ERROR`. Subparsers inherit it, because `add_subparsers` defaults its
 `parser_class` to the parent's class. `scripts/lib/tests/script_census/test_exit_codes.py`'s census refuses a

@@ -1,44 +1,29 @@
-#!/usr/bin/env python3
-"""Wait for master CI to reach a verdict on one SHA.
+"""The wait for master CI's verdict on one SHA.
 
-THE PROBLEM. After a merge a session must know whether master CI went green before it
-deploys: PR CI is scoped to changed files, so a whole-tree failure can appear only after
-the merge.
+PR CI is scoped to changed files, so a whole-tree failure can appear only after the merge.
+`hosts/lib/ci_verdict.py:ci_verdict` decides a verdict here as it does for `checkout-sync` and
+the builder, so a landing and a host agree. `wait` polls until there is one and returns a
+`CI_*` code of `lib/exit_codes.py`.
 
-`hosts/lib/ci_verdict.py:ci_verdict` is the right logic, and `checkout-sync` and the builder
-grade by the same rules; it reads the gate's jobs when the gate has not run. This is a
-CLI over that function, so a session's verdict and a host's agree by construction rather than
-by convention.
-
-Exit codes:
-  0   the SHA is green
-  1   the SHA is red
-  2   the gate could not be armed (no required contexts) -- nothing was checked
-  4   no verdict can arrive: GitHub never ran CI for the SHA, and no later master commit
-      stands in for it -- the line names the tip and the way out
-  75  the wait budget elapsed with no verdict (land.sh also uses 75 for a wait that gave up)
-
-A SHA GitHub never ran CI for at all reads green through its nearest green descendant on
-master; `descendant_verdict` has the rule and why it is safe.
-
-Run: uv run python scripts/deploy_tools/await_ci.py <sha>
+A SHA GitHub never ran CI for reads green through its nearest green descendant on master.
+`descendant_verdict` has the rule and why it is safe.
 """
 
 import os
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from collections.abc import Set as AbstractSet
-from functools import partial
+from functools import cache, partial
 
 from lib import gh_rate_limit
-from lib.cli_help import ArgumentParser
-from lib.exit_codes import CI_DISARMED, CI_RED, CI_UNPROVEN
+from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED, CI_UNPROVEN
 from lib.git import git, git_stdout, past_a_fetch_race
+from lib.repo_paths import REPO
 from deploy_tools import ci_stall
+from deploy_tools.promote_lib.ci_contexts import CI_CONTEXTS_SOURCE, read_ci_contexts
 
 # The host-side verdict logic and GitHub request, which checkout-sync and the builder ship.
 from lib import host_modules
@@ -57,38 +42,11 @@ from github_rest import github_get, github_token
 
 CI_REPO = "DanielH2018/server"
 
-# The check-run NAMES that must be green -- GitHub's own `name:` values, which must match
-# .github/workflows/ci.yml exactly, since a name matching nothing silently drops a required
-# check.
-#
-# This must equal `ci_required_contexts` in estate/vars.yml, which every deploy path grades by, in
-# both directions; tests/repo/ci_workflows/test_ci_contexts_match_workflows.py pins it.
-# `renovate config validator` is in neither: its job skips push, so no master commit carries it.
-REQUIRED_CONTEXTS = frozenset({"prek (lint + validate + tests + secrets)"})
-
-
 # A freshly pushed SHA has no check suite for its first seconds; read the absence as a dropped push
 # only after this long.
 DROPPED_PUSH_GRACE_S = 180
 
 DESCENDANT_LIMIT = 10
-
-# The most polls an anonymous wait makes, whatever its budget. Anonymous reads share
-# 60 per hour per source IP with every other anonymous read from the same host, and a poll before
-# any required run registers costs 2 requests (check-runs, then check-suites), so 15 polls spend at
-# most 30. `poll_interval` stretches the interval to fit the budget into them, never below
-# ANONYMOUS_INTERVAL_S. An anonymous wait also never walks descendants (`wait`'s
-# `walk_descendants`).
-ANONYMOUS_MAX_POLLS = 15
-ANONYMOUS_INTERVAL_S = 90
-
-
-class DisarmedGateError(RuntimeError):
-    """Raised when the required-context set is empty.
-
-    An operator empties the required contexts to disarm the gate. The landing names that
-    state from this error, which `verdict_for` raises before it reads GitHub.
-    """
 
 
 class RateLimitedError(Exception):
@@ -125,21 +83,14 @@ def _unless_rate_limited[T](
     return checked
 
 
+@cache
 def required_contexts() -> frozenset[str]:
-    return REQUIRED_CONTEXTS
+    """The check-run names that must be green, the list every deploy path grades by."""
+    return frozenset(read_ci_contexts(REPO / CI_CONTEXTS_SOURCE))
 
 
 def fetch_check_runs(sha: str) -> list[CheckRun]:
-    """Check-runs for one SHA.
-
-    Authenticated through `gh auth token` when the CLI is logged in, anonymous otherwise.
-    The anonymous limit is 60/hour per source IP and this poll shares it with every
-    other anonymous read from the same host. An anonymous wait therefore polls every
-    `ANONYMOUS_INTERVAL_S` (90s) rather than every 20s, and skips the descendant walk:
-    land.sh's 1200s budget then costs at most 30 requests, not 60 or more.
-    `ANONYMOUS_INTERVAL_S` has the arithmetic. Authenticated, a poll also reads up to
-    `DESCENDANT_LIMIT` descendants once a push reads as dropped.
-    """
+    """Every check-run of one SHA."""
     return parse_check_runs(_github_pages(f"commits/{sha}/check-runs", "check_runs"))
 
 
@@ -155,19 +106,18 @@ def fetch_check_suites(sha: str) -> list[CheckSuite]:
     )
 
 
-def lookup_token() -> str | None:
-    """The GitHub token this tool reads with, or None when it reads anonymously."""
-    return github_token(os.environ, subprocess.run)
-
-
 def _read_quota(name: str) -> JsonValue:
     """One quota's `.resources.<name>` object from GitHub, read as `fetch_check_runs` reads.
 
-    An anonymous read gets the quota of this host's address, which an anonymous wait spends.
     GitHub counts no `rate_limit` read against a quota.
     """
     return quota_of(
-        github_get("rate_limit", lookup_token(), user_agent="await-ci"), name
+        github_get(
+            "rate_limit",
+            github_token(os.environ, subprocess.run),
+            user_agent="await-ci",
+        ),
+        name,
     )
 
 
@@ -183,28 +133,9 @@ def quota_of(body: JsonValue, name: str) -> JsonValue:
     return resources.get(name)
 
 
-def poll_interval(requested: int, authenticated: bool, timeout_s: int) -> int:
-    """`requested`, or with no token, the interval that fits `timeout_s` into the anonymous polls.
-
-    The anonymous interval spreads `timeout_s` over `ANONYMOUS_MAX_POLLS` polls and is never
-    below `ANONYMOUS_INTERVAL_S`. Backing off rather than refusing keeps an anonymous landing working: an anonymous read
-    is a fail-safe case, not a fault to stop on.
-    """
-    # A wait polls once at the start and once per interval after, hence the `- 1`.
-    anonymous = max(ANONYMOUS_INTERVAL_S, -(-timeout_s // (ANONYMOUS_MAX_POLLS - 1)))
-    if authenticated or requested >= anonymous:
-        return requested
-    print(
-        f"await_ci: no GitHub token, so reads are anonymous; polling every "
-        f"{anonymous}s, not {requested}s. `gh auth login` restores {requested}s.",
-        file=sys.stderr,
-    )
-    return anonymous
-
-
 def _github_pages(path: str, key: str) -> list[dict]:
     """Every page of a listing, as checkout-sync reads it; short reads raise."""
-    token = lookup_token()
+    token = github_token(os.environ, subprocess.run)
     url = f"repos/{CI_REPO}/{path}"
     return read_check_pages(
         lambda query: github_get(url + query, token, user_agent="await-ci"), key
@@ -220,14 +151,9 @@ def verdict_for(
     """One SHA's verdict. An unreachable API reads as PENDING.
 
     Raises:
-        DisarmedGateError: no context is required.
         RateLimitedError: GitHub refused the read for its rate.
     """
     required = required_contexts() if required is None else required
-    if not required:
-        raise DisarmedGateError(
-            "no required CI contexts -- refusing to report a verdict"
-        )
     try:
         runs = _unless_rate_limited(fetch)(sha)
     except urllib.error.URLError, TimeoutError, ValueError, OSError:
@@ -370,9 +296,8 @@ def descendant_verdict(
     """
     # A RED one ends the walk rather than being stepped over: a later green commit may hold
     # the fix the merge commit lacks, so its green says nothing about the tree deployed.
-    # Neither verdict changes once both exist, so `wait` ends that case on CI_UNPROVEN, not
-    # on CI_RED: CI_RED's resume is a re-run, and every re-run reads the same red.
-    # While a later one has no verdict yet, `wait` keeps polling rather than ending red.
+    # `wait` ends that case on CI_UNPROVEN, not on CI_RED: CI_RED's resume is a re-run, and
+    # every re-run reads the same red.
     # DECIDED: the nearest finished descendant's verdict stands in for a merge commit GitHub
     # never ran CI for, because its run tested a tree that contains every change in the merge
     # commit, and the alternative is a landing no re-run converges.
@@ -384,117 +309,6 @@ def descendant_verdict(
     return "", CIVerdict.PENDING
 
 
-def green_after(
-    sha: str,
-    red: str,
-    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
-    descendants: Callable[[str], list[str]] = _descendants,
-    fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
-) -> tuple[str, str]:
-    """(green, pending) for the descendants of `sha` after its red one `red`.
-
-    `green` is the first of them whose CI passed, or "". When none passed, `pending` is the
-    first whose verdict may still arrive, or "" when every one is red or never gets one.
-    Searches the same `DESCENDANT_LIMIT` window as `descendant_verdict`.
-
-    A commit whose runs are only cancelled, or whose push was dropped too, stays `pending` to
-    `ci_verdict` for good. Counting it as pending held the wait to its deadline and then
-    printed a re-run hint no re-run satisfies, so it is skipped. The newest commit in
-    the window is the exception for a dropped push: a freshly merged tip has no Actions suite
-    for its first seconds either, and `wait` names the way out if it never gets one.
-    """
-    window = descendants(sha)[:DESCENDANT_LIMIT]
-    if red not in window:
-        return "", ""
-    required = required_contexts()
-    pending = ""
-    for candidate in window[window.index(red) + 1 :]:
-        try:
-            runs = fetch(candidate)
-        except urllib.error.URLError, TimeoutError, ValueError, OSError:
-            runs = None
-        if runs is None:
-            verdict = CIVerdict.PENDING
-        else:
-            verdict = verdict_for(
-                candidate, lambda _s, _r=runs: _r, required, fetch_suites
-            )
-        if verdict is CIVerdict.PASS:
-            return candidate, ""
-        if verdict is not CIVerdict.PENDING or pending:
-            continue
-        if runs is not None and _never_gets_a_verdict(
-            candidate, runs, fetch_suites, newest=candidate == window[-1]
-        ):
-            continue
-        pending = candidate
-    return "", pending
-
-
-def _never_gets_a_verdict(
-    sha: str,
-    runs: list[CheckRun],
-    fetch_suites: Callable[[str], list[CheckSuite]],
-    newest: bool,
-) -> bool:
-    """True when `sha`'s CI finished with no verdict, or, unless `newest`, never ran at all."""
-    if _no_verdict_will_ever_arrive(sha, runs, fetch_suites):
-        return True
-    if newest:
-        return False
-    try:
-        return _push_was_dropped(runs, fetch_suites(sha), required_contexts())
-    except urllib.error.URLError, TimeoutError, ValueError, OSError:
-        return False
-
-
-def run_less_tip(
-    sha: str,
-    fetch: Callable[[str], list[CheckRun]] = fetch_check_runs,
-    fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
-    descendants: Callable[[str], list[str]] = _descendants,
-    fetch_tip: Callable[[], str] = _fetch_tip,
-) -> str:
-    """The master tip, when GitHub registered no CI for `sha` or any commit after it; else "".
-
-    `sha` itself is already known to be a dropped push. A descendant with a required run or
-    an Actions suite, even one still queued, returns "": its verdict is on its way, and a
-    re-run converges once it lands. So does a window past `DESCENDANT_LIMIT` or a failed read.
-    A commit merged in the last seconds of the wait also reads as run-less. The way out the
-    caller prints (dispatch CI on the tip, then re-run) converges in that case too.
-    """
-    chain = descendants(sha)
-    if not chain:
-        # Either `sha` is the tip, or it is not on master at all, which says nothing.
-        try:
-            return sha if fetch_tip() == sha else ""
-        except subprocess.CalledProcessError, OSError:
-            return ""
-    if len(chain) > DESCENDANT_LIMIT:
-        return ""
-    required = required_contexts()
-    for candidate in chain:
-        try:
-            runs = fetch(candidate)
-            if not _push_was_dropped(runs, fetch_suites(candidate), required):
-                return ""
-        except urllib.error.URLError, TimeoutError, ValueError, OSError:
-            return ""
-    return chain[-1]
-
-
-def _is_run_less(
-    sha: str,
-    fetch: Callable[[str], list[CheckRun]],
-    fetch_suites: Callable[[str], list[CheckSuite]],
-) -> bool:
-    """True when GitHub Actions registered nothing for `sha`; False when a read fails."""
-    try:
-        return _push_was_dropped(fetch(sha), fetch_suites(sha), required_contexts())
-    except urllib.error.URLError, TimeoutError, ValueError, OSError:
-        return False
-
-
 def promote_command(sha: str) -> str:
     """The dispatch that promotes `sha`; promote.yml's `render` refuses all but a 40-hex `sha`."""
     return (
@@ -502,10 +316,18 @@ def promote_command(sha: str) -> str:
     )
 
 
-def _tip_of(sha: str, descendants: Callable[[str], list[str]]) -> str:
-    """The newest commit in `sha`'s descendant chain, or `sha` when it has none."""
-    chain = descendants(sha)
-    return chain[-1] if chain else sha
+def _unproven(sha: str, why: str, fetch_tip: Callable[[], str]) -> tuple[int, str]:
+    """The ending for a SHA GitHub never ran CI for, naming the two dispatches that end it."""
+    try:
+        tip = fetch_tip()
+    except subprocess.CalledProcessError, OSError:
+        tip = sha
+    return CI_UNPROVEN, (
+        f"{sha[:8]}: no verdict can arrive — GitHub never ran CI for it, and {why}. If the "
+        f"master tip {tip[:8]} has no CI run, start one with "
+        "`gh workflow run ci.yml --ref master`. A dispatched CI run starts no promotion, so "
+        f"once the tip is green, promote it with {promote_command(tip)}"
+    )
 
 
 def _read_once[T](read: Callable[[str], list[T]]) -> Callable[[str], list[T]]:
@@ -530,24 +352,16 @@ def wait(
     fetch_suites: Callable[[str], list[CheckSuite]] = fetch_check_suites,
     descendants: Callable[[str], list[str]] = _descendants,
     fetch_tip: Callable[[], str] = _fetch_tip,
-    walk_descendants: bool = True,
     read_quota: Callable[[str], object] = _read_quota,
     on_runs: Callable[[list[CheckRun]], None] = lambda runs: None,
 ) -> tuple[int, str]:
-    """(exit code, message). Polls until pass/fail or the budget elapses.
+    """(`CI_*` code, message). Polls until pass/fail or the budget elapses.
 
     `on_runs` receives each poll's check-runs as they are read, so a caller can count them.
 
-    `walk_descendants=False` is the anonymous wait. A dropped push then ends at once on 75
-    rather than reading up to `DESCENDANT_LIMIT` descendants a poll, which would spend the
-    host's 60 anonymous requests an hour.
-
     A SHA with no Actions suite after `DROPPED_PUSH_GRACE_S` is a push GitHub dropped, and
-    its verdict comes from `descendant_verdict` instead. Until one goes green it keeps waiting,
-    and a timeout says why. Three shapes end on CI_UNPROVEN instead, because no re-run of the
-    wait converges on them: a red nearest descendant with a green one after it, a red nearest
-    descendant followed by a tip GitHub never ran CI for, and a budget spent with no CI
-    registered for any commit from the SHA to the tip.
+    its verdict comes from `descendant_verdict` instead. The wait ends on CI_UNPROVEN when that
+    descendant is red, or when none has a verdict by the deadline.
 
     A rate-limit refusal waits for the quota to free, within the budget, rather than polling
     again after `interval_s`. The wait reads the quota through `read_quota` as it goes, so it
@@ -562,7 +376,6 @@ def wait(
     started = clock()
     deadline = started + timeout_s
     target = sha
-    dropped = False
     while True:
         try:
             # One check-suites read per SHA per poll.
@@ -576,9 +389,9 @@ def wait(
                 target, lambda _s, _runs=runs: _runs, None, suites_this_poll
             )
             if verdict is CIVerdict.PASS:
-                return 0, f"{target[:8]}: CI green"
+                return CI_GREEN, f"{target[:8]}: CI green"
             if verdict is CIVerdict.FAIL:
-                return 1, f"{target[:8]}: CI RED"
+                return CI_RED, f"{target[:8]}: CI RED"
             if _no_verdict_will_ever_arrive(target, runs, suites_this_poll):
                 moved = resolve_sha(target)
                 if moved != target:
@@ -589,154 +402,53 @@ def wait(
                     target = moved
                     continue
             now = clock()
-            if now - started >= DROPPED_PUSH_GRACE_S and not dropped:
+            dropped = False
+            if now - started >= DROPPED_PUSH_GRACE_S:
                 try:
                     dropped = _push_was_dropped(
                         runs, suites_this_poll(target), required_contexts()
                     )
                 except urllib.error.URLError, TimeoutError, ValueError, OSError:
-                    dropped = False
-            if any(r.name in required_contexts() for r in runs):
-                # A push that was only late, not dropped: its own run now carries the verdict.
-                dropped = False
-            if dropped and not walk_descendants:
-                return 75, (
-                    f"{target[:8]}: GitHub never ran CI for it, and reading its descendants' CI "
-                    "needs a GitHub token -- run `gh auth login`, then re-run"
-                )
+                    pass
             if dropped:
                 nearest, verdict = descendant_verdict(
                     target, fetch=fetch, descendants=descendants
                 )
                 if verdict is CIVerdict.PASS:
-                    return 0, (
+                    return CI_GREEN, (
                         f"{nearest[:8]}: CI green (GitHub never ran CI for {target[:8]}; "
                         f"{nearest[:8]} descends from it)"
                     )
                 if verdict is CIVerdict.FAIL:
-                    fixed, unsettled = green_after(
+                    return _unproven(
                         target,
-                        nearest,
-                        fetch=fetch,
-                        descendants=descendants,
-                        fetch_suites=fetch_suites,
+                        f"{nearest[:8]}, the nearest later commit with a verdict, is RED",
+                        fetch_tip,
                     )
-                    if fixed:
-                        tip = _tip_of(target, descendants)
-                        return CI_UNPROVEN, (
-                            f"{target[:8]}: no verdict can arrive — GitHub never ran CI for it, "
-                            f"its nearest descendant {nearest[:8]} is RED and {fixed[:8]} after "
-                            f"it is green, and neither verdict changes on a re-run. The tip "
-                            f"{tip[:8]} contains {target[:8]}: promote it with "
-                            f"{promote_command(tip)}"
-                            + (f" once {tip[:8]} is green" if tip != fixed else "")
-                        )
-                    if not unsettled:
-                        return CI_RED, (
-                            f"{nearest[:8]}: CI RED (GitHub never ran CI for {target[:8]}; "
-                            f"{nearest[:8]} is its nearest descendant with a verdict)"
-                        )
-                    if now >= deadline and _is_run_less(unsettled, fetch, fetch_suites):
-                        return CI_UNPROVEN, (
-                            f"{target[:8]}: no verdict can arrive — GitHub never ran CI for it, "
-                            f"its nearest descendant {nearest[:8]} is RED, and GitHub never ran "
-                            f"CI for the tip {unsettled[:8]} after it. Run it on the tip with "
-                            "`gh workflow run ci.yml --ref master`, then re-run: a green tip "
-                            "ends ci-unproven and names the command that promotes it"
-                        )
-                    if now >= deadline:
-                        return CI_RED, (
-                            f"{nearest[:8]}: CI RED (GitHub never ran CI for {target[:8]}; "
-                            f"{nearest[:8]} is its nearest descendant with a verdict). "
-                            f"{unsettled[:8]} after it has no verdict yet; if it goes green, "
-                            "a re-run ends ci-unproven and names the command that promotes it"
-                        )
-                    sleep(interval_s)
-                    continue
             if now >= deadline:
-                tip = (
-                    run_less_tip(
-                        target,
-                        fetch=fetch,
-                        fetch_suites=fetch_suites,
-                        descendants=descendants,
-                        fetch_tip=fetch_tip,
-                    )
-                    if dropped
-                    else ""
-                )
-                if tip:
-                    after = (
-                        "and it is the master tip"
-                        if tip == target
-                        else f"nor for any master commit after it up to the tip {tip[:8]}"
-                    )
-                    return CI_UNPROVEN, (
-                        f"{target[:8]}: no verdict can arrive — GitHub never ran CI for it, "
-                        f"{after}, so no re-run converges until something runs CI. Run it on "
-                        f"the tip {tip[:8]} with `gh workflow run ci.yml --ref master`. A "
-                        "dispatched CI run starts no promotion, and `promote` refuses a commit "
-                        "without green CI, so once it is green promote the tip with "
-                        f"{promote_command(tip)}, then re-run"
-                    )
                 if dropped:
-                    return 75, (
-                        f"{target[:8]}: no verdict after {timeout_s}s — GitHub never ran CI "
-                        "for it, and no later master commit is green yet; a re-run converges "
-                        "once one is"
+                    return _unproven(
+                        target,
+                        f"no later master commit has a verdict after {timeout_s}s",
+                        fetch_tip,
                     )
                 stalled = ci_stall.note(
                     runs, required_contexts(), partial(suites_this_poll, target)
                 )
-                return 75, f"{target[:8]}: no verdict after {timeout_s}s{stalled}"
+                return (
+                    CI_PENDING,
+                    f"{target[:8]}: no verdict after {timeout_s}s{stalled}",
+                )
             sleep(interval_s)
         except RateLimitedError as exc:
             if not timeout_s:
                 raise
             left = deadline - clock()
             if left <= 0:
-                return 75, f"{target[:8]}: no verdict after {timeout_s}s -- {exc}"
+                return (
+                    CI_PENDING,
+                    f"{target[:8]}: no verdict after {timeout_s}s -- {exc}",
+                )
             pause = max(1, min(exc.wait_s, int(left)))
             print(f"{target[:8]}: {exc}; polling again within {pause}s")
             gh_rate_limit.sleep_until_reset(exc.quota, pause, sleep, read_quota)
-
-
-def main(
-    argv: list[str] | None = None,
-    wait: Callable[..., tuple[int, str]] = wait,
-    token: Callable[[], str | None] = lookup_token,
-) -> int:
-    """Parse args, wait for the SHA's CI verdict, and print it.
-
-    Exits with the code `wait` returns (see the module docstring's Exit codes), or 2
-    when the required-context gate is disarmed.
-    """
-    parser = ArgumentParser(description=(__doc__ or "").partition("\n")[0])
-    parser.add_argument("sha", help="the commit to wait on")
-    parser.add_argument(
-        "--timeout", type=int, default=900, help="wait budget in seconds"
-    )
-    parser.add_argument(
-        "--interval", type=int, default=20, help="poll interval in seconds"
-    )
-    ns = parser.parse_args(argv)
-    try:
-        authenticated = bool(token())
-        code, msg = wait(
-            ns.sha,
-            ns.timeout,
-            poll_interval(ns.interval, authenticated, ns.timeout),
-            walk_descendants=authenticated,
-        )
-    except DisarmedGateError as e:
-        print(f"await_ci: {e}", file=sys.stderr)
-        return CI_DISARMED
-    except RateLimitedError as e:
-        print(f"{ns.sha[:8]}: no verdict after 0s -- {e}")
-        return 75
-    print(msg)
-    return code
-
-
-if __name__ == "__main__":
-    sys.exit(main())

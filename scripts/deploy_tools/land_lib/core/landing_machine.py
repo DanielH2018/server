@@ -235,10 +235,6 @@ def _on_stall(s: LandingState, a: Observation) -> Step:
     p = s.poll
     if p.ci is Ci.RED:
         return replace(s, awaiting=Point.DONE), [Die(End.CI_RED, detail=p.line)]
-    # Only this landing's direct merge waits on await_ci's green, so only it can never fire on
-    # a disarmed gate.
-    if p.ci is Ci.DISARMED and s.setup.direct:
-        return replace(s, awaiting=Point.DONE), [Die(End.DISARMED, head=p.head)]
     if p.ci is Ci.GREEN and s.setup.direct and not s.in_turn:
         if not s.asked:
             # GitHub reads a PR as conflicting for one poll when master moves. The next poll

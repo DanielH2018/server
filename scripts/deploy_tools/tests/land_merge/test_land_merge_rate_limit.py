@@ -77,9 +77,7 @@ def _rate_limited_landing(landing, ci_reads, views, merge_timeout, spent=False):
         fetch=refuse,
         fetch_suites=refuse,
     )
-    ln.tools = replace(
-        ln.tools, await_ci=partial(tools.await_ci_verdict, wait=wait, token=lambda: "t")
-    )
+    ln.tools = replace(ln.tools, await_ci=partial(tools.await_ci_verdict, wait=wait))
     return ln, calls
 
 

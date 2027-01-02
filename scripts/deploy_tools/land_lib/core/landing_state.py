@@ -70,7 +70,6 @@ class Ci(StrEnum):
     GREEN = "green"
     RED = "red"
     PENDING = "pending"
-    DISARMED = "disarmed"
     # An exit code await_ci documents none of; the wait polls on.
     OTHER = "other"
 
