@@ -154,7 +154,12 @@ no interface, so the kernel routes those packets over WiFi too.
 daniel-box's cable was out for 2 minutes 11 seconds on 2026-12-27. The internet answered again after
 0.18 seconds, all three nodes stayed Ready, and every scrape target at a pod address on
 daniel-server stayed up. Zigbee2MQTT lost its coordinator connection at the pull and at the return,
-and restarted itself in about 8 seconds each time. Nobody has pulled daniel-server's cable.
+and restarted itself in about 8 seconds each time.
+
+The operator pulled daniel-server's cable for 79 seconds on 2027-01-02, from 14:10:13 to 14:11:32 UTC.
+daniel-box, daniel-pi0 and daniel-pi5 each reached daniel-server over WiFi within two seconds of the
+pull, and over the wired card within two seconds of the return. All three nodes stayed Ready, no
+scrape target went down and all 44 attached Longhorn volumes stayed healthy.
 
 A pod's traffic to another node's own address leaves with the WiFi link's address, because flannel
 masquerades it. Prometheus reaches a kubelet or a node exporter this way, and a pod reaches the API

@@ -943,8 +943,8 @@ the guest clones GitHub at that checkout's `HEAD`. The run's directory under
   deviations go in before the install, and k3s starts by hand:
     1. `bootstrap-host.sh daniel-box --until 4 --local-build <clone>`;
     1. the three guest-local deviations. The masks live under `/run/systemd/system`, and
-       `coredns-host.service` stays unmasked, because step 6 refuses to stop systemd-resolved
-       until it answers on 127.0.0.1;
+       `coredns-host.service` stays unmasked, because the installed `/etc/resolv.conf` names only
+       127.0.0.1 and the k3s start pulls images by name;
     1. `bootstrap-host.sh daniel-box --local-build <clone>`;
     1. the new-cluster start: the guest moves the CoreDNS marker aside, runs
        `systemctl enable --now k3s.service`, waits for k3s to create Deployment `coredns`, then puts

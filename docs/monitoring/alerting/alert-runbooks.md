@@ -92,6 +92,38 @@ unreported.
 - Read the `kubernetes-cadvisor` targets on Prometheus. A down target is the job; all targets
   up with a thin vector points at the selector in the rule.
 
+### `TempoBlocklistPollFailing`
+
+Tempo's blocklist poll failed, so stored traces are unsearchable and retention deletes nothing.
+Tempo keeps its blocks on its own volume, under `/var/tempo/blocks`, and uses no object store.
+
+A power cut can leave a block with empty files. Every poll then fails with
+`failed reading unknown blocks: unexpected end of JSON input`, and a restart does not fix it. On
+2027-01-02 daniel-server lost power while Tempo ran there. One directory under
+`blocks/single-tenant/` held four zero-byte files: `meta.json`, `data.parquet`, `index` and
+`bloom-0`.
+
+Read the Tempo pod's log for the poll error. For the error above, delete the damaged block
+(**operator-only**, because it needs root). The traces of that one block are lost. An empty
+`data.parquet` held none.
+
+1. Find the node and the uid of the Tempo pod:
+
+    ```bash
+    kubectl -n observability get pods -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,UID:.metadata.uid
+    ```
+
+2. On that node, list the empty `meta.json` files:
+
+    ```bash
+    sudo find /var/lib/kubelet/pods/<uid>/volumes -path '*/blocks/single-tenant/*' -name meta.json -size 0
+    ```
+
+3. Look at the directory that holds one, with `sudo ls -la <dir>`. Delete only a directory whose
+   `meta.json` is empty, with `sudo rm -r <dir>`.
+
+Tempo polls every five minutes, and the next poll reads the remaining blocks. No restart is needed.
+
 ## monitor-bridge
 
 `docs/monitoring/observability/monitor-bridge-internals.md` describes the exporter, and

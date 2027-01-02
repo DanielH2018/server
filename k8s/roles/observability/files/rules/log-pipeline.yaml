@@ -155,7 +155,8 @@ groups:
           description: >-
             Tempo's blocklist poll failed in the last 15 minutes, so stored traces are
             unsearchable and retention deletes nothing. Read the Tempo pod's log for the poll
-            error, and restart the pod once the object store answers.
+            error. A restart does not clear a damaged block: the runbook says how to delete it.
+          runbook_url: https://docs.daniel-hunter.com/monitoring/alerting/alert-runbooks/#tempoblocklistpollfailing
       # This family's zero-series alert. A renamed counter or a dropped Alloy scrape job leaves
       # the client rule above evaluating to nothing. The counter exists on the cluster Alloy
       # from its first scrape, so its absence is a fault.
