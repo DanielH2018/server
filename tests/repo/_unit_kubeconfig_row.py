@@ -249,9 +249,6 @@ _LANDER = "hosts/components/claude-code/templates/claude-land@.service.j2"
 _SERVER_LANDER = (
     "hosts/components/claude-code/templates/claude-fanout-server-lander.service.j2"
 )
-_PIPELINE_TIMELINE = (
-    "hosts/components/claude-code/templates/claude-pipeline-timeline.service.j2"
-)
 _BOARD_SYNC = "hosts/components/board-sync/units/homelab-board-sync.service.j2"
 _WORKTREE_SWEEP = (
     "hosts/components/worktree-sweep/units/homelab-worktree-sweep.service.j2"
@@ -315,11 +312,6 @@ UNITS_REACHING_THE_CLUSTER_SET_KUBECONFIG = Census(
         _WORKTREE_SWEEP: (
             "findings.py reap judges claims against worktrees and fan-out manifests and runs "
             "no kubectl. The row counts it for the import the board sync's entry names"
-        ),
-        _PIPELINE_TIMELINE: (
-            "pipeline_timeline.py imports only RECORD_NAME and SAVED_FORMAT from "
-            "fanout_lib.review.api, and runs no landing. The row counts it because that module "
-            "imports review_land, which builds the path to land.sh"
         ),
     },
 )

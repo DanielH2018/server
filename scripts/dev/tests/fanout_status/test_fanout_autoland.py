@@ -15,7 +15,7 @@ import pytest
 from _fanout_fakes import fake_tools
 from _review_fakes import PR, _finding, _pipeline, _report
 
-from dev.fanout_lib import autoland, own_surface
+from dev.fanout_lib import autoland
 from dev.fanout_lib.autoland import Boundaries
 from dev.fanout_lib.lander_read import ELIGIBLE
 from dev.fanout_lib.review.review_record import Record
@@ -139,66 +139,19 @@ def test_a_pr_no_landing_has_tested_is_eligible():
     assert autoland.problems(_record(ci_gate=""), _pr()) == ""
 
 
-PYPROJECT = """\
-[project]
-dependencies = ["pyyaml"]
-
-[tool.pytest.ini_options]
-testpaths = ["scripts"]
-addopts = "-n auto"
-"""
-
-
-def _served(old, new):
-    """The reader a run uses for the merge base's `pyproject.toml` and the head's."""
-    return lambda head: (old, new)
-
-
 @pytest.mark.parametrize(
-    ("new", "lands"),
+    ("files", "ruling"),
     [
-        (PYPROJECT.replace('["scripts"]', '["scripts", "hosts/new/tests"]'), True),
-        (PYPROJECT.replace('"pyyaml"', '"pyyaml", "requests"'), False),
-        (PYPROJECT.replace("-n auto", "-n 4"), False),
-        (PYPROJECT + "\n[tool.uv]\npackage = false\n", False),
-        (PYPROJECT.replace('["scripts"]', "[1]"), False),
-    ],
-    ids=[
-        "testpaths",
-        "dependency",
-        "other-key-in-table",
-        "other-table",
-        "bad-testpaths",
+        (["scripts/dev/tests/test_x.py"], ELIGIBLE),
+        (["pyproject.toml", "scripts/dev/tests/test_x.py"], "surface: pyproject.toml"),
+        ([".claude/skills/deploy/SKILL.md"], "own surface: .claude/skills/"),
+        ([".claude/hooks/guard.py"], "own surface: .claude/hooks/"),
     ],
 )
-def test_pyproject_is_judged_by_what_changed_in_it(new, lands):
-    assert own_surface.testpaths_only(HEAD, _served(PYPROJECT, new)) is lands
-
-
-def test_a_pyproject_that_cannot_be_read_or_parsed_holds():
-    assert own_surface.testpaths_only(HEAD, _served(PYPROJECT, "not [ toml")) is False
-
-    def unreachable(head):
-        raise subprocess.CalledProcessError(1, ["gh"], stderr="HTTP 502")
-
-    assert own_surface.testpaths_only(HEAD, unreachable) is False
-
-
-@pytest.mark.parametrize(
-    ("files", "testpaths_only", "ruling"),
-    [
-        (["pyproject.toml", "scripts/dev/tests/test_x.py"], True, ELIGIBLE),
-        (["pyproject.toml"], False, "own surface: pyproject.toml"),
-        (["pyproject.toml", "uv.lock"], True, "own surface: uv.lock"),
-        ([".claude/skills/deploy/SKILL.md"], True, "own surface: .claude/skills/"),
-        ([".claude/hooks/guard.py"], True, "own surface: .claude/hooks/"),
-    ],
-)
-def test_the_narrowed_pyproject_hold_passes_only_its_own_diff(
-    tmp_path, files, testpaths_only, ruling
+def test_a_changed_path_on_the_landers_own_surface_holds_the_pr(
+    tmp_path, files, ruling
 ):
     run = _Pass([_record()], [_pr(files=[{"path": f} for f in files])])
-    run.boundaries.testpaths_only = lambda head: testpaths_only
     _, text = run.run(tmp_path)
     assert ruling in text
 

@@ -5,7 +5,7 @@ the milestone's plan and the decisions behind this store.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=sports-db` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `postgres` (`k8s_postgres_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `sports-db-data-19` (no backup (listed in k3s_longhorn_nobackup_volumes))

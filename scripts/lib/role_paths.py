@@ -9,6 +9,8 @@ Run: uv run pytest scripts/lib/tests/k8s/test_role_paths.py
 import re
 from typing import NamedTuple
 
+from lib.path_kinds import is_test_path
+
 # The second group takes a TRAILING SLASH, so a file at a role's root reports no subdirectory.
 _ROLE_PATH = re.compile(r"^k8s/roles/([^/]+)/(?:([^/]+)/)?")
 
@@ -34,23 +36,6 @@ def role_of(path: str) -> RolePath | None:
     """Which k8s role directory `path` belongs to, or None when it belongs to none."""
     m = _ROLE_PATH.match(path)
     return RolePath(m.group(1), m.group(2) or "") if m else None
-
-
-def is_test_path(path: str) -> bool:
-    """Whether a changed path is test-suite material that no role ships anywhere.
-
-    The `tests/` directory shape, which `test_testpaths_covers_every_test_file.py` enforces,
-    plus a `test_*.py` or `conftest.py` wherever it sits. The `no-role-ships-a-pytest-file` and
-    `no-role-keeps-a-tests-directory-under-files` rows of
-    `tests/repo/census_rows/test_census_rows_roles.py` hold that no role ships one.
-    """
-    if path.startswith("tests/"):
-        return True
-    parts = path.split("/")
-    if "tests" in parts[:-1]:
-        return True
-    name = parts[-1]
-    return name == "conftest.py" or (name.startswith("test_") and name.endswith(".py"))
 
 
 def role_for(path: str) -> str | None:

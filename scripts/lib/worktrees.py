@@ -57,17 +57,9 @@ __all__ = [
     "WORKTREE_HOLDERS_SOCKET",
     "WORKTREE_HOLDER_ROOTS",
     "Worktree",
-    "classify",
-    "coordinator_project",
     "default_ref",
     "escape_holder",
-    "has_live_session",
-    "held_by_readable_process",
     "holder_root",
-    "is_dirty",
-    "is_merged",
-    "lock_is_live",
-    "memoised_merged",
     "parse_worktree_list",
     "primary_checkout",
     "privileged_holders",
@@ -75,8 +67,6 @@ __all__ = [
     "read_answer",
     "remove",
     "session_is_alive",
-    "WorktreeFacts",
-    "worktree_facts",
 ]
 
 

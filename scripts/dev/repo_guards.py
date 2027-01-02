@@ -80,7 +80,6 @@ GUARDS = (
     "tests/services/alertmanager/test_alertmanager_routing.py",
     "tests/services/alert_rules/test_alert_runbook_urls.py",
     "scripts/validate/tests/host_cases/test_secrets_case.py",
-    "scripts/lib/tests/script_census/test_cli_registry.py",
     "scripts/tests/test_renovate_dockerfiles.py",
     "scripts/tests/test_census_rows_test_modules.py",
     "scripts/tests/test_census_rows_test_renders.py",

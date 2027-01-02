@@ -19,7 +19,7 @@ ONE FIELD SET. Every role is a k8s service role (`k8s/roles/<name>/`, every entr
 `k8s/services.yml`), and its block carries:
 
 - an **Applied by** line (`catalog_backup.owner_stance`): it names Flux and `promote`, and says
-  `land.sh --tags=<tag>` gates the rollout, the tag being the entry's name;
+  `land.sh` gates the rollout;
 - the image REPOSITORIES and the vars that pin them (for a built image, its GHCR repository,
   the one Flux's render pulls);
 - the route and its auth tier, the same derivation `docs/reference/services.md` prints, so the
@@ -202,7 +202,7 @@ def glance_lines(
     whose tier lists derive the R2 set from the repo's service list.
     """
     defaults = role_defaults(role_dir)
-    lines = [f"- **Applied by:** {owner_stance(entry['name'])}"]
+    lines = [f"- **Applied by:** {owner_stance()}"]
 
     images = [f"`{GHCR}/{built}` (built here)" for built in built_images(defaults)]
     images += [

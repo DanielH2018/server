@@ -5,7 +5,7 @@ FreshRSS with a small nginx feed-cache Deployment beside it
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=freshrss` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `lscr.io/linuxserver/freshrss` (`freshrss_k8s_image`), `nginx`
   (`freshrss_k8s_cache_image`), `python` (`k8s_python_image`)
 - **Route:** `freshrss.<domain>` · `freshrss.local.<domain>`, Authelia one_factor

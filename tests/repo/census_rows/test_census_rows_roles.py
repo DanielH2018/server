@@ -139,12 +139,11 @@ ROWS = (
     Census(
         name="no-role-ships-a-pytest-file",
         reason=(
-            "`role_paths.is_test_path` drops test-suite paths before `land.sh` maps a change to "
-            "a deploy tag, and `path_kinds.is_test_only_path` before it decides whether the "
-            "change moves the bundle, so a change to a role's own `tests/` or to a "
-            "`test_*.py`/`conftest.py` gates no workload. That is safe only while a file they "
-            "drop is also one no ConfigMap receives. Rename the shipped file, or narrow those "
-            "predicates."
+            "`path_kinds.is_test_path` drops test-suite paths before `land.sh` maps a change to "
+            "a deploy tag and before it decides whether the change moves the bundle, so a change to a role's own `tests/` or to a "
+            "`test_*.py`/`conftest.py` gates no workload. That is safe only while a file it "
+            "drops is also one no ConfigMap receives. Rename the shipped file, or narrow that "
+            "predicate."
         ),
         files=lambda: _role_files("templates"),
         offence=lambda s: [
@@ -174,7 +173,7 @@ ROWS = (
     Census(
         name="no-role-keeps-a-tests-directory-under-files",
         reason=(
-            "`role_paths.is_test_path` drops every path with a `tests` directory in it, so "
+            "`path_kinds.is_test_path` drops every path with a `tests` directory in it, so "
             "`land.sh` reports nothing to deploy for a change there, and an image or a ConfigMap "
             "that takes a folder of `files/` whole ships it all the same. Name the directory "
             "for what it holds, such as `checks/`."

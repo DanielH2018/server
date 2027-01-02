@@ -10,7 +10,7 @@ which is the operator's view.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=flux` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `gcr.io/go-containerregistry/crane` (`flux_drill_crane_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

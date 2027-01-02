@@ -7,7 +7,7 @@ IngressRoute/Middleware CRDs those roles' manifests use.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=traefik` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built by crowdsec), `traefik`
   (`traefik_k8s_image`), `alpine` (`k8s_alpine_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)

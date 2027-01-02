@@ -46,8 +46,6 @@ from lib.render_guard import (
 __all__ = [
     "REPO_INVENTORY",
     "Inventory",
-    "UnresolvedVarsError",
-    "render_context",
 ]
 
 _NOTED: set[str] = set()

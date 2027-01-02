@@ -15,7 +15,8 @@ import pytest
 from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
-from dev.fanout_lib.launch import snapshot_root, systemd_run_command, worktree_path
+from dev.fanout_lib.launch import systemd_run_command
+from dev.fanout_lib.target import snapshot_root
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import (
     NOTIFY_SCRIPT,
@@ -237,7 +238,7 @@ def test_every_unit_runs_the_notifier_when_it_stops() -> None:
 def test_another_repos_unit_runs_the_notifier_from_its_snapshot() -> None:
     dotfiles = Target("DanielH2018/dotfiles", "/c", "origin/main")
     prop = stop_post_property(systemd_run_command("763", dotfiles))
-    snapshot = snapshot_root(worktree_path("763", dotfiles))
+    snapshot = snapshot_root("763", dotfiles)
     assert (
         f" {snapshot}/{NOTIFY_SCRIPT} --batch 763 --unit fanout-dotfiles-763 " in prop
     )

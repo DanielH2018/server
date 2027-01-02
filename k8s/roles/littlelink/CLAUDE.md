@@ -5,7 +5,7 @@ list in `k8s/roles/littlelink/builder.py:page_env`: the name, bio, avatar and bu
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=littlelink` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/timothystewart6/littlelink-server` (`littlelink_k8s_image`)
 - **Route:** `www.<domain>` · `www.local.<domain>`, no Authelia
 - **Claims:** none (no PVC)

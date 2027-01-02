@@ -23,8 +23,8 @@ from dev.fanout_lib.launch import (
     systemd_run_command,
     unit_path,
     venv_sync_command,
-    worktree_path,
 )
+from dev.fanout_lib.target import worktree_path
 from dev.fanout_lib.manifest import (
     Batch,
     Manifest,

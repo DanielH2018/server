@@ -6,7 +6,7 @@ repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=maintainerr` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/maintainerr/maintainerr` (`maintainerr_k8s_image`)
 - **Route:** `maintainerr.<domain>` · `maintainerr.local.<domain>`, Authelia two_factor
 - **Claim:** `maintainerr-data` (weekly -> B2 (default target))

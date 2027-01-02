@@ -50,16 +50,6 @@ import os
 import subprocess
 from pathlib import Path
 
-__all__ = [
-    "DEFAULT_TIMEOUT",
-    "SHEBANG",
-    "fake_bin",
-    "live_session_lock",
-    "path_with",
-    "run",
-    "write_exec",
-]
-
 # Bounds every launch so a wedged child fails its own test; a slow subject passes its own
 # `timeout=`.
 DEFAULT_TIMEOUT = 60

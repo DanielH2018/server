@@ -10,8 +10,7 @@ and the *Mode* bullet below says why.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-restore-drill` gates the
-  rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `python` (`k8s_python_image`), `alpine/k8s` (`k8s_kubectl_image`), `postgres`
   (`k8s_postgres_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)

@@ -8,7 +8,7 @@ every role that renders a Traefik object reaches the CRDs through its edge to `t
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=traefik-crds` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** none (the role renders no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

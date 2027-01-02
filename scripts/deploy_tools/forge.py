@@ -34,10 +34,11 @@ from datetime import datetime
 
 
 from lib import gh_rate_limit
-from lib.json_types import JsonValue, as_object_list
+from lib.json_types import as_object_list
 
 # The parsed check-run every CI grader reads. `ci_verdict` imports nothing first-party.
 from lib import host_modules
+from builder_ci_grade import read_check_pages
 from ci_verdict import CheckRun, CommitStatus, WorkflowRun, parse_check_runs
 from github_rest import GITHUB_API, count_github_call, github_token
 from deploy_tools.forge_transport import (
@@ -75,8 +76,6 @@ STATUS_AUTHORS = {
     "homelab/upgrade-gates": "DanielH2018",
     "homelab/promote-verdict": "github-actions[bot]",
 }
-# A commit's check-runs, 100 to a page, the same shape as its statuses.
-CHECK_RUN_PAGE_SIZE, CHECK_RUN_PAGES_MAX = 100, 20
 # GitHub asks for at least one second between mutating requests; a burst trips a secondary-limit 403
 # that reads like a permission error.
 DELETE_PAUSE_S = 1.0
@@ -162,50 +161,32 @@ class GitHub:
     def check_runs(self, sha: str) -> list[CheckRun]:
         """Every check-run GitHub holds for commit `sha`, page after page.
 
-        One page holds 100 runs, and a commit can carry more, so a single read would hide a
-        failing or pending run on page 2. The endpoint reports `total_count`, so a read
-        that collects fewer runs than that is refused rather than returned as complete. A
-        re-run can appear twice across pages; the caller reduces runs by name.
+        `read_check_pages` walks the pages, and refuses a read short of `total_count`. A re-run
+        can appear twice across pages; the caller reduces runs by name.
 
         Raises:
             ForgeError: any status but 200 on any page, a body without a `check_runs` list or
                 an integer `total_count`, fewer runs than `total_count`, more than
-                CHECK_RUN_PAGES_MAX pages, an entry that is not an object, or no answer.
+                `read_check_pages`'s page bound, an entry that is not an object, or no answer.
         """
-        runs: list[JsonValue] = []
-        for page in range(1, CHECK_RUN_PAGES_MAX + 1):
-            url = (
-                f"https://api.github.com/repos/{self.repository}/commits/{sha}/check-runs"
-                f"?per_page={CHECK_RUN_PAGE_SIZE}&page={page}"
+
+        def page(query: str) -> object:
+            response = self._rest(
+                "GET",
+                f"https://api.github.com/repos/{self.repository}/commits/{sha}"
+                f"/check-runs{query}",
             )
-            response = self._rest("GET", url)
             if response.status != 200:
                 raise ForgeError(
                     f"check-runs for {sha}: HTTP {response.status}"
-                    f"{_api_message(response)} (page {page})"
+                    f"{_api_message(response)} ({query})"
                 )
-            body = _json(response, f"check-runs for {sha}")
-            found = body.get("check_runs") if isinstance(body, dict) else None
-            total = body.get("total_count") if isinstance(body, dict) else None
-            if not isinstance(found, list):
-                raise ForgeError(
-                    f"check-runs for {sha}: the body has no check_runs list"
-                )
-            if not isinstance(total, int) or isinstance(total, bool):
-                raise ForgeError(f"check-runs for {sha}: the body has no total_count")
-            runs.extend(found)
-            if len(found) < CHECK_RUN_PAGE_SIZE or len(runs) >= total:
-                # A run created between page reads can push the count past total_count; only a
-                # shortfall means a page went missing.
-                if len(runs) < total:
-                    raise ForgeError(
-                        f"check-runs for {sha}: read {len(runs)} of {total} runs"
-                    )
-                try:
-                    return parse_check_runs(runs)
-                except ValueError as exc:
-                    raise ForgeError(f"check-runs for {sha}: {exc}") from exc
-        raise ForgeError(f"check-runs for {sha}: more than {CHECK_RUN_PAGES_MAX} pages")
+            return _json(response, f"check-runs for {sha}")
+
+        try:
+            return parse_check_runs(read_check_pages(page, "check_runs"))
+        except ValueError as exc:
+            raise ForgeError(f"check-runs for {sha}: {exc}") from exc
 
     def runs(self, workflow: str, status: str) -> list[WorkflowRun]:
         """The newest 100 runs of `workflow`, a file name such as `promote.yml`, with `status`.

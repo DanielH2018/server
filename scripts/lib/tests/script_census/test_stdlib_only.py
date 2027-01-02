@@ -28,7 +28,7 @@ import pytest
 from _shell_render import rendered_shell_text
 
 from dev.fanout_lib import review_unit
-from dev.fanout_lib.brief import _snapshot_root
+from dev.fanout_lib.target import snapshot_root
 from dev.fanout_lib.abandon import remote_abandon_command
 from dev.fanout_lib.clean import remote_clean_command
 from dev.fanout_lib.launch import review_command, worktree_path
@@ -193,11 +193,11 @@ def test_every_launcher_holds_a_line_the_root_check_reads():
 def test_the_fanout_launchers_name_the_scripts_of_the_copy_they_run():
     other = Target("DanielH2018/dotfiles", "/c", "origin/main")
     assert f"PYTHONPATH={worktree_path('1')}/scripts " in review_command("1")
-    assert f"PYTHONPATH={_snapshot_root('1', other)}/scripts " in review_command(
+    assert f"PYTHONPATH={snapshot_root('1', other)}/scripts " in review_command(
         "1", other
     )
     assert f"PYTHONPATH={worktree_path('1')}/scripts " in stop_post("1", SERVER_TARGET)
-    assert f"PYTHONPATH={_snapshot_root('1', other)}/scripts " in stop_post("1", other)
+    assert f"PYTHONPATH={snapshot_root('1', other)}/scripts " in stop_post("1", other)
 
 
 def test_the_review_unit_leaves_its_phases_no_launcher_pythonpath(

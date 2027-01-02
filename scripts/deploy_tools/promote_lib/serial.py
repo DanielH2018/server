@@ -23,7 +23,8 @@ Run: imported only. `uv run pytest scripts/deploy_tools/tests/promote/test_promo
 from collections.abc import Callable, Iterable, Sequence
 
 from lib.cluster_pin import PINS
-from lib.role_paths import VALUES_PATH, is_test_path, role_for
+from lib.path_kinds import is_test_path
+from lib.role_paths import VALUES_PATH, role_for
 
 # The role holding each forward-only pin is named for it: `k3s_longhorn_version` in `longhorn`.
 PIN_ROLES = frozenset(key.removeprefix("k3s_").removesuffix("_version") for key in PINS)

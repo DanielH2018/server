@@ -10,7 +10,7 @@ Run: uv run pytest .claude/hooks/tests/hook_contract/test_setup_wiring.py
 import os
 import re
 
-from diagnostics.probe_lib.subcommands import REGISTRY
+from diagnostics.probe_lib.subcommands import BY_NAME
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # .claude/hooks/tests -> .claude/hooks -> .claude -> repo root
@@ -25,9 +25,9 @@ def _read(path):
 
 def test_probe_subcommands_referenced_in_skills_and_agents_exist():
     """Every `probe.py <sub>` mentioned in a skill or agent is a real probe.py subcommand."""
-    valid = set(REGISTRY.names())
+    valid = set(BY_NAME)
     assert "health" in valid and "ha" in valid, (
-        f"probe.py's REGISTRY looks wrong: {valid}"
+        f"probe.py's subcommands look wrong: {valid}"
     )
     referenced = set()
     for sub in ("skills", "agents"):

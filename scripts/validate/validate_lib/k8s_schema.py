@@ -26,17 +26,6 @@ from lib import yaml_fast
 from lib.json_types import JsonObject, JsonValue, as_list, as_object
 from lib.repo_paths import K8S_ROLES, SCRIPTS
 
-__all__ = [
-    "CORE_SCHEMA_DIR",
-    "K8S_SCHEMA_VERSION",
-    "NO_SCHEMA",
-    "crd_schema_error",
-    "core_schema_file",
-    "normalise_octal",
-    "schema_error",
-    "strict_schema",
-]
-
 # Must track the cluster: validating a 1.37 field against 1.36 schemas reports a good manifest as
 # invalid, and a removed field passes. A test ties this and the vendored tag to k3s_version.
 K8S_SCHEMA_VERSION = "1.37"

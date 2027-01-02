@@ -105,7 +105,6 @@ class Boundaries:
         open_prs: the open PRs of the repo, as `gh pr list --json PR_FIELDS` decodes them.
         local_records: this user's own recent review records on daniel-box, for the waiting gauge.
         clock: the epoch second now.
-        testpaths_only: whether the PR at this head changes `pyproject.toml` only in `testpaths`.
         clean: clean every landed batch's worktree, given the branches of the open PRs.
     """
 
@@ -116,16 +115,9 @@ class Boundaries:
         READER
     )
     clock: Callable[[], float] = time.time
-    testpaths_only: Callable[[str], bool] = lambda head: (
-        own_surface.live_testpaths_only(head)
-    )
     clean: Callable[[Tools, frozenset[str], Callable[[str], None]], None] = (
         lambda tools, open_branches, out: sweep_runs(tools, open_branches, out)
     )
-
-    def judge(self, rec: dict, pr: dict) -> str:
-        """`problems` with this boundary's diff read."""
-        return problems(rec, pr, self.testpaths_only)
 
 
 def read_open_prs() -> list[dict]:
@@ -155,20 +147,14 @@ def newest_per_pr(records: Sequence[dict]) -> dict[int, dict]:
     return newest
 
 
-def problems(
-    rec: dict,
-    pr: dict,
-    pyproject_ok: Callable[[str], bool] = own_surface.never,
-) -> str:
+def problems(rec: dict, pr: dict) -> str:
     """Why this PR needs more than a `land.sh` run, or "" when it needs only that.
 
     The first reason wins, except that a PR that waits on the operator says so first
     (`operator_hold.first`). A batch that did not end `pr` keeps its outcome as the reason,
     because the gauge counts a daniel-box batch by it (`operator_waits.counted_reason`).
 
-    `rec` is the batch's review record, `pr` the PR as GitHub reads it now. `pyproject_ok`
-    answers `Boundaries.testpaths_only`. The default holds every PR that touches
-    `pyproject.toml`.
+    `rec` is the batch's review record, `pr` the PR as GitHub reads it now.
     """
     if rec.get("outcome") != "pr":
         return f"the batch ended '{rec.get('outcome')}', not 'pr'"
@@ -178,7 +164,7 @@ def problems(
         body = pr.get("body")
         waits = operator_hold.hold(body if isinstance(body, str) else None, ask)
         return operator_hold.first(waits, unfit)
-    held = own_surface.pr_problems(pr, str(rec.get("batch")), pyproject_ok, ask)
+    held = own_surface.pr_problems(pr, str(rec.get("batch")), ask)
     if held:
         return held
     # A record with no gate is a PR no landing has tested, and `land.sh` gives it its CI run.
@@ -250,7 +236,7 @@ def run(
     newest = newest_per_pr(records)
     candidates = {n: r for n, r in newest.items() if n in prs}
     out(f"{len(newest)} PRs in the last records, {len(candidates)} still open")
-    ruled = {str(n): b.judge(r, prs[n]) for n, r in sorted(candidates.items())}
+    ruled = {str(n): problems(r, prs[n]) for n, r in sorted(candidates.items())}
     for number, why in ruled.items():
         ruling = f"{INELIGIBLE}{why}" if why else ELIGIBLE
         out(f"#{number} batch {candidates[int(number)].get('batch')}: {ruling}")
@@ -306,15 +292,15 @@ def write_waits(
             n: reason
             for host, recs in (("box", box), ("server", server))
             for n, r in recs.items()
-            if (reason := operator_waits.counted_reason(host, b.judge(r, prs[n])))
+            if (reason := operator_waits.counted_reason(host, problems(r, prs[n])))
         }
         try:
             operator_waits.record_stamps(stamps, held, b.clock())
         except OSError as exc:
             out(f"operator wait stamps not written: {tail(str(exc))}")
     starts = operator_waits.waits(
-        [(b.judge(r, prs[n]), r) for n, r in server.items()],
-        [(b.judge(r, prs[n]), r) for n, r in box.items()],
+        [(problems(r, prs[n]), r) for n, r in server.items()],
+        [(problems(r, prs[n]), r) for n, r in box.items()],
     )
     body = operator_waits.render(starts, b.clock())
     try:

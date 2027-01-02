@@ -13,7 +13,7 @@ No route — infra role, no Deployment of its own.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=media-volume` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `media-data` (not Longhorn (media-local))
 <!-- /generated_from -->

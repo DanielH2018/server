@@ -9,7 +9,7 @@ repo's first Traefik→host route. One fact follows:
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=deploy-ui` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** `deploy.<domain>` · `deploy.local.<domain>`, Authelia two_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

@@ -14,7 +14,7 @@ from pathlib import Path as _Path
 from dev.fanout_lib.brief import ISSUES_HEADING
 from dev.fanout_lib.sizing import DEFAULT, REVIEWER, Rung
 from dev.fanout_lib.batch_state import BatchState
-from dev.fanout_lib.record_store import saved_records
+from dev.fanout_lib.record_store import SAVED_FORMAT, records
 from dev.fanout_lib.status import BLOCKER
 
 # DECIDED: a design finding keeps the medium floor, and the reviewer's prompt says when to grade one medium (ADR-0051)
@@ -25,9 +25,6 @@ CONFIDENCE_FLOOR = 0.5
 HOLD_CONFIDENCE = 0.8
 # A record's `blocker` keeps this much of the line, enough to read why the batch stopped.
 BLOCKER_CHARS = 500
-# The name `batch_run.BatchRun.save` gives a record, `<batch>-<saved>.json`, as its readers parse it.
-SAVED_FORMAT = "%Y%m%dT%H%M%SZ"
-RECORD_NAME = re.compile(r"^(?P<batch>\d+)\S*-(?P<saved>\d{8}T\d{6}Z)\.json$")
 # A `scaffold` finding is mostly a duplicate of a stronger test, so only `vacuous` bypasses the
 # severity floor.
 ACTED_ON_TEST_SUBKINDS = frozenset({"vacuous"})
@@ -266,7 +263,8 @@ class Reviewed(NamedTuple):
 
 def last_review(state_dir: _Path, batch: str) -> Reviewed:
     """The newest record of `batch` under `state_dir` naming a head, as its review left it."""
-    for name, record in saved_records(state_dir, batch):
+    for saved in reversed(list(records(state_dir, batch=batch))):
+        record = saved.record
         if record.get("head"):
             held = ""
             if record.get("review_error") or blocking(record.get("remaining") or []):
@@ -277,7 +275,7 @@ def last_review(state_dir: _Path, batch: str) -> Reviewed:
                 str(record["head"]),
                 str(record.get("operator_ask") or ""),
                 held,
-                name.rsplit("-", 1)[-1],
+                saved.at.strftime(SAVED_FORMAT),
                 float(record.get("session_cost") or 0),
             )
     return Reviewed()

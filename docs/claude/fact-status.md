@@ -77,7 +77,7 @@ nothing is the one kind no detector reaches: a change under it draws no row anyw
   fails once, like a formatter. `.claude/rules/generated-docs.md` has the steps to add a row.
   It corrects a count and never the list beside it, so name the members of a list rather
   than counting them, or the count owes a row. A value Renovate bumps gets no row: name its
-  key instead, as `renovate-pin` below says.
+  key instead, because the bump PR cannot edit the prose.
 - **The notice is advice, not a gate.** CI prints it on a PR as annotations and a job
   summary, and `scripts/dev/repo_guards.py` prints the rows whose prose the branch left
   unedited. Neither fails. `.github/workflows/ci.yml:DECIDED: the notice never blocks a merge`
@@ -134,12 +134,6 @@ otherwise.
 - `dir-without-slash`: a directory cited without its trailing slash.
 - `unresolved-atom`: a symbol, key, marker or test the tree does not hold.
 - `ambiguous-marker`: a marker prefix that matches more than one line. Cite more of its text.
-- `renovate-pin`: a YAML key whose value Renovate bumps. Every bump would move the atom, which
-  puts a notice on every bump PR for a section whose prose the bump cannot change. Cite the
-  file as a path atom and name the key in prose. The rule derives the managed keys from
-  `renovate.json`'s `customManagers`, plus the built-in github-actions manager, whose default
-  file patterns `scripts/lib/facts/pins.py` restates. A claim that must hold for one specific
-  version belongs in a test, which the bump PR runs.
 
 Three more rules read the document's shape. `duplicate-heading` fires when two sections of
 one doc share a heading, because they collapse onto one key; rename one. `unbalanced-fence`

@@ -5,7 +5,7 @@ Self-hosted LiveSync plugin.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=livesync` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `couchdb` (`livesync_k8s_image`)
 - **Route:** `livesync.<domain>` · `livesync.local.<domain>` (no browser page), no Authelia
 - **Claim:** `livesync-data` (weekly -> B2 (default target))

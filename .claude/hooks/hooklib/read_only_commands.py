@@ -339,9 +339,7 @@ def _ghread_check(is_scratch: Callable[[str], bool]) -> Check:
 READ_SCRIPTS = {
     "scripts/diagnostics/probe.py": None,
     "scripts/dev/fact_status.py": frozenset({"lint", "notice", "report"}),
-    "scripts/dev/findings.py": frozenset(
-        {"list", "show", "history", "claims", "next", "verify"}
-    ),
+    "scripts/dev/findings.py": frozenset({"list", "show", "history", "claims", "next"}),
     "scripts/secrets_mgmt/secret_rotation.py": frozenset({"audit", "consumers"}),
 }
 

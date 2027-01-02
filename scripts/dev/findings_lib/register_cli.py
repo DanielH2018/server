@@ -1,8 +1,7 @@
-"""The subcommands that read or repair the whole register: `list`, `verify`, `sync-labels`, `sync-board`.
+"""The subcommands that read or repair the whole register: `list`, `sync-labels`, `sync-board`.
 
-`list` prints the open findings, `verify` prints each finding's stored verify-by and runs
-nothing, `sync-labels` creates any label the repo lacks, and `sync-board` makes each open
-issue's Project board item agree with the issue.
+`list` prints the open findings, `sync-labels` creates any label the repo lacks, and
+`sync-board` makes each open issue's Project board item agree with the issue.
 """
 
 import argparse
@@ -13,7 +12,7 @@ from dev.findings_lib import milestone
 from dev.findings_lib.board import FAILED, UNCHANGED, UPDATED
 from dev.findings_lib.boundaries import FindingsTools
 from dev.findings_lib.cli import Subcommand, add_milestone, example_command
-from dev.findings_lib.gh_calls import _existing_labels, _load_issue, load_issues, run
+from dev.findings_lib.gh_calls import _existing_labels, load_issues, run
 from dev.findings_lib.issue_model import (
     DOMAINS,
     SEVERITIES,
@@ -24,8 +23,6 @@ from dev.findings_lib.issue_model import (
 )
 from dev.findings_lib.milestone_cli import open_issues
 from dev.findings_lib.plans import plan_sync_labels
-from dev.findings_lib.verify import verification_report
-from lib.exit_codes import FINDINGS_BAD_ARGS
 from lib.progress import count_line
 
 
@@ -87,35 +84,6 @@ def cmd_list(args: argparse.Namespace, tools: FindingsTools) -> int:
     return 0
 
 
-def cmd_verify(args: argparse.Namespace, tools: FindingsTools) -> int:
-    """Handles the ``verify`` subcommand: prints how to check each finding, and runs nothing.
-
-    A verify-by is prose, so this command reports and does not decide. It executes no stored
-    text, reaches no verdict, and closes nothing — closing stays with `close`, where a human
-    or an agent chooses it after doing what the instructions describe.
-
-    Args:
-        args: parsed CLI namespace carrying ``all`` and ``numbers``.
-        tools: the process boundaries the issue reads go through.
-
-    Returns:
-        64 if neither or both of ``--all``/issue numbers were given, 0 otherwise.
-    """
-    if args.all and args.numbers:
-        sys.stderr.write("verify: pass --all or issue numbers, not both\n")
-        return FINDINGS_BAD_ARGS
-    if not args.all and not args.numbers:
-        sys.stderr.write("verify: need --all or at least one issue number\n")
-        return FINDINGS_BAD_ARGS
-    issues = (
-        load_issues(tools)
-        if args.all
-        else [_load_issue(n, tools) for n in args.numbers]
-    )
-    print(verification_report(issues))
-    return 0
-
-
 def cmd_sync_labels(args: argparse.Namespace, tools: FindingsTools) -> int:
     plans = plan_sync_labels(_existing_labels(tools))
     run(plans, args.dry_run, tools)
@@ -169,23 +137,6 @@ LIST = Subcommand(
     example=example_command("list --severity high --limit 20"),
     run=cmd_list,
     arguments=_list_arguments,
-)
-
-
-def _verify_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "numbers", nargs="*", type=int, help="issue numbers to report on"
-    )
-    parser.add_argument(
-        "--all", action="store_true", help="report on every open finding"
-    )
-
-
-VERIFY = Subcommand(
-    name="verify",
-    help="print each finding's stored instructions for how to verify it; runs nothing",
-    run=cmd_verify,
-    arguments=_verify_arguments,
 )
 
 

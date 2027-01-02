@@ -15,14 +15,14 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from lib.git import git
-from lib.path_kinds import is_doc, is_test_only_path
+from lib.path_kinds import is_doc, is_test_path
 
 _FLAG = re.compile(r"""add_argument\(\s*["']--""")
 _TEST = re.compile(r"\s*(?:async\s+)?def test_")
 
 
 def _is_module(path: str) -> bool:
-    return path.endswith(".py") and not is_test_only_path(path)
+    return path.endswith(".py") and not is_test_path(path)
 
 
 def _changes(repo: Path, base: str) -> list[tuple[str, str, str]]:
@@ -40,7 +40,7 @@ def _net_lines(repo: Path, base: str) -> tuple[int, int]:
         if added == "-" or is_doc(path):
             continue
         net = int(added) - int(deleted)
-        if is_test_only_path(path):
+        if is_test_path(path):
             tests += net
         else:
             code += net
@@ -145,7 +145,7 @@ def _uncalled(repo: Path, sources: list[tuple[str, str, str]]) -> list[str]:
             uses = sum(
                 int(count)
                 for file, _, count in counts
-                if not is_test_only_path(file) and not is_doc(file)
+                if not is_test_path(file) and not is_doc(file)
             )
             if uses <= 1:
                 found.append(f"{path}:{name}")
@@ -173,7 +173,7 @@ def added_advice(repo: Path, since: str) -> str | None:
     )
     flags = tests = 0
     for path, sign, text in _changed_lines(repo, base):
-        if is_test_only_path(path):
+        if is_test_path(path):
             tests += sign * bool(_TEST.match(text))
         else:
             flags += sign * bool(_FLAG.search(text))

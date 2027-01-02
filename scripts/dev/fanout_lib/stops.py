@@ -9,13 +9,12 @@ The list reads every record in the window, not only those of merged PRs, because
 batches merged nothing. `pipeline_timeline.py` prints it after its PR rows.
 """
 
-import json
-from datetime import UTC, datetime
+from datetime import datetime
 from pathlib import Path
 
 
-from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
 from dev.fanout_lib.batch_state import BatchState
+from dev.fanout_lib.record_store import records
 
 STOPPED = (BatchState.NEEDS_INPUT, BatchState.FAILED)
 # The blocker line as the summary prints it.
@@ -27,27 +26,15 @@ def load_stops(directory: Path, since: datetime) -> list[dict]:
 
     `blocker` is the line the agent stopped on, "" in a record saved before the field existed.
     """
-    out = []
-    for path in sorted(directory.glob("*.json")):
-        name = RECORD_NAME.match(path.name)
-        if not name:
-            continue
-        saved = datetime.strptime(name["saved"], SAVED_FORMAT).replace(tzinfo=UTC)
-        if saved < since:
-            continue
-        try:
-            record = json.loads(path.read_text())
-        except OSError, ValueError:
-            continue
-        if record.get("outcome") in STOPPED:
-            out.append(
-                {
-                    "batch": name["batch"],
-                    "outcome": record["outcome"],
-                    "blocker": str(record.get("blocker") or ""),
-                }
-            )
-    return out
+    return [
+        {
+            "batch": saved.batch,
+            "outcome": saved.record["outcome"],
+            "blocker": str(saved.record.get("blocker") or ""),
+        }
+        for saved in records(directory, since)
+        if saved.record.get("outcome") in STOPPED
+    ]
 
 
 def stop_lines(stops: list[dict]) -> list[str]:

@@ -5,7 +5,7 @@ copies, one on daniel-server and one on daniel-pi5.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=homepage` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/gethomepage/homepage` (`homepage_k8s_image`), `alpine`
   (`k8s_alpine_image`)
 - **Route:** `homepage.<domain>` · `homepage.local.<domain>`, Authelia one_factor

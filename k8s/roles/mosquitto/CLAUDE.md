@@ -5,7 +5,7 @@ Zigbee device event crosses on its way to Home Assistant. No web UI, no route â€
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=mosquitto` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `eclipse-mosquitto` (`mosquitto_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `mosquitto-data` (no backup (StorageClass longhorn-nobackup))

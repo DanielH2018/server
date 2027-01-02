@@ -17,7 +17,8 @@ from deploy_tools.land_lib.detach import (
     fresh_batch_log_dir_command,
 )
 from dev.fanout_lib.brief import LANDS
-from dev.fanout_lib.launch import create_worktree_command, worktree_path
+from dev.fanout_lib.launch import create_worktree_command
+from dev.fanout_lib.target import worktree_path
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.resume import read_command
 from dev.fanout_lib.status import status_command, parse_status
