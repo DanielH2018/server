@@ -1,4 +1,4 @@
-"""longhorn's own manifests: Settings, the no-backup class, NetworkPolicies and two admission policies.
+"""longhorn's own manifests: Settings, the no-backup class, NetworkPolicies and three admission policies.
 
 The Longhorn control plane itself is the vendored `files/upstream/longhorn.yaml`, which the
 renderer copies beside these files.
@@ -6,6 +6,7 @@ renderer copies beside these files.
 
 import json
 
+from lib.k8s_conditions import ConditionStatus
 from lib.longhorn_lib.longhorn_backups import NO_BACKUP_GROUP
 from renderer.builders.role import Context, Manifest
 
@@ -21,6 +22,7 @@ ROLLOUT_TIMEOUT = "10m"
 
 def manifests(ctx: Context) -> dict[str, list[Manifest]]:
     return {
+        "detach-after-unmount.yaml": detach_after_unmount(),
         "instance-manager-tolerations.yaml": instance_manager_tolerations(),
         "longhorn-images.yaml": longhorn_images(),
         "networkpolicy-metrics.yaml": [metrics_policy()],
@@ -277,6 +279,73 @@ def longhorn_images() -> list[Manifest]:
         "kind": "ValidatingAdmissionPolicyBinding",
         "metadata": {"name": name},
         "spec": {"policyName": name, "validationActions": ["Deny"]},
+    }
+    return [policy, binding]
+
+
+def detach_after_unmount() -> list[Manifest]:
+    """Stops longhorn-manager from detaching a volume that a healthy node may still be unmounting.
+
+    `cleanupForceDeletedPodResources` in longhorn-manager deletes a VolumeAttachment without a
+    look at its node, and a normal pod shutdown can reach it. The refusal leaves the detach to
+    Kubernetes, which waits for the unmount. A node that is down, deleted or out of service is
+    still detached at once.
+
+    The binding selects every Node and the API server judges each one, so the expression passes
+    for a Node other than the attachment's own.
+    """
+    name = "longhorn-detach-after-unmount"
+    account = f"system:serviceaccount:{NAMESPACE}:longhorn-service-account"
+    policy = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicy",
+        "metadata": {"name": name},
+        "spec": {
+            # A refused delete costs up to 6 minutes, and an admitted one can cost data.
+            "failurePolicy": "Fail",
+            "paramKind": {"apiVersion": "v1", "kind": "Node"},
+            "matchConstraints": {
+                "resourceRules": [
+                    {
+                        "apiGroups": ["storage.k8s.io"],
+                        "apiVersions": ["v1"],
+                        "resources": ["volumeattachments"],
+                        "operations": ["DELETE"],
+                    }
+                ]
+            },
+            "matchConditions": [
+                {
+                    "name": "by-longhorn-manager",
+                    "expression": f"request.userInfo.username == '{account}'",
+                },
+                {
+                    "name": "a-longhorn-volume",
+                    "expression": "oldObject.spec.attacher == 'driver.longhorn.io'",
+                },
+            ],
+            "validations": [
+                {
+                    "expression": "params.metadata.name != oldObject.spec.nodeName"
+                    " || (has(params.spec.taints) && params.spec.taints.exists(t,"
+                    " t.key == 'node.kubernetes.io/out-of-service'))"
+                    " || !(has(params.status.conditions) && params.status.conditions.exists(c,"
+                    f" c.type == 'Ready' && c.status == '{ConditionStatus.TRUE}'))",
+                    "message": "the node is Ready, so Kubernetes detaches the volume after the "
+                    "node has unmounted it",
+                }
+            ],
+        },
+    }
+    binding = {
+        "apiVersion": "admissionregistration.k8s.io/v1",
+        "kind": "ValidatingAdmissionPolicyBinding",
+        "metadata": {"name": name},
+        "spec": {
+            "policyName": name,
+            "validationActions": ["Deny"],
+            "paramRef": {"selector": {}, "parameterNotFoundAction": "Allow"},
+        },
     }
     return [policy, binding]
 

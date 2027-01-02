@@ -1093,6 +1093,10 @@ attachment. The old node may still have been unmounting the volume, and then the
 are lost ([#13273](https://github.com/DanielH2018/server/issues/13273)). The alert names the
 old pod.
 
+The `longhorn-detach-after-unmount` admission policy refuses that delete while the old node is
+Ready. So the alert means one of two things: the old node was down or just coming back, or the
+policy did not work. If the old node was Ready the whole time, tell Claude that the policy failed.
+
 Do not delete or revert a snapshot, replica or volume. Report the volume to the operator.
 
 - Read the volume's name from the line Longhorn logs just before the delete:

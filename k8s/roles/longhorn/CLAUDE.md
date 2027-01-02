@@ -107,6 +107,26 @@ A bad apply here detaches volumes under every stateful service while host probes
   `k3s_longhorn_csi_sidecar_memory_request` in `defaults/main.yml` has the reasons. That ruling
   covers `resources` alone, and the mutation in the next section touches no resource.
 
+## Longhorn may detach a volume early only from a node that is down
+
+- **`k8s/roles/longhorn/builder.py:detach_after_unmount` refuses Longhorn's delete of a
+  VolumeAttachment while the attachment's node is Ready.** longhorn-manager takes the end of any pod
+  shutdown for a forced delete, and detaches a volume the node may still be unmounting
+  ([upstream's issue](https://github.com/longhorn/longhorn/issues/14838)). After a refusal,
+  Kubernetes detaches the volume once the node has unmounted it.
+- **A node that is not Ready, has the out-of-service taint or is deleted is still detached at once**
+  (`tests/longhorn/test_longhorn_detach_after_unmount.py::test_a_node_that_cannot_unmount_is_detached`).
+  So the force-delete step for a dead daniel-server in `docs/recovery/break-glass.md` keeps its speed.
+- **A refusal is an error line from longhorn-manager that names `longhorn-detach-after-unmount`.** It
+  retries a few times, then drops the pod, and nothing needs doing.
+- **One gap stays.** A node that was cut off from the network can return while the API server still
+  holds it as not Ready, and Longhorn can then detach early.
+- **Remove the policy once the running Longhorn checks the node itself.** The change is upstream's
+  [pull request 5305](https://github.com/longhorn/longhorn-manager/pull/5305). Land the revert after
+  that upgrade is verified, never in the same PR. The tag renders `prune: false`, so the operator
+  then deletes the binding and the policy (**operator-only**):
+  `sudo k3s kubectl delete validatingadmissionpolicybinding,validatingadmissionpolicy longhorn-detach-after-unmount`.
+
 ## An instance-manager pod has no time limit on a lost node, and the operator deletes the policy
 
 - **`k8s/roles/longhorn/builder.py:instance_manager_tolerations` keeps the pod on a node that goes
