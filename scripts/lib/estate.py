@@ -32,19 +32,6 @@ from lib.inventory_lists import host_names
 from lib.render_guard import host_layer, k8s_services, load_yaml
 from lib.repo_paths import ESTATE_VARS, HOST_VARS, K8S_SERVICES, K8S_VARS
 
-__all__ = [
-    "REPO_INVENTORY",
-    "Estate",
-    "Inventory",
-    "domain",
-    "group_var",
-    "host_vars",
-    "inventory_layers",
-    "metallb_vip",
-    "role_defaults",
-    "shared_vars",
-]
-
 
 @dataclass(frozen=True)
 class Inventory:

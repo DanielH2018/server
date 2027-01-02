@@ -5,7 +5,7 @@ calendars, one feed each, for the Homepage calendar widget.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=ical-proxy` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/ical-proxy` (built here)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

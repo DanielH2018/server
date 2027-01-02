@@ -100,7 +100,7 @@ from dev.ci_slot_cost import JobTimes, job_times, read_jobs
 from dev.fanout_lib import lander_read, operator_waits
 from dev.fanout_lib.account import AGENT, AGENT_HOSTS
 from dev.fanout_lib.ci_reruns import NO_RERUN, rerun_fields, rerun_line
-from dev.fanout_lib.review.api import RECORD_NAME, SAVED_FORMAT
+from dev.fanout_lib.record_store import STATE_DIR, records
 from dev.fanout_lib.stops import load_stops, stop_lines
 from lib.cli_help import ArgumentParser, answer_help, warn
 from lib.gh import gh_json
@@ -109,7 +109,6 @@ from lib.ssh import ssh_command
 from lib import host_modules
 from ci_verdict import WorkflowRun
 
-REVIEW_DIR = Path.home() / ".local" / "state" / "fanout-review"
 OUT_DIR = Path.home() / ".local" / "state" / "pipeline-timeline"
 WAITS_FILE = (
     Path.home()
@@ -215,18 +214,11 @@ def load_reviews(directory: Path) -> dict[int, dict]:
     for a PR wins.
     """
     out: dict[int, dict] = {}
-    for path in sorted(directory.glob("*.json")):
-        name = RECORD_NAME.match(path.name)
-        if not name:
-            continue
-        try:
-            record = json.loads(path.read_text())
-        except OSError, ValueError:
-            continue
+    for saved in records(directory):
+        record = saved.record
         pr = _PR_URL.search(str(record.get("pr") or ""))
         if not pr:
             continue
-        saved = datetime.strptime(name["saved"], SAVED_FORMAT).replace(tzinfo=UTC)
         phases = {
             k: v
             for k, v in (record.get("durations") or {}).items()
@@ -234,8 +226,8 @@ def load_reviews(directory: Path) -> dict[int, dict]:
         }
         findings = record.get("findings")
         out[int(pr[1])] = {
-            "issue": int(name["batch"]),
-            "batch_start": saved.timestamp() - sum(phases.values()),
+            "issue": saved.issue,
+            "batch_start": saved.at.timestamp() - sum(phases.values()),
             "phases_min": {k: round(v / 60, 1) for k, v in phases.items()},
             "review_findings": len(findings) if isinstance(findings, list) else None,
             "fix_rounds": sum(1 for k in ("fix", "ci-fix") if k in phases),
@@ -632,7 +624,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     landings = parse_landings(_journal_lines("-t", LEDGER_TAG, since=args.since))
     holds = parse_holds(lander_journal(args.since))
-    directories = [REVIEW_DIR]
+    directories = [STATE_DIR]
     logins = [AGENT.login(host) for host in AGENT_HOSTS]
     if args.pull_reviews:
         logins.append(args.pull_reviews)

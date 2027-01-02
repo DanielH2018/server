@@ -33,6 +33,7 @@ from lib.path_kinds import moves_the_bundle
 PROMOTION_CODE = (
     ".github/actions/",
     ".github/workflows/promote.yml",
+    "hosts/lib/builder_ci_grade.py",
     "hosts/lib/ci_verdict.py",
     "hosts/lib/github_rest.py",
     "hosts/lib/reconcile_lib/__init__.py",

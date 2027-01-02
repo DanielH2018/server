@@ -1,10 +1,8 @@
-"""Verify-by: what the body stores, how it parses back, and what `verify --all` prints.
+"""Verify-by: what the body stores, and how it parses back.
 
 Run: uv run pytest scripts/dev/tests/findings/test_findings_verify.py
 """
 
-from _findings_fakes import Fakes
-from dev import findings
 import pytest
 
 from dev.findings_lib.issue_model import parse_verify_by, trailer, verify_by_section
@@ -58,17 +56,3 @@ PARSER_CASES = {
 def test_parse_verify_by(name):
     body, expected = PARSER_CASES[name]
     assert parse_verify_by(body) == expected
-
-
-def test_verify_all_reports_every_open_finding(capsys, issue, make_tools):
-    documented = issue(1, title="Has instructions")
-    documented["body"] += verify_by_section(LIVE_PROSE)
-    bare = issue(2, title="No instructions yet")
-    tools, calls = make_tools(Fakes(issues=[documented, bare]))
-    assert findings.main(["verify", "--all"], tools) == 0
-    out = capsys.readouterr().out
-    assert "#1  Has instructions" in out
-    assert "How to verify:" in out
-    assert "(1 has none: #2.)" in out
-    # Reporting is a read. Nothing is written, and in particular nothing is closed.
-    assert not calls.gh

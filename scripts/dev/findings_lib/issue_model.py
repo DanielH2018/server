@@ -2,8 +2,8 @@
 
 One issue per fingerprint is the rule that makes the register a register, so the fingerprint and
 the trailer that carries it live here rather than beside the code that files them. The same goes
-for the `## Verify-by` section: `findings.py open` writes it and `findings.py verify` reads it
-back, and neither owns the format. That section holds prose — a description of how to check the
+for the `## Verify-by` section: `findings.py open` writes it and `findings.py list` flags an issue
+that holds one, and neither owns the format. That section holds prose — a description of how to check the
 finding — and `parse_verify_by` also reads the fenced shell command that older bodies carry,
 because those bodies are still in the register.
 

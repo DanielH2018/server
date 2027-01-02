@@ -27,11 +27,6 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-__all__ = ["SUN_PATH_MAX", "listening", "short_socket_path"]
-
-# The longest path `bind` accepts: `sun_path` is 108 bytes and the last one is the terminator.
-SUN_PATH_MAX = 107
-
 
 @contextmanager
 def short_socket_path(name: str = "worktree-holders.sock") -> Generator[Path]:

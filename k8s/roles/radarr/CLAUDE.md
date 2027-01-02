@@ -7,7 +7,7 @@ when both paths share one mount.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=radarr` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `lscr.io/linuxserver/radarr` (`radarr_k8s_image`), `alpine` (`k8s_alpine_image`),
   `ghcr.io/onedr0p/exportarr` (`k8s_exportarr_image`)
 - **Route:** `radarr.<domain>` · `radarr.local.<domain>`, Authelia one_factor

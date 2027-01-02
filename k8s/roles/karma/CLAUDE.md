@@ -2,7 +2,7 @@
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=karma` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/prymitive/karma` (`karma_k8s_image`)
 - **Route:** `karma.<domain>` · `karma.local.<domain>`, Authelia two_factor
 - **Claims:** none (no PVC)

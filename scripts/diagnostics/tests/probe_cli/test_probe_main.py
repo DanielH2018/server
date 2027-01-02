@@ -10,6 +10,7 @@ kubectl, sops and curl, or a state directory in `tmp_path`.
 Run: uv run pytest scripts/diagnostics/tests/probe_cli/test_probe_main.py
 """
 
+import dataclasses
 import json
 import os
 import shutil
@@ -28,7 +29,7 @@ from lib.exit_codes import (
     PROBE_UNREADABLE,
     USAGE_ERROR,
 )
-from lib.exit_messages import verdict_line
+from diagnostics.probe_lib.cli_parser import verdict_line
 
 
 def _completed(stdout="", returncode=0, stderr=""):
@@ -207,11 +208,7 @@ def test_bad_since_exits_usage_error():
 
 def test_health_not_applicable_renders_a_skip_verdict():
     """health_gate grades a skip from this code, never from health's wording."""
-    line = verdict_line(
-        "scripts/diagnostics/probe.py",
-        PROBE_NOT_APPLICABLE,
-        "probe.py health, exit 3",
-    )
+    line = verdict_line("health", PROBE_NOT_APPLICABLE)
     assert line == "PROBE-VERDICT: skip (probe.py health, exit 3)"
 
 
@@ -273,7 +270,8 @@ def test_a_message_exit_from_a_verdict_subcommand_is_a_failure_with_its_line(
     def misconfigured(ns):
         raise SystemExit("k8s_namespace not found in group_vars")
 
-    monkeypatch.setattr(subcommands.REGISTRY.get("landing"), "func", misconfigured)
+    landing = dataclasses.replace(subcommands.BY_NAME["landing"], run=misconfigured)
+    monkeypatch.setitem(subcommands.BY_NAME, "landing", landing)
     assert probe.main(["landing"]) == FAILED
     captured = capsys.readouterr()
     assert "k8s_namespace not found" in captured.err

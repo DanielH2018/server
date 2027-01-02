@@ -6,7 +6,7 @@ role runs its Job on daniel-pi5. The runbook is `docs/recovery/upgrades/k3s-upgr
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=k3s-pi` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

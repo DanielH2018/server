@@ -6,7 +6,7 @@ the catalogue of what each DAG loads.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=airflow` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/airflow` (built here), `postgres` (`k8s_postgres_image`)
 - **Route:** `airflow.<domain>` · `airflow.local.<domain>`, Authelia two_factor
 - **Claim:** `airflow-postgres-data-19` (daily -> R2)

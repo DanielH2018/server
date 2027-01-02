@@ -7,7 +7,7 @@ the upstream `longhorn-frontend` Service (`k8s/roles/longhorn-ui/builder.py:mani
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-ui` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** `longhorn.local.<domain>` (LAN only), Authelia two_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

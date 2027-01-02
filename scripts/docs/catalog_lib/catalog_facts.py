@@ -37,15 +37,6 @@ from renderer.renderer_lib.prepull import (
 from renderer.renderer_lib.pod_names import any_pod_template
 from renderer.renderer_lib.targets import vendored_paths
 
-__all__ = [
-    "NO_PODS",
-    "auth_tier",
-    "k8s_route",
-    "local_pv_nodes",
-    "node_placement",
-    "pod_placement",
-]
-
 
 # Node placement
 

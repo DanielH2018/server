@@ -6,7 +6,7 @@ to the bedroom suite. This file is the editing-gotchas reference.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=home-assistant` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/home-assistant` (built here), `alpine` (`k8s_alpine_image`)
 - **Route:** `home-assistant.<domain>` · `home-assistant.local.<domain>`, no Authelia
 - **Claim:** `home-assistant-config` (daily -> R2)

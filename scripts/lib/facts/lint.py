@@ -30,7 +30,7 @@ from .citations import (
     spans,
     tracked_files,
 )
-from .pins import image_pins, pinned_keys, split_image_ref
+from .pins import image_pins, split_image_ref
 from .removed import Code, identifiers, removed_lines, stale_comment_uses
 
 RULES = frozenset(
@@ -42,7 +42,6 @@ RULES = frozenset(
         "date-as-verification",
         "duplicate-heading",
         "unbalanced-fence",
-        "renovate-pin",
         "retired-host",
         "version-as-fact",
         "vanished-identifier",
@@ -110,15 +109,9 @@ def lint_sections(
     removes an identifier is usually a code-only commit that edits no section at all.
     """
     out: list[LintFinding] = []
-    pins: dict[str, frozenset[str]] = {}
     hosts = frozenset(host_names(repo / INVENTORY_REL))
     host_rx = host_pattern(hosts)
     images = image_pins(repo)
-
-    def _pins(rel: str) -> frozenset[str]:
-        if rel not in pins:
-            pins[rel] = pinned_keys(repo, rel)
-        return pins[rel]
 
     for doc in repo_docs(repo):
         rel = doc.relative_to(repo).as_posix()
@@ -190,14 +183,6 @@ def lint_sections(
                 if not resolved:
                     out.append(
                         _f(sec.key, "unresolved-atom", f"`{c.raw}` does not resolve")
-                    )
-                elif c.form == "yaml" and c.selector.split(".")[0] in _pins(c.path):
-                    out.append(
-                        _f(
-                            sec.key,
-                            "renovate-pin",
-                            f"`{c.raw}` is a value Renovate bumps; cite `{c.path}` and name the key in prose",
-                        )
                     )
             for m in _DATE_CLAIM.finditer(sec.body):
                 out.append(

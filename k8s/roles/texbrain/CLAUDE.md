@@ -6,7 +6,7 @@ the File System Access API.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=texbrain` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/texbrain` (`texbrain_k8s_image`)
 - **Route:** `texbrain.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** none (no PVC)

@@ -31,7 +31,7 @@ Every fact comes from a reader that already exists; this module only joins them:
   called without them reads none.
 - **Worktrees and claims.** `git worktree list` and `findings.py claims --json`. A claim
   joins a worktree on its branch, or on the issue numbers a fan-out batch worktree's name
-  carries (`fanout_lib.launch.worktree_path`: `fanout-<n>-<n>`), because a fan-out batch's
+  carries (`fanout_lib.target.worktree_path`: `fanout-<n>-<n>`), because a fan-out batch's
   issues are claimed under the orchestrator's branch, not the batch's.
 
 `blockers` is the list a landing would stop on: a `DEPLOY_HOLD` other than `none` or a red

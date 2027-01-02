@@ -20,6 +20,8 @@ from dev.fanout_lib.target import (
     SERVER_TARGET,
     Target,
     branch_name,
+    snapshot_root,
+    worktree_path,
 )
 from dev.fanout_lib.transport import Tools
 
@@ -51,7 +53,6 @@ BATCH_TASKS_MAX = 1024
 REVIEW_SCRIPT = "scripts/dev/fanout.py"
 # Another repo's batch runs this repo's code from a snapshot of `origin/master` under `.fanout/`,
 # never from the primary checkout, which can lag. `clean` removes it with the worktree.
-SNAPSHOT_DIR = ".fanout/server"
 SNAPSHOT_PATHS = (
     "scripts",
     # The ledger scripts/lib/gh.py counts each gh call into, so a batch's findings.py is counted.
@@ -102,10 +103,6 @@ def unit_path(home: str) -> str:
 
 class LaunchError(Exception):
     """A step of `launch_command`'s chain failed or timed out; str() carries the reason."""
-
-
-def worktree_path(batch: str, target: Target = SERVER_TARGET) -> str:
-    return f"{target.checkout}/.claude/worktrees/fanout-{batch}"
 
 
 def unit_name(batch: str, target: Target = SERVER_TARGET) -> str:
@@ -304,11 +301,6 @@ def venv_sync_command(batch: str, target: Target = SERVER_TARGET) -> str:
     )
 
 
-def snapshot_root(worktree: str) -> str:
-    """Where another repo's batch in `worktree` holds its snapshot of this repo."""
-    return f"{worktree}/{SNAPSHOT_DIR}"
-
-
 def snapshot_command(
     batch: str, target: Target, paths: tuple[str, ...] = SNAPSHOT_PATHS
 ) -> str:
@@ -318,7 +310,7 @@ def snapshot_command(
     checkout's own branch lags. `git archive` reads the object store, never the work tree, so
     the checkout is left exactly as it was.
     """
-    root = snapshot_root(worktree_path(batch, target))
+    root = snapshot_root(batch, target)
     server = target.account.checkout
     return _step(
         f"git -C {server} fetch --no-auto-maintenance --quiet origin {SERVER_TARGET.base_branch} && "
@@ -376,7 +368,7 @@ def review_script(
     """
     if target.is_server and not resume:
         return REVIEW_SCRIPT
-    return f"{snapshot_root(worktree_path(batch, target))}/{REVIEW_SCRIPT}"
+    return f"{snapshot_root(batch, target)}/{REVIEW_SCRIPT}"
 
 
 # DECIDED: every batch is reviewed (operator, 2026-12-29), and no launch flag skips the review.
@@ -394,7 +386,7 @@ def review_command(
     """
     wt = worktree_path(batch, target)
     own_tree = target.is_server and not resume
-    root = f"{wt if own_tree else snapshot_root(wt)}/scripts"
+    root = f"{wt if own_tree else snapshot_root(batch, target)}/scripts"
     return (
         f"{unit_python(root, review_script(batch, target, resume))} review --batch {batch}"
         f" --repo {target.repo} --rung {rung.name}"

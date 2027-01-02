@@ -21,8 +21,7 @@ publish_pr.py; 3 means "the probe does not apply" to probe.py and "nothing was p
 `fanout.py place`. The prefixes are what let a reader tell which contract a value belongs to,
 so they are not decoration.
 
-`CONTRACTS` AT THE BOTTOM IS THE ONE RENDERABLE COPY. `lib/exit_messages.py` prints a failing
-code's name and meaning from it, `docs/reference/scripts.md` renders its Exit-codes column from
+`CONTRACTS` AT THE BOTTOM IS THE ONE RENDERABLE COPY. `docs/reference/scripts.md` renders its Exit-codes column from
 it, and `test_exit_codes.py` asserts it covers every constant defined above. A table in a
 skill, a hook or a CLAUDE.md paragraph is a copy nothing reads; this one is read by the thing
 that exits.

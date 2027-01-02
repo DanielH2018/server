@@ -62,7 +62,7 @@ from collections.abc import Callable
 # never reaches.
 from diagnostics.probe_lib import core, health_checkout
 from lib import observability
-from diagnostics.probe_lib.cli_parser import ENTRY_POINT
+from diagnostics.probe_lib.cli_parser import verdict_line
 from diagnostics.probe_lib.curl_pipeline import output_redaction, plan, stream_pipeline
 from diagnostics.probe_lib.ha import VERDICT_HA_SUBCOMMANDS
 from diagnostics.probe_lib.health import (
@@ -71,7 +71,7 @@ from diagnostics.probe_lib.health import (
 )
 
 from diagnostics.probe_lib.subcommands import (
-    REGISTRY,
+    BY_NAME,
     build_parser,
     list_lines,
 )
@@ -81,7 +81,6 @@ from lib.exit_codes import (
     PROBE_UNREADABLE,
     PROBE_USAGE_ERROR,
 )
-from lib.exit_messages import verdict_line
 from lib.kubectl import (
     DEFAULT_CLUSTER,
     MissingKubectl,
@@ -101,7 +100,7 @@ def verdict_path(ns: argparse.Namespace) -> str | None:
         return None
     if ns.cmd == "ha":
         return f"ha {ns.ha_cmd}" if ns.ha_cmd in VERDICT_HA_SUBCOMMANDS else None
-    if "verdict" not in REGISTRY.get(ns.cmd).flags:
+    if not BY_NAME[ns.cmd].exits:
         return None
     if ns.cmd == "targets":
         return "targets --pi" if ns.pi else "targets"
@@ -116,7 +115,7 @@ def main(
     """Parse argv, run the matching subcommand, and return its exit code.
 
     A verdict subcommand's output ends with one `PROBE-VERDICT: <ok|fail|skip|unreadable> (...)`
-    line, rendered from the exit code by `lib.exit_messages.verdict_line` so every subcommand
+    line, rendered from the exit code by `cli_parser.verdict_line` so every subcommand
     shares one vocabulary. A source the subcommand could not read raises
     `observability.Unreadable`, which exits `PROBE_UNREADABLE` (75) with the failure on stderr.
     So does a kubectl that is missing, has no readable kubeconfig or serves another cluster, and
@@ -157,7 +156,7 @@ def main(
     if path:
         # stderr carries the failure, so stdout stays the verdict alone for a caller reading the
         # last line.
-        line = verdict_line(ENTRY_POINT, rc, f"probe.py {path}, exit {rc}")
+        line = verdict_line(path, rc)
         if line:
             print(line)
     return rc
@@ -169,11 +168,11 @@ ROUTED_IN_MAIN = frozenset({"health", "targets", "metric", "loki-query"})
 
 
 def _routed(name: str, *args: object, **kwargs: object) -> int:
-    """Run the callable registered for `name`, which must have one, and return its exit code."""
-    func = REGISTRY.get(name).func
-    if func is None:
+    """Run the `run` of the subcommand `name`, which must have one, and return its exit code."""
+    run = BY_NAME[name].run
+    if run is None:
         raise LookupError(f"probe.py subcommand {name!r} has no callable")
-    return func(*args, **kwargs)
+    return run(*args, **kwargs)
 
 
 def _dispatch(
@@ -222,7 +221,7 @@ def _dispatch(
         return _routed("health", ns.container)
     if ns.cmd == "targets" and (ns.pi or not (ns.json or ns.dry_run)):
         return _routed("targets", ns)
-    if ns.cmd not in ROUTED_IN_MAIN and REGISTRY.get(ns.cmd).func is not None:
+    if ns.cmd not in ROUTED_IN_MAIN and BY_NAME[ns.cmd].run is not None:
         return _routed(ns.cmd, ns)
     if ns.cmd in ("metric", "loki-query") and not ns.json and not ns.dry_run:
         return _routed(ns.cmd, ns)

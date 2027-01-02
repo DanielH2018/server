@@ -10,7 +10,7 @@ shapes they share in `builder_lib/common.py`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=observability` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `otel/opentelemetry-collector-contrib` (`observability_k8s_collector_image`),
   `prom/prometheus` (`observability_k8s_prometheus_image`), `prom/alertmanager`
   (`observability_k8s_alertmanager_image`), `grafana/grafana`

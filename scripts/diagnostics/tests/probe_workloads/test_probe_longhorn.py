@@ -10,16 +10,16 @@ import subprocess
 
 import pytest
 
-from diagnostics.probe_lib import b2_api, longhorn
+from diagnostics.probe_lib import longhorn
 from lib import b2 as b2_lib
 from lib import observability
 
-LSF = [
-    "backupstore/volumes/aa/bb/pvc-authelia/volume.cfg;120",
-    "backupstore/volumes/aa/bb/pvc-authelia/backups/backup_x.cfg;340",
-    "backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2b/deadbeef.blk;2097152",
-    "backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2c/cafebabe.blk;1048576",
-    "backupstore/volumes/cc/dd/pvc-headlamp/blocks/0f/0e/f00d.blk;524288",
+LISTING = [
+    ("backupstore/volumes/aa/bb/pvc-authelia/volume.cfg", 120),
+    ("backupstore/volumes/aa/bb/pvc-authelia/backups/backup_x.cfg", 340),
+    ("backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2b/deadbeef.blk", 2097152),
+    ("backupstore/volumes/aa/bb/pvc-authelia/blocks/1a/2c/cafebabe.blk", 1048576),
+    ("backupstore/volumes/cc/dd/pvc-headlamp/blocks/0f/0e/f00d.blk", 524288),
 ]
 
 
@@ -41,15 +41,15 @@ def test_every_page_of_the_listing_reaches_the_volume_counts():
     pages = iter(
         [AUTH, {"files": [block], "nextFileName": "more"}, {"files": [config]}]
     )
-    lines = b2_api.b2_longhorn_lines(
+    objects = longhorn.list_store(
         "k", "s", "bucket", "longhorn", _transport=lambda *_args: next(pages)
     )
-    assert b2_api.parse_longhorn_listing(lines) == {
+    assert longhorn.count_per_volume(objects) == {
         "pvc-x": {"blocks": 1, "block_bytes": 2097152, "cfgs": 1}
     }
 
 
-def test_b2_longhorn_lines_exits_on_a_b2_error_rather_than_returning_a_partial_listing():
+def test_list_store_exits_on_a_b2_error_rather_than_returning_a_partial_listing():
     """A cap refusal on page two must not read as a store holding only page one."""
     responses = [
         AUTH,
@@ -67,25 +67,23 @@ def test_b2_longhorn_lines_exits_on_a_b2_error_rather_than_returning_a_partial_l
         )
 
     with pytest.raises(SystemExit, match="transaction_cap_exceeded"):
-        b2_api.b2_longhorn_lines("k", "s", "bucket", _transport=fake)
+        longhorn.list_store("k", "s", "bucket", _transport=fake)
 
 
-def test_b2_longhorn_lines_exits_on_an_object_with_no_length_and_lists_a_zero():
+def test_list_store_exits_on_an_object_with_no_length_and_lists_a_zero():
     empty = {"fileName": "longhorn/empty.cfg", "contentLength": 0}
     pages = iter([AUTH, {"files": [empty]}])
-    assert b2_api.b2_longhorn_lines(
+    assert longhorn.list_store(
         "k", "s", "bucket", _transport=lambda *_args: next(pages)
-    ) == ["empty.cfg;0"]
+    ) == [("empty.cfg", 0)]
 
     pages = iter([AUTH, {"files": [empty, {"fileName": "longhorn/a.blk"}]}])
     with pytest.raises(SystemExit, match=r"longhorn/a\.blk with no length"):
-        b2_api.b2_longhorn_lines(
-            "k", "s", "bucket", _transport=lambda *_args: next(pages)
-        )
+        longhorn.list_store("k", "s", "bucket", _transport=lambda *_args: next(pages))
 
 
-def test_parse_longhorn_listing_separates_data_from_metadata():
-    vols = b2_api.parse_longhorn_listing(LSF)
+def test_count_per_volume_separates_data_from_metadata():
+    vols = longhorn.count_per_volume(LISTING)
     assert vols["pvc-authelia"]["blocks"] == 2
     assert vols["pvc-authelia"]["block_bytes"] == 2097152 + 1048576
     assert vols["pvc-authelia"]["cfgs"] == 2
