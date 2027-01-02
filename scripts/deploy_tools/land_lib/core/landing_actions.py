@@ -18,7 +18,6 @@ class End(StrEnum):
     CONFLICT = "conflict"
     HEAD_MOVED = "head-moved"
     CI_RED = "ci-red"
-    DISARMED = "disarmed"
     FAILING_CHECK = "failing-check"
     STUCK_CHECK = "stuck-check"
     TIMEOUT_RATE_LIMITED = "timeout-rate-limited"

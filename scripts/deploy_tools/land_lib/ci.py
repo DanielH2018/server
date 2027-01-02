@@ -1,14 +1,13 @@
 """Step 2, the master CI wait on the merge commit."""
 
 from lib.exit_codes import (
-    CI_DISARMED,
     CI_GREEN,
     CI_PENDING,
     CI_RED,
     CI_UNPROVEN,
 )
 from deploy_tools.land_lib.landing import Landing
-from deploy_tools.land_lib.outcome import Cause, Verdict, disarmed
+from deploy_tools.land_lib.outcome import Cause, Verdict
 from deploy_tools.land_lib.transitions import CHECKS
 
 
@@ -40,8 +39,6 @@ def wait_master_ci(ln: Landing, sha: str) -> None:
             1,
             Verdict.CI_UNPROVEN,
         )
-    if rc == CI_DISARMED:
-        ln.die(disarmed("", "land.sh deployed nothing itself"), 1)
     ln.die(f"await_ci failed (exit {rc}) — land.sh deployed nothing itself", 1)
 
 

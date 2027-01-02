@@ -68,7 +68,7 @@ from functools import partial
 from typing import cast
 
 
-from lib.exit_codes import CI_DISARMED, CI_GREEN, CI_PENDING, CI_RED
+from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
 from lib.json_types import JsonObject, as_object
 from lib import gh_rate_limit, removes_object
 from deploy_tools import await_ci
@@ -87,7 +87,7 @@ from deploy_tools.land_lib import (
     turn,
 )
 from deploy_tools.land_lib.landing import BRANCH, Landing
-from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, disarmed, say
+from deploy_tools.land_lib.outcome import Cause, Outcome, Verdict, say
 from deploy_tools.land_lib.pr_json import CommitMessage
 from deploy_tools.land_lib.core import landing_actions as act
 from deploy_tools.land_lib.core import landing_machine
@@ -452,8 +452,6 @@ def ending(pr: str, die: Die) -> tuple[str, int, Verdict | None]:
                 1,
                 Verdict.PR_CI_RED,
             )
-        case End.DISARMED:
-            return disarmed(f" at {head}", f"PR #{pr} not merged"), 1, None
         case End.FAILING_CHECK:
             return (
                 f"PR #{pr} cannot merge — required check {', '.join(die.names)} "
@@ -606,7 +604,6 @@ _CI = {
     CI_GREEN: Ci.GREEN,
     CI_RED: Ci.RED,
     CI_PENDING: Ci.PENDING,
-    CI_DISARMED: Ci.DISARMED,
 }
 
 

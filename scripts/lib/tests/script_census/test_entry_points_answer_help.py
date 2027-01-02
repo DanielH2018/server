@@ -49,7 +49,6 @@ MUST_FIND = frozenset(
         "findings.py",
         "export_grafana_dashboards.py",
         "ha_state_model.py",
-        "await_ci.py",
         "fanout.py",
     }
 )

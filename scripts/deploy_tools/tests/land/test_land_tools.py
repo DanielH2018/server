@@ -111,25 +111,11 @@ def test_the_gate_snapshot_defaults_to_the_landing_cache_on_disk_not_tmp(
         )
 
 
-def _wait_args(timeout_s, token):
-    """The (interval, walk_descendants) `await_ci_verdict` hands `await_ci.wait`."""
-    seen = []
-
-    def wait(sha, budget, interval, walk_descendants, on_runs):
-        seen.append((interval, walk_descendants))
-        return 0, f"{sha[:8]}: CI green"
-
-    tools.await_ci_verdict(
-        "abc123def", timeout_s, lambda done, total: None, wait=wait, token=lambda: token
-    )
-    return seen
-
-
 def test_a_ci_read_counts_its_check_runs_finished_of_those_listed():
     runs = [
         *(
             CheckRun(name, "completed", "success")
-            for name in await_ci.REQUIRED_CONTEXTS
+            for name in await_ci.required_contexts()
         ),
         CheckRun("an optional check", "in_progress", None),
     ]
@@ -140,20 +126,6 @@ def test_a_ci_read_counts_its_check_runs_finished_of_those_listed():
         0,
         lambda *count: counts.append(count),
         wait=wait,
-        token=lambda: "t",
     )
     assert verdict.rc == 0
     assert counts == [(len(runs) - 1, len(runs))]
-
-
-def test_an_anonymous_ci_wait_backs_off_and_walks_no_descendants(capsys):
-    """Anonymous reads get 60/hour per IP, shared by every anonymous reader there."""
-    (interval, walk) = _wait_args(1200, None)[0]
-    assert interval >= 60
-    assert walk is False
-    assert "gh auth login" in capsys.readouterr().err
-
-
-def test_an_authenticated_ci_wait_keeps_the_20s_poll_and_the_walk(capsys):
-    assert _wait_args(1200, "ghp_token") == [(20, True)]
-    assert capsys.readouterr().err == ""

@@ -40,13 +40,10 @@ def github_token(source: Mapping[str, str], run: Callable) -> str | None:
     Why authenticate a read of a public repo. The anonymous limit is 60 requests/hour PER
     SOURCE IP, and every GitHub call from this host shares it: the tick's gate, ``await_ci.py``
     during a landing, the hourly Renovate checks, the ruleset-drift cron. ``await_ci.py`` polls every 20s
-    for up to land.sh's CI budget, which would be hundreds of polls of 2 or more requests each.
-    When this returns None it makes at most 15 polls, at least 90s apart, and skips its
-    descendant walk, which bounds a wait at 30 requests (``await_ci.ANONYMOUS_MAX_POLLS``).
-    Without that back-off, two ``land.sh`` runs in an hour exhaust the limit, after which the
-    tick's gate reads ``HTTP Error 403: rate limit exceeded`` and defers as ``CI not finished``.
-    That is correct fail-closed behaviour, and also a deploy outage nobody asked for.
-    Authenticated, the limit is 5000/hour per token.
+    for up to land.sh's CI budget, which is hundreds of polls of 2 or more requests each. An
+    exhausted limit makes the tick's gate read ``HTTP Error 403: rate limit exceeded`` and defer as
+    ``CI not finished``, which fails closed and deploys nothing. Authenticated, the limit is
+    5000/hour per token.
     """
     for name in ("GH_TOKEN", "GITHUB_TOKEN"):
         value = (source.get(name) or "").strip()

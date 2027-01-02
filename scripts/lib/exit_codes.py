@@ -16,8 +16,8 @@ happened, try again later", 0 and 1 are the verdicts. Each family defines its ow
 terms of them rather than restating the integer.
 
 THE FAMILIES ARE STILL DISJOINT VOCABULARIES OVER THE SAME SMALL INTEGERS, outside the spine.
-2 means "the CI gate is disarmed" to await_ci.py and "the branch is on origin with no PR" to
-publish_pr.py; 3 means "the probe does not apply" to probe.py and "nothing was placed" to
+2 means "the render refused before it wrote" to homelab_render.py and "the branch is on origin
+with no PR" to publish_pr.py; 3 means "the probe does not apply" to probe.py and "nothing was placed" to
 `fanout.py place`. The prefixes are what let a reader tell which contract a value belongs to,
 so they are not decoration.
 
@@ -45,19 +45,17 @@ USAGE_ERROR = 64
 TEMP_FAIL = 75
 
 # scripts/deploy_tools/await_ci.py
-# `land_lib.tools.await_ci_verdict` maps await_ci's own CLI contract onto these.
+# What its `wait` returns to a landing; no process exits with them.
 CI_GREEN = OK
 CI_RED = FAILED
-CI_DISARMED = 2
 CI_UNPROVEN = 4
 CI_PENDING = TEMP_FAIL
 
 # scripts/deploy_tools/land.sh
 # Documented in land.py's module docstring, which is what `--help` prints.
 # LAND_BAD_ARGS is the spine's 64. argparse's own SystemExit(2) would leave a caller unable
-# to tell "you typed the command wrong" from `CI_DISARMED` arriving
-# through the same pipeline, so `land.py` parses with `lib.cli_help.ArgumentParser`, which
-# exits 64.
+# to tell "you typed the command wrong" from another tool's own 2, so `land.py` parses with
+# `lib.cli_help.ArgumentParser`, which exits 64.
 LAND_SETTLED = OK
 LAND_FAILED = FAILED
 LAND_BAD_ARGS = USAGE_ERROR

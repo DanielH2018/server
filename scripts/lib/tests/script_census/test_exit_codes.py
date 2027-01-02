@@ -24,7 +24,7 @@ from lib.repo_paths import REPO
     "group",
     [
         ("PUBLISH_PUBLISHED", "PUBLISH_STILL_LOCAL", "PUBLISH_PUSHED_NO_PR"),
-        ("CI_GREEN", "CI_RED", "CI_DISARMED", "CI_PENDING"),
+        ("CI_GREEN", "CI_RED", "CI_UNPROVEN", "CI_PENDING"),
         (
             "LAND_SETTLED",
             "LAND_FAILED",
@@ -150,7 +150,7 @@ USAGE_IS_64 = Census(
     name="entry-points-exit-64-on-a-usage-error",
     reason=(
         "argparse exits 2 on a usage error, and entry points here also return 2 as an outcome "
-        "(CI_DISARMED, PUBLISH_PUSHED_NO_PR, DEPLOY_TAG_MISS), so a mistyped flag read as a "
+        "(RENDER_REFUSED, PUBLISH_PUSHED_NO_PR), so a mistyped flag read as a "
         "result (#4443). Build parsers with `lib.cli_help.ArgumentParser`, which exits 64, and "
         "return a named `lib.exit_codes` constant rather than a literal 2."
     ),
