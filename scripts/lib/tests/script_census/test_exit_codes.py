@@ -50,7 +50,6 @@ def test_no_contract_reuses_a_value_within_itself(group):
         ("FANOUT_PLACE_UNREAD", "TEMP_FAIL"),
         ("FINDINGS_BAD_ARGS", "USAGE_ERROR"),
         ("SECRET_ROTATION_BAD_ARGS", "USAGE_ERROR"),
-        ("RENDER_BAD_ARGS", "USAGE_ERROR"),
     ],
 )
 def test_each_family_takes_its_usage_and_temp_fail_from_the_spine(name, spine):
@@ -79,18 +78,7 @@ def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
     ("entry_point", "prefix"),
     [
         ("scripts/deploy_tools/land.sh", "LAND_"),
-        ("scripts/deploy_tools/await_ci.py", "CI_"),
         ("scripts/diagnostics/probe.py", "PROBE_"),
-        ("scripts/dev/fanout_lib/place.py", "FANOUT_PLACE_"),
-        ("scripts/docs/build_docs.py", "BUILD_DOCS_"),
-        ("scripts/dev/findings.py", "FINDINGS_"),
-        ("scripts/dev/fact_status.py", "FACT_STATUS_"),
-        ("scripts/deploy_tools/runbook_gates.py", "RUNBOOK_GATES_"),
-        ("scripts/secrets_mgmt/secret_rotation.py", "SECRET_ROTATION_"),
-        ("scripts/dev/renovate_rebase.py", "RENOVATE_REBASE_"),
-        ("scripts/renderer/homelab_render.py", "RENDER_"),
-        ("scripts/renderer/shadow_diff.py", "SHADOW_"),
-        ("scripts/deploy_tools/publish_pr.py", "PUBLISH_"),
     ],
 )
 def test_every_declared_code_has_a_contract_row(entry_point, prefix):

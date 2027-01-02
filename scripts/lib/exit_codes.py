@@ -21,10 +21,10 @@ publish_pr.py; 3 means "the probe does not apply" to probe.py and "nothing was p
 `fanout.py place`. The prefixes are what let a reader tell which contract a value belongs to,
 so they are not decoration.
 
-`CONTRACTS` AT THE BOTTOM IS THE ONE RENDERABLE COPY. `docs/reference/scripts.md` renders its Exit-codes column from
-it, and `test_exit_codes.py` asserts it covers every constant defined above. A table in a
-skill, a hook or a CLAUDE.md paragraph is a copy nothing reads; this one is read by the thing
-that exits.
+`CONTRACTS` AT THE BOTTOM HOLDS THE TWO CONTRACTS A PROGRAM PRINTS. The docs fragment of
+`land.sh`'s exit codes and `probe.py --help` render their rows from it, and `test_exit_codes.py`
+asserts it covers every `LAND_` and `PROBE_` constant. Every other entry point says what its
+codes mean in its own `--help`.
 
 Typical usage example:
 
@@ -108,37 +108,21 @@ FANOUT_PLACE_UNREAD = TEMP_FAIL
 # 2 and 3 name which half failed, because `docs-refresh.sh` answers them oppositely: stale
 # pages behind a fresh site against a stale site. 1 is an uncaught crash.
 BUILD_DOCS_OK = OK
-BUILD_DOCS_CRASHED = FAILED
 BUILD_DOCS_GENERATOR_FAILED = 2
 BUILD_DOCS_SITE_FAILED = 3
-BUILD_DOCS_BAD_ARGS = USAGE_ERROR
 
 # scripts/dev/findings.py
 # 3 is the register refusing the write, which `fanout_lib.abandon` reads as "the claim was
 # already gone".
-FINDINGS_OK = OK
-FINDINGS_FAILED = FAILED
 FINDINGS_REFUSED = 3
 FINDINGS_BAD_ARGS = USAGE_ERROR
 
 # scripts/dev/fact_status.py
-FACT_STATUS_OK = OK
-FACT_STATUS_LINT_FAILED = FAILED
 FACT_STATUS_BAD_ARGS = USAGE_ERROR
 FACT_STATUS_BAD_REF = 2
 
-# scripts/deploy_tools/runbook_gates.py
-# A failed gate exits its own number, 1..N, which each runbook's `--help` lists; those are per
-# runbook and so are not rows here. 69 is sysexits' EX_UNAVAILABLE: the cluster could not be
-# asked, so no gate graded anything.
-RUNBOOK_GATES_OK = OK
-RUNBOOK_GATES_BAD_ARGS = USAGE_ERROR
-RUNBOOK_GATES_UNAVAILABLE = 69
-
 # scripts/secrets_mgmt/secret_rotation.py
 # A refused argument (a future date for `record`, a key the registry lacks) is usage.
-SECRET_ROTATION_OK = OK
-SECRET_ROTATION_FAILED = FAILED
 SECRET_ROTATION_BAD_ARGS = USAGE_ERROR
 
 # scripts/secrets_mgmt/recovery_kit.py
@@ -147,11 +131,8 @@ RECOVERY_KIT_STALE = FAILED
 RECOVERY_KIT_BAD_ARGS = USAGE_ERROR
 
 # scripts/dev/renovate_rebase.py
-RENOVATE_REBASE_OK = OK
-RENOVATE_REBASE_NO_CHECKBOX = FAILED
 RENOVATE_REBASE_GH_FAILED = 2
 RENOVATE_REBASE_SOAKING = 3
-RENOVATE_REBASE_BAD_ARGS = USAGE_ERROR
 
 # scripts/renderer/homelab_render.py
 # C1 in docs/archive/contracts.md fixes 2 for a render refused before it writes.
@@ -159,59 +140,47 @@ RENOVATE_REBASE_BAD_ARGS = USAGE_ERROR
 RENDER_OK = OK
 RENDER_FAILED = FAILED
 RENDER_REFUSED = 2
-RENDER_BAD_ARGS = USAGE_ERROR
 
 # scripts/renderer/shadow_diff.py
 SHADOW_OK = OK
 SHADOW_DIFFERENT = FAILED
 SHADOW_REFUSED = 2
-SHADOW_BAD_ARGS = USAGE_ERROR
 
 
-# The renderable copy
+# The contracts a program prints
 
 
 @dataclasses.dataclass(frozen=True)
 class Code:
     """One row of a script's exit contract.
 
-    `meaning` is the one line `docs/reference/scripts.md` renders. `remedy` is the operator's
-    next step, printed by the entry point itself on a non-zero exit, so it reaches a human at
-    a terminal as well as Claude. `verdict` is the
-    one-token name of this outcome for the verdict line below, empty where the entry point
-    prints none.
+    `meaning` is the line a reader of the contract gets. `verdict` is the one-token name of this
+    outcome for probe.py's verdict line, empty where the entry point prints none.
     """
 
     value: int
     const: str
     meaning: str
-    remedy: str = ""
     verdict: str = ""
-
-
-def _c(
-    value: int, const: str, meaning: str, remedy: str = "", verdict: str = ""
-) -> Code:
-    return Code(value, const, meaning, remedy, verdict)
 
 
 # Keyed by the entry point's path relative to the repo root — the name every doc, skill and
 # caller uses. Ordered by code so the rendered table reads in one direction.
 CONTRACTS: dict[str, tuple[Code, ...]] = {
     "scripts/deploy_tools/land.sh": (
-        _c(
+        Code(
             LAND_SETTLED,
             "LAND_SETTLED",
             "deployed and settled, or nothing to deploy.",
         ),
-        _c(
+        Code(
             LAND_FAILED,
             "LAND_FAILED",
             "CI red or unproven, a change needing a hand, a tag no k8s entry declares, "
             "a held or failed promotion, a failed health gate, or a PR closed, conflicting or with red CI.",
         ),
-        _c(LAND_BAD_ARGS, "LAND_BAD_ARGS", "the command line is wrong."),
-        _c(
+        Code(LAND_BAD_ARGS, "LAND_BAD_ARGS", "the command line is wrong."),
+        Code(
             LAND_GAVE_UP,
             "LAND_GAVE_UP",
             "gave up waiting — a budget elapsed, no promotion covered the merge in time, "
@@ -219,302 +188,48 @@ CONTRACTS: dict[str, tuple[Code, ...]] = {
             "or no host package containing the merge is published, "
             "or another landing of the PR is live, so no landing started.",
         ),
-        _c(
+        Code(
             LAND_NEEDS_APPROVAL,
             "LAND_NEEDS_APPROVAL",
             "the landing policy needs the operator's approval of the head, and nothing merged.",
         ),
     ),
-    "scripts/deploy_tools/await_ci.py": (
-        _c(CI_GREEN, "CI_GREEN", "every required check on the SHA concluded green."),
-        _c(CI_RED, "CI_RED", "a required check concluded red."),
-        _c(CI_DISARMED, "CI_DISARMED", "the CI gate is disarmed and checks nothing."),
-        _c(CI_UNPROVEN, "CI_UNPROVEN", "no CI verdict can ever arrive for the SHA."),
-        _c(CI_PENDING, "CI_PENDING", "the budget elapsed with checks still running."),
-    ),
-    "scripts/deploy_tools/publish_pr.py": (
-        _c(
-            PUBLISH_PUBLISHED,
-            "PUBLISH_PUBLISHED",
-            "`publish`: pushed and a PR is open.",
-        ),
-        _c(
-            PUBLISH_STILL_LOCAL,
-            "PUBLISH_STILL_LOCAL",
-            "`publish`: the commit is still local and there is nothing to clean up on origin.",
-        ),
-        _c(
-            PUBLISH_PUSHED_NO_PR,
-            "PUBLISH_PUSHED_NO_PR",
-            "`publish`: pushed but no PR was opened.",
-        ),
-    ),
     "scripts/diagnostics/probe.py": (
-        _c(
+        Code(
             PROBE_OK,
             "PROBE_OK",
             "the probe read its source and observed nothing wrong.",
             verdict="ok",
         ),
-        _c(
+        Code(
             PROBE_FAILED,
             "PROBE_FAILED",
             "the probe read its source and observed a bad verdict.",
-            "The lines above the verdict name what failed.",
             verdict="fail",
         ),
-        _c(
+        Code(
             PROBE_NOT_APPLICABLE,
             "PROBE_NOT_APPLICABLE",
             "`health`: the tag names nothing to check, so a deploy gate skips it.",
             verdict="skip",
         ),
-        _c(
+        Code(
             PROBE_ROLLING,
             "PROBE_ROLLING",
             "`health`: a workload's rollout has not finished, and nothing else is wrong.",
-            "Ask again once the rollout has had time to finish. One that never finishes keeps "
-            "this code.",
             verdict="rolling",
         ),
-        _c(
+        Code(
             PROBE_USAGE_ERROR,
             "PROBE_USAGE_ERROR",
             "an argument the probe cannot act on, so it read nothing.",
-            "stderr names the argument and the forms it accepts. Fix the invocation; a retry "
-            "of the same one never succeeds.",
         ),
-        _c(
+        Code(
             PROBE_UNREADABLE,
             "PROBE_UNREADABLE",
             "the probe could not read its source, so it observed nothing.",
-            "stderr carries the failed read. Retry once the source answers; this is not a "
-            "verdict about the thing probed.",
             verdict="unreadable",
         ),
-    ),
-    "scripts/dev/fanout_lib/place.py": (
-        _c(
-            FANOUT_PLACE_OK,
-            "FANOUT_PLACE_OK",
-            "`launch`: every batch launched with every issue claimed. `status`: every batch "
-            "is running unthrottled, done, landed or cleaned.",
-        ),
-        _c(
-            FANOUT_PLACE_FAILED,
-            "FANOUT_PLACE_FAILED",
-            "`launch`: refused before placing (a claim holder, a live batch, an issue fetch or "
-            "label, a solo-only or shared-file issue), or a batch failed to launch. `status`: "
-            "a batch is parked, needs-input, no-pr, no-verdict, no-report or throttled. "
-            "`stop`: a stop timed out or failed, or a release failed. `stop`, `abandon` and "
-            "`resume`: the run has no such batch.",
-            "stderr names the refusal; for `status`, read the batch's line.",
-        ),
-        _c(
-            FANOUT_PLACE_NOTHING_PLACED,
-            "FANOUT_PLACE_NOTHING_PLACED",
-            "`launch` placed nothing: no host had headroom, the live-batch cap refused, or "
-            "every issue's claim was refused.",
-        ),
-        _c(
-            FANOUT_PLACE_NO_HOST_READABLE,
-            "FANOUT_PLACE_NO_HOST_READABLE",
-            "no host's headroom could be read.",
-        ),
-        _c(
-            FANOUT_PLACE_BATCH_FAILED,
-            "FANOUT_PLACE_BATCH_FAILED",
-            "`status`: a batch failed: its unit exited non-zero or its session set is_error.",
-            "Read the stderr tail on the batch's line.",
-        ),
-        _c(
-            FANOUT_PLACE_NO_SIGNING_HOST,
-            "FANOUT_PLACE_NO_SIGNING_HOST",
-            "no candidate host signs commits GitHub verifies, or the registered signing keys "
-            "could not be read.",
-        ),
-        _c(
-            FANOUT_PLACE_PARTLY_LAUNCHED,
-            "FANOUT_PLACE_PARTLY_LAUNCHED",
-            "`launch` started batches, but at least one issue's claim was refused and dropped.",
-            "Each `dropped` line on stderr names an issue no batch carries.",
-        ),
-        _c(
-            FANOUT_PLACE_LOCK_TIMEOUT,
-            "FANOUT_PLACE_LOCK_TIMEOUT",
-            "`launch` did nothing: another launch held the launch lock for the whole wait.",
-            "stderr names the holder's pid and run; run `launch` again once it has ended.",
-        ),
-        _c(
-            FANOUT_PLACE_BAD_ARGS,
-            "FANOUT_PLACE_BAD_ARGS",
-            "the command line is wrong: a malformed --batch, an unregistered --repo, or a "
-            "run-id with no manifest.",
-        ),
-        _c(
-            FANOUT_PLACE_UNREAD,
-            "FANOUT_PLACE_UNREAD",
-            "`status`: a host could not be read (a timeout or a refused ssh) and no batch "
-            "reported anything worse.",
-            "Run `status` again; the batches on that host may still be running.",
-        ),
-    ),
-    "scripts/docs/build_docs.py": (
-        _c(BUILD_DOCS_OK, "BUILD_DOCS_OK", "every generator ran and the site built."),
-        _c(BUILD_DOCS_CRASHED, "BUILD_DOCS_CRASHED", "build_docs itself crashed."),
-        _c(
-            BUILD_DOCS_GENERATOR_FAILED,
-            "BUILD_DOCS_GENERATOR_FAILED",
-            "one or more generators failed, so the published pages are incomplete. It wins "
-            "over 3 when both halves fail.",
-        ),
-        _c(
-            BUILD_DOCS_SITE_FAILED,
-            "BUILD_DOCS_SITE_FAILED",
-            "every generator ran but the site build failed, so the docs site still serves its "
-            "previous build.",
-        ),
-        _c(BUILD_DOCS_BAD_ARGS, "BUILD_DOCS_BAD_ARGS", "the command line is wrong."),
-    ),
-    "scripts/dev/findings.py": (
-        _c(FINDINGS_OK, "FINDINGS_OK", "done."),
-        _c(
-            FINDINGS_FAILED,
-            "FINDINGS_FAILED",
-            "gh failed, or `reap` refused a git read failure rather than call it "
-            '"nothing is claimed".',
-        ),
-        _c(
-            FINDINGS_REFUSED,
-            "FINDINGS_REFUSED",
-            "nothing was written because the issue refuses it: closed, manual, deferred, "
-            "outside the register, held by another worktree, not claimed, or lost a race.",
-        ),
-        _c(
-            FINDINGS_BAD_ARGS,
-            "FINDINGS_BAD_ARGS",
-            "the command line is wrong, including a --worktree name the claim trailer could "
-            "not carry.",
-        ),
-    ),
-    "scripts/dev/fact_status.py": (
-        _c(
-            FACT_STATUS_OK,
-            "FACT_STATUS_OK",
-            "`lint` found no error rule, or `report` or `notice` ran.",
-        ),
-        _c(
-            FACT_STATUS_LINT_FAILED,
-            "FACT_STATUS_LINT_FAILED",
-            "`lint` found an error rule.",
-        ),
-        _c(FACT_STATUS_BAD_ARGS, "FACT_STATUS_BAD_ARGS", "the command line is wrong."),
-        _c(FACT_STATUS_BAD_REF, "FACT_STATUS_BAD_REF", "`notice` found no merge base."),
-    ),
-    "scripts/deploy_tools/runbook_gates.py": (
-        _c(RUNBOOK_GATES_OK, "RUNBOOK_GATES_OK", "every gate run passed."),
-        _c(
-            RUNBOOK_GATES_BAD_ARGS,
-            "RUNBOOK_GATES_BAD_ARGS",
-            "the command line is wrong, including a missing or unknown runbook.",
-        ),
-        _c(
-            RUNBOOK_GATES_UNAVAILABLE,
-            "RUNBOOK_GATES_UNAVAILABLE",
-            "the cluster could not be asked, so no gate graded anything.",
-            "Check that kubectl is installed and the kubeconfig names the production "
-            "cluster, then re-run.",
-        ),
-    ),
-    "scripts/secrets_mgmt/secret_rotation.py": (
-        _c(SECRET_ROTATION_OK, "SECRET_ROTATION_OK", "done."),
-        _c(
-            SECRET_ROTATION_FAILED,
-            "SECRET_ROTATION_FAILED",
-            "the registry is out of sync or a row carries a tier with no cadence under "
-            "--check, or the audit reads down under --verdict.",
-        ),
-        _c(
-            SECRET_ROTATION_BAD_ARGS,
-            "SECRET_ROTATION_BAD_ARGS",
-            "the command line is wrong: a name or date the subcommand refuses.",
-        ),
-    ),
-    "scripts/secrets_mgmt/recovery_kit.py": (
-        _c(
-            RECOVERY_KIT_OK,
-            "RECOVERY_KIT_OK",
-            "the kit is within its age limit, or `record` wrote the stamp.",
-        ),
-        _c(
-            RECOVERY_KIT_STALE,
-            "RECOVERY_KIT_STALE",
-            "`check` found the stamp missing, unreadable, in the future or past the age limit.",
-        ),
-        _c(
-            RECOVERY_KIT_BAD_ARGS,
-            "RECOVERY_KIT_BAD_ARGS",
-            "the command line is wrong, including a `record --date` after today.",
-        ),
-    ),
-    "scripts/dev/renovate_rebase.py": (
-        _c(
-            RENOVATE_REBASE_OK,
-            "RENOVATE_REBASE_OK",
-            "ticked, already ticked, or reticked.",
-        ),
-        _c(
-            RENOVATE_REBASE_NO_CHECKBOX,
-            "RENOVATE_REBASE_NO_CHECKBOX",
-            "the PR body carries no rebase checkbox.",
-        ),
-        _c(
-            RENOVATE_REBASE_GH_FAILED,
-            "RENOVATE_REBASE_GH_FAILED",
-            "`gh` failed; its stderr is printed.",
-        ),
-        _c(
-            RENOVATE_REBASE_SOAKING,
-            "RENOVATE_REBASE_SOAKING",
-            "the PR is still soaking, or under --retick its soak status does not read "
-            "SUCCESS, so nothing was written.",
-        ),
-        _c(
-            RENOVATE_REBASE_BAD_ARGS,
-            "RENOVATE_REBASE_BAD_ARGS",
-            "the arguments are not one PR number and an optional --retick.",
-        ),
-    ),
-    "scripts/renderer/homelab_render.py": (
-        _c(RENDER_OK, "RENDER_OK", "every requested tag or package rendered in DIR."),
-        _c(
-            RENDER_FAILED,
-            "RENDER_FAILED",
-            "a render or a secret check failed; nothing was written.",
-            "The message names the template and the error, or the rule, tag, file and key.",
-        ),
-        _c(
-            RENDER_REFUSED,
-            "RENDER_REFUSED",
-            "the render was refused before anything was written.",
-            "Name only renderable tags or packages that exist, and render into an empty "
-            "--out.",
-        ),
-        _c(RENDER_BAD_ARGS, "RENDER_BAD_ARGS", "the command line is wrong."),
-    ),
-    "scripts/renderer/shadow_diff.py": (
-        _c(SHADOW_OK, "SHADOW_OK", "done, and the subcommand found nothing."),
-        _c(
-            SHADOW_DIFFERENT,
-            "SHADOW_DIFFERENT",
-            "a round-trip difference or a failed fluxprobe case.",
-        ),
-        _c(
-            SHADOW_REFUSED,
-            "SHADOW_REFUSED",
-            "refused: a tree with no cluster/, a busy --out, no flux, or a failed render.",
-        ),
-        _c(SHADOW_BAD_ARGS, "SHADOW_BAD_ARGS", "the command line is wrong."),
     ),
 }
 

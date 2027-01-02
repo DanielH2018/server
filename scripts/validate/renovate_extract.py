@@ -37,7 +37,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fnmatch import fnmatch
-from pathlib import Path as _Path
+from pathlib import Path
 from typing import NamedTuple
 
 from lib.cli_help import ArgumentParser
@@ -46,19 +46,13 @@ from lib.renovate_annotations import annotations_in, is_annotation_manager
 from lib.repo_paths import REPO
 
 TABLE = REPO / "scripts/validate/renovate_expected_deps.tsv"
-# The annotation reader's path comes from the module, because a literal path here reads to
-# lib/script_classify.py as this script invoking it.
 CHECK_FILES = frozenset(
     {
         "scripts/validate/renovate_expected_deps.tsv",
         "scripts/validate/renovate_extract.py",
         "scripts/validate/renovate_config.sh",
         "scripts/validate/asset_pins.py",
-        str(
-            _Path(sys.modules[annotations_in.__module__].__file__ or "")
-            .resolve()
-            .relative_to(REPO)
-        ),
+        "scripts/lib/renovate_annotations.py",
     }
 )
 UNTABLED_MANAGERS = frozenset({"github-actions", "pep621"})
@@ -547,7 +541,7 @@ def needs_extract(
     return False
 
 
-def _path_lists(files: Iterable[_Path]) -> list[str]:
+def _path_lists(files: Iterable[Path]) -> list[str]:
     return [
         line for f in files if f.exists() for line in f.read_text().splitlines() if line
     ]
@@ -561,15 +555,15 @@ def main(argv: list[str] | None = None) -> int:
         ("write", "rewrite the table from a Renovate file report"),
     ):
         p = sub.add_parser(name, help=text)
-        p.add_argument("report", type=_Path)
+        p.add_argument("report", type=Path)
     p = sub.add_parser(
         "scope", help="print true when the changed files can move the extract"
     )
     p.add_argument(
-        "changed", type=_Path, nargs="+", help="files listing one path per line"
+        "changed", type=Path, nargs="+", help="files listing one path per line"
     )
     p.add_argument(
-        "--added", type=_Path, action="append", default=[], help="a file of added paths"
+        "--added", type=Path, action="append", default=[], help="a file of added paths"
     )
     args = parser.parse_args(argv)
 

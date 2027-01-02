@@ -215,12 +215,6 @@ NO_PASS_THROUGH_FUNCTIONS = Census(
             "def lazy(name):\n    def call(*a):\n        return heavy(*a)\n\n    return call\n",
         ),
     ),
-    allow={
-        "scripts/lib/exit_codes.py": (
-            "`_c` repeats `Code`'s defaults, and stays so each `CONTRACTS` row is one short "
-            "call (#10079 ruled to keep it)."
-        ),
-    },
     must_find=frozenset(
         {
             "k8s/roles/monitor-bridge/files/checks/b2.py",

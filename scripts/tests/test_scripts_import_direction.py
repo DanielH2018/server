@@ -52,10 +52,6 @@ PLANTED = {
         "secrets_mgmt.rotation_tools",
         "secrets_mgmt.secret_rotation",
     ),
-    "script_classify never imports the scripts page generator": (
-        "lib.script_classify",
-        "docs.reference.scripts",
-    ),
     "the render rule modules never import their render family": (
         "validate.validate_lib.shell_lint",
         "validate.render_lib.package_files",

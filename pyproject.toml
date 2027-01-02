@@ -184,12 +184,6 @@ source_modules = ["secrets_mgmt.consumers", "secrets_mgmt.rotation_tools", "secr
 forbidden_modules = ["secrets_mgmt.secret_rotation"]
 
 [[tool.importlinter.contracts]]
-name = "script_classify never imports the scripts page generator"  # split into lib/ so the `--help` test skips the generator
-type = "forbidden"
-source_modules = ["lib.script_classify"]
-forbidden_modules = ["docs.reference.scripts"]
-
-[[tool.importlinter.contracts]]
 name = "the render rule modules never import their render family"
 type = "forbidden"
 source_modules = ["lib.k8s_yaml", "validate.validate_lib.k8s_net_rules", "validate.validate_lib.k8s_schema", "validate.validate_lib.shell_lint"]

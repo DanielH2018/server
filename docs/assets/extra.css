@@ -118,26 +118,6 @@
   max-width: 80rem;
 }
 
-/* A link into the Scripts reference lands on one row of a 47-row table, and a fragment that
- * scrolls to a table cell moves the page without saying which row it moved to. The id sits on
- * the Script cell (scripts/docs/_repo_links.py injects it at build time), so `:target` marks
- * that cell and `:has()` carries the mark across the rest of the row. */
-.md-typeset table:not([class]) td code:target {
-  font-weight: 700;
-}
-
-/* A fragment scrolls its target to the top of the viewport, under the sticky header and the
- * table-filter bar below it (styled further down). The margin clears both, plus the cell's own
- * top padding so the whole highlighted row shows. table-filter.js sets the bar's height as it
- * wraps; a page with no bar leaves it unset. */
-.md-typeset table:not([class]) td code[id] {
-  scroll-margin-top: calc(2.4rem + var(--table-filter-height, 0px) + 1.6rem);
-}
-
-.md-typeset table:not([class]) tr:has(code:target) {
-  background-color: var(--md-typeset-mark-color);
-}
-
 /* The per-page freshness footer _page_freshness.py appends below a rule on every
  * hand-written page. Muted and small: it is a stamp, not content. */
 .md-typeset .doc-freshness {

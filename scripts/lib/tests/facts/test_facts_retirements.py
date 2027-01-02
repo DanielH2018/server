@@ -82,7 +82,7 @@ def test_history_generated_text_and_longer_names_are_clean(tmp_path):
             _MANIFEST: _TEXT,
             "docs/adr/0001-widgets.md": "We retire `old-widget`.\n",
             "docs/archive/plan.md": "`widget_shim` went first.\n",
-            "docs/reference/scripts.md": "`widget_shim` is a script.\n",
+            "docs/reference/hosts.md": "`widget_shim` is a script.\n",
             "docs/howto.md": (
                 "**HISTORY — `old-widget` served until 2026-12.**\n\n"
                 "<!-- generated_from: x -->\n`widget_shim`\n<!-- /generated_from -->\n"

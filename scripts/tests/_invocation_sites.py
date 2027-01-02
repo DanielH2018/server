@@ -1,35 +1,12 @@
-"""Where a `scripts/...` path can be executed from, read once for two different questions.
+"""The places a `scripts/...` path is executed from, and the text each one runs.
 
-`scripts/docs/reference/scripts.py` classifies HOW a script is run (scheduled, gated,
-library, adhoc) so the generated reference page can say so. `scripts/test_invoker_paths_resolve.py`
-asserts every `scripts/...` token an invoker names still resolves to a real file, so a rename
-that misses one of these sites fails a test instead of a 3am cron. Both walk the same places —
-`prek.toml`, the GitHub Actions workflows, systemd units, `.claude/hooks` wrappers and
-`.claude/settings*.json` permissions — and until now each carried its own copy of "which
-files, which field", which is exactly the kind of fact that drifts when only one copy gets
-updated after a reorg.
-
-WHAT LIVES HERE VS. WHAT DOESN'T. This module owns file discovery and field extraction — WHICH
-files count as an invocation site, and WHICH field of each one is the text that actually runs.
-It does not decide what counts as a reference inside that text; a caller regexes the returned
-text for its own purpose (a bare `scripts/...` token for the guard test, a run-context-aware
-scan that also tolerates comments and mentions for the generator's classifier). Every source
-lives here, but not every source has two consumers: `prek_hook_entries` and `workflow_run_steps`
-are read only by the guard test today. `reference/scripts.py`'s classifier keeps its own
-whole-file scan of `prek.toml` and each workflow instead of the field-scoped one, because it
-deliberately reads more than the `entry=`/`run:` field alone: a prek.toml hook keyed
-`other = "..."` is an invocation too, which a strict `entry=`-only extraction would miss.
-Field-scoping it to match the guard test would narrow the classifier's coverage.
-
-Import it from the installed root, as any other `lib` module::
-
-    from lib.invocation_sites import workflow_files
+`test_invoker_paths_resolve.py` asserts that every path those texts name is a real file, so a
+rename that misses `prek.toml`, a workflow, a systemd unit, a hook or a permission fails a test.
 """
 
 import json
 import tomllib
 from pathlib import Path
-
 
 from lib import yaml_fast
 from lib.git import tracked_matching

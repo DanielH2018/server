@@ -14,13 +14,12 @@
 //
 // WHICH COLUMNS BECOME A DROPDOWN. One whose values repeat -- at most MAX_CHOICES distinct
 // values, no more than half the row count, none longer than MAX_CHOICE_LENGTH -- and are not
-// all numbers. That picks Directory on Scripts, Platform on Services and Host on Networking.
+// all numbers. That picks Platform on Services and Host on Networking.
 // Identifier and prose columns are left to the text box, and number columns to sorting.
 //
 // THE QUERY STRING CARRIES THE FILTER, so a filtered view can be linked and survives a reload.
-// Not the hash: that belongs to the row anchors _repo_links.py injects. Other query
-// parameters are kept, including the `?h=` the site's search adds. A link into a row the
-// filter hides clears the filter, or the link would land on nothing.
+// Not the hash: that belongs to the headings. Other query parameters are kept, including the
+// `?h=` the site's search adds.
 
 (function () {
   var MIN_ROWS = 10;
@@ -41,8 +40,8 @@
   }
 
   // The columns that get a dropdown, each with its distinct values and how many rows carry
-  // each one. `sectionColumn` is exempt from the thresholds, because the Scripts page's
-  // headings run longer than MAX_CHOICE_LENGTH, and keeps the order the page gives its
+  // each one. `sectionColumn` is exempt from the thresholds, because a page's
+  // headings can run longer than MAX_CHOICE_LENGTH, and keeps the order the page gives its
   // sections. Every other column's values are sorted.
   function choiceColumns(headers, rows, sectionColumn) {
     var result = [];
@@ -108,7 +107,7 @@
   }
 
   // `prefix` keeps two groups on one page from reading each other's parameters. The first
-  // group has none, so the common case reads as `?Directory=docs`.
+  // group has none, so the common case reads as `?Platform=k8s`.
   function readFilter(search, names, prefix) {
     var params = new URLSearchParams(search);
     var filter = { text: params.get(prefix + TEXT_PARAM) || "", choices: {} };
@@ -286,17 +285,6 @@
     var firstBlock = topLevelBlock(group.tables[0], article);
     var anchor = (hasSections && headingAbove(firstBlock)) || firstBlock;
     anchor.parentNode.insertBefore(bar, anchor);
-    // extra.css offsets a row anchor's scroll position by this, so a linked row does not land
-    // under the sticky bar. Set once now, because revealTarget below scrolls before any
-    // observer fires, and again whenever the bar wraps.
-    function recordHeight() {
-      document.documentElement.style.setProperty("--table-filter-height", bar.offsetHeight + "px");
-    }
-    recordHeight();
-    if (window.ResizeObserver) {
-      new ResizeObserver(recordHeight).observe(bar);
-    }
-
     // A dropdown column holds short category names, which the site-wide
     // `overflow-wrap: anywhere` would otherwise break mid-word: `deploy_tool|s`.
     choices.forEach(function (choice) {
@@ -398,17 +386,6 @@
     });
     clear.addEventListener("click", reset);
 
-    // A link into a row this filter hides would scroll to nothing.
-    function revealTarget() {
-      var id = decodeURIComponent(window.location.hash.slice(1));
-      var target = id && document.getElementById(id);
-      if (target && target.closest("[" + HIDDEN_ATTR + '="' + hideMark + '"]')) {
-        reset();
-        target.scrollIntoView();
-      }
-    }
-    window.addEventListener("hashchange", revealTarget);
-
     var sort = { column: -1, direction: 0 };
     function sortBy(column) {
       sort = nextSort(sort, column);
@@ -454,7 +431,6 @@
     });
 
     apply();
-    revealTarget();
   }
 
   function run() {

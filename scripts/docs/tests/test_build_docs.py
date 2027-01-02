@@ -98,7 +98,6 @@ REFERENCE = "scripts/docs/reference"
         f"{REFERENCE}/decisions.py",
         f"{REFERENCE}/hosts.py",
         f"{REFERENCE}/networking.py",
-        f"{REFERENCE}/scripts.py",
         f"{REFERENCE}/secrets.py",
         f"{REFERENCE}/size.py",
     ],

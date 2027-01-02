@@ -55,8 +55,7 @@ markdown_extensions:
       base_path: [docs]
       check_paths: true
   # The repo's own two. They resolve at build time because a path to URL map is fully known then,
-  # and the page dates come from git, so nothing is committed. The leading underscore keeps them
-  # out of the Scripts reference.
+  # and the page dates come from git, so nothing is committed.
   - docs._repo_links:RepoLinksExtension
   - docs._page_freshness:FreshnessExtension
 
@@ -67,6 +66,7 @@ plugins:
   - redirects:
       redirect_maps:
         reference/topology.md: reference/networking.md
+        reference/scripts.md: index.md
         what-the-migration-built.md: how-the-lab-fits-together.md
         adr/background/what-the-migration-built.md: how-the-lab-fits-together.md
         overview.md: how-the-lab-fits-together.md
@@ -221,7 +221,6 @@ not_in_nav: |
   monitoring/alerting/alert-plane-rules.md
   monitoring/observability/
   recovery/drills/
-  reference/scripts.md
   repo/
   services/media/
 
