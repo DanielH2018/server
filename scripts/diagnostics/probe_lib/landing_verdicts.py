@@ -1,4 +1,4 @@
-"""`probe.py landing-verdicts [<pr>]` — the newest recorded `VERDICT:` line of each landed PR.
+"""`probe.py landing-verdicts [<pr> ...]` — the newest recorded `VERDICT:` line of each landed PR.
 
 Orchestrators read a landing's verdict by grepping the harness's background-task output files,
 over 60 times in five sessions. Those files are harness internals and disappear with
@@ -20,7 +20,7 @@ then has no answer: the command says so and exits 75, never "no verdict".
 Without `<pr>` the first line counts the newest `--limit` PRs by host and by exit code, and
 the rows below it are the landings that exited non-zero. `--all` lists every one.
 
-Exit code: 1 when `<pr>` names a PR no host has a record of, 75 when a host that might hold
+Exit code: 1 when a named PR has no record on any host, 75 when a host that might hold
 it did not answer, and 0 otherwise.
 """
 
@@ -124,29 +124,30 @@ def run_landing_verdicts(
     here: str = "",
     others: Callable[[str], list[dict]] = read_other,
 ) -> int:
-    """Print the newest record of each PR, newest first, or of `ns.pr` alone; the exit code."""
+    """Print the newest record of each PR, newest first, or of each of `ns.prs`; the exit code."""
     here = here or socket.gethostname().split(".")[0]
     entries, unread = gather(here, others)
-    pr = ns.pr.lstrip("#") if ns.pr else ""
-    entries = [e for e in entries if e["pr"] == pr] if pr else entries[: ns.limit]
-    missing = bool(pr) and not entries
+    prs = list(dict.fromkeys(pr.lstrip("#") for pr in ns.prs))
+    entries = [e for e in entries if e["pr"] in prs] if prs else entries[: ns.limit]
+    missing = [pr for pr in prs if pr not in {e["pr"] for e in entries}]
     rc = (PROBE_UNREADABLE if unread else PROBE_FAILED) if missing else PROBE_OK
     if ns.json:
         print(json.dumps(entries))
         return rc
     read = [h for h in dict.fromkeys((here, *LANDING_HOSTS)) if h not in unread]
     lines = []
-    if pr:
+    if prs:
         lines += [format_row(e) for e in entries]
-        if missing and unread:
-            lines.append(
-                f"PR #{pr} has no landing verdict on {' or '.join(read)}, and that is not "
-                "an answer while a host is unread"
-            )
-        elif missing:
-            lines.append(
-                f"no landing verdict recorded for PR #{pr} on {' or '.join(read)}"
-            )
+        for pr in missing:
+            if unread:
+                lines.append(
+                    f"PR #{pr} has no landing verdict on {' or '.join(read)}, and that is "
+                    "not an answer while a host is unread"
+                )
+            else:
+                lines.append(
+                    f"no landing verdict recorded for PR #{pr} on {' or '.join(read)}"
+                )
     else:
         shown = entries if ns.all else [e for e in entries if e["rc"] != 0]
         lines.append(_count_line(entries, len(shown), ns.all))
@@ -160,7 +161,9 @@ def run_landing_verdicts(
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("pr", nargs="?", help="only this PR's newest verdict")
+    parser.add_argument(
+        "prs", nargs="*", metavar="pr", help="only these PRs' newest verdicts"
+    )
     parser.add_argument(
         "--limit", type=int, default=20, help="PRs to count without PR (default 20)"
     )
@@ -175,10 +178,11 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
 LANDING_VERDICTS = Subcommand(
     name="landing-verdicts",
     summary="the newest recorded VERDICT line of each landed PR, without grepping task "
-    "output (exit 1 when the named PR has none)",
+    "output (exit 1 when a named PR has none)",
     help="the newest recorded VERDICT line of each PR landed on either k3s host, with the "
-    "host that recorded it; exit 1 when PR has no record, 75 when a host that might hold it "
+    "host that recorded it; exit 1 when a named PR has no record, 75 when a host that might hold it "
     "did not answer",
     arguments=_arguments,
     run=run_landing_verdicts,
+    dry_run=False,
 )

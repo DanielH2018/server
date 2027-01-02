@@ -413,8 +413,13 @@ def single_writer_errors(writes: dict, sanctioned: dict) -> list[str]:
 
     Derived from the config, and checked both ways. An unsanctioned writer fails. A
     sanctioned entry that writes nothing fails too, because a stale entry silently widens the
-    allowed set. Mirrors override_writer_errors.
+    allowed set. Mirrors override_writer_errors. An empty `sanctioned`, which a missing file
+    reads as, is an error: every actuator would go unchecked.
     """
+    if not sanctioned:
+        return [
+            "state/sanctioned_writers.yml declares no actuator, so no writer is checked"
+        ]
     errs = []
     for actuator, spec in sorted(sanctioned.items()):
         allowed = set(spec.get("module", [])) | set(spec.get("exemptions", []))

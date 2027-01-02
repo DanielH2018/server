@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The backups reaper's CLI, run as a real subprocess: --apply and the deletion cap.
+"""The backups reaper's CLI, run against a stub cluster: --apply and the deletion cap.
 
 What these pin is the I/O shell around `classify_backups`: that --apply emits exactly the delete
 argv the classifier chose, that
@@ -8,7 +8,7 @@ cap refuses before deleting anything. The dry run of every mode is in
 `test_longhorn_reap_backups_modes_cli.py`. The decisions themselves are covered against fixtures in
 `test_longhorn_reap_logic.py`.
 
-The stub `k3s` and the staging harness are shared in `_reap_entrypoint_harness.py`.
+The stub cluster is in `_reap_entrypoint_harness.py`.
 
 Run: uv run pytest scripts/backup/tests/test_longhorn_reap_backups_cli.py
 """
@@ -22,19 +22,19 @@ from _reap_entrypoint_harness import (
 )
 
 
-def test_backups_abort_on_unresolvable_ownership_makes_no_delete_call(tmp_path):
+def test_backups_abort_on_unresolvable_ownership_makes_no_delete_call():
     fixtures = {
         "volumes": [{"metadata": {"name": "vol-a", "labels": {}}, "status": {}}],
         "backups": [],
     }
-    proc, calls = _run([], fixtures, tmp_path)
+    proc, calls = _run([], fixtures)
     assert proc.returncode == 1
     assert "ABORT" in proc.stderr
     assert not any("delete" in c for c in calls)
     assert not any(tok == "backups.longhorn.io" for c in calls for tok in c)
 
 
-def test_backups_count_the_daily_jobs_copies_for_a_default_group_volume(tmp_path):
+def test_backups_count_the_daily_jobs_copies_for_a_default_group_volume():
     """The `default` group's job is `daily-backup`, so its copies are the current tier's."""
     fixtures = {
         "volumes": [_volume("vol-a", "default")],
@@ -42,13 +42,13 @@ def test_backups_count_the_daily_jobs_copies_for_a_default_group_volume(tmp_path
             _backup("current-1", "vol-a", "2026-08-20T00:00:00Z", "daily-backup")
         ],
     }
-    proc, _calls = _run([], fixtures, tmp_path)
+    proc, _calls = _run([], fixtures)
     assert proc.returncode == 0, proc.stderr
     assert "current-1" not in proc.stdout
     assert "0 stray(s) and 0 orphan(s)" in proc.stdout
 
 
-def test_backups_of_a_group_no_job_claims_are_kept_not_offered(tmp_path):
+def test_backups_of_a_group_no_job_claims_are_kept_not_offered():
     fixtures = {
         "recurringjobs": [_recurringjob("daily-backup", "default")],
         "volumes": [_volume("vol-a", "weekly-backup-d3")],
@@ -57,25 +57,25 @@ def test_backups_of_a_group_no_job_claims_are_kept_not_offered(tmp_path):
             _backup("own-1", "vol-a", "2026-08-13T00:00:00Z", "weekly-backup-d3"),
         ],
     }
-    proc, calls = _run(["--apply"], fixtures, tmp_path, admin_readable=True)
+    proc, calls = _run(["--apply"], fixtures)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.count("current tier has produced no backup") == 2
     assert _delete_names(calls) == []
 
 
-def test_backups_abort_on_an_empty_recurringjob_list(tmp_path):
+def test_backups_abort_on_an_empty_recurringjob_list():
     fixtures = {
         "recurringjobs": [],
         "volumes": [_volume("vol-a", "default")],
         "backups": [],
     }
-    proc, calls = _run([], fixtures, tmp_path)
+    proc, calls = _run([], fixtures)
     assert proc.returncode == 1
     assert "no RecurringJob CRs" in proc.stderr
     assert not any(tok == "backups.longhorn.io" for c in calls for tok in c)
 
 
-def test_backups_apply_emits_exactly_the_delete_argv_the_classifier_chose(tmp_path):
+def test_backups_apply_emits_exactly_the_delete_argv_the_classifier_chose():
     fixtures = {
         "volumes": [_volume("vol-a", "weekly-backup-d3")],
         "backups": [
@@ -84,13 +84,12 @@ def test_backups_apply_emits_exactly_the_delete_argv_the_classifier_chose(tmp_pa
             _backup("stray-1", "vol-a", "2026-08-16T00:00:00Z", "daily-backup"),
         ],
     }
-    proc, calls = _run(["--apply"], fixtures, tmp_path, admin_readable=True)
+    proc, calls = _run(["--apply"], fixtures)
     assert proc.returncode == 0, proc.stderr
     deletes = [c for c in calls if "delete" in c]
     # stray-2 is the newer stray and is kept as the FLOOR 2 floor; only stray-1 is reapable.
     assert deletes == [
         [
-            "kubectl",
             "-n",
             "longhorn-system",
             "delete",
@@ -102,7 +101,7 @@ def test_backups_apply_emits_exactly_the_delete_argv_the_classifier_chose(tmp_pa
     ]
 
 
-def test_backups_apply_stops_at_the_first_failed_delete(tmp_path):
+def test_backups_apply_stops_at_the_first_failed_delete():
     # A failed delete must stop the whole run, not continue into the rest of the bucket or the next
     # one.
     fixtures = {
@@ -120,8 +119,6 @@ def test_backups_apply_stops_at_the_first_failed_delete(tmp_path):
     proc, calls = _run(
         ["--apply"],
         fixtures,
-        tmp_path,
-        admin_readable=True,
         fail_delete_names=["stray-2"],
     )
     assert proc.returncode == 1
@@ -130,7 +127,7 @@ def test_backups_apply_stops_at_the_first_failed_delete(tmp_path):
     assert deletes == ["stray-3", "stray-2"]
 
 
-def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path):
+def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket():
     fixtures = {
         # An empty volume list means the volume read returned nothing, not that every volume was
         # deleted.
@@ -141,23 +138,18 @@ def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path
             _backup("by-hand-live", "live-vol", "2026-08-13T00:00:00Z", ""),
         ],
     }
-    plain_apply, plain_calls = _run(
-        ["--apply"], fixtures, tmp_path, admin_readable=True
-    )
+    plain_apply, plain_calls = _run(["--apply"], fixtures)
     assert plain_apply.returncode == 0, plain_apply.stderr
     assert not any("delete" in c for c in plain_calls)
 
     with_flag, calls = _run(
         ["--apply-deleted-volumes"],
         fixtures,
-        tmp_path,
-        admin_readable=True,
     )
     assert with_flag.returncode == 0, with_flag.stderr
     deletes = [c for c in calls if "delete" in c]
     assert deletes == [
         [
-            "kubectl",
             "-n",
             "longhorn-system",
             "delete",
@@ -172,7 +164,7 @@ def test_backups_apply_deleted_volumes_only_deletes_the_orphaned_bucket(tmp_path
     assert "by-hand-live" not in with_flag.stdout
 
 
-def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list(tmp_path):
+def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list():
     # A volume read with zero items would orphan every backup; main() must print ABORT and
     # exit 1, not a traceback.
     fixtures = {
@@ -185,8 +177,6 @@ def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list(tmp_path)
     proc, calls = _run(
         ["--apply-deleted-volumes"],
         fixtures,
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 1
     assert "ABORT" in proc.stderr
@@ -194,7 +184,7 @@ def test_backups_apply_deleted_volumes_refuses_on_an_empty_volume_list(tmp_path)
     assert _delete_names(calls) == []
 
 
-def test_backups_apply_deleted_volumes_never_runs_after_a_failed_apply(tmp_path):
+def test_backups_apply_deleted_volumes_never_runs_after_a_failed_apply():
     # If the stray bucket fails, the orphaned bucket must never be touched.
     fixtures = {
         "volumes": [_volume("vol-a", "default")],
@@ -213,8 +203,6 @@ def test_backups_apply_deleted_volumes_never_runs_after_a_failed_apply(tmp_path)
     proc, calls = _run(
         ["--apply", "--apply-deleted-volumes"],
         fixtures,
-        tmp_path,
-        admin_readable=True,
         fail_delete_names=["stray"],
     )
     assert proc.returncode == 1
@@ -246,23 +234,19 @@ def _three_candidates_and_one_orphan():
     }
 
 
-def test_backups_apply_deletes_when_the_candidate_count_equals_the_cap(tmp_path):
+def test_backups_apply_deletes_when_the_candidate_count_equals_the_cap():
     proc, calls = _run(
         ["--apply", "--max-deletions", "3"],
         _three_candidates_and_one_orphan(),
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 0, proc.stderr
     assert _delete_names(calls) == ["stray-3", "stray-2", "stray-1"]
 
 
-def test_backups_cap_counts_both_buckets_together(tmp_path):
+def test_backups_cap_counts_both_buckets_together():
     proc, calls = _run(
         ["--apply", "--apply-deleted-volumes", "--max-deletions", "3"],
         _three_candidates_and_one_orphan(),
-        tmp_path,
-        admin_readable=True,
     )
     assert proc.returncode == 1
     assert _delete_names(calls) == []

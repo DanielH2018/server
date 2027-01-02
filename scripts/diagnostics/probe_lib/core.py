@@ -212,13 +212,17 @@ def loki_request_url(base: str, ns: argparse.Namespace) -> str:
     return url if end is None else f"{url}&{urlencode({'time': end})}"
 
 
-def print_dry_run(url: str, resolve: str | None = None) -> int:
+def print_dry_run(
+    url: str,
+    resolve: str | None = None,
+    timeout: float = observability.DEFAULT_TIMEOUT,
+) -> int:
     """Print the plain curl argv for --dry-run and return 0.
 
     The shape shared by every subcommand whose dry run is just "show the one GET this
     would make".
     """
-    print(" ".join(observability.curl_argv(url, resolve=resolve)))
+    print(" ".join(observability.curl_argv(url, timeout=timeout, resolve=resolve)))
     return 0
 
 

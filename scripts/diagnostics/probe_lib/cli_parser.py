@@ -23,6 +23,7 @@ ENTRY_POINT = "scripts/diagnostics/probe.py"
 # its lines can sit above a landing's verdict in one logfile, where `grep -m1 '^VERDICT:'` takes
 # the first match.
 VERDICT_PREFIX = "PROBE-VERDICT"
+DRY_RUN_HELP = "print the command(s) instead of running"
 
 
 def verdict_line(path: str, rc: int) -> str | None:
@@ -66,31 +67,47 @@ class Subcommand:
         summary: its `probe.py --list` line.
         help: its line in `probe.py --help`. With `exits` set, its own `--help` prints it too.
         arguments: adds its arguments to the subparser `_build_parser` makes for it.
-        run: what probe.py calls for it, or None for a subcommand that only streams through
-            `curl_pipeline.plan()`.
+        run: what probe.py calls for it, with the parsed namespace; it returns the exit code.
         exits: what exit 0 and exit 1 mean, for a subcommand whose output ends with a
             `PROBE-VERDICT:` line. `ha` judges only some of its nested subcommands, so it
             leaves this unset and its module names them in `VERDICT_HA_SUBCOMMANDS`.
+        aliases: other names it answers to. `ns.cmd` holds `name` whichever was typed.
+        dry_run: whether `run` reads `ns.dry_run`. `--dry-run` is a usage error without it.
     """
 
     name: str
     summary: str
     help: str
+    run: Callable[..., int]
     arguments: Callable[[ArgumentParser], None] | None = None
-    run: Callable[..., int] | None = None
     exits: tuple[str, str] | None = None
+    aliases: tuple[str, ...] = ()
+    dry_run: bool = True
 
     @property
-    def module(self) -> str | None:
-        """The probe_lib module that defines `run`, or None when there is no `run`."""
-        return self.run.__module__.rpartition(".")[2] if self.run else None
+    def module(self) -> str:
+        """The probe_lib module that defines `run`."""
+        return self.run.__module__.rpartition(".")[2]
 
     def add_to(self, sub: argparse._SubParsersAction[ArgumentParser]) -> None:
         """Add this subcommand's parser to probe.py's subparsers."""
         if self.exits:
-            parser = sub.add_parser(self.name, **verdict_help(self.help, *self.exits))
+            parser = sub.add_parser(
+                self.name,
+                aliases=self.aliases,
+                **verdict_help(self.help, *self.exits),
+            )
         else:
-            parser = sub.add_parser(self.name, help=self.help)
+            parser = sub.add_parser(self.name, aliases=self.aliases, help=self.help)
+        parser.set_defaults(cmd=self.name)
+        if self.dry_run:
+            # SUPPRESS, so a subparser that lacks the flag keeps the top-level value.
+            parser.add_argument(
+                "--dry-run",
+                action="store_true",
+                default=argparse.SUPPRESS,
+                help=DRY_RUN_HELP,
+            )
         if self.arguments:
             self.arguments(parser)
 
@@ -112,7 +129,7 @@ def root_parser() -> ArgumentParser:
     p = ArgumentParser(
         prog="probe.py", description="read-only homelab diagnostics", epilog=_epilog()
     )
-    flag(p, "--dry-run", "print the command(s) instead of running")
+    flag(p, "--dry-run", DRY_RUN_HELP)
     flag(
         p,
         "--list",

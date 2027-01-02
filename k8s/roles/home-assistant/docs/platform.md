@@ -57,8 +57,9 @@ automations do.
   that integration on that date, which voids the token. Three layers still redact it, and each
   matches any `refresh_token`: Alloy's `stage.replace` in `k8s/roles/loki-homelab/`,
   `redact_log_secrets` in `scripts/diagnostics/probe_lib/core.py`, and its copy in
-  `k8s/roles/homelab-mcp/files/safe_reads.py`. `probe.py loki-query --json` streams the raw body and
-  is NOT redacted. To look for such a record, run `probe.py loki-query` with
+  `k8s/roles/homelab-mcp/files/safe_reads.py`. `probe.py loki-query` is redacted under `--json` too
+  (`scripts/diagnostics/tests/probe_cli/test_probe_requests.py::test_loki_query_json_prints_a_redacted_body`).
+  To look for such a record, run `probe.py loki-query` with
   `{job="k8s", container="home-assistant"} |= "_handle_signal_show_view"`.
 - **`configuration.yaml` ships verbatim** from `files/configuration.yaml` — the ConfigMap
   (`k8s/roles/home-assistant/builder.py:configmaps`) carries it, and an init container

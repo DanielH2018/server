@@ -1,7 +1,4 @@
-"""`probe.py metric` and `probe.py loki-query` -- Prometheus and Loki queries.
-
-Split out of probe.py, which had grown to 1349 lines across thirteen subcommands.
-"""
+"""`probe.py metric`, `loki-query` and `loki-labels` -- Prometheus and Loki queries."""
 
 import argparse
 import json
@@ -268,9 +265,10 @@ def empty_search_note(
 def run_query(
     ns: argparse.Namespace, client: observability.Client = observability.CLIENT
 ) -> int:
-    """Fetch a metric / loki-query and print the formatted view (the default).
+    """Fetch a metric / loki-query and print the formatted view, or the answer under `--json`.
 
-    `--json` and `--dry-run` never reach here — they take the raw streaming path.
+    A refused query exits PROBE_UNREADABLE under `--json` too. The printed answer is redacted,
+    because Loki holds the credentials the apps logged before Alloy redacted them.
     """
     if ns.cmd == "metric":
         base, pin = prom_endpoint()
@@ -285,11 +283,17 @@ def run_query(
         # --limit return the NEWEST N lines, which format_loki then sorts oldest-first.
         url = loki_request_url(base, ns)
         formatter = format_loki
-    data, err = client.json_object(
-        url, resolve=pin, timeout=getattr(ns, "timeout", None)
-    )
+    timeout = getattr(ns, "timeout", None)
+    if ns.dry_run:
+        return core.print_dry_run(
+            url, resolve=pin, timeout=timeout or observability.DEFAULT_TIMEOUT
+        )
+    data, err = client.json_object(url, resolve=pin, timeout=timeout)
     if err or data is None:
         return err or PROBE_UNREADABLE
+    if ns.json:
+        print(core.redact_log_secrets(json.dumps(data, ensure_ascii=False)))
+        return 0
     if ns.cmd == "metric":
         # stderr, so a caller piping the value is unaffected while the reader still sees it.
         warning = truncation_warning(ns.promql, base, pin, client)
@@ -301,6 +305,21 @@ def run_query(
     if warning:
         print(warning, file=_sys.stderr)
     print(text)
+    return 0
+
+
+def run_loki_labels(
+    ns: argparse.Namespace, client: observability.Client = observability.CLIENT
+) -> int:
+    """Print the label names of one Loki store as the JSON it answers with."""
+    base, pin = loki_endpoint(ns.loki)
+    url = loki_labels_url(base)
+    if ns.dry_run:
+        return core.print_dry_run(url, resolve=pin)
+    data, err = client.json_object(url, resolve=pin)
+    if err or data is None:
+        return err or PROBE_UNREADABLE
+    print(json.dumps(data))
     return 0
 
 
@@ -357,8 +376,15 @@ def _loki_query_arguments(parser: argparse.ArgumentParser) -> None:
     flag(parser, "--json", "print raw JSON instead of the log lines")
 
 
+def _loki_labels_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--loki", choices=LOKI_STORES, default="homelab", help=LOKI_STORE_HELP
+    )
+
+
 METRIC = Subcommand(
     name="metric",
+    aliases=("prom", "promql", "prom-query"),
     summary="Prometheus instant query",
     help="Prometheus instant query",
     arguments=_metric_arguments,
@@ -366,8 +392,16 @@ METRIC = Subcommand(
 )
 LOKI_QUERY = Subcommand(
     name="loki-query",
+    aliases=("loki", "logs"),
     summary="Loki range query",
     help="Loki range query",
     arguments=_loki_query_arguments,
     run=run_query,
+)
+LOKI_LABELS = Subcommand(
+    name="loki-labels",
+    summary="Loki label names",
+    help="Loki label names",
+    arguments=_loki_labels_arguments,
+    run=run_loki_labels,
 )

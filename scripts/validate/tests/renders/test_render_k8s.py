@@ -16,6 +16,7 @@ Run: uv run pytest scripts/validate/tests/renders/test_render_k8s.py
 
 import contextlib
 import io
+import types
 
 import pytest
 
@@ -227,3 +228,12 @@ def test_a_document_the_cluster_would_refuse_or_ignore_fails_the_run(text, messa
     lines = [line for line in err.splitlines() if "[FAIL]" in line]
     assert failures == len(lines) > 0
     assert all("/bad.yaml: " in line and message in line for line in lines), lines[0]
+
+
+def test_a_run_that_checks_no_file_is_flagged(capsys):
+    def nothing(role, stubs):
+        return types.SimpleNamespace(directories=dict)
+
+    checked, failures = v.run(_drop, render=nothing)
+    assert (checked, failures) == (0, 1)
+    assert "nothing was checked" in capsys.readouterr().err

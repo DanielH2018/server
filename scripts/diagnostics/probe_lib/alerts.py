@@ -352,12 +352,21 @@ def run_alerts(
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
+    window = parser.add_mutually_exclusive_group()
+    window.add_argument(
         "--days",
         type=float,
         default=7,
         help="lookback window in days (default 7). A window past what Prometheus holds, 30d "
         "at most by its time cap, warns with the oldest sample's age",
+    )
+    window.add_argument(
+        "--since",
+        dest="days",
+        type=lambda text: core.parse_duration_seconds(text) / 86400,
+        default=argparse.SUPPRESS,
+        metavar="AGE",
+        help="the same window as a duration, e.g. 6h or 7d",
     )
     parser.add_argument(
         "--check", help="filter to alerts whose name or service contains this substring"

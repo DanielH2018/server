@@ -255,6 +255,22 @@ def test_role_health_all_present_is_clean():
     assert (code, text) == (0, "observability: all 2 workloads healthy")
 
 
+def test_role_health_names_a_workload_at_zero_replicas_and_still_passes():
+    parked = _deploy(replicas=0, updated=0, ready=0, available=0)
+    text, code = health.format_role_health(
+        "valheim",
+        [
+            _target("homelab", "Deployment", "valheim", parked),
+            _target("homelab", "Deployment", "valheim-stats", _deploy(), pods()),
+        ],
+        NOW,
+    )
+    assert code == 0
+    assert text == (
+        "valheim: all 2 workloads healthy; 1 at 0 replicas: homelab/valheim"
+    )
+
+
 def test_role_health_absent_workload_is_flagged():
     """The safety-critical half.
 

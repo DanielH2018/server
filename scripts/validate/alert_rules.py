@@ -84,8 +84,9 @@ and neither Loki nor lokitool parses them the same way. A selector with a `| jso
 valid to both and crash-loops the DaemonSet. `alloy validate` never builds the components, so it
 misses an error only the build finds. `alloy run` builds them, and
 a config it rejects at the initial load ends the process. The script renders the role's
-Alloy ConfigMap and boots the pinned Alloy on its `config.alloy` key for `ALLOY_LOAD_SECONDS`. An
-exit before then fails the check, and a process still running after it passes.
+Alloy ConfigMap and boots the pinned Alloy on its `config.alloy` key. The check passes once Alloy's
+`/-/ready` answers 200, which it does only for a loaded config. An exit before that fails it, and
+so does no answer within `ALLOY_READY_S`.
 `discovery.kubernetes` gets a kubeconfig (`ALLOY_KUBECONFIG`) because the run has no
 service-account token to read, which shifts the line number of any error after that block by
 one. The run sets `HOSTNAME` because the config reads it.
@@ -127,12 +128,14 @@ prints each one, with the tool's output, on stderr.
 """
 
 import functools
+import http.client
 import os
 import re
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -220,9 +223,8 @@ TRAEFIK_LOADED = re.compile(
 
 ALLOY_CONFIGMAP = "loki-homelab-alloy-config"
 ALLOY_CONFIG_KEY = "config.alloy"
-# A config Alloy rejects ends the process in under a second, so the window only bounds the passing
-# case.
-ALLOY_LOAD_SECONDS = 8
+# Alloy is ready in under a second, so this only bounds a process that hangs.
+ALLOY_READY_S = 60
 # `discovery.kubernetes` reads the service-account token when the component loads, which does not
 # exist outside a pod; a kubeconfig for an address nothing listens on lets it build.
 ALLOY_KUBE_COMPONENT = re.compile(r'^(discovery\.kubernetes "[^"]+" \{)$', re.MULTILINE)
@@ -341,14 +343,33 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
+def answers_ready(
+    proc: subprocess.Popen, port: int, timeout_s: float = ALLOY_READY_S
+) -> bool:
+    """Whether `/-/ready` on loopback `port` answers 200 before `proc` ends or `timeout_s` passes."""
+    deadline = time.monotonic() + timeout_s
+    while proc.poll() is None and time.monotonic() < deadline:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+        try:
+            connection.request("GET", "/-/ready")
+            if connection.getresponse().status == 200:
+                return True
+        except OSError, http.client.HTTPException:
+            pass
+        finally:
+            connection.close()
+        time.sleep(0.1)
+    return False
+
+
 def run_alloy_load(config: Path) -> tuple[int, str]:
     """Boot the pinned Alloy on `config` and report whether its initial load succeeded.
 
     Returns:
-        (0, "") when Alloy is still running after `ALLOY_LOAD_SECONDS`, else the exit code
-        (1 for an exit with code 0) and the combined output of the process that ended.
+        (0, "") when Alloy reports itself ready, else the exit code (1 for an exit with code 0,
+        and for a process that was never ready) and its combined output.
     """
-    # Provision first, so a cold cache's 167 MB fetch is not counted against the window.
+    # Provision first, so a cold cache's 167 MB fetch is not counted against the wait.
     fetched = subprocess.run(
         [str(TOOLS), "alloy", "--version"],
         capture_output=True,
@@ -369,13 +390,14 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
             )
         )
         log = work / "alloy.log"
+        port = _free_port()
         with log.open("w") as sink:
             proc = subprocess.Popen(
                 [
                     str(TOOLS),
                     "alloy",
                     "run",
-                    f"--server.http.listen-addr=127.0.0.1:{_free_port()}",
+                    f"--server.http.listen-addr=127.0.0.1:{port}",
                     "--disable-reporting",
                     f"--storage.path={work / 'data'}",
                     str(booted),
@@ -384,15 +406,17 @@ def run_alloy_load(config: Path) -> tuple[int, str]:
                 stderr=subprocess.STDOUT,
                 env={**os.environ, "HOSTNAME": "alloy-config-check"},
             )
-            try:
-                proc.wait(timeout=ALLOY_LOAD_SECONDS)
-            except subprocess.TimeoutExpired:
-                # alert_tools.sh execs the tool, so this is Alloy itself; SIGKILL because a graceful
-                # stop of a loaded config takes over two minutes.
-                proc.kill()
-                proc.wait()
-                return 0, ""
-        return proc.returncode or 1, log.read_text()
+            ready = answers_ready(proc, port)
+            code = proc.poll()
+            # alert_tools.sh execs the tool, so this is Alloy itself; SIGKILL because a graceful
+            # stop of a loaded config takes over two minutes.
+            proc.kill()
+            proc.wait()
+        if ready:
+            return 0, ""
+        if code is None:
+            return 1, f"Alloy was not ready after {ALLOY_READY_S}s\n{log.read_text()}"
+        return code or 1, log.read_text()
 
 
 def run_tool(argv: list[str]) -> tuple[int, str]:
@@ -712,7 +736,6 @@ def check_tree(
                     passes.remember(test_file)
         alloy_path = Path(tmp) / ALLOY_CONFIG_KEY
         alloy_path.write_text(alloy_config)
-        # After the pool: a load slowed past ALLOY_LOAD_SECONDS by contention reads as a pass.
         code, output = run(["alloy", "run", str(alloy_path)])
         if code != 0:
             problems.append(

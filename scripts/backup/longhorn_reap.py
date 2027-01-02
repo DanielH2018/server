@@ -53,15 +53,10 @@ deliberately. A per-mode cap table would be the wrong trade: the cap
 exists so a human reads the day's headroom before a bulk deletion, and the refusal prints the
 Class C estimate it is refusing.
 
-HOW A DELETE IS BOUNDED. Reads and deletes both go through host_lib.kubectl_runner, which owns
-the /usr/local/bin PATH prepend and the two "never reached the cluster" return codes; the delete
-differs only in the timeout bound to its runner. `--timeout` is the SERVER-side wait kubectl
-honours, and the subprocess cap sits DELETE_TIMEOUT_MARGIN_S above it so the client can never
-fire first and turn a delete that is still legitimately running into a false FAILED. Neither
-bound cancels anything: kubectl has already issued the DELETE, and exceeding --timeout only
-gives up WAITING for the finalizer while the server carries on. An unbounded run can hang
-with the process holding no socket to the API server -- a run that neither finishes nor
-reports.
+HOW A DELETE IS BOUNDED. `--timeout` is the SERVER-side wait kubectl honours, and the client cap
+on each kubectl call sits above it, so the client never fires first and turns a delete that is
+still running into a false FAILED. Neither bound cancels anything: kubectl has already issued the
+DELETE, and exceeding `--timeout` only gives up WAITING for the finalizer.
 
 WHY A FAILED `kubectl get volumes` ABORTS HERE rather than falling through with an EMPTY
 `existing_volumes`: every completed backup would read as orphaned and become a
@@ -69,10 +64,10 @@ candidate under --apply-deleted-volumes. Aborting explicitly on a failed read re
 of silently reclassifying every backup as belonging to a deleted volume.
 
 Run from the repo root on a k3s host. The dry run reads through the read-only kubeconfig:
-    LONGHORN_REAP_READONLY_KUBECONFIG=~/.kube/config \
-        uv run python scripts/backup/longhorn_reap.py
+    uv run python scripts/backup/longhorn_reap.py
         [--mode hand-made [--claim wg-easy-config] [--seed-floor 2]]
-Deleting needs the root-only admin kubeconfig, so run the same interpreter under sudo:
+Deleting needs the root-only k3s kubeconfig, so run the same interpreter under sudo. A refused
+--apply prints that command, with every flag it was given:
     sudo .venv/bin/python -B scripts/backup/longhorn_reap.py --apply
         [--mode hand-made] [--apply-deleted-volumes] [--max-deletions N]
 
@@ -80,19 +75,20 @@ Read the dry run, then re-run the same command with --apply.
 """
 
 import argparse
-import os
+import shlex
 import sys
 from dataclasses import dataclass
 
-from lib import host_modules
-import host_lib
 from lib.cli_help import ArgumentParser, answer_help
-from lib.exit_codes import USAGE_ERROR
 from backup.longhorn_reap_lib import logic, selection
+from lib.kubectl import MissingKubectl
 from lib.longhorn_lib.longhorn_objects import LonghornVolume
+from lib.operator_kubectl import Kubectl, KubectlFailed, for_mode
 
+SCRIPT = "scripts/backup/longhorn_reap.py"
 NAMESPACE = "longhorn-system"
-KUBECTL_BIN = os.environ.get("LONGHORN_REAP_KUBECTL", "k3s kubectl")
+DELETE_TIMEOUT_S = 120
+CLIENT_TIMEOUT_S = DELETE_TIMEOUT_S + 30
 # Each deletion costs ~520 Class C against a 2,500/day free tier, so four is the most that fits in a
 # day.
 MAX_DELETIONS_DEFAULT = 4
@@ -102,51 +98,34 @@ STRAYS_MODE = "strays"
 HAND_MADE_MODE = "hand-made"
 MODES = (STRAYS_MODE, HAND_MADE_MODE)
 
-# Env override so a test can point at a fixture.
-ADMIN_KUBECONFIG = os.environ.get(
-    "LONGHORN_REAP_ADMIN_KUBECONFIG", "/etc/rancher/k3s/k3s.yaml"
-)
-# No default: unset, a dry run must refuse rather than inherit the caller's KUBECONFIG, which as
-# root is the admin one.
-READONLY_KUBECONFIG = os.environ.get("LONGHORN_REAP_READONLY_KUBECONFIG", "")
-SUDO_HINT = logic.sudo_hint(__file__)
 
+def _delete_bucket(label: str, rows: list, kubectl: Kubectl) -> None:
+    """Delete every Backup CR in `rows`, stopping at the FIRST failure.
 
-def _delete_backup(name: str, config: logic.ReapConfig) -> tuple[int, str]:
-    """Delete one Backup CR, bounded server-side and client-side. See the module docstring."""
-    kubectl = host_lib.kubectl_runner(
-        KUBECTL_BIN, NAMESPACE, config.delete_subprocess_timeout_s
-    )
-    return kubectl(
-        "delete",
-        logic.longhorn_backups.RESOURCE,
-        name,
-        "--ignore-not-found",
-        "--timeout=%ds" % config.delete_timeout_s,
-    )
+    A caller that kept going after a failure would delete under a kubeconfig or cluster state
+    that had just proven unreliable.
 
-
-def _delete_bucket(label: str, rows: list, config: logic.ReapConfig) -> int:
-    """Delete every row in `rows`, stopping at the FIRST failure.
-
-    Bash's loop did the same (`if ! $KUBECTL delete ...; then ... exit 1; fi`, unconditionally
-    exiting the whole script). A caller that kept going into the next bucket after a failure
-    here would delete under a kubeconfig or cluster state that had just proven unreliable.
+    Raises:
+        KubectlFailed: a delete failed; the message says how many went before it.
     """
     print("deleting %s..." % label)
-    deleted = 0
-    for name, _vol, _created, _job in rows:
-        rc, out = _delete_backup(name, config)
-        if rc != 0:
-            print(
-                "delete FAILED for %s after %d deletion(s) — stopping: %s"
-                % (name, deleted, out.strip()[:200]),
-                file=sys.stderr,
+    for deleted, (name, _vol, _created, _job) in enumerate(rows):
+        try:
+            kubectl(
+                "-n",
+                NAMESPACE,
+                "delete",
+                logic.longhorn_backups.RESOURCE,
+                name,
+                "--ignore-not-found",
+                "--timeout=%ds" % DELETE_TIMEOUT_S,
             )
-            return 1
-        deleted += 1
-    print("deleted %d %s." % (deleted, label))
-    return 0
+        except KubectlFailed as err:
+            raise KubectlFailed(
+                "delete FAILED for %s after %d deletion(s) — stopping: %s"
+                % (name, deleted, str(err)[:400])
+            ) from err
+    print("deleted %d %s." % (len(rows), label))
 
 
 @dataclass
@@ -260,64 +239,42 @@ def _print_dry_run(args: Args, buckets: list[tuple[str, list, bool]]) -> None:
     )
 
 
-def main(argv: list[str]) -> int:
-    answer_help(__doc__, argv)
-    args = _parse_args(argv)
+def _items(kubectl: Kubectl, what: str, *args: str) -> list[dict]:
+    """The items of one `kubectl get ... -o json`, named `what` in a refusal.
+
+    Raises:
+        ReapAbort: the read failed, or its body is not an item list. An empty list here would
+            read as a cluster with nothing to protect.
+    """
     try:
-        config = logic.parse_reap_config()
-    except ValueError as e:
-        print("ABORT: %s" % e, file=sys.stderr)
-        return USAGE_ERROR
+        body = kubectl("-n", NAMESPACE, *args)
+    except KubectlFailed as err:
+        raise logic.ReapAbort("ABORT: could not read the %s: %s" % (what, err)) from err
+    items, problem = logic.parse_kubectl_json_items(body, what)
+    if problem:
+        raise logic.ReapAbort("ABORT: %s" % problem)
+    return items
 
-    needs_admin = args.apply or args.apply_deleted
-    refusal = logic.readonly_kubeconfig_refusal(needs_admin, READONLY_KUBECONFIG)
-    if refusal:
-        print(refusal, file=sys.stderr)
-        return 1
 
-    kubeconfig, err = logic.resolve_kubeconfig(
-        needs_admin=needs_admin,
-        admin_readable=os.access(ADMIN_KUBECONFIG, os.R_OK),
-        admin_path=ADMIN_KUBECONFIG,
-        readonly_path=READONLY_KUBECONFIG,
-        sudo_hint=SUDO_HINT,
+def reap(args: Args, kubectl: Kubectl) -> None:
+    """Select the mode's backups, print them, and delete the buckets `args` applies.
+
+    Raises:
+        ReapAbort: an input is unusable, a floor refuses, or the deletions pass the cap.
+            Nothing was deleted.
+        KubectlFailed: a delete failed.
+    """
+    recurringjobs = _items(
+        kubectl, "RecurringJob list", "get", "recurringjobs.longhorn.io", "-o", "json"
     )
-    if err:
-        print(err, file=sys.stderr)
-        return 1
-    if kubeconfig:
-        os.environ["KUBECONFIG"] = kubeconfig
-
-    kubectl = host_lib.kubectl_runner(KUBECTL_BIN, NAMESPACE, config.kubectl_timeout_s)
-
-    rj_rc, rj_out = kubectl("get", "recurringjobs.longhorn.io", "-o", "json")
-    if rj_rc != 0:
-        print(
-            "ABORT: could not read RecurringJobs: %s" % rj_out.strip()[:200],
-            file=sys.stderr,
+    volumes = [
+        LonghornVolume.from_item(item)
+        for item in _items(
+            kubectl, "volume list", "get", "volumes.longhorn.io", "-o", "json"
         )
-        return 1
-    recurringjobs, err = logic.parse_kubectl_json_items(rj_out, "RecurringJob list")
-    if err:
-        print("ABORT: %s" % err, file=sys.stderr)
-        return 1
-
-    vol_rc, vol_out = kubectl("get", "volumes.longhorn.io", "-o", "json")
-    if vol_rc != 0:
-        print(
-            "ABORT: could not read volumes: %s" % vol_out.strip()[:200], file=sys.stderr
-        )
-        return 1
-    volume_items, err = logic.parse_kubectl_json_items(vol_out, "volume list")
-    if err:
-        print("ABORT: %s" % err, file=sys.stderr)
-        return 1
-
-    volumes = [LonghornVolume.from_item(item) for item in volume_items]
-    group_job = logic.recurringjob_group_to_job(recurringjobs)
-    owner = logic.job_owner_map(volumes, group_job)
+    ]
+    owner = logic.job_owner_map(volumes, logic.recurringjob_group_to_job(recurringjobs))
     existing = logic.existing_volume_set(volumes)
-
     abort = logic.abort_reason(
         len(volumes),
         len(owner),
@@ -325,28 +282,11 @@ def main(argv: list[str]) -> int:
         volumes_with_group_label=logic.volumes_with_group_label(volumes),
     )
     if abort:
-        print(abort, file=sys.stderr)
-        return 1
-
-    bkp_rc, bkp_out = kubectl(*logic.longhorn_backups.LIST_ARGS)
-    if bkp_rc != 0:
-        print(
-            "ABORT: could not read backups: %s" % bkp_out.strip()[:200], file=sys.stderr
-        )
-        return 1
-    backups, err = logic.parse_kubectl_json_items(bkp_out, "backup list")
-    if err:
-        print("ABORT: %s" % err, file=sys.stderr)
-        return 1
+        raise logic.ReapAbort(abort)
+    backups = _items(kubectl, "backup list", *logic.longhorn_backups.LIST_ARGS)
 
     if args.mode == STRAYS_MODE:
-        try:
-            result = logic.classify_backups(backups, owner, existing)
-        except logic.ReapAbort as e:
-            # `abort_reason` already writes the `ABORT: ` prefix, so print the message as it stands.
-            print(str(e), file=sys.stderr)
-            return 1
-
+        result = logic.classify_backups(backups, owner, existing)
         logic.print_bucket("kept by a floor", result.kept)
         logic.print_bucket("reapable", result.candidates)
         logic.print_bucket("orphaned (volume deleted)", result.orphaned)
@@ -354,8 +294,6 @@ def main(argv: list[str]) -> int:
             ("stray backup(s)", result.candidates, args.apply),
             ("orphaned backup(s)", result.orphaned, args.apply_deleted),
         ]
-        selection_refusal = None
-
     else:
         floor = (
             selection.SEED_FLOOR_DEFAULT if args.seed_floor is None else args.seed_floor
@@ -368,20 +306,17 @@ def main(argv: list[str]) -> int:
             "superseded by %d rotation backup(s)" % floor, hand_made.superseded
         )
         buckets = [("superseded hand-made backup(s)", hand_made.superseded, args.apply)]
-        selection_refusal = hand_made.refusal
-
-    # A floor refuses in a dry run too, so the dry run says whether an apply would be allowed.
-    if selection_refusal:
-        print(selection_refusal, file=sys.stderr)
-        return 1
+        # A floor refuses in a dry run too, so the dry run says whether an apply would be allowed.
+        if hand_made.refusal:
+            raise logic.ReapAbort(hand_made.refusal)
 
     if not any(enabled for _label, _rows, enabled in buckets):
         _print_dry_run(args, buckets)
-        return 0
+        return
 
     planned = sum(len(rows) for _label, rows, enabled in buckets if enabled)
     if planned > args.max_deletions:
-        print(
+        raise logic.ReapAbort(
             "REFUSING: %d deletion(s) requested, over the --max-deletions cap of %d. At the "
             "~%d Class C measured per deletion that is ~%s against a 2,500/day free tier. "
             "Reap the backlog across several days, or check Backblaze's Caps & Alerts page and "
@@ -392,17 +327,27 @@ def main(argv: list[str]) -> int:
                 CLASS_C_PER_DELETION,
                 f"{planned * CLASS_C_PER_DELETION:,}",
                 planned,
-            ),
-            file=sys.stderr,
+            )
         )
-        return 1
-
     for label, rows, enabled in buckets:
-        if not enabled:
-            continue
-        rc = _delete_bucket(label, rows, config)
-        if rc != 0:
-            return rc
+        if enabled:
+            _delete_bucket(label, rows, kubectl)
+
+
+def main(argv: list[str], kubectl: Kubectl | None = None) -> int:
+    """Run one command line; `kubectl` is the cluster boundary a test replaces."""
+    answer_help(__doc__, argv)
+    args = _parse_args(argv)
+    try:
+        kubectl = kubectl or for_mode(
+            args.apply or args.apply_deleted,
+            shlex.join([SCRIPT, *argv]),
+            timeout=CLIENT_TIMEOUT_S,
+        )
+        reap(args, kubectl)
+    except (logic.ReapAbort, KubectlFailed, MissingKubectl) as err:
+        print(err, file=sys.stderr)
+        return 1
     return 0
 
 

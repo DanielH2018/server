@@ -40,8 +40,16 @@ import argparse
 import enum
 import functools
 import json
+import os
 import subprocess
-from collections.abc import Callable, Collection, Container, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Container,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -99,6 +107,8 @@ from lib.kubectl import (
     Tools,
     cluster_refusal,
     kubectl,
+    kubectl_argv,
+    nodes_args,
     served_cluster,
 )
 from lib.repo_paths import K8S_ROLES
@@ -204,6 +214,8 @@ def format_role_health(
 ) -> tuple[str, int]:
     """(text, exit code) for a role whose manifests declare at least one workload.
 
+    A healthy head names each workload at 0 desired: nothing of it runs, by declaration.
+
     `checked` is [(namespace, kind, name, workload or None, its pods)]. A None workload is the safety-critical case this function exists for: the role's manifests
     declare that object and the cluster does not have it, which is a failed deploy, so it exits
     1 and never `PROBE_NOT_APPLICABLE`, the code the notifier reads as a skip. The code is
@@ -212,7 +224,7 @@ def format_role_health(
     Only the first line reaches the Discord verdict (the notifier reads `splitlines()[0]`), so
     it carries the whole result. A line per failed workload follows it; a healthy one gets none.
     """
-    missing, unhealthy, lines, codes = [], [], [], set()
+    missing, unhealthy, parked, lines, codes = [], [], [], [], set()
     for namespace, kind, name, workload, pods in checked:
         if workload is None:
             missing.append(f"{kind} {namespace}/{name}")
@@ -227,6 +239,8 @@ def format_role_health(
             lines.append(f"  {text}")
             unhealthy.append(f"{namespace}/{name}")
             codes.add(code)
+        elif workload.desired == 0:
+            parked.append(f"{namespace}/{name}")
 
     failed = missing + unhealthy
     if failed:
@@ -237,7 +251,9 @@ def format_role_health(
         return "\n".join([head, *lines]), _failed_code(codes)
     noun = "workload" if len(checked) == 1 else "workloads"
     head = f"{role}: all {len(checked)} {noun} healthy"
-    return "\n".join([head, *lines]), 0
+    if parked:
+        head += f"; {len(parked)} at 0 replicas: " + ", ".join(parked)
+    return head, 0
 
 
 def _read(args: Sequence[str], tools: Tools = DEFAULT_TOOLS) -> JsonObject | None:
@@ -274,16 +290,22 @@ def _read(args: Sequence[str], tools: Tools = DEFAULT_TOOLS) -> JsonObject | Non
 
 
 def _fetch_workload(
-    name: str, namespace: str, tools: Tools = DEFAULT_TOOLS
+    name: str,
+    namespace: str,
+    tools: Tools = DEFAULT_TOOLS,
+    kinds: Iterable[str] = tuple(WORKLOAD_KINDS),
 ) -> tuple[Workload | None, list[Pod]]:
-    """(workload or None, its pods) for one name, tried across WORKLOAD_KINDS.
+    """(workload or None, its pods) for the first of `kinds` that has an object called `name`.
 
-    Asking for the wrong kind answers NotFound, so the fallback costs one extra call only
-    for the DaemonSets and for a name that matches nothing. Any other failed read raises
-    `observability.Unreadable` through `_read`.
+    Pass the one declared kind when a manifest names it: after a kind change, the old object
+    of another kind must not answer for the missing one. The default tries them all, for a
+    name guessed from the tag.
+
+    Raises:
+        observability.Unreadable: a read failed for any reason but NotFound.
     """
-    for kind in WORKLOAD_KINDS.values():
-        doc = _read(k8s_deploy_args(name, namespace, kind=kind), tools)
+    for kind in kinds:
+        doc = _read(k8s_deploy_args(name, namespace, WORKLOAD_KINDS[kind]), tools)
         if doc:
             workload = Workload.from_item(doc)
             pods = _read(k8s_pods_args(name, namespace, workload.pod_selector), tools)
@@ -510,7 +532,7 @@ def run_health(
 
     now = datetime.now(timezone.utc)
     checked = [
-        (namespace, kind, name, *_fetch_workload(name, namespace, tools))
+        (namespace, kind, name, *_fetch_workload(name, namespace, tools, (kind,)))
         for namespace, kind, name in targets
     ]
     text, code = format_role_health(container, checked, now)
@@ -518,6 +540,44 @@ def run_health(
     text, code = _with_alert_plane(container, text, code, ready_at, prom, read)
     print(text)
     return code
+
+
+def _print_dry_run(container: str) -> None:
+    """Print the kubectl reads `run_health` makes of the cluster's identity and the rollout."""
+    namespace = core.k8s_namespace()
+    print(
+        " ".join(kubectl_argv(*nodes_args()))
+        + f"   # refuses unless this serves the {DEFAULT_CLUSTER} cluster"
+    )
+    targets = role_workload_targets(container, namespace)
+    if targets == []:
+        print("# the role declares no workload, so the gate reads its CronJobs instead")
+        return
+    guesses = [(namespace, kind, container) for kind in WORKLOAD_KINDS]
+    for where, kind, name in guesses if targets is None else targets:
+        print(
+            " ".join(kubectl_argv(*k8s_deploy_args(name, where, WORKLOAD_KINDS[kind])))
+        )
+    if targets is None:
+        print("# stops at the first kind that has the name")
+    print("# then each workload's pods, by its own pod labels")
+
+
+def _run(ns: argparse.Namespace) -> int:
+    """`probe.py health`: the gate, from the primary checkout when this one is behind."""
+    if ns.dry_run:
+        _print_dry_run(ns.container)
+        return 0
+    if not ns.here and (primary := health_checkout.primary_run(ns.container)):
+        print(
+            f"health: {len(primary.stale)} file(s) here are behind origin/master, such "
+            f"as {primary.stale[0]}. Running from {primary.cwd}; --here runs it here.",
+            file=_sys.stderr,
+            flush=True,
+        )
+        os.chdir(primary.cwd)
+        os.execve(primary.argv[0], primary.argv, primary.env)
+    return run_health(ns.container)
 
 
 def _arguments(parser: argparse.ArgumentParser) -> None:
@@ -534,6 +594,6 @@ HEALTH = Subcommand(
     summary="k8s rollout + recent-restart rollup (exit 0 = healthy)",
     help="k8s rollout + restart rollup; exit 3 when the tag names nothing to check",
     arguments=_arguments,
-    run=run_health,
+    run=_run,
     exits=("healthy", "unhealthy or missing; 4 = still rolling out"),
 )

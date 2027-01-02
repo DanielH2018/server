@@ -92,7 +92,6 @@ def test_wrong_cluster_refusal_from_a_handler_exits_unreadable(
 def test_a_host_that_cannot_run_kubectl_exits_unreadable(
     argv, lacks, tmp_path, monkeypatch, capsys
 ):
-    """On both routes: `health` is dispatched apart from the handler table."""
     found = None if lacks == "kubectl" else "/usr/bin/kubectl"
     monkeypatch.setattr(shutil, "which", lambda name, path=None: found)
     monkeypatch.setenv("KUBECONFIG", str(tmp_path / "absent"))
@@ -185,7 +184,16 @@ def test_sops_read_with_an_age_key_does_not_blame_a_missing_key(
 )
 @pytest.mark.parametrize(
     "argv",
-    [["metric", "up"], ["loki-query", '{app="x"}'], ["targets"], ["targets", "--pi"]],
+    [
+        ["metric", "up"],
+        ["metric", "up", "--json"],
+        ["loki-query", '{app="x"}'],
+        ["loki-query", '{app="x"}', "--json"],
+        ["targets"],
+        ["targets", "--json"],
+        ["targets", "--pi"],
+        ["loki-labels"],
+    ],
 )
 def test_a_body_that_is_no_success_envelope_exits_temp_fail(monkeypatch, argv, body):
     monkeypatch.setattr(subprocess, "run", lambda cmd, *a, **k: _completed(body))

@@ -1,7 +1,7 @@
 """`probe.py targets [--pi]` — scrape targets, and daniel-pi0's own.
 
-Plain `targets` prints each down target and the up count; `targets --json` streams the raw
-Prometheus JSON through `plan()` instead. daniel-pi0 runs no kubelet, so `--pi` scopes the view
+Plain `targets` prints each down target and the up count; `targets --json` prints the
+Prometheus answer itself. daniel-pi0 runs no kubelet, so `--pi` scopes the view
 to the jobs observability's prometheus.yml.j2 declares on it.
 
 `alerts --pi` filters in probe_lib/alerts.py, beside the series it reads, and takes its job
@@ -9,6 +9,7 @@ set from `declared_pi_job_names` here.
 """
 
 import argparse
+import json
 import re
 from collections.abc import Iterable, Sequence
 from collections.abc import Set as AbstractSet
@@ -129,9 +130,15 @@ def run_targets(
     if ns.pi:
         return run_pi_targets(ns, client)
     base, pin = prom_endpoint()
-    data, err = client.json_object(prom_targets_url(base), resolve=pin)
+    url = prom_targets_url(base)
+    if ns.dry_run:
+        return core.print_dry_run(url, resolve=pin)
+    data, err = client.json_object(url, resolve=pin)
     if data is None:
         return err or PROBE_UNREADABLE
+    if ns.json:
+        print(json.dumps(data))
+        return 0
     active = as_object_list(
         object_or_empty(data.get("data")).get("activeTargets"), "activeTargets"
     )
@@ -180,14 +187,13 @@ def _targets_arguments(parser: argparse.ArgumentParser) -> None:
 
 TARGETS = Subcommand(
     name="targets",
-    summary="Prometheus scrape-target health: down targets and the up count, a job whose "
-    "Deployment is scaled to 0 exempt (--pi scopes to daniel-pi0, --json prints the raw "
-    "API response)",
+    summary="Prometheus scrape-target health: down targets and the up count (--pi scopes to "
+    "daniel-pi0, --json prints the raw API response)",
     help="Prometheus scrape-target health: each down target, then the up count",
     arguments=_targets_arguments,
     run=run_targets,
     exits=(
-        "every target is up, or down with its Deployment scaled to 0",
+        "every target is up",
         "a target is down",
     ),
 )

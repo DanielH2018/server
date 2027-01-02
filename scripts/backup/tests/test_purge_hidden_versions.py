@@ -49,9 +49,10 @@ VERSIONS = {
 
 
 class FakeTransport:
-    def __init__(self, *responses, refused=frozenset()):
+    def __init__(self, *responses, refused=frozenset(), unanswered=frozenset()):
         self.responses = list(responses)
         self.refused = refused
+        self.unanswered = unanswered
         self.calls = []
 
     def __call__(self, url, headers, payload, timeout):
@@ -60,6 +61,8 @@ class FakeTransport:
         if api == "b2_delete_file_version":
             if payload["fileId"] in self.refused:
                 raise B2Error("HTTP 401: access denied", code="access_denied")
+            if payload["fileId"] in self.unanswered:
+                raise B2Error("timed out")
             return {}
         return self.responses.pop(0)
 
@@ -136,3 +139,13 @@ def test_a_key_without_bypass_governance_is_refused_before_listing(capsys):
         "b2_authorize_account",
         "b2_list_buckets",
     ]
+
+
+def test_a_purge_cut_short_by_a_silent_b2_reports_what_it_deleted(capsys):
+    transport = FakeTransport(
+        _auth(), _buckets(), VERSIONS, unanswered=frozenset({"pruned-hide"})
+    )
+    code, out, _ = _run(transport, capsys, ["--apply"])
+    assert code == 75
+    assert "deleted 1 versions, 0 already gone" in out
+    assert "STOPPED, a second run deletes the rest" in out

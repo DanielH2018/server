@@ -38,7 +38,6 @@ Run: echo -n "$TOKEN" | uv run python scripts/secrets_mgmt/secret.py set my_toke
 import contextlib
 import datetime as dt
 import getpass
-import os
 import re
 import subprocess
 import sys
@@ -53,7 +52,12 @@ from lib.json_types import as_object, text_or
 from lib.repo_paths import REPO
 from secrets_mgmt.cluster_use import ClusterUse, cluster_use
 from secrets_mgmt.consumers import tree_hosts, tree_keys
-from secrets_mgmt.rotation_tools import load_registry, save_registry, today
+from secrets_mgmt.rotation_tools import (
+    load_registry,
+    replace_file,
+    save_registry,
+    today,
+)
 from secrets_mgmt.sealed_file import (
     ciphertext_problems,
     dotenv_names,
@@ -204,7 +208,7 @@ def _render(tree: Tree, render: Render, *, stand_in: bool = True) -> ClusterUse:
                 if not missing or any(path.exists() for path in missing.values()):
                     raise Refused(f"the cluster render failed: {exc}") from exc
                 for name, path in missing.items():
-                    _replace(path, f"{name}=\n")
+                    replace_file(path, f"{name}=\n")
                     stand_ins.append(path)
                     print(
                         f"the render also names {name}, which no secret holds yet",
@@ -245,14 +249,6 @@ def encrypt_value(name: str, value: str, whole: bool, keys: set[str], run: Run) 
     except OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired:
         # The failure's own text can hold plaintext, so the chain is cut here.
         raise Refused(f"sops encrypt failed for {name}") from None
-
-
-def _replace(path: Path, text: str) -> None:
-    """Write `text` as `path`, through a temporary file and a rename."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text)
-    os.replace(temporary, path)
 
 
 def _paths(tree: Tree, name: str) -> dict[bool, Path]:
@@ -311,7 +307,7 @@ def set_value(
         # The render takes the secrets' names from their files, so a new name needs a file
         # before the render can say who reads it.
         if not existed:
-            _replace(paths[False], f"{name}=\n")
+            replace_file(paths[False], f"{name}=\n")
         use = _render(tree, render)
         found = readers(tree, name, use)
         whole = is_whole(name, found, use)
@@ -319,7 +315,7 @@ def set_value(
             raise Refused("\n".join(refused))
         keys = recipients(tree, found)
         rewritten = paths[whole] in existed and _held_keys(paths[whole]) == keys
-        _replace(paths[whole], encrypt_value(name, value, whole, keys, run))
+        replace_file(paths[whole], encrypt_value(name, value, whole, keys, run))
         paths[not whole].unlink(missing_ok=True)
         registry = load_registry(tree.registry)
         note = record_set(registry, name, clock(), rewritten)

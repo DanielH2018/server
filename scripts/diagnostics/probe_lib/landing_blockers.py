@@ -489,4 +489,5 @@ LANDING = Subcommand(
     arguments=_arguments,
     run=run_landing,
     exits=("nothing blocks", "something blocks"),
+    dry_run=False,
 )
