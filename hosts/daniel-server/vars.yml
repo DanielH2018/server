@@ -6,6 +6,7 @@ server_ip: 10.0.0.161
 k3s_node_static_link: enp88s0
 # The installer's wifi file joins it first; the k3s-node fallback netplan merges on top.
 k3s_node_wifi_link: wlo1
+k3s_node_wifi_standby_address: 10.0.0.249
 ssh_config_path: /etc/ssh/sshd_config
 # Public half of the ubuntu user's id_ed25519, which land.sh reaches daniel-box's turn lock with. A
 # peer's package pins it to server_ip with `from=`, so a copy taken off this host logs in nowhere.
