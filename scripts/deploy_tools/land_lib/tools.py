@@ -43,6 +43,7 @@ from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
 from lib.repo_paths import REPO
 from deploy_tools.land_lib.land_tags import Derivation
+from deploy_tools.land_lib.line import Line
 from lib.gh import gh, gh_json
 from lib.json_types import JsonValue
 from lib.git import git
@@ -316,7 +317,7 @@ class Tools:
     # None means `bundle_moved`'s own, for the same reason.
     bundle_moved: Callable[[Path, str], bool] | None = None
     try_turn: Callable[[], Callable[[], None] | None] | None = None
-    line: Callable[..., str] | None = None
+    line: Line | None = None
     try_slot: Callable[[Sequence[str], int], Callable[[], None] | None] | None = None
     # Whether now is inside the weekly reboot's no-promotion window.
     in_reboot_window: Callable[[], bool] = in_reboot_window

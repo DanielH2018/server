@@ -6,7 +6,6 @@ land_lib's own record writer wrote, so the daemon parses its owner's real output
 
 import json
 import subprocess
-from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -42,7 +41,7 @@ class _Tools:
     """The `Boundaries` of a landing on `host`, whose clock reads `t`."""
 
     host: str
-    line: Callable[..., str] | None
+    line: line.Line | None
     t: float = 0.0
 
     def now(self) -> float:
@@ -57,7 +56,7 @@ class _Tools:
 
 def _landing(directory, pr, host, entered):
     """A landing on `host` that entered each `(state, at)` in turn, through `Transitions`."""
-    tools = _Tools(host, line.here(directory))
+    tools = _Tools(host, line.Line(directory))
     writer = Transitions(pr, tools)
     for state, at in entered:
         tools.t = at

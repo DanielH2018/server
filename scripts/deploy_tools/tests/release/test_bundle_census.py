@@ -211,7 +211,7 @@ def test_a_published_tag_taking_a_reserved_name_is_flagged(tmp_path, tag):
     out = _bundle(tmp_path, [tag])
     assert bundle_census.census(out, [tag])[0] == (
         f"{tag} is published under a name the bundle reserves: the root's, a shared "
-        "kind's, a RESERVED_NAMES member's, or one ending in a per-tag kind's suffix"
+        "kind's, or one ending in a per-tag kind's suffix"
     )
 
 

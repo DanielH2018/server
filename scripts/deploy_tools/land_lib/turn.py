@@ -109,7 +109,7 @@ def _adopt() -> LocalTurn | None:
 
 def line_of(ln: Landing) -> line.Line:
     """The line for the turn, as `ln`'s landing reaches it."""
-    return ln.tools.line or line.here()
+    return ln.tools.line or line.Line()
 
 
 def _conflicts(ln: Landing) -> NoReturn:

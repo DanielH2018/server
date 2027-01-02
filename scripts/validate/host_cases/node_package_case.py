@@ -7,7 +7,7 @@ unit or script that leans on a release-specific path or tool fails here before a
 that release. For each node it boots a container with the node's hostname, which the package's
 preinst requires, and:
 
-  * masks the units whose state the runner's containers share (`mask_shared_units`);
+  * masks the units whose state the runner's containers share (`mask_host_only_units`);
   * seals the real package with a throwaway age key (`secrets_case.seal_host`), as the Pi's
     by-hand case does, so `homelab-secrets` decrypts and reconcile can run;
   * seeds the host state a container lacks (`seed_node_host`);

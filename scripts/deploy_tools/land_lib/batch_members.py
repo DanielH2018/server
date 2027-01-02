@@ -76,7 +76,7 @@ def answer(ln: Landing, member: Member, what: line.Answer) -> None:
     """Write `what` into the member's place in the line, for its own landing to read."""
     pr = member.ln.opts.pr
     try:
-        turn.line_of(ln)("answer", pr, member.head, *what.words())
+        turn.line_of(ln).answer(pr, member.head, what)
     except OSError as exc:
         said = what.word or "no answer"
         say(f"could not write {said} into PR #{pr}'s place ({exc})")
@@ -156,7 +156,7 @@ def choose(ln: Landing, head: str) -> list[Member]:
     each draft it grants.
     """
     try:
-        waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
+        waiting = turn.line_of(ln).waiting(but=ln.opts.pr)
     except OSError as exc:
         say(f"could not read the line for the landing turn ({exc}); no batch")
         return []

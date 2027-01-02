@@ -60,7 +60,7 @@ def test_drafts_that_join_the_line_just_after_the_turn_is_taken_share_its_run(
     def seven_joins_during_the_update(*args, **kwargs):
         if "PUT" in args and args[3].endswith("/update-branch"):
             hub.prs[OWN]["headRefOid"] = updated
-            the_line("join", "7", head_of("7"), ticket_of("7"))
+            the_line.join("7", head_of("7"), ticket_of("7"))
         return real(*args, **kwargs)
 
     ln.tools = replace(ln.tools, gh=seven_joins_during_the_update)
@@ -345,7 +345,7 @@ def test_a_landing_told_to_land_alone_forms_no_batch_of_its_own(batch_of, turn, 
     def sleep(seconds: float) -> None:
         # The landing that holds the turn answers once, during this landing's first wait.
         if answers:
-            the_line("answer", OWN, head_of(OWN), answers.pop())
+            the_line.answer(OWN, head_of(OWN), line.Answer(answers.pop()))
         nap(seconds)
 
     ln.tools = replace(ln.tools, sleep=sleep)

@@ -395,13 +395,13 @@ def format_role_cronjob_health(
     (`health_cronjob.format_schedule_gated`).
     """
     unhealthy, lines, codes = [], [], set()
-    for namespace, name, cronjob, latest_job, pods, deploy_applied_at in checked:
+    for namespace, name, cronjob, latest_job, pods, revision in checked:
         full = f"{namespace}/{name}"
         gate = (
             format_schedule_gated if full in schedule_gated else format_cronjob_health
         )
         text, code = format_suspended(full, cronjob, suspended) or gate(
-            full, cronjob, latest_job, pods, deploy_applied_at, now
+            full, cronjob, latest_job, pods, revision, now
         )
         lines.append(f"  {text}")
         if code:

@@ -3,15 +3,9 @@
 A test replaces one field and never a module attribute, so no function in `findings.py` is
 pinned to the module a test imported it from. The defaults are the real implementations.
 
-THREE BOUNDARIES, AND NO SHELL. `gh` and `gh_json` are the GitHub Issues register;
-`worktree_facts` is the git read that decides whether a claim is still live. There is
-deliberately nothing here that executes a command: a verify-by is prose describing how to check
-a finding, and `findings.py show --full` prints it rather than running it.
-
-`worktree_facts` arrived fourth because its absence was measurable: `monkeypatch_allowlist.txt`
-carried 8 `monkeypatch.setattr` calls across two test modules, every one of them standing in
-for this missing field. A patch pins the module a test imported it from, so `cmd_claims` and
-`cmd_next` could only be driven from a module attribute; injecting the read here retires all 8.
+`gh` and `gh_json` are the GitHub Issues register, and `worktree_facts` is the git read that
+decides whether a claim is still live. Nothing here runs text taken from an issue: a verify-by is
+prose describing how to check a finding, and `findings.py show --full` prints it.
 
 `launched_branches` reads the fan-out run manifests under `~/.claude/fanout`. It is a file
 read, not a command, and a field for the same reason `worktree_facts` is one.

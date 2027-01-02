@@ -91,8 +91,8 @@ def snapshot_name(
 ) -> str:
     """The Job's snapshot name for `claim`, with a token of the run-time width by default.
 
-    `<claim>` drops a leading `<tag>-`, by the rule `claim.yml` and `volume-revert` use.
-    `flux_snapshot.snapshot_name` builds the same name at run time.
+    `<claim>` drops a leading `<tag>-`, and `flux_snapshot.snapshot_name` builds
+    the same name at run time.
     """
     short = claim.removeprefix(f"{tag}-") or claim
     return f"autodeploy-{tag}-{digest8}-{short}-{token}"

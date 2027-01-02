@@ -29,7 +29,7 @@ def _stub_bin(tmp_path: Path) -> Path:
     "unparseable gh output", short of the already-merged path it exists to exercise.
 
     `{}` for every other read is what ends the run: `--arm-merge` no-ops on the MERGED PR,
-    then step 1 reads no merge commit and dies. That is before `fetch_branch`, so a git call
+    then the landing reads no merge commit and dies. That is before `fetch_branch`, so a git call
     recorded here would mean the landing went somewhere this test never intended it to.
     """
     (tmp_path / "gh-calls").touch()

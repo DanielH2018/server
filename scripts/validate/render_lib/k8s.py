@@ -188,8 +188,8 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
             file=sys.stderr,
         )
 
-    # IngressRoute is a CRD, so `schema_error` skips it, and a NetworkPolicy port passes any schema
-    # whatever number it holds; both apply cleanly and then match nothing.
+    # A route with no `tls` and a NetworkPolicy port nothing listens on both pass the schema and
+    # apply cleanly, then match nothing.
     for rel, docs in parsed_templates:
         for doc in docs:
             if not isinstance(doc, dict):

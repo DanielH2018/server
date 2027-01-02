@@ -222,7 +222,7 @@ def batch_of(landing, tmp_path):
     def build(drafts=(), over=None, run=(GREEN,), opts=None, fakes=None, **github):
         flags = {"arm_merge": True, "await_merge": True}
         ln, calls = landing(fakes or Fakes(), **{**flags, **(opts or {})})
-        the_line = line.here(tmp_path / "line")
+        the_line = line.Line(tmp_path / "line")
         prs = {pr: {} for pr in (OWN, *drafts)}
         for pr, changes in (over or {}).items():
             prs[pr] = changes
@@ -237,7 +237,7 @@ def batch_of(landing, tmp_path):
         )
         ln.direct_merge_subject = "Own"
         for pr in drafts:
-            the_line("join", pr, head_of(pr), ticket_of(pr))
+            the_line.join(pr, head_of(pr), ticket_of(pr))
         return ln, hub, the_line
 
     return build

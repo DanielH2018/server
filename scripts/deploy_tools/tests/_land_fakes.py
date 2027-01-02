@@ -24,6 +24,7 @@ from deploy_tools.land_lib import fresh, landing as landing_mod
 from deploy_tools.land_lib import pr_json
 from _land_host_fakes import host_fakes
 from _land_pin_fakes import hold_fakes, pin_fakes
+from deploy_tools.land_lib.line import NO_HEAD, Line, Standing
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.land_flux import FluxReads
 from lib.json_types import JsonValue
@@ -135,7 +136,7 @@ class Fakes:
     gh_stderr: str = "boom"
     # The answer each `join` and `stand` reads, then any `\n<pr> <ticket>` rows of other
     # places. The fake gives this landing ticket 1.
-    line: list[str | Exception] = field(default_factory=lambda: [""])
+    line: list[Standing | Exception] = field(default_factory=lambda: [Standing(1)])
     head_runs: Any = field(
         default_factory=lambda: [
             {"id": 1, "status": "completed", "conclusion": "skipped"}
@@ -418,22 +419,45 @@ def build_tools(f: Fakes) -> tuple[Tools, list]:
 
     line_seq = _seq(f.line, calls, "line")
 
-    def line(op, *args):
-        # Neither a state record nor the holder's record is a move in the line, so neither
-        # takes an answer from `f.line`.
-        if op in ("record", "publish"):
-            calls.append((op, args, {}))
-            return ""
-        answer = line_seq(op, *args)
-        if isinstance(answer, Exception):
-            raise answer
-        return f"1 {answer}".rstrip(" ") if op in ("join", "stand") else ""
+    class FakeLine(Line):
+        """Takes one of `f.line` at each move, and ticket 1 at the first stand.
+
+        Neither a state record nor the holder's record is a move in the line.
+        """
+
+        def _move(self, op, *args):
+            answer = line_seq(op, *args)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def join(self, pr, head=NO_HEAD, ticket=0, bulk=False):
+            return self._move("join", pr, head, ticket)._replace(ticket=1)
+
+        def stand(self, pr, head=NO_HEAD, ticket=0, bulk=False):
+            return self._move("stand", pr, head, ticket)._replace(ticket=1)
+
+        def leave(self, pr):
+            self._move("leave", pr)
+
+        def waiting(self, but):
+            self._move("waiting", but)
+            return []
+
+        def answer(self, pr, head, what):
+            self._move("answer", pr, head, what)
+
+        def record(self, pr, text):
+            calls.append(("record", (pr, text), {}))
+
+        def publish(self, pr, commit=NO_HEAD, prs=()):
+            calls.append(("publish", (pr, commit, *prs), {}))
 
     tools = Tools(
         try_turn=try_turn,
         try_slot=try_slot,
         in_reboot_window=lambda: f.in_window,
-        line=line,
+        line=FakeLine(Path("/nonexistent")),
         gh_json=gh_json,
         gh=gh_run,
         git=git_run,

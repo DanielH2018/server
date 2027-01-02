@@ -164,9 +164,9 @@ def test_waiting_landings_rank_by_their_ticket_in_the_line_is_clean(lock_dir, re
     _landing(records, "20", "daniel-box", [(State.QUEUED, NOW - 30)])
     _landing(records, "30", "daniel-box", [(State.QUEUED, NOW - 10)])
     # 10 stepped out and came back, so it entered `queued` first but holds the newest ticket.
-    the_line = line.here(records)
+    the_line = line.Line(records)
     for pr, asked in (("10", NOW - 20), ("20", NOW - 40), ("30", NOW - 60)):
-        the_line("join", pr, line.NO_HEAD, str(int(asked * 1e9)))
+        the_line.join(pr, ticket=int(asked * 1e9))
     assert [(r["pr"], r["state"], r["position"]) for r in _rows(lock_dir)] == [
         ("30", "queued", 1),
         ("20", "queued", 2),
@@ -273,7 +273,7 @@ def _batch_in_the_turn(lock_dir, records, hold, *published):
     theirs = records / f"tip.{os.getuid() + 1}"
     theirs.write_text(f"101 {'c' * 40} 101 5\n")
     os.utime(theirs, (1, 1))
-    line.here(records)("publish", *published)
+    line.Line(records).publish(*published)
     hold(turn.LOCK_NAME)
     return _printed(lock_dir)["turn"]["batch"]
 
@@ -281,13 +281,13 @@ def _batch_in_the_turn(lock_dir, records, hold, *published):
 def test_the_batch_in_the_turn_is_the_one_its_holder_published_is_clean(
     lock_dir, records, hold
 ):
-    got = _batch_in_the_turn(lock_dir, records, hold, "101", "a" * 40, "101", "7")
+    got = _batch_in_the_turn(lock_dir, records, hold, "101", "a" * 40, ["101", "7"])
     assert got == {"pr": "101", "prs": ["101", "7"]}
 
 
 @pytest.mark.parametrize(
     "published",
-    [("99", "b" * 40, "99"), ("101", line.NO_HEAD)],
+    [("99", "b" * 40, ["99"]), ("101", line.NO_HEAD)],
     ids=["a-holder-that-gave-the-turn-up", "a-holder-that-tests-no-batch"],
 )
 def test_a_record_of_no_batch_in_the_turn_names_none_is_flagged(
@@ -306,7 +306,7 @@ def test_ended_landings_come_newest_first_with_their_verdicts_is_clean(
         ("3", "settled", NOW - line.RECORD_KEPT_S - 1, Ending()),
     ):
         _landing(records, pr, "daniel-box", [(State.QUEUED, ended - 10)])
-        writer = Transitions(pr, _Tools("daniel-box", line.here(records), ended))
+        writer = Transitions(pr, _Tools("daniel-box", line.Line(records), ended))
         writer.end(verdict, ending)
     found = _printed(lock_dir)
     assert [

@@ -72,7 +72,7 @@ numbers collide across repos, so `next` reading this repo's PRs would withhold d
 for a server PR that closes #12. `claim`, `claims`, `reap` and `next` also judge each claim
 against that repo's local checkout and its default branch (`REGISTER_CHECKOUTS` in
 `fanout_lib/target.py`), because a claim names a branch in the repo that owns the issue.
-They refuse a repo that table does not list, with exit 2. `issue-fanout` has the dotfiles
+They refuse a repo that table does not list, with exit 64. `issue-fanout` has the dotfiles
 route end to end.
 
 CLOSING A FINDING. `--fixed` closes as completed. The other two close as not planned and are
@@ -148,15 +148,15 @@ the same write: Gap, Improvement or Feature.
 
 DEFERRING AN ISSUE. `defer <n> --until <date>` (or `open --not-before <date>`) sets the issue's Not Before
 field. `next` and `claim` withhold it while today is before that date and offer it ON the date, with
-nothing to clear: the date expires by comparison, which an operator hold cannot. `next` still names a deferred issue —
-under a `deferred:` line, and on stderr under `--json` so the array stays the free set — because a silently
-withheld issue reads as a closed one to whoever looks at the backlog. `defer <n> --clear` lifts it early.
+nothing to clear: the date expires by comparison, which an operator hold cannot. `next` counts the
+deferred and blocked issues on one `waiting` line, and `--waiting` lists them, because a silently withheld issue
+reads as a closed one. Under `--json` both go to stderr, so the array stays the free set. `defer <n> --clear` lifts it early.
 
 BLOCKING AN ISSUE ON OTHER WORK. `block <n> --on <m>` (or `open --blocked-by <m>`) records GitHub's native
 "blocked by" relationship. `next` and `claim` withhold the issue while any blocker is open, and it frees itself the
 moment the last one closes, so use it rather than a guessed date when the issue waits on another issue or on the
-PR that closes one. A set of changes with no issue gets one filed first. `next` names a blocked issue under a
-`blocked:` line, as it names a deferred one. A block and a date can both apply, as for work that waits on an
+PR that closes one. A set of changes with no issue gets one filed first. `next` counts a
+blocked issue as it counts a deferred one. A block and a date can both apply, as for work that waits on an
 issue and then on a retention period, and `next` offers the issue only once both have passed.
 `block <n> --clear` removes every blocker now, or only those `--on` names. When a body says the finding waits on
 `#<m>` or a slice code ("once R4 retires", "after H7.53"), `open` and `defer` print a stderr hint naming the issue

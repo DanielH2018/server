@@ -82,7 +82,7 @@ def test_every_field_of_a_filled_ledger(field, value):
     ],
 )
 def test_an_unreached_stamp_leaves_its_field_empty(field, value):
-    """A landing that died in step 1: every later stamp is None and must read as empty."""
+    """A landing that died while it resolved: every later stamp is None and must read as empty."""
     line = annotation_line(Ledger(pr="", t_start=0.0), 75, 5.0)
     assert _fields(line)[field] == value
 

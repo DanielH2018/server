@@ -143,9 +143,7 @@ def deployment(ctx: Context) -> Manifest:
                     "name": "mosquitto-config-secret",
                     "secret": {
                         "secretName": "mosquitto-config",
-                        # 288 is 0440 in decimal: the YAML-1.1 parser behind kubectl
-                        # reads 0o440 as a string.
-                        "defaultMode": 288,
+                        "defaultMode": 0o440,
                     },
                 },
                 {"name": "mosquitto-config", "emptyDir": {}},

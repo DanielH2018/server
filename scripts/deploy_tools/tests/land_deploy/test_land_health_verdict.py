@@ -1,4 +1,4 @@
-"""Step 6: the health gate, the half `ansible-playbook` exiting 0 cannot speak to.
+"""The health verdict: the half a settled promotion cannot speak to.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_health_verdict.py
 """

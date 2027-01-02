@@ -336,7 +336,7 @@ def _holder(sc: Scenario) -> tuple[Landing, list]:
         merge_timeout=sc.merge_timeout,
         merge_poll=sc.merge_poll,
     )
-    the_line = line.here(Path(tempfile.mkdtemp(dir=_LINES.name)))
+    the_line = line.Line(Path(tempfile.mkdtemp(dir=_LINES.name)))
     run = [(CI_RED, "CI RED")] if sc.batch_red else [GREEN]
     crash = "POST merges" if sc.batch_breaks else ""
     hub = GitHub(ln.tools, {pr: {} for pr in (OWN, *sc.drafts)}, run, crash=crash)
@@ -366,7 +366,7 @@ def _holder(sc: Scenario) -> tuple[Landing, list]:
     )
     ln.direct_merge_subject = "Own"
     for pr in sc.drafts:
-        the_line("join", pr, head_of(pr), ticket_of(pr))
+        the_line.join(pr, head_of(pr), ticket_of(pr))
     return ln, calls
 
 

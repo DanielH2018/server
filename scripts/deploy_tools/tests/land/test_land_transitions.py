@@ -7,11 +7,13 @@ import json
 import os
 from dataclasses import replace
 from itertools import pairwise
+from pathlib import Path
 
 import pytest
 from _land_fakes import EPOCH, PRIMARY, Fakes, build_classifier, build_tools
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW
 from deploy_tools import land
+from deploy_tools.land_lib.line import Line
 from deploy_tools.land_lib.options import Options
 from deploy_tools.land_lib.core.landing_state import State
 from deploy_tools.land_lib.transitions import EVENT, HOLD_READ
@@ -234,19 +236,18 @@ def _land(capsys, fakes: Fakes, failing_writers: bool = False):
     """
     tools, calls = build_tools(fakes)
     if failing_writers:
-        line = tools.line
-        assert line is not None
 
         def logger(text: str) -> None:
             raise RuntimeError("logger: no syslog")
 
-        def line_failing_on_record(op, *args):
-            if op == "record":
-                calls.append(("record", args, {}))
+        class LineFailingOnRecord(Line):
+            def record(self, pr, text):
+                calls.append(("record", (pr, text), {}))
                 raise RuntimeError("no landing host")
-            return line(op, *args)
 
-        tools = replace(tools, logger=logger, line=line_failing_on_record)
+        tools = replace(
+            tools, logger=logger, line=LineFailingOnRecord(Path("/nonexistent"))
+        )
     opts = Options(pr="999", primary=PRIMARY, arm_merge=True, await_merge=True)
     rc = land._land(opts, tools, build_classifier(fakes, calls), LAND)
     return rc, capsys.readouterr().out, calls

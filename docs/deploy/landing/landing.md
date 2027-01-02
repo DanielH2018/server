@@ -284,7 +284,7 @@ keeps its slot. The operator ruled this on 2026-11-28
 
 A batch leaves out a draft these rules bar, and inside the window it leaves out every k8s
 draft, because the holder merges its members before any of them holds a slot. A k8s PR
-can still pass while another landing is between its merge and its step 1, because the rule
+can still pass while another landing is between its merge and its wait for a slot, because the rule
 counts slots only. A lander unit has no retry, so the refusal pages through its unit.
 
 **A PR whose commit must deploy alone does not hold other PRs back.** It takes the turn in
@@ -493,13 +493,11 @@ YAML file holds the key at the base and at the merge commit, and refuses five sh
   that holds the pin, which carries its vendored file, and docs. A test, `renovate.json` or
   another role goes in a PR of its own. `land.sh`'s land gate relies on this refusal.
 - **Two pins bumped together.** Bump each pin in its own PR.
-- **A pin set outside the role file that holds it.** Inventory, play vars, `include_role`
-  vars and `set_fact` override a role default, so a pin there would move the deployed version
-  while the role file stays put. The check matches the key at any indent, as YAML `key:` or
-  flow `{key: v}`, in every YAML file under `k8s/` and `estate/`, in `hosts/vars.yml` and in
-  each `hosts/<host>/vars.yml`. It skips a comment, which starts at a `#` that opens the line
-  or follows whitespace outside a quoted value. A quoted `#`, as in `{note: "a #b"}`, is part
-  of the value. A `-e` passed at run time is outside its reach.
+- **A pin set outside the role file that holds it.** Estate, cluster and host vars override
+  a role default, so a pin there would move the deployed version while the role file stays put.
+  The check parses every file that mentions the key, and refuses the key at any depth. It covers
+  every YAML file under `k8s/` and `estate/`, `hosts/vars.yml` and each
+  `hosts/<host>/vars.yml`. A file that mentions the key and does not parse exits 2.
 
 A PR that moves a key into another role at the same version is no bump, so none of the first
 four applies to it. A key set in two role files at one commit, or a value that is not `vX.Y.Z`,

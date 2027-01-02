@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from deploy_tools.land_lib import line
+from deploy_tools.land_lib.core.queue_state import Place
 
 HEAD = "a" * 40
 MOVED = "b" * 40
@@ -18,25 +19,20 @@ MOVED = "b" * 40
 
 @pytest.fixture
 def the_line(tmp_path):
-    return line.here(tmp_path / "line")
+    return line.Line(tmp_path / "line")
 
 
-def _waiting(the_line) -> list[str]:
-    return the_line("waiting", str(line.FRESH_S)).splitlines()
-
-
-def _answer(reply: str) -> str:
-    """The answer in a `join` or `stand` reply."""
-    return (reply.splitlines()[0].split()[1:] or [""])[0]
+def _waiting(the_line) -> list[tuple[str, str, int]]:
+    return [(p.pr, p.head, p.ticket) for p in the_line.waiting(but="")]
 
 
 def test_a_landing_that_joins_is_in_the_line_until_it_leaves(the_line, tmp_path):
-    assert _answer(the_line("join", "7", HEAD, "1")) == ""
-    the_line("join", "9", MOVED, "2")
-    assert _waiting(the_line) == [f"7 {HEAD} 1", f"9 {MOVED} 2"]
-    the_line("leave", "7")
-    the_line("leave", "7")  # leaving twice is no error
-    assert _waiting(the_line) == [f"9 {MOVED} 2"]
+    assert the_line.join("7", HEAD, 1).answer.word == ""
+    the_line.join("9", MOVED, 2)
+    assert _waiting(the_line) == [("7", HEAD, 1), ("9", MOVED, 2)]
+    the_line.leave("7")
+    the_line.leave("7")  # leaving twice is no error
+    assert _waiting(the_line) == [("9", MOVED, 2)]
     # Nothing but the places is left behind.
     assert os.listdir(tmp_path / "line") == ["9"]
 
@@ -44,34 +40,33 @@ def test_a_landing_that_joins_is_in_the_line_until_it_leaves(the_line, tmp_path)
 def test_the_first_join_takes_its_ticket_from_the_clock_and_a_rejoin_keeps_it(
     the_line, tmp_path
 ):
-    ticket = the_line("join", "7", HEAD, "").split()[0]
-    assert int(ticket) > 0
+    ticket = the_line.join("7", HEAD).ticket
+    assert ticket > 0
     assert (tmp_path / "line" / "7").read_text().split() == [HEAD, f"@{ticket}"]
-    the_line("leave", "7")
-    assert the_line("join", "7", line.NO_HEAD, ticket).split() == [ticket]
+    the_line.leave("7")
+    assert the_line.join("7", ticket=ticket) == line.Standing(ticket)
 
 
 def test_a_stand_reads_every_other_fresh_waiting_place_with_its_ticket(
     the_line, tmp_path
 ):
-    the_line("join", "7", HEAD, "5")
-    the_line("join", "9", MOVED, "3")
-    the_line("join", "8", line.NO_HEAD, "4")
-    the_line("join", "6", HEAD, "2")
-    the_line("answer", "6", HEAD, line.MERGED)
+    the_line.join("7", HEAD, 5)
+    the_line.join("9", MOVED, 3)
+    the_line.join("8", ticket=4)
+    the_line.join("6", HEAD, 2)
+    the_line.answer("6", HEAD, line.Answer(line.MERGED))
     # A place whose landing stopped refreshing it more than `FRESH_S` ago.
-    the_line("join", "11", HEAD, "1")
+    the_line.join("11", HEAD, 1)
     os.utime(tmp_path / "line" / "11", (0, 0))
-    reply = the_line("stand", "7", HEAD, "5").splitlines()
-    assert reply[0] == "5"
-    assert sorted(reply[1:]) == ["8 4", "9 3"]
+    others = (Place("8", ticket=4), Place("9", ticket=3))
+    assert the_line.stand("7", HEAD, 5) == line.Standing(5, others=others)
     # A holder stacks the drafts alone.
-    assert _waiting(the_line) == [f"7 {HEAD} 5", f"9 {MOVED} 3"]
+    assert _waiting(the_line) == [("7", HEAD, 5), ("9", MOVED, 3)]
 
 
 def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp_path):
-    the_line("join", "9", MOVED, "3", line.BULK)
-    the_line("join", "8", HEAD, "4")
+    the_line.join("9", MOVED, 3, bulk=True)
+    the_line.join("8", HEAD, 4)
     # The ticket comes before the lane.
     assert (tmp_path / "line" / "9").read_text().split() == [MOVED, "@3", line.BULK]
     _, others = line.Place(the_line, "7", print).stand(HEAD)
@@ -79,11 +74,11 @@ def test_a_bulk_place_keeps_its_mark_through_a_stand_and_an_answer(the_line, tmp
         ("9", 3, True),
         ("8", 4, False),
     }
-    assert [(p.pr, p.bulk) for p in line.waiting(the_line, "7")] == [
+    assert [(p.pr, p.bulk) for p in the_line.waiting(but="7")] == [
         ("8", False),
         ("9", True),
     ]
-    the_line("answer", "9", MOVED, line.SPLIT)
+    the_line.answer("9", MOVED, line.Answer(line.SPLIT))
     assert (tmp_path / "line" / "9").read_text().split() == [
         MOVED,
         "@3",
@@ -105,72 +100,71 @@ def test_a_place_takes_its_lane_once_and_stands_in_it_on_every_ask(the_line):
     place.stand(HEAD)
     assert asked == [True]
     assert place.at(HEAD).bulk
-    assert [p.bulk for p in line.waiting(the_line, "8")] == [True]
+    assert [p.bulk for p in the_line.waiting(but="8")] == [True]
 
 
 def test_an_answer_reaches_the_landing_that_stands_with_that_head(the_line):
-    the_line("join", "7", HEAD, "1")
-    the_line("answer", "7", HEAD, line.MERGED)
-    assert _answer(the_line("stand", "7", HEAD, "1")) == line.MERGED
+    the_line.join("7", HEAD, 1)
+    the_line.answer("7", HEAD, line.Answer(line.MERGED))
+    assert the_line.stand("7", HEAD, 1).answer.word == line.MERGED
     assert _waiting(the_line) == []
-    assert _answer(the_line("stand", "7", MOVED, "1")) == ""
-    assert _waiting(the_line) == [f"7 {MOVED} 1"]
+    assert the_line.stand("7", MOVED, 1).answer.word == ""
+    assert _waiting(the_line) == [("7", MOVED, 1)]
 
 
 def test_the_seconds_beside_merged_reach_the_landing_and_keep_its_place_out_of_the_line(
     the_line,
 ):
-    the_line("join", "7", HEAD, "1")
-    the_line("join", "9", MOVED, "2")
-    the_line("answer", "7", HEAD, *line.Answer(line.MERGED, 840).words())
-    first = the_line("stand", "7", HEAD, "1").splitlines()[0].split()
-    assert line.Answer.read(first[1:]) == line.Answer(line.MERGED, 840)
-    assert the_line("stand", "9", MOVED, "2").splitlines()[1:] == []
-    assert _waiting(the_line) == [f"9 {MOVED} 2"]
+    the_line.join("7", HEAD, 1)
+    the_line.join("9", MOVED, 2)
+    the_line.answer("7", HEAD, line.Answer(line.MERGED, 840))
+    assert the_line.stand("7", HEAD, 1).answer == line.Answer(line.MERGED, 840)
+    assert the_line.stand("9", MOVED, 2).others == ()
+    assert _waiting(the_line) == [("9", MOVED, 2)]
 
 
 def test_a_second_answer_leaves_the_first_in_place(the_line):
-    the_line("join", "7", HEAD, "1")
-    the_line("answer", "7", HEAD, line.MERGED)
-    the_line("answer", "7", HEAD, line.ALONE)
-    assert _answer(the_line("stand", "7", HEAD, "1")) == line.MERGED
+    the_line.join("7", HEAD, 1)
+    the_line.answer("7", HEAD, line.Answer(line.MERGED))
+    the_line.answer("7", HEAD, line.Answer(line.ALONE))
+    assert the_line.stand("7", HEAD, 1).answer.word == line.MERGED
 
 
 @pytest.mark.parametrize(
     ("then", "waiting"),
-    [(line.ALONE, []), ("", [f"7 {HEAD} 1"])],
+    [(line.ALONE, []), ("", [("7", HEAD, 1)])],
     ids=["alone", "no-answer"],
 )
 def test_a_split_place_takes_the_holders_final_answer(the_line, then, waiting):
-    the_line("join", "7", HEAD, "1")
-    the_line("answer", "7", HEAD, line.SPLIT)
+    the_line.join("7", HEAD, 1)
+    the_line.answer("7", HEAD, line.Answer(line.SPLIT))
     # A split place is not waiting, so no other holder stacks it.
     assert _waiting(the_line) == []
-    the_line("answer", "7", HEAD, then)
-    assert _answer(the_line("stand", "7", HEAD, "1")) == then
+    the_line.answer("7", HEAD, line.Answer(then))
+    assert the_line.stand("7", HEAD, 1).answer.word == then
     assert _waiting(the_line) == waiting
 
 
 def test_a_landing_that_joins_never_reads_an_answer_left_for_an_earlier_one(the_line):
-    the_line("join", "7", HEAD, "1")
-    the_line("answer", "7", HEAD, line.MERGED)
-    assert _answer(the_line("join", "7", HEAD, "1")) == ""
-    assert _answer(the_line("stand", "7", HEAD, "1")) == ""
+    the_line.join("7", HEAD, 1)
+    the_line.answer("7", HEAD, line.Answer(line.MERGED))
+    assert the_line.join("7", HEAD, 1).answer.word == ""
+    assert the_line.stand("7", HEAD, 1).answer.word == ""
 
 
 @pytest.mark.parametrize("pr", ["7", "8"], ids=["another-head", "nobody-standing"])
 def test_an_answer_for_a_head_nobody_stands_with_is_dropped(the_line, tmp_path, pr):
-    the_line("join", "7", MOVED, "1")
-    the_line("answer", pr, HEAD, line.MERGED)
+    the_line.join("7", MOVED, 1)
+    the_line.answer(pr, HEAD, line.Answer(line.MERGED))
     assert os.listdir(tmp_path / "line") == ["7"]
-    assert _waiting(the_line) == [f"7 {MOVED} 1"], "the place took the answer"
+    assert _waiting(the_line) == [("7", MOVED, 1)], "the place took the answer"
 
 
 @pytest.mark.parametrize("pr", ["../turn.lock", "7/8", "", "."])
 def test_a_place_is_named_by_a_number_and_nothing_else(the_line, tmp_path, pr):
     (tmp_path / "turn.lock").touch()
     with pytest.raises(ValueError, match="not a pull request number"):
-        the_line("leave", pr)
+        the_line.leave(pr)
     assert (tmp_path / "turn.lock").exists()
 
 
@@ -179,7 +173,7 @@ def test_the_line_is_a_sticky_directory_every_user_can_write_whatever_the_umask(
 ):
     old = os.umask(0o077)
     try:
-        the_line("join", "7", HEAD, "1")
+        the_line.join("7", HEAD, 1)
     finally:
         os.umask(old)
     assert (tmp_path / "line").stat().st_mode & 0o7777 == 0o1777
@@ -190,9 +184,9 @@ def test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask(
 ):
     old = os.umask(0o077)
     try:
-        the_line("join", "7", HEAD, "1")
-        the_line("answer", "7", HEAD, line.SPLIT)
-        the_line("record", "7", '{"state": "queued"}')
+        the_line.join("7", HEAD, 1)
+        the_line.answer("7", HEAD, line.Answer(line.SPLIT))
+        the_line.record("7", '{"state": "queued"}')
     finally:
         os.umask(old)
     assert (tmp_path / "line" / "7").stat().st_mode & 0o777 == 0o644
@@ -203,26 +197,26 @@ def test_every_user_can_read_a_place_and_a_record_whatever_the_writers_umask(
 # A superscript two passes `str.isdigit`, and `int()` refuses it.
 @pytest.mark.parametrize("ticket", ["abc", "\u00b2"], ids=["letters", "a-superscript"])
 def test_a_place_whose_ticket_is_not_a_number_is_left_out(the_line, tmp_path, ticket):
-    the_line("join", "7", HEAD, "5")
+    the_line.join("7", HEAD, 5)
     (tmp_path / "line" / "8").write_text(f"{HEAD} @{ticket}\n", encoding="utf-8")
-    assert the_line("stand", "7", HEAD, "5").splitlines() == ["5"]
-    assert _waiting(the_line) == [f"7 {HEAD} 5"]
+    assert the_line.stand("7", HEAD, 5) == line.Standing(5)
+    assert _waiting(the_line) == [("7", HEAD, 5)]
 
 
 def test_a_state_record_replaces_this_users_last_one_and_takes_no_place(
     the_line, tmp_path
 ):
-    the_line("join", "7", HEAD, "1")
+    the_line.join("7", HEAD, 1)
     # The name another user's landing of the same PR writes, which the sticky bit would keep
     # this user from replacing.
     theirs = tmp_path / "line" / f"7.{os.getuid() + 1}.state"
     theirs.write_text('{"state": "verdict"}')
-    the_line("record", "7", '{"state": "queued"}')
-    the_line("record", "7", '{"state": "holding"}')
+    the_line.record("7", '{"state": "queued"}')
+    the_line.record("7", '{"state": "holding"}')
     mine = tmp_path / "line" / f"7.{os.getuid()}.state"
     assert mine.read_text() == '{"state": "holding"}'
     assert theirs.read_text() == '{"state": "verdict"}'
-    assert _waiting(the_line) == [f"7 {HEAD} 1"]
+    assert _waiting(the_line) == [("7", HEAD, 1)]
     assert sorted(os.listdir(tmp_path / "line")) == sorted(
         ["7", mine.name, theirs.name]
     )
@@ -232,17 +226,17 @@ def test_a_record_removes_this_users_records_left_over_a_day_ago_and_nothing_els
     the_line, tmp_path
 ):
     lines, uid = tmp_path / "line", os.getuid()
-    the_line("join", "7", HEAD, "1")
-    the_line("publish", "7", HEAD, "7")
-    the_line("record", "5", "{}")
-    the_line("record", "6", "{}")
+    the_line.join("7", HEAD, 1)
+    the_line.publish("7", HEAD, ["7"])
+    the_line.record("5", "{}")
+    the_line.record("6", "{}")
     # The name another user's record has; the sticky bit keeps this user from removing it.
     theirs = lines / f"4.{uid + 1}.state"
     theirs.write_text("{}")
     left = (lines / f"6.{uid}.state").stat().st_mtime - line.RECORD_KEPT_S - 60
     for name in (f"5.{uid}.state", "7", f"tip.{uid}", theirs.name):
         os.utime(lines / name, (left, left))
-    the_line("record", "8", "{}")
+    the_line.record("8", "{}")
     assert sorted(os.listdir(lines)) == sorted(
         ["7", f"tip.{uid}", theirs.name, f"6.{uid}.state", f"8.{uid}.state"]
     )
@@ -252,20 +246,20 @@ def test_a_link_or_a_fifo_at_a_places_name_is_read_as_no_place_without_blocking(
     the_line, tmp_path
 ):
     lines = tmp_path / "line"
-    the_line("join", "7", HEAD, "5")
+    the_line.join("7", HEAD, 5)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.write_text(f"{MOVED} @3\n")
     (lines / "9").symlink_to(elsewhere)
     os.mkfifo(lines / "8")
 
     # In a child process, so a read that blocks fails on the timeout.
-    stand = "import sys; from deploy_tools.land_lib import line; print(line._op(*sys.argv[1:]))"
+    stand = "import sys; from pathlib import Path; from deploy_tools.land_lib import line; print(line.Line(Path(sys.argv[1])).stand(sys.argv[2], sys.argv[3], 5))"
     done = subprocess.run(
-        [sys.executable, "-c", stand, str(lines), "stand", "7", HEAD, "5"],
+        [sys.executable, "-c", stand, str(lines), "7", HEAD],
         env={**os.environ, "PYTHONPATH": str(Path(line.__file__).resolve().parents[2])},
         capture_output=True,
         text=True,
         timeout=10,
         check=True,
     )
-    assert done.stdout.strip() == "5"
+    assert done.stdout.strip() == str(line.Standing(5))

@@ -34,10 +34,10 @@ def _stacked(queue: QueueState) -> list[str]:
 
 
 def test_a_holder_stacks_the_oldest_ticket_first(tmp_path):
-    places = line.here(tmp_path / "line")
-    for pr, ticket in (("10465", "3"), ("9998", "1"), ("10458", "2")):
-        places("join", pr, f"head-{pr}", ticket)
-    listed = tuple(replace(p, kind=Kind.K8S) for p in line.waiting(places, "1"))
+    places = line.Line(tmp_path / "line")
+    for pr, ticket in (("10465", 3), ("9998", 1), ("10458", 2)):
+        places.join(pr, f"head-{pr}", ticket)
+    listed = tuple(replace(p, kind=Kind.K8S) for p in places.waiting(but="1"))
     queue = QueueState(Place("1", "head-1", kind=Kind.K8S), Asks.MEMBERS, listed)
     assert _stacked(queue) == ["9998", "10458", "10465"]
 

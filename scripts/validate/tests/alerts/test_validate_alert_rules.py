@@ -9,6 +9,7 @@ Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_rules.py
 
 import re
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -35,8 +36,8 @@ def _proof_runner(bad_code: int, bad_output: str, good_code: int = 0):
 
 def test_the_render_produces_every_floor_file_is_clean():
     found = alert_rules.rendered_files()
-    # Non-vacuity: the floor names concrete files, so an emptied FLOOR fails here.
-    assert alert_rules.FLOOR >= {
+    # Non-vacuity: the names are concrete, so an emptied RENDERED fails here.
+    assert found.keys() >= {
         "prometheus.yml",
         "alertmanager.yml",
         "homelab.tmpl",
@@ -56,8 +57,9 @@ def test_the_render_produces_every_floor_file_is_clean():
 
 
 def test_a_render_missing_a_floor_file_is_flagged():
-    found = alert_rules.rendered_files()
-    partial = {key: found[key] for key in found if key != "alertmanager.yml"}
+    whole = alert_rules.renders()
+    files = {key: whole.files[key] for key in whole.files if key != "alertmanager.yml"}
+    partial = replace(whole, files=files)
     assert alert_rules.check_tree(run=_tools_pass, render=lambda: partial) == [
         "alertmanager.yml: the render produced no such file, so nothing checked it"
     ]
@@ -229,7 +231,7 @@ def test_an_alloy_that_hangs_before_it_serves_is_not_ready():
 
 
 def test_every_tool_command_has_a_red_proof():
-    checks = alert_rules.tool_checks({key: Path(key) for key in alert_rules.FLOOR})
+    checks = alert_rules.tool_checks({key: Path(key) for key in alert_rules.RENDERED})
     commands = {tuple(argv[:-1]) for argv in checks} | {("alloy", "run")}
     assert commands == {(p.tool, *p.args) for p in alert_rules.PROOFS}
 
@@ -257,9 +259,10 @@ def test_a_loki_rule_file_the_rendered_configmap_lacks_is_flagged(tmp_path):
     for stem in ("homelab-logs", "stray"):
         (tmp_path / f"{stem}.yaml").write_text("groups: []\n")
 
+    rendered = replace(alert_rules.renders(), loki_rule_keys={"homelab-logs.yaml"})
     problems = alert_rules.check_tree(
         run=_tools_pass,
-        render_loki_rules=lambda: {"homelab-logs.yaml"},
+        render=lambda: rendered,
         loki_rules_dir=tmp_path,
     )
 

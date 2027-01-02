@@ -1,7 +1,4 @@
-"""`probe.py arr <app> <api-path>` — read-only *arr API GETs against sonarr/radarr/prowlarr/lidarr.
-
-Split out of probe.py, which had grown to 1349 lines across thirteen subcommands.
-"""
+"""`probe.py arr <app> <api-path>` — read-only *arr API GETs against sonarr/radarr/prowlarr/lidarr."""
 
 import argparse
 import json

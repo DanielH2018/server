@@ -149,8 +149,8 @@ def select_tags(
     Raises:
         RenderRefused: A requested tag is not a render target, or a tag to
             render takes a reserved name: the root Kustomization's, `homelab`, a member of
-            `kinds` or of `RESERVED_NAMES`, or any name ending in `-deferred`, `-snapshot`,
-            `-prepull`, `-precheck` or `-verify` (C3 *Reserved names*, D4.2, D5.1a1).
+            `kinds`, or any name ending in `-deferred`, `-snapshot`, `-prepull`, `-precheck`
+            or `-verify` (C3 *Reserved names*, D4.2, D5.1a1).
     """
     targets = set(render_targets(services))
     tags = sorted(set(requested or targets))
@@ -158,10 +158,9 @@ def select_tags(
     if reserved:
         raise RenderRefused(
             f"{reserved} take a name the bundle reserves for a Kustomization that is no "
-            "deploy tag's: the root homelab, a SHARED_KINDS or RESERVED_NAMES member, or "
-            "a name ending in -deferred, -snapshot, -prepull, -precheck or -verify, which a "
-            "tag's own "
-            "kinds take"
+            "deploy tag's: the root homelab, a SHARED_KINDS member, or a name "
+            "ending in -deferred, -snapshot, -prepull, -precheck or -verify, which a tag's "
+            "own kinds take"
         )
     unknown = sorted(set(tags) - targets)
     if unknown:

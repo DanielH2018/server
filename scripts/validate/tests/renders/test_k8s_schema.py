@@ -17,7 +17,6 @@ from validate.validate_lib.k8s_schema import (
     K8S_SCHEMA_VERSION,
     NO_SCHEMA,
     crd_schema_error,
-    normalise_octal,
     schema_error,
 )
 from lib.json_types import JsonObject, JsonValue
@@ -75,27 +74,6 @@ def test_null_in_a_required_field_is_flagged():
 
 def test_null_in_an_optional_field_is_clean():
     assert schema_error(_with_spec(minReadySeconds=None)) is None
-
-
-def test_octal_normalisation_leaves_other_strings_alone():
-    # It must not touch an image tag, a name, or a decimal already spelled as a string.
-    for value in ("0o", "0o8", "nginx:1.29", "0444", "444", ""):
-        assert normalise_octal(value) == value
-
-
-def test_a_defaultmode_octal_volume_passes_the_schema():
-    doc = _with_spec(
-        template={
-            "metadata": {"labels": {"app": "example"}},
-            "spec": {
-                "containers": [{"name": "example", "image": "example:1"}],
-                "volumes": [
-                    {"name": "c", "secret": {"secretName": "s", "defaultMode": "0o444"}}
-                ],
-            },
-        }
-    )
-    assert schema_error(doc) is None
 
 
 def schema_tag_problem(k3s_defaults: str, vendored_tag: str) -> str | None:

@@ -161,7 +161,7 @@ def _no_longer_tested(ln: Landing, member: Member, before: Landing) -> str:
         return f"PR #{before.opts.pr}'s merge commit could not be read"
     if not any(
         (p.pr, p.head) == (member.ln.opts.pr, member.head)
-        for p in line.waiting(turn.line_of(ln), ln.opts.pr)
+        for p in turn.line_of(ln).waiting(but=ln.opts.pr)
     ):
         return "its own landing left the line"
     head = member.ln.view("headRefOid").get("headRefOid") or ""

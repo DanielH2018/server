@@ -1,4 +1,4 @@
-"""Step 4: whether a landing waits on the promotion.
+"""The promotion phase: whether a landing waits on the promotion.
 
 Run: uv run pytest scripts/deploy_tools/tests/land_deploy/test_land_deploy.py
 """

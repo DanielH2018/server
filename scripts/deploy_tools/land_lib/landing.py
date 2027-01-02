@@ -51,8 +51,8 @@ class Classification:
     """What `classify.classify` derives from the PR's paths and range, which no phase rewrites.
 
     Every field is a function of the PR's file list, its recorded range and the tags declared
-    at the merge commit, all read in step 1. The tags are not here: step 5 re-derives them
-    from the diff when `gh` truncated the file list, so they stay a phase output on `Landing`.
+    at the merge commit, all read while the PR resolves. The tags are not here: the promotion phase
+    re-derives them from the diff when `gh` truncated the file list, so they stay a phase output on `Landing`.
 
     Attributes:
         pr_paths: the PR's changed paths, as `gh pr view` listed them.
@@ -94,7 +94,7 @@ class Landing:
         self.host_targets: list[Any] = []  # HostTargets; host_wait imports us
         self.flux_tags: list[
             str
-        ] = []  # the k8s tags a promotion applies and step 6 gates
+        ] = []  # the k8s tags a promotion applies and the health verdict gates
         self.suspended_tags: list[str] = []  # suspended at M; the gate skips them
         # The changed set's tags whose own render moved, and why the set widened, or "".
         self.moved_tags: list[str] = []
@@ -102,7 +102,7 @@ class Landing:
         self.named_k8s_tags: list[
             str
         ] = []  # the k8s tags the PR's paths or --tags named
-        # Set once step 4 starts; the health verdict reads it to gate from a tree holding this PR.
+        # Set once the promotion wait starts; the health verdict reads it to gate from a tree holding this PR.
         self.deployed_at = ""
         # Set by `merge.arm_merge` to the squash subject; empty means something else (such as an
         # armed auto-merge) merges and this landing only polls.

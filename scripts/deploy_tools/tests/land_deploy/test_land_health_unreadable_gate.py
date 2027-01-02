@@ -1,4 +1,4 @@
-"""Step 6 when `probe.py health` cannot read its store: exit 75 is no verdict (#5543).
+"""The health verdict when `probe.py health` cannot read its store: exit 75 is no verdict (#5543).
 
 PR #5533's landing read `VERDICT: unhealthy` because Prometheus was rolling and Traefik
 answered `no available server`, while the workload was `1/1 Running` and a re-run a minute

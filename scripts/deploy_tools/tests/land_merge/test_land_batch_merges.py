@@ -80,17 +80,20 @@ def test_a_landing_whose_own_run_is_red_turns_its_pr_back_to_draft(batch_of, dra
     assert hub.labels[OWN] == set()
 
 
-def test_a_member_whose_landing_left_the_line_ends_the_batch_there(batch_of, capsys):
+def test_a_member_whose_landing_left_the_line_ends_the_batch_there(
+    batch_of, tmp_path, capsys
+):
     ln, hub, the_line = batch_of(drafts=("5", "7", "9"))
-    real = ln.tools.line
 
-    def leaves_during_the_run(op, *args):
-        # PR 7's landing gives up while the holder merges the PRs before it.
-        if op == "answer" and args[0] == "5":
-            the_line("leave", "7")
-        return real(op, *args)
+    class SevenLeavesDuringTheRun(line.Line):
+        """PR 7's landing gives up while the holder merges the PRs before it."""
 
-    ln.tools = replace(ln.tools, line=leaves_during_the_run)
+        def answer(self, pr, head, what):
+            if pr == "5":
+                self.leave("7")
+            super().answer(pr, head, what)
+
+    ln.tools = replace(ln.tools, line=SevenLeavesDuringTheRun(tmp_path / "line"))
     land(ln)
     assert hub.merged == [OWN, "5"]
     # Neither it nor the PR stacked on it merged, so each gets a full run.

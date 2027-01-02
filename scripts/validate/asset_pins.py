@@ -16,14 +16,13 @@ and a host component's `defaults:` map carry them alike. Two shapes carry one:
 
 A URL may reference other keys of the same file (`{{ k3s_version }}`); it is rendered from that
 file alone, and one that does not resolve is reported as a failure, never skipped. A digest key
-with no URL beside it (a `get_url` whose URL is inline in `tasks/`) is listed as unpaired so
-the gap is visible; it does not fail the run. The fix is to move the URL into defaults beside
+with no URL beside it is listed as unpaired, so the gap is visible; it does not fail the run. The fix is to move the URL into defaults beside
 the digest, templated from the version key — `k3s_install_script_url` is the worked
 example.
 
 `KNOWN_PINS` names pins the census must find. A scanner that finds its subjects by pattern
 returns an empty set the moment the keys are renamed, and a loop over nothing passes — the
-non-vacuity rule in CLAUDE.md's *Python & Tests*. It is a fixed sample, not a register: a new
+non-vacuity rule in `.claude/rules/python-layout.md`. It is a fixed sample, not a register: a new
 pin needs no entry here, and deriving the list from the tree would make it find whatever the
 scanner finds, which is the failure it exists to catch.
 

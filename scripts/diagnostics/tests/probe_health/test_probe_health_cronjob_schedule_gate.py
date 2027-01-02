@@ -3,7 +3,7 @@
 The restore drill ships no `<cronjob>-deploy-gate-<hash>` Job, because a copy of it runs a real
 restore. Its CronJob carries `homelab/gate: schedule`, and the gate judges it against the time
 Flux first applied the revision: with no Job it passes for one schedule period and fails after,
-and with a scheduled firing it reads that firing the way a release-record role's gate does.
+and with a scheduled firing it reads that firing the way a gate Job is read.
 
 Run: uv run pytest scripts/diagnostics/tests/probe_health/test_probe_health_cronjob_schedule_gate.py
 """
@@ -15,6 +15,7 @@ from diagnostics.probe_lib import health
 from diagnostics.probe_lib.health_cronjob import (
     FluxRevision,
     flux_revision,
+    format_schedule_gated,
     revision_applied_at,
 )
 
@@ -118,6 +119,15 @@ def test_a_schedule_the_gate_cannot_size_fails_closed():
     text, code = _gate(firing, NOW - timedelta(hours=3), cronjob)
     assert code == 1
     assert "failing closed" in text
+
+
+def test_an_unreadable_apply_time_fails_closed():
+    firing = _firing(NOW - timedelta(hours=8))
+    for applied_at in (None, "not a time"):
+        revision = FluxRevision("52909571", None, applied_at)
+        text, code = format_schedule_gated(NAME, CRONJOB, firing, None, revision, NOW)
+        assert code == 1, text
+        assert "failing closed" in text
 
 
 def test_the_apply_time_is_the_live_revisions_history_entry():

@@ -8,6 +8,7 @@ from dataclasses import replace
 
 import pytest
 
+from _land_batch_fakes import standing
 from _land_fakes import Fakes
 from _land_turn_fakes import HEAD, MERGED, OPEN, START_VIEW, UPDATED, call_order
 from deploy_tools.land_lib import batch, line, slots, turn
@@ -123,7 +124,7 @@ def test_a_rule_refuses_the_merge_with_exit_75(landing, paths, fakes, why):
 
 def _in_a_real_line(ln, tmp_path, at_each_poll):
     """Give `ln` a line kept in `tmp_path`, and call `at_each_poll(the_line)` at each sleep."""
-    the_line = line.here(tmp_path)
+    the_line = line.Line(tmp_path)
 
     def sleep(seconds):
         at_each_poll(the_line)
@@ -132,7 +133,7 @@ def _in_a_real_line(ln, tmp_path, at_each_poll):
 
 
 def _line_during_a_step_out(landing, tmp_path, lands_alone):
-    """What the line's `waiting` read at each poll of a draft's landing that steps out."""
+    """The drafts standing in the line at each poll of a draft's landing that steps out."""
     ln, calls = _merging(
         landing,
         _SCRIPT,
@@ -142,9 +143,7 @@ def _line_during_a_step_out(landing, tmp_path, lands_alone):
     )
     ln.lands_alone = lands_alone
     seen = []
-    _in_a_real_line(
-        ln, tmp_path, lambda the_line: seen.append(the_line("waiting", "120"))
-    )
+    _in_a_real_line(ln, tmp_path, lambda the_line: seen.append(standing(the_line)))
     _land(ln)
     assert "merge" in call_order(calls)
     return seen
@@ -154,14 +153,14 @@ def test_a_draft_that_steps_out_of_the_turn_keeps_its_place_in_the_line(
     landing, tmp_path
 ):
     seen = _line_during_a_step_out(landing, tmp_path, False)
-    assert any(f"999 {HEAD} " in read for read in seen)
+    assert any(("999", HEAD) in read for read in seen)
 
 
 def test_a_draft_that_lands_alone_steps_out_without_rejoining_the_line(
     landing, tmp_path
 ):
     seen = _line_during_a_step_out(landing, tmp_path, True)
-    assert not any(f"999 {HEAD} " in read for read in seen)
+    assert not any(("999", HEAD) in read for read in seen)
 
 
 @pytest.mark.parametrize(

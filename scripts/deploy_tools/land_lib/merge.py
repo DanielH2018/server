@@ -77,7 +77,6 @@ from deploy_tools.land_lib import (
     failing_checks,
     gh_read,
     hold_clear,
-    line,
     pin_gate,
     policy,
     slots,
@@ -306,7 +305,7 @@ def _second_look(
     if not ln.opts.batch or ln.lands_alone or ln.tested_head or ln.pinned_head:
         return True, 0
     try:
-        waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
+        waiting = turn.line_of(ln).waiting(but=ln.opts.pr)
     except OSError:
         return True, 0
     # A draft the first look read was judged then, and asking about it again costs its reads.
@@ -495,11 +494,11 @@ def merged(ln: Landing, waited: int) -> None:
 
 
 def await_merge(ln: Landing, take_turn: TakeTurn = _no_turn) -> None:
-    """Poll until merged, merging directly once CI is green. Bail early on two dead ends.
+    """Poll until merged, merging directly once CI is green. Bail early on a dead end.
 
-    Only CONFLICTING may bail, and only on two consecutive polls: GitHub computes
+    A PR closed unmerged ends the wait at once. CONFLICTING ends it only on two consecutive polls: GitHub computes
     mergeability asynchronously and serves UNKNOWN until it settles, and master moving under
-    the PR flips the field for one poll. A red PR CI is the other dead end; GitHub says only
+    the PR flips the field for one poll. A red PR CI ends it too. GitHub says only
     `BLOCKED`, which it also says while checks run and for every green PR into master under
     the update restriction, so await_ci owns that verdict,
     one-shot. Only its exit 1 bails: `pending` IS the grace period, derived rather than

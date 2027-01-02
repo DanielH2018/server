@@ -59,7 +59,7 @@ def publish(ln: Landing, tip: str = line.NO_HEAD, prs: Sequence[str] = ()) -> No
         prs: The PRs of the batch, in the order they merge.
     """
     try:
-        turn.line_of(ln)("publish", ln.opts.pr, tip, *prs)
+        turn.line_of(ln).publish(ln.opts.pr, tip, prs)
     except (OSError, ValueError) as exc:
         say(f"could not name the landing turn's batch beside the line ({exc})")
 
