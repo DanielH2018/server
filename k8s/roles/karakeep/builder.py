@@ -358,6 +358,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             # Inert except on a version mismatch. The migration is not atomic, and recovery
             # is Reindex All Bookmarks.
             {"name": "MEILI_UPGRADE_DB", "value": "true"},
+            # Unset, the cap is two thirds of the container's memory limit, and process memory
+            # outside the cap comes on top of it.
+            {"name": "MEILI_MAX_INDEXING_MEMORY", "value": "128MiB"},
+            {"name": "MEILI_MAX_INDEXING_THREADS", "value": "1"},
             _secret_env("MEILI_MASTER_KEY"),
         ],
         "volumeMounts": [
@@ -365,7 +369,10 @@ def meilisearch_deployment(ctx: Context) -> Manifest:
             {"name": "meilisearch-tmp", "mountPath": "/tmp"},
         ],
         **workload.probes({"httpGet": health}),
-        "resources": workload.container_resources("1", "1024Mi", "100m", "832Mi"),
+        # DECIDED: Meilisearch stays, made smaller, by operator ruling 2027-01-02 (#14040).
+        # The request covers its process memory; the rest of its use is page cache. Keep the
+        # limit: at 512Mi a full reindex is OOM-killed once the index doubles.
+        "resources": workload.container_resources("1", "768Mi", "100m", "320Mi"),
     }
     return _deployment(
         ctx,
@@ -430,6 +437,8 @@ def deployment(ctx: Context) -> Manifest:
         # Tagging is network-bound, so 3 workers. More risk 429s and silently
         # dropped jobs.
         "INFERENCE_NUM_WORKERS": "3",
+        # Caps V8's young generation, which otherwise grows under load and stays resident.
+        "NODE_OPTIONS": "--max-semi-space-size=4",
     }
     container = {
         "name": "karakeep",
@@ -461,7 +470,7 @@ def deployment(ctx: Context) -> Manifest:
             {"name": "karakeep-tmp", "mountPath": "/tmp"},
         ],
         **workload.probes({"httpGet": root}),
-        "resources": workload.container_resources("2", "2048Mi", "100m", "960Mi"),
+        "resources": workload.container_resources("2", "2048Mi", "100m", "640Mi"),
     }
     return _deployment(
         ctx,
