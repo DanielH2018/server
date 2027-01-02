@@ -18,11 +18,11 @@ from lib.exit_codes import (
     FANOUT_PLACE_UNREAD,
 )
 from deploy_tools.land_lib.detach import batch_log_path, trusted_dir_test
-from dev.fanout_lib import operator_waits
 from dev.fanout_lib.account import OWN, Account
 from dev.fanout_lib.batch_state import BatchState, tier
 from dev.fanout_lib.branch_pr import PR_URL, BranchPrs, own_pr
 from dev.fanout_lib.brief import LANDS, lands
+from dev.fanout_lib.pr_hold import Hold, Reason
 from dev.fanout_lib.land_result import reland_command
 from dev.fanout_lib.lander_read import rulings, rulings_command
 from dev.fanout_lib.manifest import Batch, Manifest
@@ -46,15 +46,15 @@ RESULT_TYPE = "result"
 
 PARKED_LINE = re.compile(r"(?im)^parked:")
 NEXT_STEP = {
-    "lander-surface": "{land}",
-    "operator-step": "pass its operator step to the operator",
-    "findings-remain": "read the findings in its review comment",
-    "needs-input": "read the batch's final message",
-    "head-moved": "read the commits pushed since the review, then {land}",
-    "ci-gate": "read its PR's checks, then {land} once they pass",
-    "review-incomplete": "review its diff, then {land}",
+    Reason.LANDER_SURFACE: "{land}",
+    Reason.OPERATOR_STEP: "pass its operator step to the operator",
+    Reason.FINDINGS_REMAIN: "read the findings in its review comment",
+    Reason.NEEDS_INPUT: "read the batch's final message",
+    Reason.HEAD_MOVED: "read the commits pushed since the review, then {land}",
+    Reason.CI_GATE: "read its PR's checks, then {land} once they pass",
+    Reason.REVIEW_INCOMPLETE: "review its diff, then {land}",
 }
-# The same, for a PR ruled eligible, and for one with no ruling or one `reason_of` does not name.
+# The same, for a PR ruled eligible, and for one with no ruling or a hold with no reason code.
 ELIGIBLE_STEP = "{land}"
 UNRULED_STEP = "read its body and its review comment for an operator step, then {land}"
 # The next step for a state that no ruling and no final line explains, ending its status line.
@@ -472,14 +472,14 @@ def landing_step(step: str, pr: str, account: Account) -> str:
 # DECIDED: `status` reads the ruling the timer recorded and never evaluates
 # `autoland.problems`, which costs one more GitHub call on every `status` and `cc-wait` poll.
 def with_ruling(
-    s: BatchStatus, ruling: str | None, account: Account = OWN
+    s: BatchStatus, ruling: Hold | None, account: Account = OWN
 ) -> BatchStatus:
     """A batch that stopped at its PR, read as whose the PR is.
 
     Args:
         s: the status of a `done` batch whose PR no landing of its own took.
-        ruling: why the timer's newest pass ruled the PR ineligible, "" for an eligible PR, or
-            None when it did not name the PR.
+        ruling: the hold the timer's newest pass found, false for an eligible PR, or None when
+            it did not name the PR.
         account: the user the batch ran as.
 
     Returns:
@@ -490,10 +490,11 @@ def with_ruling(
     """
     if s.merged:
         return dataclasses.replace(s, state=BatchState.LANDED)
-    if ruling == "":
+    step = UNRULED_STEP
+    if ruling is not None and not ruling:
         step = ELIGIBLE_STEP
-    else:
-        step = NEXT_STEP.get(operator_waits.reason_of(ruling or ""), UNRULED_STEP)
+    elif ruling is not None and ruling.reason is not None:
+        step = NEXT_STEP[ruling.reason]
     # The next step comes first: a surface ruling lists every file, and the line is cut.
     state = (
         "may be merged, GitHub did not answer" if s.pr_unconfirmed else "is not landed"
@@ -527,7 +528,7 @@ def with_rulings(
     pairs: Sequence[tuple[Batch, BatchStatus | None]],
     tools: Tools,
     asked_forge: bool = False,
-    ruled: Mapping[str, str] | None = None,
+    ruled: Mapping[str, Hold] | None = None,
 ) -> list[tuple[Batch, BatchStatus | None]]:
     """`pairs` with each batch that stopped at its PR read through `with_ruling`.
 
@@ -541,13 +542,12 @@ def with_rulings(
             answer a batch with no ruling stays `done`, because its PR may have been landed.
         ruled: the rulings as `lander_read.rulings` returns them, or None to read the journal.
     """
-    mine = [s.pr_url for b, s in pairs if s is not None and _stopped_at_pr(b, s)]
-    if not mine:
+    if not any(s is not None and _stopped_at_pr(b, s) for b, s in pairs):
         return list(pairs)
     if ruled is None:
         try:
-            command = rulings_command([_pr_number(url) for url in mine])
-            ruled = rulings(tools.run(LANDS, command, STATUS_TIMEOUT_S, None).stdout)
+            reply = tools.run(LANDS, rulings_command(), STATUS_TIMEOUT_S, None)
+            ruled = rulings(reply.stdout)
         except subprocess.TimeoutExpired:
             ruled = {}
     out = []
@@ -561,7 +561,7 @@ def with_rulings(
 
 
 def held_batches(
-    batches: Sequence[Batch], tools: Tools, ruled: Mapping[str, str] | None = None
+    batches: Sequence[Batch], tools: Tools, ruled: Mapping[str, Hold] | None = None
 ) -> dict[tuple[str, str], tuple[str, str]]:
     """`(host, batch id)` -> (state, reason) of each batch that stands still until someone acts.
 

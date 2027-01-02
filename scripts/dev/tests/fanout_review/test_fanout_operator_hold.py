@@ -9,7 +9,8 @@ Run: uv run pytest scripts/dev/tests/fanout_review/test_fanout_operator_hold.py
 import pytest
 
 from _review_fakes import LANDABLE, PR, _pipeline, _report
-from dev.fanout_lib import operator_hold, operator_waits, own_surface
+from dev.fanout_lib import operator_hold, own_surface
+from dev.fanout_lib.pr_hold import Reason
 from dev.fanout_lib.review.review_prompts import FINDINGS_SCHEMA
 
 # A real body whose review asked for an operator ruling, cut to its first two paragraphs.
@@ -44,7 +45,7 @@ def test_the_11429_body_is_refused_on_the_daniel_box_path(tmp_path):
     assert run.lands == []
     assert final["result"].startswith("needs input: operator ruling asked")
     assert pipeline.record.outcome == "needs-input"
-    assert pipeline.record.land_hold.startswith(operator_hold.BODY)
+    assert pipeline.record.land_hold.text.startswith(operator_hold.BODY)
     assert (
         f"Not landed by the pipeline: {pipeline.record.land_hold}." in run.comments[0]
     )
@@ -64,7 +65,7 @@ def test_an_operator_step_in_the_body_leads_the_hold_for_a_failed_review(tmp_pat
 
 
 def test_a_clean_body_lands_on_both_paths(tmp_path):
-    assert own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345") == ""
+    assert not own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345")
     pipeline, run = _pipeline(tmp_path, _reviewed())
     run.pr_body = CLEAN
     pipeline.run_all()
@@ -78,7 +79,7 @@ def test_an_unreadable_body_is_refused_on_both_paths(tmp_path):
     run.pr_body = None
     final = pipeline.run_all()
     assert run.lands == []
-    assert operator_hold.UNREAD in final["result"]
+    assert operator_hold.UNREAD.text in final["result"]
 
 
 def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lander(
@@ -91,18 +92,18 @@ def test_the_reviewers_operator_ruling_refuses_the_landing_and_reaches_the_lande
     assert run.lands == []
     assert pipeline.record.operator_ask == ask
     held = own_surface.pr_problems({**LANDABLE, "body": CLEAN}, "1345", review_ask=ask)
-    assert held == operator_hold.REVIEW + ask
+    assert held.text == operator_hold.REVIEW + ask
 
 
 def test_an_agent_users_batch_lands_under_that_users_own_branch_and_login_only():
     agent = {**LANDABLE, "body": CLEAN}
-    assert own_surface.pr_problems(agent, "1345") == ""
+    assert not own_surface.pr_problems(agent, "1345")
     operators_login = {**agent, "author": {"login": "DanielH2018"}}
-    assert "author" in own_surface.pr_problems(operators_login, "1345")
+    assert "author" in own_surface.pr_problems(operators_login, "1345").text
     operators_branch = {**agent, "headRefName": "worktree-fanout-1345"}
-    assert "author" in own_surface.pr_problems(operators_branch, "1345")
+    assert "author" in own_surface.pr_problems(operators_branch, "1345").text
     other = {**agent, "headRefName": "worktree-someone+fanout-1345"}
-    assert "head branch" in own_surface.pr_problems(other, "1345")
+    assert "head branch" in own_surface.pr_problems(other, "1345").text
 
 
 def test_every_hold_reason_reads_as_an_operator_step():
@@ -112,7 +113,7 @@ def test_every_hold_reason_reads_as_an_operator_step():
         operator_hold.hold(CLEAN, "Rule on the grant."),
         operator_hold.hold("## Before merge\n- [ ] Operator ran the dry run\n"),
     ]
-    assert [operator_waits.reason_of(r) for r in reasons] == ["operator-step"] * 4
+    assert [r.reason for r in reasons] == [Reason.OPERATOR_STEP] * 4
 
 
 @pytest.mark.parametrize(
@@ -126,7 +127,7 @@ def test_every_hold_reason_reads_as_an_operator_step():
     ids=["sub-heading", "comment-in-a-fence", "unclosed-fence", "own-page-title"],
 )
 def test_an_open_box_anywhere_under_an_operator_heading_holds(body):
-    assert operator_hold.hold(body) == f"{operator_hold.BOX}'Before merge'"
+    assert operator_hold.hold(body).text == f"{operator_hold.BOX}'Before merge'"
 
 
 @pytest.mark.parametrize(
@@ -139,7 +140,7 @@ def test_an_open_box_anywhere_under_an_operator_heading_holds(body):
     ids=["page-title-above", "next-section", "box-in-a-fence"],
 )
 def test_an_open_box_outside_an_operator_section_holds_nothing(body):
-    assert operator_hold.hold(body) == ""
+    assert not operator_hold.hold(body)
 
 
 def test_a_question_the_implementer_ends_on_holds_the_pr_and_stays_off_its_comment(

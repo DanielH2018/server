@@ -12,11 +12,12 @@ coordinator reads before it lands one (`autoland.problems`). Two sources hold a 
 A body that could not be read holds the PR too, because a gate that cannot read its input
 must not pass it.
 
-Every reason `hold` returns starts with one of `PREFIXES`; `operator_waits` counts a PR held
-for one as `operator-step`.
+Every hold `hold` returns has the reason `operator-step`.
 """
 
 import re
+
+from dev.fanout_lib.pr_hold import FREE, Hold, Reason
 
 # A heading that names a step only a person can do.
 OPERATOR_HEADING = re.compile(r"(?i)before[- ]merge|operator")
@@ -37,24 +38,22 @@ HOLD_WORDING: tuple[tuple[str, re.Pattern[str]], ...] = (
 BOX = "an unchecked box under "
 BODY = "the body says "
 REVIEW = "the review asks the operator to rule: "
-UNREAD = "the PR body could not be read"
-PREFIXES = (BOX, BODY, REVIEW, UNREAD)
-# Opens the bracket that holds a PR's other reason. `operator_waits.reason_of` matches some of
-# those reasons at the end of the text, so the closing bracket is what keeps them from matching.
+UNREAD = Hold("the PR body could not be read", Reason.OPERATOR_STEP)
+# Opens the bracket that holds a PR's other reason.
 ALSO = " (also held: "
 
 
-def first(waits: str, other: str) -> str:
-    """One text for a PR that `waits` (a `hold` reason) and `other` may both hold, or "".
+def first(waits: Hold, other: Hold) -> Hold:
+    """One hold for a PR that `waits` (from `hold`) and `other` may both hold.
 
     What waits on the operator leads, because `other` reads as a reason a coordinator may land
     past. A body that could not be read asks nothing, so `other` replaces it.
     """
     if not other:
         return waits
-    if waits in ("", UNREAD):
+    if not waits or waits == UNREAD:
         return other
-    return f"{waits}{ALSO}{other})"
+    return Hold(f"{waits}{ALSO}{other})", waits.reason)
 
 
 def _prose(body: str) -> list[str]:
@@ -94,22 +93,22 @@ def _open_box(body: str) -> str:
     return ""
 
 
-def hold(body: str | None, review_ask: str = "") -> str:
-    """Why the PR waits on the operator, or "" when nothing holds it. First reason wins.
+def hold(body: str | None, review_ask: str = "") -> Hold:
+    """Why the PR waits on the operator. First reason wins.
 
     Args:
         body: the PR body as GitHub returned it; None when the read failed.
         review_ask: the reviewer's `operator_ruling`, "" when it asked for none.
     """
     if review_ask.strip():
-        return REVIEW + review_ask.strip()
+        return Hold(REVIEW + review_ask.strip(), Reason.OPERATOR_STEP)
     if body is None:
         return UNREAD
     heading = _open_box(body)
     if heading:
-        return f"{BOX}'{heading}'"
+        return Hold(f"{BOX}'{heading}'", Reason.OPERATOR_STEP)
     for _, pattern in HOLD_WORDING:
         said = pattern.search(body)
         if said:
-            return f"{BODY}'{said.group(0).strip()}'"
-    return ""
+            return Hold(f"{BODY}'{said.group(0).strip()}'", Reason.OPERATOR_STEP)
+    return FREE

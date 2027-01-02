@@ -78,6 +78,7 @@ import json
 
 from deploy_tools.land_lib.detach import batch_log_dir
 from dev.fanout_lib.batch_state import RAN_NOTHING
+from dev.fanout_lib.pr_hold import Hold
 from dev.fanout_lib.branch_pr import OwnPr, needs_input_report, worktree_own_pr
 from dev.fanout_lib.review.batch_run import BatchRun, drops_hooks
 from dev.fanout_lib.review.review_prompts import (
@@ -237,7 +238,7 @@ class Pipeline(BatchRun):
         why = stray_refs_hold(self)
         if not why:
             return None
-        self.record.land_hold = why
+        self.record.land_hold = Hold(why)
         return needs_input(self.record, why)
 
     def _unreviewed(self) -> dict | None:

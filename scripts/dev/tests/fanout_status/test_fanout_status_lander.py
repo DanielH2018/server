@@ -1,18 +1,18 @@
 """`status` reads an agent user's batch that stopped at its PR as its coordinator's to land.
 
-The rulings come from the lines a real `autoland` pass prints.
+The rulings come from the line a real `autoland` pass prints.
 
 Run: uv run pytest scripts/dev/tests/fanout_status/test_fanout_status_lander.py
 """
 
-import json
-
 import pytest
 
-from dev.fanout_lib import operator_waits, own_surface
+from dev.fanout_lib import own_surface
 from dev.fanout_lib.account import AGENT
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.brief import LANDS
+from dev.fanout_lib.pr_hold import Reason
+from dev.fanout_lib.lander_read import rulings_command
 from dev.fanout_lib.manifest import Batch, Manifest
 from dev.fanout_lib.batch_state import BatchState
 from dev.fanout_lib.status import (
@@ -25,6 +25,8 @@ from dev.fanout_lib.status import (
 )
 from dev.fanout_lib.status_view import one_line
 from lib.exit_codes import FANOUT_PLACE_FAILED, FANOUT_PLACE_OK
+from lib.proc_testing import fake_bin
+from lib.proc_testing import run as run_process
 from _fanout_fakes import fake_tools, ok
 from test_fanout_autoland import _Pass, _pr, _record
 
@@ -45,13 +47,11 @@ STOPPED_AT_ITS_PR = (
 )
 
 
-def _pass(tmp_path, ran_as="newest", unit="inactive", record=None, pr=None) -> str:
-    """The landing host's reply about PR 1500: what a real pass printed about it.
+def _pass(tmp_path, record=None, pr=None) -> str:
+    """The landing host's reply after a real pass ruled on PR 1500.
 
     Args:
         tmp_path: the pass's scratch state.
-        ran_as: the invocation id the pass's lines carry; the unit's own is `newest`.
-        unit: the lander unit's ActiveState.
         record: what the batch's review record differs in from a clean one.
         pr: what the PR differs in from an eligible one.
     """
@@ -67,11 +67,14 @@ def _pass(tmp_path, ran_as="newest", unit="inactive", record=None, pr=None) -> s
         ],
     )
     one.run(tmp_path, dry_run=True)
-    entries = "\n".join(
-        json.dumps({"MESSAGE": line, "_SYSTEMD_INVOCATION_ID": ran_as})
-        for line in one.lines
-    )
-    return f"ActiveState={unit}\nInvocationID=newest\n{entries}\n"
+    return _reply(tmp_path, one.lines)
+
+
+def _reply(tmp_path, journal: list[str]) -> str:
+    """What `rulings_command` prints on a host whose timer's journal holds `journal`."""
+    (tmp_path / "journal").write_text("\n".join(journal) + "\n")
+    stub = fake_bin(tmp_path / "bin", journalctl=f"cat {tmp_path}/journal\n")
+    return run_process(["sh", "-c", rulings_command()], stub_bin=stub).stdout
 
 
 SURFACE = {"files": [{"path": ".claude/rules/python-layout.md"}]}
@@ -81,7 +84,7 @@ def _step(step: str) -> str:
     return landing_step(step, "1500", AGENT)
 
 
-HELD = f"#1500 is not landed; {_step(NEXT_STEP['lander-surface'])}"
+HELD = f"#1500 is not landed; {_step(NEXT_STEP[Reason.LANDER_SURFACE])}"
 
 
 def _collect(lander: str, held=None, answered: bool = True) -> tuple[dict, int]:
@@ -125,7 +128,7 @@ def test_a_question_for_the_operator_is_shown_before_any_other_hold(
     row, tier = _collect(_pass(tmp_path, record={"operator_ask": ask}, pr=pr))
     line = row["line"]
     assert (row["state"], tier) == (BatchState.NEEDS_INPUT, FANOUT_PLACE_FAILED)
-    assert f"#1500 is not landed; {NEXT_STEP['operator-step']}" in line
+    assert f"#1500 is not landed; {NEXT_STEP[Reason.OPERATOR_STEP]}" in line
     assert -1 < line.find(ask) < line.find(other)
     assert "land it with" not in line
 
@@ -179,34 +182,28 @@ def test_a_pr_merged_by_its_coordinator_reads_landed():
     assert row["line"] == f"b on claude@daniel-server: landed {PR}"
 
 
-@pytest.mark.parametrize(
-    ("unit", "step"),
-    [("inactive", UNRULED_STEP), ("activating", NEXT_STEP["lander-surface"])],
-    ids=["the-newest-pass-ended-without-it", "the-newest-pass-still-runs"],
-)
-def test_a_ruling_from_an_earlier_pass_holds_only_while_the_newest_runs(
-    tmp_path, unit, step
-):
-    row, _tier = _collect(_pass(tmp_path, ran_as="earlier", unit=unit, pr=SURFACE))
-    assert f"#1500 is not landed; {_step(step)}" in row["line"]
+def test_only_the_newest_pass_rules(tmp_path):
+    """A PR an earlier pass ruled on and the newest does not name may have been landed."""
+    earlier = _pass(tmp_path, pr=SURFACE).strip()
+    row, _tier = _collect(_reply(tmp_path, [earlier, "rulings {}"]))
+    assert f"#1500 is not landed; {_step(UNRULED_STEP)}" in row["line"]
 
 
-@pytest.mark.parametrize("ran_as", ["newest", "earlier"])
-def test_a_batch_is_held_only_while_a_pass_rules_on_its_pr(tmp_path, ran_as):
+@pytest.mark.parametrize("ruled", [True, False])
+def test_a_batch_is_held_only_while_a_pass_rules_on_its_pr(tmp_path, ruled):
     """`held_batches` never asks GitHub, and a PR no pass names may have been landed."""
     tools, run = fake_tools()
-    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path, ran_as=ran_as))]
+    reply = _pass(tmp_path) if ruled else ""
+    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(reply)]
     held = held_batches([B], tools)
     assert [state for state, _ in held.values()] == (
-        [BatchState.NEEDS_INPUT] if ran_as == "newest" else []
+        [BatchState.NEEDS_INPUT] if ruled else []
     )
 
 
 def test_a_pass_holds_by_its_own_rulings_not_by_an_earlier_passs_line(tmp_path):
-    """Its unit reads `activating`, so the journal still offers the line of a PR landed since."""
     tools, run = fake_tools()
-    earlier = _pass(tmp_path, ran_as="earlier", unit="activating")
-    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(earlier)]
+    run.answers_by_call = [ok(STOPPED_AT_ITS_PR), ok(_pass(tmp_path))]
     assert held_batches([B], tools, ruled={}) == {}
 
 
@@ -220,7 +217,4 @@ def test_an_agent_users_pr_is_landed_as_that_user(tmp_path):
 
 
 def test_every_reason_a_ruling_names_has_a_next_step():
-    assert set(NEXT_STEP) == {
-        *operator_waits.REASONS,
-        *operator_waits.COORDINATOR_REASONS,
-    }
+    assert set(NEXT_STEP) == set(Reason)

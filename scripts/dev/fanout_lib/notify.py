@@ -32,9 +32,9 @@ import sys as _sys
 
 
 from deploy_tools.land_lib.detach import UntrustedLogDir, batch_log_dir
-from dev.fanout_lib import operator_waits
 from dev.fanout_lib.account import AGENT_HOSTS
 from dev.fanout_lib.branch_pr import BranchPrs
+from dev.fanout_lib.pr_hold import Hold, Reason
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.record_store import STATE_DIR, records
 from dev.fanout_lib.target import (
@@ -189,7 +189,7 @@ def gauge_counts(
     record = saved[-1].record
     if record.get("outcome") != BatchState.NEEDS_INPUT:
         return False
-    if operator_waits.reason_of(str(record.get("land_hold") or "")) == "operator-step":
+    if Hold.parse(record.get("land_hold")).reason is Reason.OPERATOR_STEP:
         return False
     prs = branch_prs(b.branch, b.repo)
     return prs is not None and record.get("pr") in prs.open
