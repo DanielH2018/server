@@ -17,7 +17,7 @@ class SitePage:
 
     Attributes:
         docs: the absolute path of the docs directory.
-        uri: the page's path under `docs`, e.g. `reference/scripts.md`.
+        uri: the page's path under `docs`, e.g. `reference/hosts.md`.
         exclude_docs: the config's `exclude_docs` patterns, one per line.
     """
 

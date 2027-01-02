@@ -14,12 +14,9 @@ wrapper, and `.claude/settings*.json`'s permission strings -- and asserts every 
 token found there names a file that exists on disk.
 
 File discovery and field extraction (WHICH files, WHICH field) live in
-`lib/invocation_sites.py`, shared with `scripts/docs/reference/scripts.py` -- the other
-place that walks these same sites, to say HOW a script is run rather than whether it exists.
-What stays local to this file is the token regex below and the comment-line filtering: this
-test deliberately takes a conservative superset for the shell categories (the
-host-component `*.sh.j2` templates and the `.claude/hooks` wrappers), where the generator excludes comment
-lines, backtick prose and `echo` lines. Extraction is scoped to the exact field each mechanism
+`_invocation_sites.py` beside this file. This test takes a conservative superset for the shell
+categories (the host-component `*.sh.j2` templates and the `.claude/hooks` wrappers), comment
+lines and prose included. Extraction is scoped to the exact field each mechanism
 executes, not a blind grep for the substring `scripts/` over whole files. That substring also
 shows up in comments and docstrings that execute nothing, and in `docs/archive/` (deliberately
 describing pre-reorg paths). That is not one of the invocation sites this test reads, so it needs
@@ -36,7 +33,7 @@ mention there is still worth catching even though it isn't strictly "invoking" a
 import re
 from pathlib import Path
 
-from lib.invocation_sites import (
+from _invocation_sites import (
     claude_hook_files,
     claude_settings_entries,
     prek_hook_entries,

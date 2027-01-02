@@ -57,7 +57,7 @@ _BANNED_YAML = frozenset({"safe_load", "safe_load_all"})
 YAML_FAST_USERS = frozenset(
     {
         "tests/_k8s_render.py",
-        "scripts/lib/invocation_sites.py",
+        "scripts/tests/_invocation_sites.py",
         "scripts/lib/render_guard.py",
     }
 )

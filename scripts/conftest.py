@@ -18,13 +18,6 @@ def fake_k8s_endpoint():
     return _fake_k8s_endpoint
 
 
-@pytest.fixture(scope="session")
-def live_verdicts():
-    from lib import script_classify as sc
-
-    return sc.classify()
-
-
 @pytest.fixture(autouse=True)
 def _fresh_served_cluster():
     """Start and end every test with no cached cluster identity.

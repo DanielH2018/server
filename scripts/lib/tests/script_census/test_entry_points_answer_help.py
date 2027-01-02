@@ -38,7 +38,7 @@ import sys
 import pytest
 
 from lib.repo_paths import REPO, SCRIPTS
-from lib.script_classify import _has_main_guard, by_name, file_text
+from _script_files import has_main_guard, script_files
 
 # A shell shim, a Python gate, an adhoc tool and a scheduled generator, then three modules
 # that other scripts import and that also run directly.
@@ -59,7 +59,7 @@ MUST_FIND = frozenset(
 # docstring.
 HELP_TIMEOUT_S = 60
 
-# A module-level `if __name__` line, which every source `_has_main_guard` accepts carries.
+# A module-level `if __name__` line, which every source `has_main_guard` accepts carries.
 # Parsing only those files keeps collection cheap on a loaded CI runner.
 _GUARD_LINE = re.compile(r"^if[\s(]+__name__\b", re.M)
 
@@ -70,10 +70,10 @@ def _entry_points():
     The parametrize needs these names at collection, so this reads no import graph.
     """
     entry_points = {}
-    for name, path in by_name(SCRIPTS).items():
-        text = "" if path.suffix == ".sh" else file_text(path)
-        if path.suffix == ".sh" or (_GUARD_LINE.search(text) and _has_main_guard(text)):
-            entry_points[name] = path
+    for path in script_files(SCRIPTS):
+        text = "" if path.suffix == ".sh" else path.read_text()
+        if path.suffix == ".sh" or (_GUARD_LINE.search(text) and has_main_guard(text)):
+            entry_points[path.name] = path
     return entry_points
 
 

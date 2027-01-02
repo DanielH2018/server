@@ -13,8 +13,7 @@ defining one are exactly the subcommand backends.
 
 The file is `curl_pipeline.py` rather than `pipeline.py` because
 `scripts/deploy_tools/land_lib/pipeline.py` already holds that basename, and
-`docs/reference/scripts.md` keys every row on the bare filename — see
-`test_no_two_scripts_share_a_basename` in `scripts/docs/tests/test_gen_reference_scripts.py`.
+`scripts/lib/tests/script_census/test_script_basenames.py` refuses a second one.
 """
 
 import argparse

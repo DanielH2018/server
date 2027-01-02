@@ -8,8 +8,7 @@ writes the file, so a builder returns only `(body, sources)`.
 The readers live here beside their renderers because no other module shares them. Nothing
 imports the code a reader describes: the land verdict enums are read with `ast`, since importing
 them would bootstrap `sys.path` and read the environment. The one import is `lib.exit_codes`, a
-module of constants and a dataclass that `docs/reference/scripts.md` renders its own exit-code
-tables from.
+module of constants and a dataclass.
 """
 
 import ast
@@ -117,7 +116,7 @@ def land_exit_codes() -> list[tuple[int, str, str]]:
     codes = contract(LAND_ENTRY_POINT)
     if not codes:
         raise KeyError(f"{EXIT_CODES}: no contract for {LAND_ENTRY_POINT}")
-    return [(c.value, c.const, f"{c.meaning} {c.remedy}".strip()) for c in codes]
+    return [(c.value, c.const, c.meaning) for c in codes]
 
 
 def render_land_verdicts(

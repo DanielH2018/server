@@ -63,8 +63,6 @@ from secrets_mgmt.secrets_lib.secret_registry import (
 from secrets_mgmt.secrets_lib.registry_model import RegistryError
 from secrets_mgmt.rotation_tools import REGISTRY_FILE, RotationTools
 
-# BACKTICKS ARE LOAD-BEARING: `reference/scripts.py` classifies a script as scheduled when a
-# scheduled script's text invokes it, and a line with a backtick reads as prose citing a command.
 _ROTATE = (
     "`uv run python scripts/secrets_mgmt/secret.py set %s` writes the new value into the "
     "secret's file, which every reader takes: commit it, and the PR lands with "

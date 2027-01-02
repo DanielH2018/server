@@ -92,10 +92,6 @@ GENERATORS: list[tuple[list[str], str]] = [
         "docs/reference/decisions.md",
     ),
     (
-        ["scripts/docs/reference/scripts.py", "--out", "docs/reference/scripts.md"],
-        "docs/reference/scripts.md",
-    ),
-    (
         ["scripts/docs/reference/size.py", "--out", "docs/reference/size.md"],
         "docs/reference/size.md",
     ),
@@ -139,13 +135,7 @@ def _absolute_out(argv: list[str], out: str) -> list[str]:
 
 
 def _module_name(script: str) -> str:
-    """`scripts/docs/reference/hosts.py` -> `docs.reference.hosts`.
-
-    Derived rather than listed so that `GENERATORS` keeps each script's path as a bare
-    string literal. `lib.script_classify` reads those literals to decide that a generator
-    is reached from the docs cron; a table of dotted module names would classify all
-    twelve as `adhoc` and the generated scripts reference would say so.
-    """
+    """`scripts/docs/reference/hosts.py` -> `docs.reference.hosts`."""
     return script.removeprefix("scripts/").removesuffix(".py").replace("/", ".")
 
 

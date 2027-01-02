@@ -14,7 +14,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pytest
 
-from docs import _repo_links, build_docs
+from docs import build_docs
 from docs._page_freshness import is_hand_written
 from lib.facts.citations import tracked_files
 from lib.git_testing import commit, init_repo
@@ -70,15 +70,7 @@ def _url(page: Path) -> str:
     return page.as_posix().removesuffix("index.html")
 
 
-def test_every_documented_script_gets_an_anchor(site: dict[str, str]) -> None:
-    """A missing anchor leaves each link to it opening the top of the page."""
-    paths = _repo_links.script_paths((REPO / "docs/reference/scripts.md").read_text())
-    assert "scripts/docs/service_catalog.py" in paths
-    page = site["reference/scripts/"]
-    assert not {p for p in paths if f'id="{_repo_links.anchor_for(p)}"' not in page}
-
-
-def test_every_repo_path_link_reaches_a_page_and_its_anchor(
+def test_every_repo_path_link_reaches_a_page(
     site: dict[str, str],
 ) -> None:
     links = {
@@ -86,7 +78,7 @@ def test_every_repo_path_link_reaches_a_page_and_its_anchor(
         for url, page in site.items()
         for href in REPO_LINK.findall(page)
     }
-    assert f"{ORIGIN}reference/scripts/#script-docs-build_docs-py" in links
+    assert f"{ORIGIN}deploy/secret-rotation/" in links
     dead = []
     for link in links:
         target = urlsplit(link)

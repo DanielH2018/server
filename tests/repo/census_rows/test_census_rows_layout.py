@@ -30,7 +30,7 @@ from _row_table import (
     proof_problems,
     tracked,
 )
-from lib.script_classify import _has_main_guard
+from _script_files import has_main_guard
 
 FAMILY_SIZE = 3
 
@@ -143,10 +143,10 @@ def _family_offence(subject: Subject) -> list[str]:
     real = {
         stem
         for stem, m in stems.items()
-        if _has_main_guard(m.text) and targets[m.rel] is None
+        if has_main_guard(m.text) and targets[m.rel] is None
     }
     counted = [m for m in subject.members if targets[m.rel] not in real]
-    entrypoints = [m for m in counted if _has_main_guard(m.text)]
+    entrypoints = [m for m in counted if has_main_guard(m.text)]
     if len(counted) < FAMILY_SIZE or not entrypoints:
         return []
     names = ", ".join(PurePosixPath(m.rel).name for m in counted)

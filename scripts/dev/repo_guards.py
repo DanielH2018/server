@@ -66,7 +66,6 @@ GUARDS = (
     "tests/repo",
     "scripts/docs/tests",
     "scripts/lib/tests/script_census/test_entry_points_answer_help.py",
-    "scripts/lib/tests/script_census/test_script_classify_package_imports.py",
     "scripts/validate/tests/pins",
     "scripts/validate/tests/renders/test_shell_lint.py",
     "scripts/renderer/tests/manifests/test_renderer_task_inputs.py",
