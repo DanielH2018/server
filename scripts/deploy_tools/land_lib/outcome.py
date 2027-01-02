@@ -253,8 +253,8 @@ HINTS: dict[Verdict, tuple[str, str]] = {
     ),
     Verdict.CI_UNPROVEN: (
         "bad",
-        "GitHub never ran CI for the merge commit, so a re-run alone never converges. If no "
-        "commit after it has run CI, run `gh workflow run ci.yml --ref master`. Once the tip "
+        "GitHub never ran CI for the merge commit, so a re-run alone never converges. If the "
+        "master tip has no CI run, run `gh workflow run ci.yml --ref master`. Once the tip "
         "is green, dispatch promote for it as the verdict says, then re-run land.sh.",
     ),
     Verdict.REFUSED: (
@@ -585,19 +585,6 @@ UNREADABLE_GATE_NOTE = (
     "This is NOT the ordinary deferral: nothing gates health again.\n"
     "  Re-run land.sh to gate again."
 )
-
-
-def disarmed(where: str, consequence: str) -> str:
-    """The message for await_ci's CI_DISARMED, shared by ci.py's step 3 and merge.py's direct merge.
-
-    Not a CI result: await_ci refused to report one because its required-context set is
-    empty. Waiting or re-running changes nothing; re-arming the gate does.
-    """
-    return (
-        f"the CI gate is disarmed{where} — await_ci requires no CI contexts, so it "
-        f"reports no verdict; {consequence}. To re-arm it, set REQUIRED_CONTEXTS in "
-        "scripts/deploy_tools/await_ci.py to ci_required_contexts in estate/vars.yml"
-    )
 
 
 def host_not_waited_note(targets: list) -> str:

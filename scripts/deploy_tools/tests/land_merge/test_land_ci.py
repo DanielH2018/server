@@ -10,7 +10,7 @@ from _land_fakes import FIRST_PARENT, MERGE_SHA, Fakes
 from deploy_tools.land_lib import ci
 from deploy_tools.land_lib.outcome import Outcome
 from deploy_tools.land_lib.tools import CiVerdict
-from lib.exit_codes import CI_DISARMED, CI_PENDING, CI_RED, CI_UNPROVEN
+from lib.exit_codes import CI_PENDING, CI_RED, CI_UNPROVEN
 
 
 @pytest.mark.parametrize(
@@ -19,7 +19,6 @@ from lib.exit_codes import CI_DISARMED, CI_PENDING, CI_RED, CI_UNPROVEN
         pytest.param(CI_RED, "ci-red", 1, id="red"),
         pytest.param(CI_PENDING, "ci-timeout", 75, id="no-verdict-yet"),
         pytest.param(CI_UNPROVEN, "ci-unproven", 1, id="no-verdict-can-arrive"),
-        pytest.param(CI_DISARMED, "refused", 1, id="disarmed-gate"),
         pytest.param(3, "refused", 1, id="undocumented-code"),
     ],
 )
@@ -55,7 +54,7 @@ def _step_3_over_master(
     monkeypatch.chdir(clone)
 
     passed = [
-        CheckRun(name, "completed", "success") for name in await_ci.REQUIRED_CONTEXTS
+        CheckRun(name, "completed", "success") for name in await_ci.required_contexts()
     ]
     runs = {sha: passed if ok else [] for sha, ok in zip(shas, green, strict=True)}
     now = [0.0]

@@ -165,10 +165,11 @@ weekly_reboot_mute_recovery_minutes: 40
 # consumed by the hosted Mend app when it opens PRs, a plane no deploy path touches. Blocking the
 # gate on it would park every later image bump behind a dependency-management fault.
 #
-# Four readers share the list, so it lives here: `scripts/deploy_tools/promote.py decide`, the
-# host packages' builder, `homelab-checkout-sync` and
-# `tests/repo/ci_workflows/test_ci_contexts_match_workflows.py`. `decide` reads this file by path and
-# refuses anything but a non-empty list of strings, so this key stays a literal list. `scripts/deploy_tools/await_ci.py` names it in a comment.
+# Five readers share the list, so it lives here: `scripts/deploy_tools/promote.py decide`, a
+# landing's CI wait (`scripts/deploy_tools/await_ci.py`), the host packages' builder,
+# `homelab-checkout-sync` and `tests/repo/ci_workflows/test_ci_contexts_match_workflows.py`. The
+# first two read this file by path and refuse anything but a non-empty list of strings, so this
+# key stays a literal list.
 #
 # A change to this key or to `ci_ancestor_walk_max` reaches daniel-box only through its host
 # package: the builder and checkout-sync components render both into `homelab-daniel-box`, so

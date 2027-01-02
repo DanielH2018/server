@@ -344,19 +344,15 @@ permanently. `await_ci.py` then follows the tip, once the merge commit is an anc
 logs `<sha> has no verdict (cancelled/stale) — following the tip <tip>`. That line is normal.
 
 When GitHub never ran CI for the merge commit, `await_ci.py` takes the verdict of the nearest
-descendant on master whose CI finished. A red descendant ends the wait red. The landing still
-deploys its own merge commit (the `DECIDED:` marker on `descendant_verdict`). The wait is on the
-merge commit, not on the tip, because `promote` publishes the newest green commit.
+descendant on master whose CI finished. The landing still deploys its own merge commit (the
+`DECIDED:` marker on `descendant_verdict`). The wait is on the merge commit, not on the tip,
+because `promote` publishes the newest green commit.
 
-**`ci-unproven` means that no re-run converges.** `promote` refuses a commit without green CI,
-and a dispatched CI run starts no promotion. The verdict line prints the way out:
-
-- No commit from the merge commit to the tip has a CI run: run
-  `gh workflow run ci.yml --ref master`. Once that run is green, run the `promote` dispatch
-  below, then re-run `land.sh`.
-- A red descendant stands before a green one: run the `promote` dispatch, once the tip is green.
-- A red descendant, and no CI run for the tip: run `gh workflow run ci.yml --ref master`, then
-  re-run `land.sh`.
+**`ci-unproven` means that no re-run converges.** GitHub never ran CI for the merge commit, and
+that descendant is red or none finished within the wait. `promote` refuses a commit without green
+CI, and a dispatched CI run starts no promotion. When the master tip has no CI run, start one with
+`gh workflow run ci.yml --ref master`. Once the tip is green, run the `promote` dispatch, which the
+verdict line prints with the tip's SHA:
 
 ```bash
 gh workflow run promote.yml -R DanielH2018/server --ref master -f sha=<master tip>

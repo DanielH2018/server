@@ -20,7 +20,7 @@ from _land_fakes import MERGE_SHA, Fakes, make_landing
 from deploy_tools import await_ci, ci_stall
 from deploy_tools.land_lib import line
 from deploy_tools.land_lib.landing import Landing
-from lib.exit_codes import CI_DISARMED, CI_GREEN, CI_PENDING, CI_RED
+from lib.exit_codes import CI_GREEN, CI_PENDING, CI_RED
 
 # A wait that reads GitHub this often is a loop that never sleeps, not a slow scenario.
 MAX_READS = 2000
@@ -172,9 +172,7 @@ def scenario(rng: random.Random) -> Scenario:
         merge_rc.append(1)
     ci: list[tuple[int, str]] = []
     for _ in range(rng.randint(1, 6)):
-        code = rng.choice(
-            [CI_GREEN, CI_GREEN, CI_PENDING, CI_PENDING, CI_RED, CI_DISARMED, 9, -1]
-        )
+        code = rng.choice([CI_GREEN, CI_GREEN, CI_PENDING, CI_PENDING, CI_RED, 9, -1])
         line = str(rng.choice([30, 900])) if code == -1 else rng.choice(_CI_LINES)
         ci.append((code, line))
     drawn = Scenario(

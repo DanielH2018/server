@@ -263,12 +263,12 @@ def test_an_aggregate_refusal_with_only_an_optional_check_failed_keeps_the_wait_
     assert "gh:check-runs" in reads
 
 
-@pytest.mark.parametrize("ci_rc, names_the_rerun", [(75, True), (2, False)])
+@pytest.mark.parametrize("ci_rc, names_the_rerun", [(75, True), (3, False)])
 def test_the_merge_budget_names_a_head_ci_never_decided(
     landing, ci_rc, names_the_rerun
 ):
     """A cancelled or draft-skipped run on the head waits out the budget. The message
-    is the only difference from a disarmed gate's timeout, so it is asserted."""
+    is the only difference from an undocumented code's timeout, so it is asserted."""
     ln, _ = landing(
         Fakes(
             gh_views={"state,mergeable,headRefOid": _wait(["OPEN MERGEABLE dead"])},

@@ -41,7 +41,6 @@ from deploy_tools.land_lib import (
 from deploy_tools.land_lib.health_gate import GateResult, gate as health_gate
 from deploy_tools import promotion_window
 from deploy_tools.promote_lib import reboot_window
-from lib.exit_codes import CI_DISARMED
 from lib.repo_paths import REPO
 from deploy_tools.land_lib.land_tags import Derivation
 from lib.gh import gh, gh_json
@@ -130,7 +129,7 @@ def gate_snapshot(primary: Path, sha: str) -> Generator[Path | None]:
 
 
 class CiVerdict(NamedTuple):
-    """await_ci's exit code and the one line it printed to explain it."""
+    """await_ci's `CI_*` code and the one line that explains it."""
 
     rc: int
     line: str
@@ -145,38 +144,20 @@ def await_ci_verdict(
     timeout_s: int,
     on_checks: OnChecks,
     wait: Callable[..., tuple[int, str]] = await_ci.wait,
-    token: Callable[[], str | None] = await_ci.lookup_token,
 ) -> CiVerdict:
-    """await_ci.wait with its CLI's exit contract: 0 green, 1 red, 75 pending, 2 disarmed.
+    """`await_ci.wait` at a 20s poll, its code and line named.
 
     `on_checks` counts each poll's check-runs, from the read the wait already makes.
-
-    An anonymous wait polls every 90s, not 20s, and walks no descendants
-    (`await_ci.ANONYMOUS_INTERVAL_S`). A zero budget is one poll that never sleeps or
-    reaches the dropped-push grace, so the merge loop's per-poll call skips the lookup.
 
     Raises:
         await_ci.RateLimitedError: under a zero budget, GitHub refused the read for its rate.
     """
-    authenticated = bool(token()) if timeout_s else True
-    interval = await_ci.poll_interval(20, authenticated, timeout_s)
 
     def counted(runs: list[await_ci.CheckRun]) -> None:
         if runs:
             on_checks(sum(run.status == "completed" for run in runs), len(runs))
 
-    try:
-        return CiVerdict(
-            *wait(
-                sha,
-                timeout_s,
-                interval,
-                walk_descendants=authenticated,
-                on_runs=counted,
-            )
-        )
-    except await_ci.DisarmedGateError as exc:
-        return CiVerdict(CI_DISARMED, f"await_ci: {exc}")
+    return CiVerdict(*wait(sha, timeout_s, 20, on_runs=counted))
 
 
 def ci_passed(sha: str) -> bool | None:
@@ -186,7 +167,7 @@ def ci_passed(sha: str) -> bool | None:
     """
     try:
         verdict = await_ci.verdict_for(sha)
-    except await_ci.DisarmedGateError, await_ci.RateLimitedError, OSError, ValueError:
+    except await_ci.RateLimitedError, OSError, ValueError:
         return None
     if verdict is await_ci.CIVerdict.PENDING:
         return None

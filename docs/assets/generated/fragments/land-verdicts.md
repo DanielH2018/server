@@ -22,7 +22,7 @@
 | `ci-red` | any other | `wait:landing-clear` | Master CI is red on the merge commit. Nothing deployed; re-run land.sh when `cc-wait landing-clear` ends 0. |
 | `ci-red` | `own-red` | `fix-and-rerun` | This PR turned master red, and no wait clears it. Fix master in a new PR, then re-run land.sh. |
 | `ci-timeout` | any other | `rerun` | Master CI did not finish in time. Nothing deployed; re-run the same command. |
-| `ci-unproven` | any other | `dispatch-and-rerun` | GitHub never ran CI for the merge commit, so a re-run alone never converges. If no commit after it has run CI, run `gh workflow run ci.yml --ref master`. Once the tip is green, dispatch promote for it as the verdict says, then re-run land.sh. |
+| `ci-unproven` | any other | `dispatch-and-rerun` | GitHub never ran CI for the merge commit, so a re-run alone never converges. If the master tip has no CI run, run `gh workflow run ci.yml --ref master`. Once the tip is green, dispatch promote for it as the verdict says, then re-run land.sh. |
 | `refused` | any other | `fix-and-rerun` | The landing stopped before deploying anything. The detail says why; fix that and re-run. |
 | `refused` | `exit 75` | `rerun` | A landing rule refused the merge, such as DEPLOY_HOLD or the reboot window. Run `cc-wait landing-clear`, then re-run land.sh. If the PR is itself the fix for a `failed=` hold, re-run now with `--clear-deploy-hold`. |
 | `refused` | `landing-live` | `follow:land` | Another landing of this PR is running. Wait on it with the `cc-wait land` command in the verdict, and start no second one. |
