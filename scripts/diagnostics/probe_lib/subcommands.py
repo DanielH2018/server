@@ -15,8 +15,8 @@ from diagnostics.probe_lib import (
     alerts,
     arr,
     builder,
+    cert,
     claude_spend,
-    curl_pipeline,
     flux,
     ha,
     health,
@@ -40,14 +40,14 @@ from lib.cli_help import ArgumentParser
 SUBCOMMANDS = (
     metrics.METRIC,
     pi_plane.TARGETS,
-    curl_pipeline.LOKI_LABELS,
+    metrics.LOKI_LABELS,
     metrics.LOKI_QUERY,
     alerts.ALERTS,
     longhorn.B2_LONGHORN,
     vip_placement.VIP_PLACEMENT,
     flux.FLUX,
     stray_claims.STRAY_CLAIMS,
-    curl_pipeline.CERT,
+    cert.CERT,
     health.HEALTH,
     arr.ARR,
     qbit.QBIT,
@@ -87,6 +87,7 @@ def list_lines() -> list[str]:
     lines = []
     for subcommand in sorted(SUBCOMMANDS, key=lambda s: s.name):
         usage = " ".join(parsers[subcommand.name].format_usage().split())
-        form = usage.removeprefix("usage: probe.py ").replace(" [-h]", "")
+        form = usage.removeprefix("usage: probe.py ")
+        form = form.replace(" [-h]", "").replace(" [--dry-run]", "")
         lines.append(f"{form}  # {subcommand.summary}")
     return lines

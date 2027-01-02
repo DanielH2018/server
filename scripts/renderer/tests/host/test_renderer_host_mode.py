@@ -148,6 +148,7 @@ def test_a_static_file_is_copied_without_rendering(hosts):
         # An unquoted 0644 loads as the int 420, which would install as mode 0o420.
         ({"files": [{"src": "a", "dst": "/x", "mode": 0o644}]}, "not a quoted octal"),
         ({"files": [{"src": "a"}]}, "lacks src or dst"),
+        ({"files": [{"src": "a", "dst": "/x", "moed": "0755"}]}, "unknown keys"),
         ({"files": [{"src": "missing", "dst": "/x"}]}, "does not exist"),
     ],
 )

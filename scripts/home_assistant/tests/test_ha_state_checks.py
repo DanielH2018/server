@@ -162,6 +162,11 @@ def test_single_writer_errors_flags_unsanctioned_writer():
     assert any("sneaky_new" in e for e in errs)
 
 
+def test_single_writer_with_no_declared_actuator_is_flagged():
+    (error,) = hsm.single_writer_errors({"light.x": ["automation.a"]}, {})
+    assert "declares no actuator" in error
+
+
 def test_single_writer_flags_stale_sanctioned_entry():
     writes = {"light.x": ["script.live_writer"]}
     sanctioned = {

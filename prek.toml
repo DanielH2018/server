@@ -128,7 +128,7 @@ language = "system"
 require_serial = true
 # `files` names the script folders the render imports from, test folders left out.
 # scripts/tests/test_prek_files_cover_entry_imports.py fails when an import falls outside it.
-files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
+files = "^(hosts/.*|k8s/services\\.yml|scripts/(lib|renderer|validate|deploy_tools)/(?!(.*/)?tests/).*\\.py|k8s/roles/.*\\.j2|k8s/roles/[^/]+/(files/.*|defaults/main\\.yml|builder\\.py|builder_lib/[^/]+\\.py)|scripts/validate/schemas/[^/]+\\.io/.*\\.json|(hosts/([^/]+/)?vars|estate/vars|k8s/vars)\\.yml)$"
 
 [[repos.hooks]]
 id = "validate-ha-config"

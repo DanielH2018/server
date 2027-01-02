@@ -547,4 +547,5 @@ USAGE = Subcommand(
     "against the 7d p95 with CPU throttling and pressure, and PVC fill with days to full",
     arguments=_arguments,
     run=run_usage,
+    dry_run=False,
 )

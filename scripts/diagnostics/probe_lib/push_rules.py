@@ -340,4 +340,5 @@ PUSH_RULES = Subcommand(
         "no rule refuses the push (bypassed rules are still listed)",
         "at least one rule refuses it",
     ),
+    dry_run=False,
 )

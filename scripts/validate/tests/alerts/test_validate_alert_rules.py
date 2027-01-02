@@ -8,6 +8,7 @@ Run: uv run pytest scripts/validate/tests/alerts/test_validate_alert_rules.py
 """
 
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -215,6 +216,16 @@ def test_a_tool_that_never_ran_is_flagged():
     assert len(problems) == 2 * len(alert_rules.PROOFS), problems
     assert any("which it must accept" in p for p in problems), problems
     assert any("without saying" in p for p in problems), problems
+
+
+def test_an_alloy_that_hangs_before_it_serves_is_not_ready():
+    hung = subprocess.Popen(["sleep", "60"])
+    try:
+        port = alert_rules._free_port()
+        assert not alert_rules.answers_ready(hung, port, timeout_s=0.3)
+    finally:
+        hung.kill()
+        hung.wait()
 
 
 def test_every_tool_command_has_a_red_proof():

@@ -16,8 +16,8 @@ class Run:
         self.argv: list[str] = []
         self.input = None
 
-    def __call__(self, argv, input=None, **_):
-        self.argv, self.input = argv, input
+    def __call__(self, argv, input=None, timeout=None, **_):
+        self.argv, self.input, self.timeout = argv, input, timeout
         if self.raises:
             raise self.raises
         if "nodes" in argv:
@@ -80,7 +80,7 @@ def test_an_apply_is_refused_on_the_same_terms():
         _for_mode(True, Run(nodes="kind-control-plane"))
 
 
-def test_a_new_cluster_can_skip_the_check():
+def test_a_new_cluster_can_skip_the_check_and_a_slow_call_gets_its_timeout():
     run = Run(nodes="kind-control-plane")
     kubectl = for_mode(
         True,
@@ -89,5 +89,7 @@ def test_a_new_cluster_can_skip_the_check():
         tool=lambda: "/bin/kubectl",
         readable=lambda _: True,
         run=run,
+        timeout=150,
     )
     assert kubectl("get", "pods") == "out"
+    assert run.timeout == 150

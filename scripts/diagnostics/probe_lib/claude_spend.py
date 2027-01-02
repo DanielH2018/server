@@ -177,4 +177,5 @@ CLAUDE_SPEND = Subcommand(
     "split into coordinator and interactive",
     arguments=_arguments,
     run=run_claude_spend,
+    dry_run=False,
 )

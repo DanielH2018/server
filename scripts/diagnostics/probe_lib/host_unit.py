@@ -261,9 +261,6 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-n", dest="last", type=int, default=10, help="journal lines to show"
     )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="print the read without making it"
-    )
 
 
 UNIT = Subcommand(

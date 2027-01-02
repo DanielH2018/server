@@ -68,11 +68,11 @@ def _family(run: Run, own: str) -> Family:
 FAMILIES: dict[str, Family] = {
     # Every file under hosts/: a package ships static files as well as templates.
     "hosts": _family(package_files.run, r"hosts/.*"),
-    # Every `.j2` under a role, not only templates/: a manifest embeds a script or config from
-    # anywhere in the role with `lookup()`. A role's builder and its parts write its manifests.
+    # Every `.j2` under a role, not only templates/, and every file under its files/: a manifest
+    # embeds a script or config from either. A role's builder and its parts write its manifests.
     "k8s": _family(
         k8s.run,
-        r"k8s/roles/.*\.j2|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)"
+        r"k8s/roles/.*\.j2|k8s/roles/[^/]+/files/.*|k8s/roles/[^/]+/(builder\.py|builder_lib/[^/]+\.py)"
         r"|k8s/roles/[^/]+/defaults/main\.yml"
         r"|scripts/validate/schemas/[^/]+\.io/.*\.json",
     ),

@@ -100,7 +100,7 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
 
     Returns:
         (files checked, failures). A failure is a file that did not render, parse or
-        schema-check clean, or a ConfigMap script a linter flags.
+        schema-check clean, or a ConfigMap script a linter flags. Checking no file is one too.
     """
     from renderer.renderer_lib.cluster import RenderError, render_tag
     from renderer.template_filters.secret_stubs import stub_vars
@@ -254,4 +254,9 @@ def run(ok: Callable[[str], None], render: Callable | None = None) -> tuple[int,
             "or vendor the CRD's manifest with scripts/dev/vendor_manifest.py."
         )
 
+    if not checked:
+        failures += 1
+        print(
+            "  [FAIL] no role rendered a file, so nothing was checked", file=sys.stderr
+        )
     return checked, failures

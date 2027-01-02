@@ -488,7 +488,6 @@ def _arguments(parser: argparse.ArgumentParser) -> None:
         "tags", nargs="*", help="deploy tags, as `land.sh --tags` takes them"
     )
     flag(parser, "--all", "list every Kustomization, not only the unsettled ones")
-    flag(parser, "--dry-run", "print the kubectl call without making it")
 
 
 FLUX = Subcommand(

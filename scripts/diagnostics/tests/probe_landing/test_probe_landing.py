@@ -330,6 +330,15 @@ def test_landing_verdicts_for_one_pr_prints_that_pr_alone_as_json(
     assert [e["line"] for e in json.loads(out)] == ["VERDICT: settled (PR #11)"]
 
 
+def test_landing_verdicts_names_each_missing_pr_of_several(
+    monkeypatch, tmp_path, capsys
+):
+    rc, out = _verdicts(monkeypatch, tmp_path, capsys, ["#11", "10", "99"], RECORDS)
+    assert rc == 1
+    assert [line.split()[0] for line in out.splitlines()] == ["#10", "#11", "no"]
+    assert "PR #99" in out.splitlines()[-1]
+
+
 @pytest.mark.parametrize(
     ("file", "records"),
     [

@@ -1,63 +1,17 @@
-#!/usr/bin/env python3
-"""The subprocess harness the reaper's entry-point suites share.
+"""A stub cluster for the reaper's entry-point suites: fixture JSON in, kubectl argv out.
 
-Not a test module — a helper the entry-point suites import. It puts a stub `k3s` on PATH in place of
-the real binary and runs `longhorn_reap.py` from scripts/backup/ against fixture JSON while
-recording every `kubectl delete` argv the stub receives.
-
-The entry point runs as a bare subprocess, not an import, because that is how an operator runs
-it (`uv run python scripts/backup/longhorn_reap.py`). A subprocess does not inherit
-pytest's pythonpath, so the installed import root makes `backup.longhorn_reap_lib` importable
-and `lib.host_modules` makes `host_lib` (hosts/lib/) importable.
-
-Consumers: `test_longhorn_reap_entrypoints.py`, `test_longhorn_reap_backups_cli.py`,
-`test_longhorn_reap_backups_modes_cli.py`. The `_backup` builder is also the only copy the
-in-process suites use: `test_longhorn_reap_logic.py`, `test_longhorn_reap_properties.py` and
-`test_longhorn_reap_selectors.py`.
+Not a test module. `_run` calls `longhorn_reap.main` with a `Kubectl` that answers each `get`
+from the fixtures and records every argv, so a suite reads what a run printed, how it exited and
+what it deleted.
 """
 
+import contextlib
+import io
 import json
-import os
-import pathlib
 import subprocess
-import sys
 
-from lib.proc_testing import fake_bin, path_with
-
-BACKUP_DIR = pathlib.Path(__file__).resolve().parents[1]
-REAP_ENTRY = BACKUP_DIR / "longhorn_reap.py"
-
-_STUB_KUBECTL = """#!/usr/bin/env python3
-import json, os, sys
-
-CALLS_LOG = os.environ["STUB_CALLS_LOG"]
-FIXTURES = json.loads(os.environ["STUB_FIXTURES"])
-FAIL_DELETE_NAMES = set(json.loads(os.environ.get("STUB_FAIL_DELETE_NAMES", "[]")))
-# Kinds that must answer `null` instead of a well-formed `{"items": [...]}` body -- what
-# `kubectl` emits for some server versions on an empty CRD list. Exercises the
-# parse_kubectl_json_items isinstance(dict) guard rather than the ValueError branch.
-NULL_KINDS = set(json.loads(os.environ.get("STUB_NULL_KINDS", "[]")))
-
-argv = sys.argv[1:]
-with open(CALLS_LOG, "a") as fh:
-    fh.write(json.dumps(argv) + "\\n")
-
-if argv[:1] == ["kubectl"] and "get" in argv:
-    # e.g. "volumes.longhorn.io" -> "volumes"; a bare resource like "pods" is unchanged.
-    kind = argv[argv.index("get") + 1].split(".", 1)[0]
-    if kind in NULL_KINDS:
-        print("null")
-    else:
-        print(json.dumps({"items": FIXTURES.get(kind, [])}))
-    sys.exit(0)
-if argv[:1] == ["kubectl"] and "delete" in argv:
-    name = argv[argv.index("delete") + 2]
-    if name in FAIL_DELETE_NAMES:
-        sys.stderr.write("stub: delete forced to fail for %s\\n" % name)
-        sys.exit(1)
-    sys.exit(0)
-sys.exit(0)
-"""
+from backup import longhorn_reap
+from lib.operator_kubectl import KubectlFailed
 
 
 def _volume(name, group=None, state="attached"):
@@ -100,49 +54,35 @@ def _backup(name, vol, created, job, state="Completed", pvc=None):
     }
 
 
-def _run(
-    args,
-    fixtures,
-    tmp_path,
-    *,
-    admin_readable=False,
-    fail_delete_names=(),
-    readonly_kubeconfig_set=True,
-    null_kinds=(),
-):
-    stub_dir = fake_bin(tmp_path / "bin", k3s=_STUB_KUBECTL)
+def _run(args, fixtures, *, fail_delete_names=(), null_kinds=()):
+    """One command line's `CompletedProcess`, and the argv of each kubectl call it made.
 
-    calls_log = tmp_path / "calls.jsonl"
-    calls_log.write_text("")
+    A kind in `null_kinds` answers a bare `null`, as `kubectl` does for some empty CRD lists.
+    """
+    bodies = {"recurringjobs": BACKUP_JOBS} | fixtures
+    calls = []
 
-    env = dict(os.environ)
-    env["PATH"] = path_with(stub_dir, env=env)
-    env["STUB_CALLS_LOG"] = str(calls_log)
-    env["STUB_FIXTURES"] = json.dumps({"recurringjobs": BACKUP_JOBS} | fixtures)
-    env["STUB_FAIL_DELETE_NAMES"] = json.dumps(list(fail_delete_names))
-    env["STUB_NULL_KINDS"] = json.dumps(list(null_kinds))
-    env["LONGHORN_REAP_KUBECTL"] = "k3s kubectl"
-    env["LONGHORN_REAP_READONLY_KUBECONFIG"] = (
-        str(tmp_path / "readonly.yaml") if readonly_kubeconfig_set else ""
-    )
-    if admin_readable:
-        admin_path = tmp_path / "admin.yaml"
-        admin_path.write_text("stub-admin-kubeconfig\n")
-        env["LONGHORN_REAP_ADMIN_KUBECONFIG"] = str(admin_path)
-    else:
-        env["LONGHORN_REAP_ADMIN_KUBECONFIG"] = str(tmp_path / "no-such-admin.yaml")
+    def kubectl(*argv, stdin=None):
+        calls.append(list(argv))
+        if "delete" in argv:
+            name = argv[argv.index("delete") + 2]
+            if name in fail_delete_names:
+                raise KubectlFailed(f"stub: delete forced to fail for {name}")
+            return ""
+        kind = argv[argv.index("get") + 1].split(".", 1)[0]
+        return json.dumps(
+            None if kind in null_kinds else {"items": bodies.get(kind, [])}
+        )
 
-    proc = subprocess.run(
-        [sys.executable, str(REAP_ENTRY), *args],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    calls = [
-        json.loads(line) for line in calls_log.read_text().splitlines() if line.strip()
-    ]
-    return proc, calls
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = longhorn_reap.main(list(args), kubectl)
+        except SystemExit as exc:
+            code = exc.code if isinstance(exc.code, int) else 1
+    return subprocess.CompletedProcess(
+        args, code, out.getvalue(), err.getvalue()
+    ), calls
 
 
 def _delete_names(calls) -> list[str]:

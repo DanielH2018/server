@@ -88,6 +88,7 @@ from renderer.renderer_lib.host_outputs import (
 )
 from renderer.renderer_lib.host_retries import add_retry_reasons, check_retries
 from renderer.renderer_lib.host_spec import ComponentFile, PackageFile, load_spec
+from renderer.renderer_lib.key_models import key_errors, keys_model
 from renderer.renderer_lib.host_package import (
     MAINTAINER_SCRIPTS,
     VERSION_FIELD as VERSION_FIELD,
@@ -115,6 +116,11 @@ HOST_DEPENDS = ("python3 (>= 3.14)",)
 # A host, package or component name becomes a directory under `hosts/`, so it is one plain
 # path piece: no `/`, no `..`, no leading dot or dash.
 _PLAIN_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
+
+# One `files:` entry.
+FileEntry = keys_model(
+    "FileEntry", ("src", "lib", "key", "shared", "dst", "mode", "activate", "when")
+)
 
 _UNDEFINED = re.compile(r"'([^']+)' is undefined")
 
@@ -355,6 +361,12 @@ def _render_unit(
             add_output(package, directory, entry, withheld, secret_text)
     keys = lib.parent / "keys"
     for entry in files:
+        if not isinstance(entry, dict):
+            raise RenderRefused(f"{directory}: file entry {entry!r} is not a map")
+        if unknown := key_errors(FileEntry, entry).unknown:
+            raise RenderRefused(
+                f"{directory}: file entry {entry} has unknown keys {unknown}"
+            )
         if not ships(entry):
             continue
         sources = {"src", "lib", "key", "shared"} & set(entry)

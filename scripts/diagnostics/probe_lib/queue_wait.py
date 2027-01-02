@@ -162,4 +162,5 @@ QUEUE_WAIT = Subcommand(
     arguments=_arguments,
     run=run_queue_wait,
     exits=("the day meets the bar", "it misses the bar"),
+    dry_run=False,
 )
