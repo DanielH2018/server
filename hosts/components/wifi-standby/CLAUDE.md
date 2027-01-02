@@ -31,8 +31,8 @@ table.
 
 - **Scope / exclusions:** one pass a minute. It writes local routes for the MetalLB addresses, with
   route protocol 186, on the announcing node only, and deletes one whose address left the list. It
-  broadcasts one gratuitous ARP per address, and writes the `wifi-standby` textfile. It changes no
-  link, address, sysctl or main-table route.
+  broadcasts one gratuitous ARP per address, none while the kernel routes by the wrong link, and
+  writes the `wifi-standby` textfile. It changes no link, address, sysctl or main-table route.
 - **Mode (explicit and reversible):** `k3s_node_wifi_standby_address` arms it. Emptying it drops the
   files, and the live sysctl key and local routes last until the next boot. The other nodes' ufw
   rules for the address go with it, two per reconcile run.

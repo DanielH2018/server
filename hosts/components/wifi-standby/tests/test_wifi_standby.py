@@ -61,6 +61,17 @@ def test_a_link_that_could_not_take_over_is_flagged(state, change, problem):
     assert problem in found
 
 
+@pytest.mark.parametrize(
+    ("wired_carrier", "router_link", "announced"),
+    [(True, "wired0", "wired0"), (True, "wifi0", None), (False, "wifi0", "wifi0")],
+    ids=["in", "in-routed-wifi", "out"],
+)
+def test_only_the_link_that_should_carry_the_addresses_announces_them(
+    wired_carrier, router_link, announced
+):
+    assert wifi_standby.announce_link(SUBJECT, wired_carrier, router_link) == announced
+
+
 def test_service_addresses_expand_to_every_address_in_each_range():
     assert wifi_standby.expand("192.0.2.9 192.0.2.254-192.0.3.1") == (
         "192.0.2.9",

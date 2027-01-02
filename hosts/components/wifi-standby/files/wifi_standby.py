@@ -7,8 +7,9 @@ One pass does three things:
 1. It makes each of the node's service addresses local to the kernel, so the kernel answers ARP
    for them on the WiFi link under the same `arp_filter` rule as the node's own address. It
    releases an address that left the list.
-2. It broadcasts a gratuitous ARP for every address out of the link the kernel routes by, so a
-   device that holds the other link's hardware address learns the right one.
+2. It broadcasts a gratuitous ARP for every address out of the link that should carry it, the wired
+   link while it has carrier and the WiFi link otherwise, so a device that holds the other link's
+   hardware address learns the right one. It announces nothing while the kernel routes by another.
 3. It prints each problem that would keep the WiFi link from taking over, and exits 1 on any.
 
 The kernel moves the addresses between the links by itself. A pass that never runs costs a slower
@@ -77,10 +78,23 @@ def expand(ranges: str) -> tuple[str, ...]:
     return tuple(found)
 
 
+def carrying_link(subject: Subject, wired_carrier: bool) -> str:
+    """The link that should carry the node's addresses."""
+    return subject.wired if wired_carrier else subject.wifi
+
+
+def announce_link(
+    subject: Subject, wired_carrier: bool, router_link: str | None
+) -> str | None:
+    """The link to announce over, or None while the kernel routes by another than it should."""
+    expected = carrying_link(subject, wired_carrier)
+    return expected if router_link == expected else None
+
+
 def problems(subject: Subject, state: State) -> list[str]:
     """What would keep the WiFi link from being silent now or taking over later."""
     wired, wifi, gateway = subject.wired, subject.wifi, subject.gateway
-    expected = wired if state.wired_carrier else wifi
+    expected = carrying_link(subject, state.wired_carrier)
     found = []
     if not state.arp_filter:
         found.append(f"{wifi} answers ARP with the cable in: its arp_filter is not 1")
@@ -179,9 +193,13 @@ def _router_link(subject: Subject) -> str | None:
     return _route(subject.gateway, "from", subject.server_ip).get("dev")
 
 
+def _wired_carrier(subject: Subject) -> bool:
+    return _is_one(Path("/sys/class/net", subject.wired, "carrier"))
+
+
 def read_state(subject: Subject) -> State:
     return State(
-        wired_carrier=_is_one(Path("/sys/class/net", subject.wired, "carrier")),
+        wired_carrier=_wired_carrier(subject),
         arp_filter=_is_one(CONF / subject.wifi / "arp_filter"),
         skips_dead_wire=_is_one(CONF / subject.wired / "ignore_routes_with_linkdown"),
         router_link=_router_link(subject),
@@ -231,8 +249,8 @@ def main() -> int:
     )
     found = hold_routes(subject)
     # Before the probe in read_state, which can take seconds and outlast the link read here.
-    link = _router_link(subject)
-    if link in (subject.wired, subject.wifi):
+    link = announce_link(subject, _wired_carrier(subject), _router_link(subject))
+    if link:
         try:
             announce(link, (subject.server_ip, *subject.service_addresses))
         except OSError as error:
