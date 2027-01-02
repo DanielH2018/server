@@ -118,7 +118,7 @@ and `eth0` on daniel-pi5. The file:
 - keeps accepting IPv6 router advertisements. DNS does not come from the lease.
 
 **The gateway must keep each pinned address out of its DHCP pool,** because nothing renews a lease
-on it. The gateway reserves 10.0.0.161 for daniel-server's `enp88s0`, and `wlo1`'s DHCP route at
+on it. The gateway reserves 10.0.0.161 for daniel-server's `enp88s0`, and `wlo1`'s route at
 metric 600 stays as the fallback.
 
 A change goes live at the next boot, because applying it live would reconfigure the link an SSH
@@ -162,10 +162,7 @@ server this way. The other nodes' firewalls admit the WiFi address on the join p
 `k3s_node_wifi_standby_address` declares it
 (`hosts/tests/k3s/test_k3s_join_port_symmetry.py::test_a_peers_wifi_address_is_admitted_only_while_it_is_set`).
 A node whose WiFi link takes a DHCP address keeps its pod network, but its peers refuse its pods'
-traffic to their own addresses. daniel-server is such a node. Its WiFi routes also state the DHCP
-address as their source, so while its cable is out, daniel-box refuses every new connection from it
-to the API server on 6443. These points about daniel-server are read from the
-rules and routes, not tested.
+traffic to their own addresses.
 
 ### What pages
 
@@ -224,7 +221,7 @@ switch on.
 
 The fallback covers a failed cable, NIC or switch port on one node. It does not cover a dead
 gateway, which is also the access point. A WiFi link carries a fraction of the wired bandwidth:
-daniel-server's `wlo1` read a signal level of `-71 dBm` on 2026-10-15, so Longhorn replication and
+daniel-server's `wlo1` read a signal level of `-58 dBm` on 2027-01-02, so Longhorn replication and
 media streaming slow down while it carries them.
 
 To change the network or its password, run `secret.py set wifi_ssid` or

@@ -7,7 +7,9 @@ Run: uv run pytest hosts/components/wifi-standby/tests/test_wifi_standby.py
 """
 
 import dataclasses
+import json
 import os
+import subprocess
 
 import pytest
 import wifi_standby
@@ -59,6 +61,17 @@ def test_a_link_that_could_not_take_over_is_flagged(state, change, problem):
     assert problem in found
 
 
+@pytest.mark.parametrize(
+    ("wired_carrier", "router_link", "announced"),
+    [(True, "wired0", "wired0"), (True, "wifi0", None), (False, "wifi0", "wifi0")],
+    ids=["in", "in-routed-wifi", "out"],
+)
+def test_only_the_link_that_should_carry_the_addresses_announces_them(
+    wired_carrier, router_link, announced
+):
+    assert wifi_standby.announce_link(SUBJECT, wired_carrier, router_link) == announced
+
+
 def test_service_addresses_expand_to_every_address_in_each_range():
     assert wifi_standby.expand("192.0.2.9 192.0.2.254-192.0.3.1") == (
         "192.0.2.9",
@@ -68,6 +81,19 @@ def test_service_addresses_expand_to_every_address_in_each_range():
         "192.0.3.1",
     )
     assert wifi_standby.expand("") == ()
+
+
+def test_an_address_that_left_the_list_is_released():
+    held = [{"dst": "192.0.2.240"}, {"dst": "192.0.2.247"}]
+    calls = []
+
+    def ip(*args):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, json.dumps(held), "")
+
+    subject = dataclasses.replace(SUBJECT, service_addresses=("192.0.2.240",))
+    assert wifi_standby.hold_routes(subject, ip) == []
+    assert [c[3] for c in calls if c[:2] == ("route", "del")] == ["192.0.2.247"]
 
 
 def test_only_a_reply_from_the_probed_address_counts():
