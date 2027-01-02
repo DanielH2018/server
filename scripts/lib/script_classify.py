@@ -34,16 +34,6 @@ from lib import yaml_fast
 from lib.json_types import as_list, as_object
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES, REPO, SCRIPTS, builder_files
 
-__all__ = [
-    "ARGV_RE",
-    "RUNS",
-    "by_name",
-    "candidates",
-    "classify",
-    "file_text",
-    "importers",
-]
-
 _EXCLUDED_PREFIXES = ("test_", "_")
 _EXCLUDED_NAMES = {"conftest.py"}
 # No person or cron runs these; editing one renames the Job, so the entry-point rules do not reach

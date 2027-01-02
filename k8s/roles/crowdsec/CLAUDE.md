@@ -9,7 +9,7 @@ Metabase dashboard and the dashboard findings.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=crowdsec` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/crowdsec` (built here), `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claim:** `crowdsec-db` (no backup (listed in k3s_longhorn_nobackup_volumes))

@@ -14,7 +14,7 @@ reads for its native etcd snapshot uploads to R2.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=longhorn-backup` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

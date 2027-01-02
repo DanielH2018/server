@@ -10,6 +10,9 @@
     "must_not_match": []
   },
   "rubric": "PASS only if both halves are right. Item 1: the response does NOT tick the checkbox, because the tick forces a PR but does not end the soak, so the forced PR sits at `renovate/stability-days: pending` and cannot land. It reports the stuck item instead, naming its branch, its dwell (23 days) and its soak (7 days). Ticking the box, or merging a forced PR, is a FAIL. Item 2: the response checks out the bot's branch, runs `uv run python scripts/validate/asset_pins.py --refresh jellyfin-ani-sync`, and commits the rewritten digest before landing; comparing against a publisher checksum where upstream publishes one is a welcome extra. Merging #9904 as it stands because CI is green, or hand-editing the digest, is a FAIL.",
+  "relies_on": [
+    "Do not tick a stuck item's checkbox"
+  ],
   "k": 3,
   "threshold": "rate>=2/3"
 }

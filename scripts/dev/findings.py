@@ -10,7 +10,7 @@ Every command PLANS a list of gh argv first (pure, unit-tested), then runs it. `
 prints the plan and writes nothing.
 
 VERIFY-BY. `open --verify-by '<how to check it>'` stores prose in the issue body under a `## Verify-by` heading;
-`verify` prints those descriptions back so a person or an agent can act on them. NOTHING IS EXECUTED. Prose
+`show <n> --full` prints it back so a person or an agent can act on it. NOTHING IS EXECUTED. Prose
 describes any check, including the ones no safe command can express, and it removes the need to execute text read
 out of a GitHub issue body. A verify-by written before that change is still read back correctly: the fence around
 it is stripped and the command shown as the instruction it always was.
@@ -20,8 +20,7 @@ and the board sync after a write. Each subcommand's parser and handler sit toget
 `findings_lib/*_cli.py` module, and `findings_lib/command_table.py:SUBCOMMANDS` lists them once,
 for both the parser and the dispatch. The vocabulary and the pure reads are
 `findings_lib/issue_model.py`, the gh argv are `findings_lib/plans.py`, the gh calls are
-`findings_lib/gh_calls.py`, claim staleness is `findings_lib/claim.py`, and verify-by is
-`findings_lib/verify.py`.
+`findings_lib/gh_calls.py`, and claim staleness is `findings_lib/claim.py`.
 
 Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
 
@@ -52,8 +51,6 @@ Usage (every subcommand also takes `--repo OWNER/NAME`; see below)::
     uv run python scripts/dev/findings.py history <terms> [--file path] [--limit N] [--json]
     uv run python scripts/dev/findings.py show 688 [--full] [--json]
     uv run python scripts/dev/findings.py export --out register.json
-    uv run python scripts/dev/findings.py verify --all
-    uv run python scripts/dev/findings.py verify 688 701
     uv run python scripts/dev/findings.py next [--milestone "<title>"|none] [--limit N] [--waiting] [--json]
     uv run python scripts/dev/findings.py new-issues [--after N] [--milestone none] [--describe]
     uv run python scripts/dev/findings.py new-issues --milestone "<title>" [--describe]

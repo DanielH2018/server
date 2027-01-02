@@ -17,7 +17,6 @@ from _row_table import Census, Subject, check, proof_problems, tracked
 
 
 from lib import exit_codes as ec
-from lib import exit_messages
 from lib.repo_paths import REPO
 
 
@@ -95,7 +94,7 @@ def _declared_values(prefix: str | tuple[str, ...]) -> set[int]:
     ],
 )
 def test_every_declared_code_has_a_contract_row(entry_point, prefix):
-    """A code added above without a row is a code `describe` cannot explain.
+    """A code added above without a row is a code no reader of the table can explain.
 
     That is the whole failure mode this table replaces: 77 and 78 each reached production as a
     bare integer while every prose copy of the table still listed seven.
@@ -113,21 +112,8 @@ def test_every_contract_row_names_a_constant_that_exists():
 
 
 def test_every_contract_key_is_a_tracked_file():
-    """A key naming a moved script is a contract nothing renders and `describe` never finds."""
+    """A key naming a moved script is a contract nothing renders."""
     assert [key for key in ec.CONTRACTS if not (REPO / key).is_file()] == []
-
-
-def test_die_prints_the_detail_and_the_codes_meaning_then_exits_with_it(capsys):
-    with pytest.raises(SystemExit) as exc:
-        exit_messages.die(
-            "scripts/secrets_mgmt/recovery_kit.py",
-            ec.RECOVERY_KIT_BAD_ARGS,
-            "no date was given",
-        )
-    assert exc.value.code == 64
-    err = capsys.readouterr().err.splitlines()
-    assert err[0] == "recovery_kit.py: error: no date was given"
-    assert err[1].startswith("RECOVERY_KIT_BAD_ARGS (64): ")
 
 
 # The census: argparse's 2 and bare 2s stay out of entry points

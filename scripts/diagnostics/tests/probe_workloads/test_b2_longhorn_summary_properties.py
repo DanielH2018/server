@@ -1,4 +1,4 @@
-"""`b2_api.format_longhorn_summary`'s verdict over generated volume sets and target maps.
+"""`longhorn.format_longhorn_summary`'s verdict over generated volume sets and target maps.
 
 The oracle reads the drawn records: a run fails when the listing is empty, or when a volume
 with no blocks has no target, a blank one, or the B2 target. The property tests run under the
@@ -8,7 +8,7 @@ profile `tests/hypothesis_profiles.py` loads.
 from hypothesis import given
 from hypothesis import strategies as st
 
-from diagnostics.probe_lib import b2_api
+from diagnostics.probe_lib import longhorn
 from lib.longhorn_lib import longhorn_backups
 
 VOLUMES = ("pvc-a", "pvc-b", "pvc-c", "pvc-d")
@@ -33,7 +33,7 @@ def _restorable_or_elsewhere(v: dict[str, int], target: str | None) -> bool:
 def test_the_exit_code_fails_only_on_an_empty_listing_or_an_empty_b2_volume(
     vols, targets
 ):
-    _, code = b2_api.format_longhorn_summary(vols, targets)
+    _, code = longhorn.format_longhorn_summary(vols, targets)
     healthy = bool(vols) and all(
         _restorable_or_elsewhere(v, targets.get(name)) for name, v in vols.items()
     )
@@ -42,7 +42,7 @@ def test_the_exit_code_fails_only_on_an_empty_listing_or_an_empty_b2_volume(
 
 @given(vols=_vols, targets=_targets)
 def test_an_off_b2_volume_is_never_named_as_missing_data(vols, targets):
-    text, _ = b2_api.format_longhorn_summary(vols, targets)
+    text, _ = longhorn.format_longhorn_summary(vols, targets)
     missing = text.partition("NO DATA BLOCKS for: ")[2].partition(" —")[0].split(", ")
     for name, v in vols.items():
         if v["blocks"] == 0:

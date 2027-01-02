@@ -5,7 +5,7 @@ continuity (`tests/services/network/test_pihole_redundancy.py::test_two_instance
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=pihole` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `pihole/pihole` (`pihole_k8s_image`), `klutchell/unbound`
   (`pihole_k8s_unbound_image`)
 - **Route:** `pihole.local.<domain>` (LAN only), Authelia one_factor

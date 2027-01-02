@@ -17,11 +17,6 @@ from pathlib import Path
 from lib.render_guard import dump_numbered
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
-__all__ = [
-    "is_shell",
-    "shell_errors",
-]
-
 _SHELL_SHEBANG = re.compile(rb"#!.*\b(ba|da)?sh\b")
 
 _NO_SHELLCHECK = (

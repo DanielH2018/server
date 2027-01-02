@@ -1,7 +1,7 @@
 """Which changed paths are documentation or test-suite material that no host receives.
 
-The landing's promotion wait, its queue rules and the cluster-pin gate all skip these
-paths, so they share one definition here.
+The landing's promotion wait, its queue rules, its deploy tags and the cluster-pin gate all
+skip these paths, so they share one definition here.
 """
 
 from collections.abc import Iterable
@@ -12,7 +12,7 @@ def is_doc(path: str) -> bool:
     return path.endswith(".md")
 
 
-def is_test_only_path(path: str) -> bool:
+def is_test_path(path: str) -> bool:
     """Whether a changed path is test-suite material that no role ever ships to a host.
 
     Two shapes. The directory shape is the one the tree uses: `tests/` holds the
@@ -37,7 +37,7 @@ def is_test_only_path(path: str) -> bool:
 
 def _reaches_no_render(path: str) -> bool:
     """A document or a test, which no render reads; a `.md` a role ships under `files/` may."""
-    if is_test_only_path(path):
+    if is_test_path(path):
         return True
     return is_doc(path) and not (path.startswith("k8s/roles/") and "/files/" in path)
 

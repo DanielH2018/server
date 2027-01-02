@@ -68,7 +68,7 @@ PLANTED = {
         "docs.fragment_readers",
         "docs.gen_doc_fragments",
     ),
-    "findings_lib never imports findings": ("dev.findings_lib.verify", "dev.findings"),
+    "findings_lib never imports findings": ("dev.findings_lib.claim", "dev.findings"),
     "probe_lib's split-out leaves never import the module they left": (
         "diagnostics.probe_lib.cluster_ip",
         "diagnostics.probe_lib.health",

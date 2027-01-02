@@ -8,7 +8,7 @@ within a second of an edit. `k8s/roles/tft-assistant/CLAUDE.md` says how to use 
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=tft-dev` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Route:** `tft-dev.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** none (no PVC)
 <!-- /generated_from -->

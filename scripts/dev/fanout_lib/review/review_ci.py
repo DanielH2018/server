@@ -205,9 +205,7 @@ def pipeline_lands(pipe: BatchRun, head: str) -> bool:
         moved = f"the head moved from {head[:8]}"
         record.land_hold = operator_hold.first(asks, moved)
     else:
-        record.land_hold = own_surface.pr_problems(
-            pr, pipe.batch, own_surface.live_testpaths_only, record.operator_ask
-        )
+        record.land_hold = own_surface.pr_problems(pr, pipe.batch, record.operator_ask)
     return not record.land_hold
 
 

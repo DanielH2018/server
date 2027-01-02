@@ -11,7 +11,7 @@ import re
 
 from lib.facts.citations import tracked_files
 from lib.repo_paths import REPO
-from test_eval_cases import AGENTS_DIR, CASES_DIR, SKILLS_DIR, _all_case_files, _strings
+from test_eval_cases import CASES_DIR, _all_case_files, _strings, target_text
 
 # A file name a must_match pattern spells literally, with each dot escaped: `compose\.yaml\.j2`.
 _PATTERN_FILE_RE = re.compile(
@@ -27,14 +27,6 @@ def _is_tracked_name(name: str) -> bool:
     )
 
 
-def _target_text(agent: str) -> str:
-    """The skill or agent definition a case runs, which can name tools its input never shows."""
-    for path in (SKILLS_DIR / agent / "SKILL.md", AGENTS_DIR / f"{agent}.md"):
-        if path.exists():
-            return path.read_text()
-    return ""
-
-
 def uncited_pattern_files(obj: dict, tracked: frozenset[str] | None = None) -> set[str]:
     """File names a `must_match` pattern requires that nothing the agent sees can supply.
 
@@ -42,7 +34,7 @@ def uncited_pattern_files(obj: dict, tracked: frozenset[str] | None = None) -> s
     file the repo holds. A pattern naming anything else can only match by accident.
     """
     is_tracked = tracked.__contains__ if tracked is not None else _is_tracked_name
-    shown = "\n".join(_strings(obj.get("input", ""))) + _target_text(
+    shown = "\n".join(_strings(obj.get("input", ""))) + target_text(
         obj.get("agent", "")
     )
     return {
@@ -71,10 +63,10 @@ def test_a_pattern_naming_a_moved_file_is_flagged():
 
 def test_no_must_match_pattern_names_a_file_the_agent_cannot_see():
     cases = {f: json.loads(f.read_text()) for f in _all_case_files()}
-    # A scan that reads no file name would pass vacuously; skeptic/001 requires a citation.
-    skeptic = cases[CASES_DIR / "skeptic/001-refuted-with-evidence.json"]
-    assert any(_PATTERN_FILE_RE.search(p) for p in skeptic["assert"]["must_match"]), (
-        "skeptic/001 no longer names a file in must_match, so this scan checks nothing"
+    # A scan that reads no file name would pass vacuously; land-after-merge/001 requires land.sh.
+    landing = cases[CASES_DIR / "land-after-merge/001-merged-pr-lands-unasked.json"]
+    assert any(_PATTERN_FILE_RE.search(p) for p in landing["assert"]["must_match"]), (
+        "land-after-merge/001 no longer names a file in must_match, so this scan checks nothing"
     )
     stale = {
         str(f.relative_to(CASES_DIR)): sorted(uncited_pattern_files(obj))

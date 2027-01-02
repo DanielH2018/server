@@ -17,8 +17,20 @@ from collections.abc import Callable
 from lib.cli_help import ArgumentParser, VerdictHelp
 from lib.exit_codes import PROBE_FAILED, PROBE_OK, PROBE_UNREADABLE, contract
 
-# The key of probe.py's row in `lib.exit_codes.CONTRACTS`.
+# The key of probe.py's row in `CONTRACTS`.
 ENTRY_POINT = "scripts/diagnostics/probe.py"
+# DECIDED: probe.py prints the shape of `land.sh`'s `VERDICT:` line under its OWN prefix, because
+# its lines can sit above a landing's verdict in one logfile, where `grep -m1 '^VERDICT:'` takes
+# the first match.
+VERDICT_PREFIX = "PROBE-VERDICT"
+
+
+def verdict_line(path: str, rc: int) -> str | None:
+    """The last line of the subcommand `path` that exits `rc`, or None when `rc` is no verdict."""
+    for code in contract(ENTRY_POINT):
+        if code.value == rc and code.verdict:
+            return f"{VERDICT_PREFIX}: {code.verdict} (probe.py {path}, exit {rc})"
+    return None
 
 
 def exits(ok: str, fail: str) -> str:

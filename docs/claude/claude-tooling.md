@@ -44,8 +44,8 @@ subcommand's `--help` states what 0 and 1 mean for it.
 
 A verdict subcommand's last stdout line is `PROBE-VERDICT: <ok|fail|unreadable> (<detail>)`,
 or `skip` when `health` exits 3 because the tag names nothing it can check.
-`main()` prints it from the exit code through `lib.exit_messages.verdict_line`, so every subcommand
-shares one vocabulary. `--json` and `--dry-run` print no verdict line, because a trailing
+`main()` prints it from the exit code through `verdict_line` in
+`scripts/diagnostics/probe_lib/cli_parser.py`, so every subcommand shares one vocabulary. `--json` and `--dry-run` print no verdict line, because a trailing
 line would break a JSON document or a command list. The prefix is not bare `VERDICT:`, because a
 landing's log carries `probe.py health` output and is grepped for `^VERDICT:`.
 A subcommand whose declaration carries an exit clause is a verdict subcommand. `ha` judges

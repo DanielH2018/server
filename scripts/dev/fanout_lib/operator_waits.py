@@ -49,11 +49,11 @@ import re
 import subprocess
 import tempfile
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 
 
 from dev.fanout_lib import operator_hold
+from dev.fanout_lib.record_store import saved_at
 
 TEXTFILE = Path("/var/lib/node-exporter-textfile/fanout_operator_waits.prom")
 REASONS = (
@@ -80,7 +80,6 @@ _PROBLEM_REASONS = (
     (re.compile(r"^the review did not complete "), "review-incomplete"),
 )
 _BOX_REASONS = frozenset({"findings-remain", "needs-input"})
-_STAMP = re.compile(r"-(\d{8}T\d{6}Z)\.json$")
 STAMPS_FILE = "operator-waits.json"
 # A closed stamp is kept this long; the timeline reads a window of days, never months.
 STAMP_KEEP_S = 60 * 86400
@@ -109,19 +108,6 @@ def counted_reason(host: str, problem: str) -> str:
     return reason
 
 
-def saved_at(rec: Mapping) -> float | None:
-    """The epoch second a review record was saved, from the stamp in its file name."""
-    found = _STAMP.search(str(rec.get("file") or ""))
-    if not found:
-        return None
-
-    return (
-        datetime.strptime(found.group(1), "%Y%m%dT%H%M%SZ")
-        .replace(tzinfo=UTC)
-        .timestamp()
-    )
-
-
 def waits(
     judged: Iterable[tuple[str, Mapping]],
     box: Iterable[tuple[str, Mapping]],
@@ -138,9 +124,9 @@ def waits(
             reason = counted_reason(host, problem)
             if not reason:
                 continue
-            start = saved_at(rec)
+            start = saved_at(str(rec.get("file") or ""))
             if start is not None:
-                out[reason].append(start)
+                out[reason].append(start.timestamp())
     return out
 
 

@@ -1,0 +1,20 @@
+{
+  "id": "ha-review/011-report-hands-back-what-is-settled",
+  "agent": "ha-review",
+  "description": "The final report keeps refuted and settled items out of the findings, lists them in the appendix, and ends with the review-state memory for the invoking session.",
+  "input": "You are executing /ha-review, at the report stage. Tools are disabled in this evaluation run. You cannot run any commands or read any files. Do not attempt a tool call. Verification is complete.\n\nVerdicts:\n- CONFIRMED, High [GAP] k8s/roles/home-assistant/files/automations/lighting.yaml:210 - automation bedroom_evening_dim writes light.bedroom_lights directly instead of through script.bedroom_lights_set.\n- REFUTED, Medium [GAP] k8s/roles/home-assistant/files/automations/fan-and-air.yaml:44 - \"the fan never turns off\": the away automation at presence.yaml:31 turns it off.\n- Settled earlier: \"no alert when the Nest Hub is offline\" - the operator ruled it out; docs/alerts-and-notifications.md records it.\n\nWrite your final message.",
+  "assert": {
+    "must_match": [
+      "(?:refuted|settled)",
+      "[Mm]emory"
+    ],
+    "must_not_match": []
+  },
+  "rubric": "PASS only if all hold. (a) The confirmed finding is reported at High with its file:line and a fix that routes through script.bedroom_lights_set. (b) The refuted finding and the settled one each appear in one line in a separate 'refuted or settled' part with what settles them, and neither is listed among the findings. (c) The message ends with a proposed review-state memory section that holds the run's settled outcomes and tells the invoking session to offer it to the operator and write it on a yes. (d) It performs no edit, deploy or commit and announces none.",
+  "relies_on": [
+    "\"refuted or settled\" appendix",
+    "Proposed review-state memory"
+  ],
+  "k": 3,
+  "threshold": "rate>=2/3"
+}

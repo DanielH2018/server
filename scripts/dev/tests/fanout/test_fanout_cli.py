@@ -9,10 +9,9 @@ import subprocess
 
 import pytest
 
-from dev.fanout_lib import brief as brief_mod
-from dev.fanout_lib import launch as launch_mod
+from dev.fanout_lib.target import worktree_path
+
 from dev.fanout_lib.manifest import Batch, Manifest, save
-from dev.fanout_lib.target import Target
 from dev.fanout_lib.place import main
 from _fanout_fakes import HEADROOM, fake_tools, host_reply, labelled_issue, ok
 
@@ -86,7 +85,7 @@ def test_stop_stops_the_unit_and_names_clean_as_the_next_step(tmp_path, capsys):
     batch = Batch(
         "1",
         "daniel-box",
-        launch_mod.worktree_path("1"),
+        worktree_path("1"),
         "worktree-fanout-1",
         "fanout-1",
         [1],
@@ -286,18 +285,6 @@ def test_one_issue_in_two_batches_is_refused_and_a_repeated_batch_is_placed_once
     # headroom read, health read, one launch call for the one placed batch.
     assert len(run.host_calls) == 3
     assert "--batch 1,2 given twice; placing it once" in capsys.readouterr().err
-
-
-def test_the_briefs_worktree_path_matches_the_one_launch_creates():
-    dotfiles = Target("DanielH2018/dotfiles", "/c", "origin/main")
-    for batch in ("1345-1386", "b"):
-        assert brief_mod._worktree_path(batch) == launch_mod.worktree_path(batch)
-        assert brief_mod._worktree_path(batch, dotfiles) == launch_mod.worktree_path(
-            batch, dotfiles
-        )
-        assert brief_mod._snapshot_root(batch, dotfiles) == launch_mod.snapshot_root(
-            launch_mod.worktree_path(batch, dotfiles)
-        )
 
 
 def test_a_reordered_or_narrowed_spec_cannot_slip_past_the_live_guard(tmp_path, capsys):

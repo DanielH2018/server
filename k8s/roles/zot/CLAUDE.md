@@ -5,7 +5,7 @@ component (`docs/adr/0048-zot-replaces-the-registry-3-mirrors-and-registry-gc.md
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=zot` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/project-zot/zot` (`zot_k8s_image`), `httpd` (`zot_k8s_htpasswd_image`),
   `python` (`k8s_python_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)

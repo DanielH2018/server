@@ -8,7 +8,7 @@ into `media/music`.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=slskd` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `slskd/slskd` (`slskd_k8s_image`), `ghcr.io/mrusse/soularr`
   (`slskd_k8s_soularr_image`), `lscr.io/linuxserver/wireguard` (`k8s_wireguard_image`)
 - **Route:** `slskd.local.<domain>` (LAN only), Authelia one_factor

@@ -5,7 +5,7 @@ network-attached SLZB-06MU coordinator into MQTT/Home Assistant.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=zigbee2mqtt` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/koenkk/zigbee2mqtt` (`zigbee2mqtt_k8s_image`), `alpine`
   (`k8s_alpine_image`)
 - **Route:** `zigbee2mqtt.local.<domain>` (LAN only), Authelia one_factor

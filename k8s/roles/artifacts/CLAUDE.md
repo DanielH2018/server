@@ -9,7 +9,7 @@ how that sync behaves.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=artifacts` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/artifact-server` (`artifacts_k8s_image`)
 - **Route:** `artifacts.<domain>` · `artifacts.local.<domain>`, Authelia one_factor
 - **Claims:** none (no PVC)

@@ -2,7 +2,7 @@
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=valheim` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `ghcr.io/danielh2018/valheim` (built here),
   `ghcr.io/community-valheim-tools/valheim-server` (`valheim_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)

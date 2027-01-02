@@ -32,13 +32,19 @@ import sys as _sys
 
 
 from deploy_tools.land_lib.detach import UntrustedLogDir, batch_log_dir
-from dev.fanout_lib.brief import _snapshot_root, _worktree_path
 from dev.fanout_lib import operator_waits
 from dev.fanout_lib.account import AGENT_HOSTS
 from dev.fanout_lib.branch_pr import BranchPrs
 from dev.fanout_lib.manifest import Batch
-from dev.fanout_lib.record_store import STATE_DIR, saved_records
-from dev.fanout_lib.target import HEADLESS_PYTHON, SERVER, Target, branch_name
+from dev.fanout_lib.record_store import STATE_DIR, records
+from dev.fanout_lib.target import (
+    HEADLESS_PYTHON,
+    SERVER,
+    Target,
+    branch_name,
+    snapshot_root,
+    worktree_path,
+)
 from dev.fanout_lib.batch_state import RAN_NOTHING, BatchState
 from dev.fanout_lib.status import (
     VERDICT,
@@ -83,9 +89,9 @@ def stop_post(batch: str, target: Target) -> str:
     Another repo's worktree does not carry this file, so its batch runs the copy in its
     snapshot of this repo, as `launch.review_script` does.
     """
-    script, copy = NOTIFY_SCRIPT, _worktree_path(batch, target)
+    script, copy = NOTIFY_SCRIPT, worktree_path(batch, target)
     if not target.is_server:
-        copy = _snapshot_root(batch, target)
+        copy = snapshot_root(batch, target)
         script = f"{copy}/{NOTIFY_SCRIPT}"
     command = (
         f"exec env PYTHONPATH={copy}/scripts "
@@ -177,10 +183,10 @@ def gauge_counts(
     """
     if b.repo != SERVER or (branch_prefix(b.branch) and b.host not in AGENT_HOSTS):
         return False
-    name, record = next(saved_records(state_dir, b.batch), ("", {}))
-    saved = operator_waits.saved_at({"file": name})
-    if saved is None or clock() - saved > RECORD_FRESH_S:
+    saved = list(records(state_dir, batch=b.batch))
+    if not saved or clock() - saved[-1].at.timestamp() > RECORD_FRESH_S:
         return False
+    record = saved[-1].record
     if record.get("outcome") != BatchState.NEEDS_INPUT:
         return False
     if operator_waits.reason_of(str(record.get("land_hold") or "")) == "operator-step":

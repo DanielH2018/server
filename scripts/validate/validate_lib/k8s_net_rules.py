@@ -9,14 +9,6 @@ this module reads no files and imports nothing from the repo.
 
 from collections.abc import Iterable
 
-__all__ = [
-    "HTTPS_ENTRYPOINT",
-    "https_route_without_tls",
-    "netpol_port_mismatches",
-    "service_port_translations",
-    "workload_container_ports",
-]
-
 # `websecure` is upstream's conventional name and is not used here.
 HTTPS_ENTRYPOINT = "https"
 

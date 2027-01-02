@@ -50,7 +50,13 @@ from dev.fanout_lib.batch_state import RAN_NOTHING
 from dev.fanout_lib.land_result import FINISHED_VERDICTS, last_verdict, reland_command
 from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.review.api import MERGE_CONFLICT, PR_CI_RED
-from dev.fanout_lib.target import SERVER, SERVER_TARGET, server_target
+from dev.fanout_lib.target import (
+    SERVER,
+    SERVER_TARGET,
+    server_target,
+    snapshot_root,
+    worktree_path,
+)
 from dev.fanout_lib.transport import Tools, registered_keys
 from dev.fanout_lib.unit_state import unit_props_command
 from lib.cli_help import error
@@ -389,11 +395,11 @@ def resume_command(b: Batch, rung: sizing.Rung = sizing.DEFAULT) -> str:
     `launch.launch` would with `launch.RESUME_FLAG`. It makes no worktree and removes none.
     """
     target = server_target(b.account)
-    wt = launch_mod.worktree_path(b.batch, target)
+    wt = worktree_path(b.batch, target)
     return " && ".join(
         [
             f"{{ systemctl --user reset-failed {b.unit} 2>/dev/null; "
-            f"rm -rf {launch_mod.snapshot_root(wt)}; }}",
+            f"rm -rf {snapshot_root(b.batch, target)}; }}",
             launch_mod.snapshot_command(b.batch, target, RESUME_SNAPSHOT_PATHS),
             launch_mod._step(
                 f"cat > {wt}/{launch_mod.RESUME_REQUEST}", "request write"

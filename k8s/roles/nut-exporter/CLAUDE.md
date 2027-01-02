@@ -8,7 +8,7 @@ no volume, no route, no secret (`k8s/roles/nut-exporter/builder.py:deployment`,
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=nut-exporter` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/druggeri/nut_exporter` (`nut_exporter_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

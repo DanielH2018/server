@@ -13,8 +13,6 @@ from lib.repo_paths import K3S_DEFAULTS, K8S_ROLES
 __all__ = [
     "K3S_DEFAULTS",
     "K8S_ROLES",
-    "UNKNOWN",
-    "ServiceRow",
 ]
 
 

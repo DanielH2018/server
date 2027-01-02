@@ -137,7 +137,7 @@ name = "Validate Home Assistant config"
 entry = "uv run --frozen python scripts/home_assistant/validate_ha_config.py"
 language = "system"
 pass_filenames = false
-files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/validate/validate_lib/scratch\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|prom_duration|render_guard|repo_paths|role_files|role_paths|secret_store|ssh|yaml_fast)\\.py)$"
+files = "^(k8s/roles/home-assistant/(templates/config|files)/.*|scripts/home_assistant/validate_ha_config\\.py|scripts/diagnostics/probe_lib/(cli_parser|core|ha|ha_ws)\\.py|scripts/home_assistant/(ha_state_checks|ha_state_model)\\.py|scripts/validate/validate_lib/scratch\\.py|scripts/lib/(container_entry|estate|git|inventory_lists|jinja_strings|json_types|cli_help|exit_codes|kubectl|obs_api|observability|path_kinds|prom_duration|render_guard|repo_paths|role_files|role_paths|secret_store|ssh|yaml_fast)\\.py)$"
 
 [[repos.hooks]]
 id = "validate-grafana-dashboards"
@@ -257,7 +257,7 @@ language = "system"
 pass_filenames = false
 # The whole `scripts/secrets_mgmt/` tree, because a per-file list goes stale on the next split; the
 # rest is the import closure of `audit --check`.
-files = "^(secrets/.*|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_codes|git|json_types|k8s_lookups|repo_paths|role_paths|secret_store|yaml_fast)\\.py)$"
+files = "^(secrets/.*|scripts/secrets_mgmt/.*\\.py|scripts/lib/(cli_help|exit_codes|git|json_types|k8s_lookups|path_kinds|repo_paths|role_paths|secret_store|yaml_fast)\\.py)$"
 
 # Renders the cluster to know who reads each secret, and needs no key.
 [[repos.hooks]]

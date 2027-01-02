@@ -6,7 +6,7 @@ to its web UI and to Subsonic clients.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=navidrome` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/navidrome/navidrome` (`navidrome_k8s_image`)
 - **Route:** `navidrome.<domain>` · `navidrome.local.<domain>`, Authelia one_factor, not on
   /rest/

@@ -6,7 +6,7 @@ challenges for the indexers by rendering attacker-supplied pages in a headless b
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=prowlarr` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `lscr.io/linuxserver/prowlarr` (`prowlarr_k8s_image`),
   `ghcr.io/flaresolverr/flaresolverr` (`prowlarr_k8s_flaresolverr_image`), `python`
   (`k8s_python_image`), `alpine` (`k8s_alpine_image`), `ghcr.io/onedr0p/exportarr`

@@ -21,7 +21,7 @@ from dev.fanout_lib.launch import (
     REVIEW_RUNTIME_MAX_S,
     SYSTEM_PROMPT_FILE,
 )
-from dev.fanout_lib.record_store import STATE_DIR, held_hook_root
+from dev.fanout_lib.record_store import SAVED_FORMAT, STATE_DIR, held_hook_root
 from dev.fanout_lib.review.base_check import BaseCheck, unproven_tests
 from dev.fanout_lib.review.held_hooks import (
     pointed_settings,
@@ -39,7 +39,7 @@ from dev.fanout_lib.review.review_prompts import (
     anti_patterns,
     system_prompt,
 )
-from dev.fanout_lib.review.review_record import SAVED_FORMAT, Phase, Record
+from dev.fanout_lib.review.review_record import Phase, Record
 from dev.fanout_lib.sizing import REVIEWER
 from dev.fanout_lib.target import Target
 

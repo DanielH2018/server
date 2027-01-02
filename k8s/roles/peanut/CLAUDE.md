@@ -7,7 +7,7 @@ UPS state of its own; the physical UPS is USB-attached to daniel-server via the 
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=peanut` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Images:** `brandawg93/peanut` (`peanut_k8s_image`), `alpine` (`k8s_alpine_image`)
 - **Route:** `peanut.local.<domain>` (LAN only), Authelia one_factor
 - **Claims:** none (no PVC)

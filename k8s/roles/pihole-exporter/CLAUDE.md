@@ -6,7 +6,7 @@ secret of its own (`k8s/roles/pihole-exporter/builder.py:OUTSIDE_SECRETS`).
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=pihole-exporter` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ekofr/pihole-exporter` (`pihole_exporter_k8s_image`)
 - **Route:** none (its builder writes no `ingressroute.yaml`)
 - **Claims:** none (no PVC)

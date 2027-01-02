@@ -6,7 +6,7 @@ pinned to the module a test imported it from. The defaults are the real implemen
 THREE BOUNDARIES, AND NO SHELL. `gh` and `gh_json` are the GitHub Issues register;
 `worktree_facts` is the git read that decides whether a claim is still live. There is
 deliberately nothing here that executes a command: a verify-by is prose describing how to check
-a finding, and `findings.py verify` prints it rather than running it.
+a finding, and `findings.py show --full` prints it rather than running it.
 
 `worktree_facts` arrived fourth because its absence was measurable: `monkeypatch_allowlist.txt`
 carried 8 `monkeypatch.setattr` calls across two test modules, every one of them standing in

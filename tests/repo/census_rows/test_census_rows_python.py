@@ -19,6 +19,7 @@ from pathlib import PurePosixPath
 
 import pytest
 from _condition_status_row import CONDITION_STATUS_IS_PARSED
+from _dunder_all_row import DUNDER_ALL_LISTS_ONLY_REEXPORTS
 from _future_annotations_row import NO_FUTURE_ANNOTATIONS
 from _helpers import REPO
 from _host_membership_row import NO_HOST_SHAPED_MEMBERSHIP
@@ -296,7 +297,6 @@ ROWS = (
                 "hosts/lib/host_lib.py",
                 "k8s/roles/monitor-bridge/files/registry.py",
                 "k8s/roles/homelab-mcp/files/safe_reads.py",
-                "scripts/lib/cli_registry.py",
                 "scripts/lib/repo_paths.py",
                 "scripts/validate/render_templates.py",
                 "scripts/diagnostics/probe.py",
@@ -417,6 +417,7 @@ ROWS = (
             "scripts/lib/cli_help.py": "reads a probe's argv before that probe's parser runs",
         },
     ),
+    DUNDER_ALL_LISTS_ONLY_REEXPORTS,
     NO_PASS_THROUGH_FUNCTIONS,
     NO_Z_REPLACEMENT,
     POD_SCRIPTS_SHARE_ONE_KUBE_CLIENT,

@@ -26,19 +26,6 @@ from lib.repo_paths import K8S_ROLES, K8S_SERVICES, builder_constant
 
 __all__ = [
     "K8S_ROLES",
-    "RoleDefaults",
-    "RoleDefaultsError",
-    "ROLLOUT_TIMEOUT_DEFAULT",
-    "SKIP_ROLES",
-    "declared_secret_file",
-    "is_leftover_dir",
-    "carries_prune_label",
-    "k8s_autodeploy_denylist",
-    "k8s_entries",
-    "non_manifest_documents",
-    "resolved_manifest_files",
-    "role_defaults",
-    "role_dirs",
 ]
 
 

@@ -5,7 +5,7 @@ JupyterLab on daniel-server for the sports analytics milestone. See
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=jupyterlab` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/jupyterlab` (built here)
 - **Route:** `jupyter.local.<domain>` (LAN only), Authelia two_factor
 - **Claim:** `jupyterlab-work` (weekly -> B2 (default target))

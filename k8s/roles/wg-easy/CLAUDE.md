@@ -8,7 +8,7 @@ is broken. daniel-pi0 runs the backup way in, a second VPN with no web page
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=wg-easy` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/wg-easy/wg-easy` (`wg_easy_k8s_image`)
 - **Route:** `wg-easy.local.<domain>` (LAN only), Authelia one_factor
 - **Claim:** `wg-easy-config` (weekly -> B2 (default target))

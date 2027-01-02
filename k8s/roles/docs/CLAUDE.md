@@ -7,7 +7,7 @@ and generated reference pages are readable in a browser.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=docs` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `nginx/nginx-unprivileged` (`docs_k8s_image`)
 - **Route:** `docs.<domain>` · `docs.local.<domain>`, Authelia one_factor
 - **Claims:** none (no PVC)

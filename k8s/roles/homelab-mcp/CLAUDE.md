@@ -6,7 +6,7 @@ Serves the 15 `@mcp.tool()` functions in `files/app.py`, all read-only.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=homelab-mcp` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/danielh2018/homelab-mcp` (built here)
 - **Route:** `mcp.local.<domain>` (no browser page, LAN only), no Authelia
 - **Claims:** none (no PVC)

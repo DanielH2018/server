@@ -7,7 +7,7 @@ See repo-root `CLAUDE.md` for shared conventions.
 
 ## At a glance
 <!-- generated_from: scripts/docs/gen_role_glance.py -- do not edit -->
-- **Applied by:** Flux, through `promote`; `land.sh --tags=qui` gates the rollout
+- **Applied by:** Flux, through `promote`; `land.sh` gates the rollout
 - **Image:** `ghcr.io/autobrr/qui` (`qui_k8s_image`)
 - **Route:** `qui.<domain>` · `qui.local.<domain>`, Authelia one_factor
 - **Claim:** `qui-config` (weekly -> B2 (default target))
