@@ -79,9 +79,9 @@ def test_the_status_ranks_a_single_task_landing_before_an_older_bulk_one_and_mar
     records = tmp_path / line.DIR_NAME
     for pr in ("10", "20"):
         _landing(records, pr, "daniel-box", [(State.QUEUED, NOW - 60)])
-    the_line = line.here(records)
-    the_line("join", "10", line.NO_HEAD, str(int((NOW - 50) * 1e9)), line.BULK)
-    the_line("join", "20", line.NO_HEAD, str(int((NOW - 40) * 1e9)))
+    the_line = line.Line(records)
+    the_line.join("10", ticket=int((NOW - 50) * 1e9), bulk=True)
+    the_line.join("20", ticket=int((NOW - 40) * 1e9))
     assert [(r["pr"], r["position"], r["bulk"]) for r in _rows(tmp_path)] == [
         ("20", 1, False),
         ("10", 2, True),

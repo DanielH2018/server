@@ -77,7 +77,6 @@ from deploy_tools.land_lib import (
     failing_checks,
     gh_read,
     hold_clear,
-    line,
     pin_gate,
     policy,
     slots,
@@ -306,7 +305,7 @@ def _second_look(
     if not ln.opts.batch or ln.lands_alone or ln.tested_head or ln.pinned_head:
         return True, 0
     try:
-        waiting = line.waiting(turn.line_of(ln), ln.opts.pr)
+        waiting = turn.line_of(ln).waiting(but=ln.opts.pr)
     except OSError:
         return True, 0
     # A draft the first look read was judged then, and asking about it again costs its reads.

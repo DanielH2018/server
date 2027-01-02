@@ -29,7 +29,7 @@ def _stop(*_args, **_kwargs):
 def _stopped_landing(records, fakes=None, arm=False, **stops):
     """A landing of PR 999 a SIGTERM stops at its first call of each boundary in `stops`."""
     tools, _calls = build_tools(fakes or Fakes())
-    tools = replace(tools, line=line.here(records), now=lambda: NOW - 10, **stops)
+    tools = replace(tools, line=line.Line(records), now=lambda: NOW - 10, **stops)
     opts = Options(pr="999", primary=PRIMARY, arm_merge=arm, await_merge=arm)
     with pytest.raises(fresh.Stopped):
         land._land(opts, tools, None, ["--pr", "999"])

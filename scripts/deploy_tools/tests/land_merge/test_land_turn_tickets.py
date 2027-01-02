@@ -100,7 +100,7 @@ def test_a_single_task_landing_takes_the_freed_turn_ahead_of_older_bulk_ones(lan
 
 
 def test_a_dead_waiters_place_stops_deferring_others_once_it_is_stale(landing):
-    line.here(_turn_dir() / line.DIR_NAME)("join", "7", HEAD, "1")
+    line.Line(_turn_dir() / line.DIR_NAME).join("7", HEAD, 1)
     dead = _turn_dir() / line.DIR_NAME / "7"
 
     def sleep(_seconds: float) -> None:
@@ -126,7 +126,7 @@ def test_a_landing_that_steps_out_of_the_turn_keeps_its_ticket(landing):
 
     def wait_outside() -> None:
         stood.append(place.exists())
-        line.here(_turn_dir() / line.DIR_NAME)("join", "8", HEAD, "")
+        line.Line(_turn_dir() / line.DIR_NAME).join("8", HEAD)
 
     ln = _landing(landing, "7", try_turn=try_turn)
     with turn.held(ln) as take_turn:

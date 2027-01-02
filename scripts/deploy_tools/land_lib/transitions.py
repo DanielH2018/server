@@ -6,7 +6,7 @@
 Each state change writes two records:
 
 - **A state record**, `<pr>.<uid>.state` in the line's directory, replaced by
-  a rename (`line.py`'s `record` operation). It is one JSON object: `pr`, `host`, `pid`, `state`,
+  a rename (`line.Line.record`). It is one JSON object: `pr`, `host`, `pid`, `state`,
   `since` (epoch seconds), `history` (each state before it, with its `since`), `progress`
   (`done`, `total` and `what`, or null), `verdict`, `reason`, `cause`, `tags`, `next` and
   `failed`.
@@ -125,7 +125,7 @@ class Boundaries(Protocol):
     now: Callable[[], float]
     logger: Callable[[str], None]
     hostname: Callable[[], str]
-    line: Callable[..., str] | None
+    line: line.Line | None
 
 
 class Transitions:
@@ -145,7 +145,7 @@ class Transitions:
         self._pr = pr
         self._tools = tools
         self._host = tools.hostname() if tools else ""
-        self._line = None if tools is None else tools.line or line.here()
+        self._line = None if tools is None else tools.line or line.Line()
         self._record_down = False
         self.state: State | None = None
         self._since = 0.0
@@ -235,7 +235,7 @@ class Transitions:
             "failed": list(self._ending.failed),
         }
         try:
-            self._line("record", self._pr, json.dumps(record))
+            self._line.record(self._pr, json.dumps(record))
         except Exception as exc:
             rest = "its verdict goes" if ending else "its states until its verdict go"
             say(

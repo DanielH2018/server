@@ -13,7 +13,7 @@ fail. Off that host it refuses, because another host's directory holds no landin
 
 Any user can create a file in the line's sticky directory, so the reader opens a file without
 following a link or blocking, and reads only a regular file of at most `MAX_RECORD_BYTES`.
-It does not read through `line._op`, which creates the directory. A file that is not a record is skipped. A record this user
+A file that is not a record is skipped. A record this user
 cannot read is counted in `unavailable`, because the landing would otherwise vanish.
 
 Typical usage example:
@@ -34,7 +34,6 @@ from pathlib import Path
 from deploy_tools.land_lib import line, lock_files, remote, slots, turn
 from deploy_tools.land_lib.core import queue_machine
 from deploy_tools.land_lib.core.landing_state import State
-from deploy_tools.land_lib.core.queue_state import Place
 from deploy_tools.land_lib.outcome import (
     HINTS,
     NEXT_LABELS,
@@ -50,9 +49,6 @@ from lib.inventory_lists import LANDING_HOST
 # A record is a few hundred bytes; a larger file is not one.
 MAX_RECORD_BYTES = 64 * 1024
 _RECORD_NAME = re.compile(r"\d+\.\d+\.state")
-_PLACE_NAME = re.compile(r"\d+")
-_TIP_NAME = re.compile(r"tip\.\d+")
-_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 LABELS: dict[str, str] = {
     State.ARMED: "Armed",
@@ -313,51 +309,6 @@ def _read(path: Path) -> bytes:
     return data
 
 
-def _words(path: Path) -> list[str]:
-    """The words of the small file at `path`, or none when it cannot be read."""
-    try:
-        return _read(path).decode("utf-8", errors="replace").split()
-    except OSError:
-        return []
-
-
-def _places(directory: Path) -> dict[str, Place]:
-    """Each landing's place in the line, by PR, with its ticket and its lane.
-
-    A place holds its head, then `@<ticket>` in nanoseconds, then `@bulk` for a bulk
-    landing, then any answer (`line.py`). A place whose ticket is missing or not a number is
-    left out.
-    """
-    try:
-        names = [p for p in directory.iterdir() if _PLACE_NAME.fullmatch(p.name)]
-    except OSError:
-        return {}
-    found = {}
-    for path in names:
-        words = _words(path)
-        tickets = [w[1:] for w in words[1:] if w.startswith("@")]
-        if tickets and tickets[0].isascii() and tickets[0].isdigit():
-            bulk = line.BULK in words[1:]
-            found[path.name] = Place(path.name, ticket=int(tickets[0]), bulk=bulk)
-    return found
-
-
-def _tip(directory: Path) -> tuple[str, tuple[str, ...]] | None:
-    """The newest holder's record that names a commit: the holder's PR and its batch's PRs."""
-    try:
-        names = [p for p in directory.iterdir() if _TIP_NAME.fullmatch(p.name)]
-        newest = max(names, key=lambda p: p.lstat().st_mtime_ns, default=None)
-    except OSError:
-        return None
-    words = _words(newest) if newest else []
-    if len(words) < 3 or not _COMMIT.fullmatch(words[1]):
-        return None
-    pr, prs = words[0], tuple(words[2:])
-    if not all(w.isascii() and w.isdigit() for w in (pr, *prs)):
-        return None
-    return pr, prs
-
-
 @dataclass(frozen=True)
 class Passed:
     """A state a landing passed through, and the epoch second it began."""
@@ -409,7 +360,7 @@ def landings(records: Sequence[Record], lock_dir: Path) -> list[Landing]:
     Only a live landing holds a place in the queue. A landing is alive while `/proc` holds its
     pid, and died once it does not. The dead rows sort last.
     """
-    places = _places(lock_dir / line.DIR_NAME)
+    places = line.Line(lock_dir / line.DIR_NAME).places()
     placed = []
     for r in records:
         alive = Path(f"/proc/{r.pid}").exists()
@@ -486,7 +437,7 @@ def turn_locks(lock_dir: Path, rows: Sequence[Landing]) -> TurnLocks:
 
     live = [r for r in rows if r.alive]
     turn_pr = next((r.pr for r in live if r.queue == "turn"), "")
-    tip = _tip(lock_dir / line.DIR_NAME)
+    tip = line.Line(lock_dir / line.DIR_NAME).tip()
     return TurnLocks(
         turn_held=held(turn.LOCK_NAME),
         slots=Slots(sum(held(n) for n in slots.SLOT_NAMES), len(slots.SLOT_NAMES)),

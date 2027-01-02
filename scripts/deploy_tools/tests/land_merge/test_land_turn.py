@@ -21,8 +21,14 @@ from _land_turn_fakes import (
     turn_landing,
 )
 from deploy_tools.land_lib import line, stale_base, turn
+from deploy_tools.land_lib.core.queue_state import Place
 from deploy_tools.land_lib.outcome import Outcome, Verdict
 from lib.exit_codes import CI_RED
+
+
+def answered(word: str = "", batch_s: int | None = None) -> line.Standing:
+    """What the landing reads in the line once the holder answered it `word`."""
+    return line.Standing(1, line.Answer(word, batch_s))
 
 
 def test_a_landing_waits_while_another_holds_the_turn(landing, capsys):
@@ -69,7 +75,10 @@ def test_a_waiter_that_cannot_open_the_turn_lock_goes_on_without_the_turn(
     ln, calls = turn_landing(
         landing,
         turn=[OSError("ssh daniel-box: no route")],
-        line=["\n7 0", OSError("ssh daniel-box: no route")],
+        line=[
+            line.Standing(1, others=(Place("7"),)),
+            OSError("ssh daniel-box: no route"),
+        ],
     )
     land_in_turn(ln)
     # The first poll defers. The lost line reads no ticket, so the second tries the lock,
@@ -92,7 +101,7 @@ def test_a_draft_the_holder_of_the_turn_merged_stops_waiting_and_merges_nothing(
         polls=(MERGED,),
         start=(OPEN, MERGED),
         turn=[False],
-        line=["", f"{line.MERGED} 412"],
+        line=[answered(), answered(line.MERGED, 412)],
         merge_poll=7,
     )
     land_in_turn(ln)
@@ -108,10 +117,15 @@ def test_a_draft_the_holder_of_the_turn_merged_stops_waiting_and_merges_nothing(
 @pytest.mark.parametrize(
     ("turns", "answers", "calls_made"),
     [
-        pytest.param([False], ["", line.CONFLICT], ["try_turn"], id="while-it-waits"),
+        pytest.param(
+            [False],
+            [answered(), answered(line.CONFLICT)],
+            ["try_turn"],
+            id="while-it-waits",
+        ),
         pytest.param(
             [False, True],
-            ["", "", line.CONFLICT],
+            [answered(), answered(), answered(line.CONFLICT)],
             ["try_turn", "try_turn", "release_turn"],
             id="as-the-turn-frees",
         ),
@@ -138,7 +152,7 @@ def test_a_draft_merged_by_the_holder_that_frees_the_turn_gives_it_straight_back
         polls=(MERGED,),
         start=(OPEN, MERGED),
         turn=[False, True],
-        line=["", "", f"{line.MERGED} 412"],
+        line=[answered(), answered(), answered(line.MERGED, 412)],
     )
     with turn.held(ln) as take_turn:
         assert take_turn(HEAD)[0] is False
@@ -151,7 +165,9 @@ def test_a_draft_merged_by_the_holder_that_frees_the_turn_gives_it_straight_back
 
 def test_a_draft_told_to_land_alone_stands_on_with_no_head_and_its_ticket(landing):
     ln, calls = turn_landing(
-        landing, turn=[False, False, False, True], line=["", line.ALONE, ""]
+        landing,
+        turn=[False, False, False, True],
+        line=[answered(), answered(line.ALONE), answered()],
     )
     land_in_turn(ln)
     assert call_order(calls)[-2:] == ["merge", "release_turn"]
@@ -159,11 +175,11 @@ def test_a_draft_told_to_land_alone_stands_on_with_no_head_and_its_ticket(landin
     # keeps the ticket it first took.
     stood = line_calls(calls)
     assert stood[:3] == [
-        ("join", "999", HEAD, ""),
-        ("stand", "999", HEAD, "1"),
-        ("join", "999", line.NO_HEAD, "1"),
+        ("join", "999", HEAD, 0),
+        ("stand", "999", HEAD, 1),
+        ("join", "999", line.NO_HEAD, 1),
     ]
-    assert {args[2:] for args in stood[3:-1]} == {(line.NO_HEAD, "1")}
+    assert {args[2:] for args in stood[3:-1]} == {(line.NO_HEAD, 1)}
     assert stood[-1] == ("leave", "999")
 
 
@@ -175,7 +191,7 @@ def test_a_line_that_fails_leaves_the_landing_waiting_for_the_turn(landing, caps
     assert call_order(calls)[-2:] == ["merge", "release_turn"]
     # One failure ends the wait's use of the line, so it is reported once. The read after the
     # turn is the second look for drafts that joined.
-    assert line_calls(calls) == [("join", "999", HEAD, ""), ("waiting", "120")]
+    assert line_calls(calls) == [("join", "999", HEAD, 0), ("waiting", "999")]
     out = capsys.readouterr().out
     assert out.count("(no route); waiting for the turn without it") == 1
 

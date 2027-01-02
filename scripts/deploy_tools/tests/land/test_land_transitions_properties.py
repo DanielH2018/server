@@ -8,12 +8,13 @@ Run: uv run pytest scripts/deploy_tools/tests/land/test_land_transitions_propert
 """
 
 import json
-from collections.abc import Callable
+from pathlib import Path
 
 from hypothesis import given
 from hypothesis import strategies as st
 
 from deploy_tools.land_lib.core.landing_state import State
+from deploy_tools.land_lib.line import Line
 from deploy_tools.land_lib.transitions import CHECKS, Transitions
 
 _states = st.sampled_from([s for s in State if s is not State.VERDICT])
@@ -28,7 +29,7 @@ class _Tools:
         self.failing = failing
         self.tried: list[tuple[str, bool]] = []
         self.t = 0.0
-        self.line: Callable[..., str] | None = self._record
+        self.line: Line | None = _Records(self)
 
     def now(self) -> float:
         self.t += 1
@@ -40,13 +41,18 @@ class _Tools:
     def hostname(self) -> str:
         return "daniel-server"
 
-    def _record(self, op: str, _pr: str, payload: str) -> str:
-        assert op == "record"
-        failed = len(self.tried) in self.failing
-        self.tried.append((json.loads(payload)["state"], failed))
+
+class _Records(Line):
+    def __init__(self, tools: _Tools) -> None:
+        super().__init__(Path("/nonexistent"))
+        self._tools = tools
+
+    def record(self, pr: str, text: str) -> None:
+        tools = self._tools
+        failed = len(tools.tried) in tools.failing
+        tools.tried.append((json.loads(text)["state"], failed))
         if failed:
             raise OSError("no landing host")
-        return ""
 
 
 @given(_ops, _ops, st.frozensets(st.integers(0, 30)))

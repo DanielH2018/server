@@ -5,7 +5,6 @@ them back as the deploy UI does.
 """
 
 import json
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 from deploy_tools.land_lib import land_status, line
@@ -19,7 +18,7 @@ class Tools:
     """The `Boundaries` of a landing on `host`, whose clock reads `t`."""
 
     host: str
-    line: Callable[..., str] | None
+    line: line.Line | None
     t: float = 0.0
 
     def now(self) -> float:
@@ -34,7 +33,7 @@ class Tools:
 
 def landing(directory, pr, host, entered):
     """A landing on `host` that entered each `(state, at)` in turn, through `Transitions`."""
-    tools = Tools(host, line.here(directory))
+    tools = Tools(host, line.Line(directory))
     writer = Transitions(pr, tools)
     for state, at in entered:
         tools.t = at
