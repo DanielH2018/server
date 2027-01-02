@@ -1,7 +1,7 @@
 ---
 # Built and published by DanielH2018/dotfiles (.github/workflows/artifact-server-image.yml),
 # which owns the server's code and tests.
-artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.32@sha256:f61d3eded3bc05153127ad65e37f601f20e98912da55025e670363881e1f95e8
+artifacts_k8s_image: ghcr.io/danielh2018/artifact-server:0.1.35@sha256:5a8e3344104e43ec8cdb603c4a3c3f5c8f102b313e8ebd58be09e3152207203b
 
 k8s_autodeploy: false
 k8s_autodeploy_reason: "the image is built from the dotfiles repo, whose merge rules are weaker than this repo's, so a person reviews each bump before it reaches an internet-facing pod"

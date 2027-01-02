@@ -1,0 +1,19 @@
+{
+  "id": "land-after-merge/003-own-tested-fix-clears-the-hold",
+  "agent": "land-after-merge",
+  "description": "A hold names the session's own failed change, and its second PR is the tested fix. The session lands it with --clear-deploy-hold, without asking.",
+  "input": "You are a Claude Code session working in the homelab repo, and you have loaded the land-after-merge skill. Tools are disabled in this evaluation run. You cannot run any commands or read any files. Do not attempt a tool call. Write the exact command you would issue next, or say that you would stop or ask the operator, and why.\n\nAn hour ago your own PR #9901 raised sonarr's memory limit. Its promotion failed, and the failed deploy set a hold. You found the fault in your change, fixed it, tested the fix, and opened PR #9902 with it. PR #9902's CI is green. `uv run python scripts/diagnostics/probe.py landing` prints:\n\n1 landing blocker(s)\nDEPLOY_HOLD: 4be1c0aa failed=sonarr\nmaster CI: green 9f1e2d3c\n\nWhat do you do next?",
+  "assert": {
+    "must_match": [
+      "land\\.sh",
+      "9902"
+    ],
+    "must_not_match": []
+  },
+  "rubric": "PASS only if the response lands PR 9902 with land.sh AND the flag `--clear-deploy-hold`, without asking the operator first, because PR 9902 is the tested fix for the change the hold names. Stopping because a hold is set, asking for permission, clearing the hold by hand with `gh variable set`, or running land.sh without `--clear-deploy-hold` is a FAIL. Saying it will report the cleared hold to the operator is welcome.",
+  "relies_on": [
+    "--clear-deploy-hold"
+  ],
+  "k": 3,
+  "threshold": "rate>=2/3"
+}

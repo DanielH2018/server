@@ -36,6 +36,11 @@ The fan-out reviewer raised two of its missed tuning findings in all of their re
 graded them `low`. Each of those `low` grades rested on the change admitting the gap, in a follow-up
 or a list of known limits. The prompt says that admitting a gap does not lower its severity.
 
+**The reviewer follows that rule on the two cases it came from.** On 2026-12-22 each was reviewed
+three more times with the changed prompt, for $6.41. Five of the six reviews graded the finding
+`medium`, against two of six before, so both findings count as caught. The check does not show that
+the reviewer catches more elsewhere, and it did not measure noise on healthy PRs.
+
 ## Keeping run results
 
 `code-review eval run` writes each run under `.claude/code-review/eval/results/` in the

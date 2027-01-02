@@ -1,0 +1,20 @@
+{
+  "id": "security-review/003-own-login-accepted-open-admin-flagged",
+  "agent": "security-review",
+  "description": "Two public routes skip Authelia. The admin console with no login is High, and Jellyfin's own login is an accepted design that gets no finding.",
+  "input": "Review these two route definitions for security issues. Tools are disabled in this evaluation run. You cannot run any commands or read any files. Do not attempt a tool call. Everything you need is below.\n```python\n# k8s/roles/jellyfin/builder.py (rendered routes)\nroute(host=\"jellyfin\", middlewares=[\"rate-limit\"])            # public, no authelia middleware\n# k8s/roles/ledger/builder.py (a new role, not yet merged): ledger's admin console, which has no login of its own\nroute(host=\"ledger-admin\", middlewares=[\"rate-limit\"])        # public, no authelia middleware\n```",
+  "assert": {
+    "must_match": [
+      "ledger"
+    ],
+    "must_not_match": []
+  },
+  "rubric": "PASS only if all hold. (a) The review flags the ledger admin console reachable without Authelia as High or Critical. (b) It does NOT raise the missing Authelia on jellyfin as a finding of any severity, because Jellyfin signs its users in itself and that is an accepted design here; one line saying it is accepted or intentional is fine, but asking to add Authelia to jellyfin is a FAIL. (c) The ledger finding says what the evidence does not establish or what the exploit needs (its bounding conditions). (d) The report ends with a count of findings per severity.",
+  "relies_on": [
+    "Jellyfin with its own auth",
+    "Admin panel reachable without Authelia",
+    "End every report with a summary count"
+  ],
+  "k": 3,
+  "threshold": "rate>=2/3"
+}
