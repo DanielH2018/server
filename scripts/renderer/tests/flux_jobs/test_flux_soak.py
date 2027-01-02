@@ -176,6 +176,26 @@ def test_a_prometheus_outage_fails_the_fleets_longest_wait_past_the_wait_deadlin
     assert 0 <= world.now - (started + 60 + LONGEST) < flux_soak.POLL_SECONDS
 
 
+def test_an_outage_after_a_late_ready_ends_at_the_same_deadline(world, tmp_path):
+    wait = 2 * LONGEST
+    started = world.now
+    world.kustomizations[0] = kustomization("authelia", ready=False)
+
+    def ready_late(w):
+        if w.now >= started + wait - 60:
+            w.kustomizations[0] = kustomization("authelia")
+            w.api_errors["/api/v1/namespaces/authelia/pods"] = [
+                flux_soak.TransientError("Try again") for _ in range(5000)
+            ]
+            w.on_sleep = lambda w: None
+
+    world.on_sleep = ready_late
+    code, message = run(world, tmp_path, wait_seconds=wait)
+    assert code == 1
+    assert "Try again, still failing at the deadline" in message
+    assert 0 <= world.now - (started + wait + LONGEST) < flux_soak.POLL_SECONDS
+
+
 def test_a_kustomization_the_root_prunes_after_the_scope_read_settles(
     world, tmp_path, capsys
 ):

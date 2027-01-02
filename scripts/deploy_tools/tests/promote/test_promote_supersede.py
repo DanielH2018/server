@@ -154,6 +154,41 @@ def test_a_t_that_changes_a_snapshot_role_waits_is_flagged(world, capsys):
     assert "a forward-only tag or a snapshot role" in capsys.readouterr().err
 
 
+def _with_sonarr_suspended(headlamp: str, sonarr: str) -> dict[str, bytes]:
+    return bundle_files(
+        {
+            "headlamp": {"own": headlamp, "footprint": headlamp},
+            "sonarr": {"own": sonarr, "footprint": sonarr, "suspended": True},
+            "_unclassified": {"own": "u", "footprint": "u"},
+        }
+    )
+
+
+def test_a_suspended_change_holds_only_after_p_settles_is_flagged(world):
+    c0, p, _, tip = world.commits
+    world.store(digest_of(c0), _with_sonarr_suspended("a", "s"))
+    world.set_prod(p, files=_with_sonarr_suspended("b", "s"))
+    world.publish(tip, files=_with_sonarr_suspended("b", "t"))
+    decision, clock = _decide(world)
+    assert (decision.verdict, clock.now) == ("held", 90)
+    assert decision.hold == f"{tip} suspended-changed=sonarr"
+
+
+def test_a_t_the_forward_only_gate_refuses_holds_only_after_p_settles_is_flagged(
+    world,
+):
+    pins = "k8s/roles/system-upgrade/defaults/main.yml"
+    flagged = {"k8s/roles/longhorn/defaults/main.yml": "flux_forward_only: true\n"}
+    del world.transport.tags[f"sha-{world.commits[-1]}"]
+    p = world.commit_files("P", {pins: "k3s_longhorn_version: v1.12.1\n", **flagged})
+    t = world.commit_files("T", {pins: "k3s_longhorn_version: v1.13.0\n"})
+    world.set_prod(p, files=files(headlamp="b", sonarr="s"))
+    world.publish(t, files=files(headlamp="b", sonarr="t"))
+    decision, clock = _decide(world, p=p)
+    assert (decision.verdict, decision.hold, clock.now) == ("held", t, 90)
+    assert "fails the forward-only gate" in decision.reason
+
+
 @pytest.mark.parametrize("alone", ["P", "T"])
 def test_a_serial_commit_shares_no_verification_is_flagged(world, capsys, alone):
     tip = world.commits[-1]

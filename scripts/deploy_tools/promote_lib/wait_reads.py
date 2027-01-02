@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
-from lib.git import git
+from lib.git import fetch, git
 from lib.repo_paths import REPO
 
 from deploy_tools import forge
@@ -42,7 +42,7 @@ def _wait_is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool | None
     if proc.returncode in (0, 1):
         return proc.returncode == 0
     # 128 is most often an R this checkout has not fetched yet.
-    git("fetch", "-q", "origin", cwd=repo, check=False)
+    fetch(cwd=repo)
     return None
 
 

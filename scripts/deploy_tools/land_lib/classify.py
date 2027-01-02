@@ -85,11 +85,9 @@ def pr_range(ln: Landing, head: str) -> str:
     rebase merge of a multi-commit PR. The head's merge base
     with the merge commit is the branch point under every merge method. Any step failing
     leaves the range empty, which keeps every comment-only edit loud -- the direction a
-    wrong answer must fall. The fetch only brings the commits: `FETCH_HEAD` is one file that
-    every landing on the host writes.
+    wrong answer must fall.
     """
-    ref = f"refs/pull/{ln.opts.pr}/head"
-    fetched = ln.git("fetch", "-q", "--no-write-fetch-head", "origin", ref)
+    fetched = ln.fetch(f"refs/pull/{ln.opts.pr}/head")
     if head and fetched.returncode == 0:
         base = ln.git("merge-base", head, ln.merge_sha)
         if base.returncode == 0 and base.stdout.strip():

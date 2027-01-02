@@ -118,6 +118,36 @@ def past_a_fetch_race(
     return done
 
 
+# A fetch of this repo takes seconds, so this only bounds a server that stopped answering.
+FETCH_TIMEOUT_S = 120
+
+
+def fetch(
+    *refs: str,
+    cwd: str | Path | None = None,
+    run: Callable[..., subprocess.CompletedProcess[str]] = git,
+    timeout: float = FETCH_TIMEOUT_S,
+) -> subprocess.CompletedProcess[str]:
+    """Fetch `refs`, or every branch when none is named, from origin into the checkout at `cwd`.
+
+    It never raises for a failed fetch: the caller reads `returncode`, which is
+    124 when origin did not answer within `timeout`. A lost race is run again
+    (`past_a_fetch_race`). It writes no `FETCH_HEAD`, one file that every fetch of a checkout
+    would share.
+
+    Args:
+        run: `git`, or a stand-in with its signature.
+    """
+    argv = ("fetch", "-q", "--no-write-fetch-head", "origin", *refs)
+    try:
+        return past_a_fetch_race(
+            lambda: run(*argv, cwd=cwd, check=False, timeout=timeout)
+        )
+    except subprocess.TimeoutExpired:
+        why = f"git fetch got no answer from origin in {timeout:g}s"
+        return subprocess.CompletedProcess(["git", *argv], 124, "", why)
+
+
 def git_process(*args: str, cwd: str | Path) -> subprocess.Popen[bytes]:
     """Start ``git <args>`` in ``cwd`` with binary pipes on stdin and stdout, and return it.
 
