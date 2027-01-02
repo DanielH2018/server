@@ -41,7 +41,6 @@ from lib.longhorn_lib.longhorn_objects import LonghornVolume, VolumeState
 from lib.kubectl import MissingKubectl
 from lib.operator_kubectl import Kubectl, KubectlFailed, for_mode
 from renderer.renderer_lib.snapshot import snapshot_name
-from renderer.template_filters.longhorn_manager import ready_manager_ip
 
 LONGHORN_NAMESPACE = "longhorn-system"
 APPLY_COMMAND = "scripts/backup/volume_revert.py <the same flags> --apply"
@@ -55,6 +54,32 @@ _RECOVERY = (
     "docs/recovery/drills/volume-snapshot-drills.md, 'If the revert stops partway', has the hand "
     "recovery."
 )
+
+
+def ready_manager_ip(pods: list, node: str) -> str:
+    """The podIP of the first ready longhorn-manager pod on `node`, or "" when there is none.
+
+    Ready is phase `Running` with every container ready. A pod reporting no
+    `containerStatuses` is not ready, because its containers have not started.
+
+    Args:
+        pods: The `.items` of `kubectl get pods -l app=longhorn-manager -o json`.
+        node: The node name, `ansible_hostname` or `hostname`.
+
+    Returns:
+        The first match in list order. A terminating pod's object can outlive its container for
+        the grace period, so a list taken mid-eviction can carry two pods for one node; the
+        readiness check drops the terminating one once its container stops.
+    """
+    for pod in pods or []:
+        spec = pod.get("spec") or {}
+        status = pod.get("status") or {}
+        if spec.get("nodeName") != node or status.get("phase") != "Running":
+            continue
+        statuses = status.get("containerStatuses") or []
+        if statuses and all(cs.get("ready") for cs in statuses):
+            return status.get("podIP") or ""
+    return ""
 
 
 class RevertError(Exception):

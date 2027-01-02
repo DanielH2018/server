@@ -8,7 +8,7 @@ import functools
 
 from lib.estate import shared_vars
 from lib import yaml_fast
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.container_entry import ContainerEntry
 from lib.render_guard import k8s_services
 
@@ -58,7 +58,7 @@ def _route_files(entry: ContainerEntry, **overrides) -> dict[str, list[dict]]:
 def _role_context(role: str, **overrides) -> dict:
     """The context `role`'s templates render with in a deploy, `overrides` laid on top.
 
-    `lib.render_context`'s, the one the validator and `_k8s_render` render with: role defaults
+    `render_context`'s, the one the validator and `_k8s_render` render with: role defaults
     under all.yml, which is Ansible's own precedence. A context built
     here by hand put the defaults over all.yml, so it agreed with the
     deploy only while no inventory key shared a name with a default.
@@ -66,7 +66,7 @@ def _role_context(role: str, **overrides) -> dict:
     `overrides` go in before anything resolves, so a default that reads an overridden name
     (`x: "{{ domain }}"`) expands to the override rather than to its stub.
     """
-    return render_context(K8S / role, overrides=overrides, strict=True)
+    return render_context(K8S / role, overrides=overrides)
 
 
 K3S_DEFAULT_VALUES = yaml_fast.safe_load(K3S_DEFAULTS.read_text())

@@ -19,7 +19,7 @@ import pytest
 from diagnostics import ui_login
 
 from lib.json_types import as_object_list
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import K8S_ROLES, REPO as REPO_ROOT
 
 AUTHELIA_DEFAULTS = os.path.join(
@@ -297,7 +297,7 @@ def test_each_login_name_matches_the_one_authelia_renders(key, name):
     A rename in the role leaves this script posting a username Authelia has no user for,
     which Authelia answers with HTTP 200 and no cookie — the same shape as a wrong password.
     """
-    assert name == render_context(K8S_ROLES / "authelia", strict=True)[key]
+    assert name == render_context(K8S_ROLES / "authelia")[key]
 
 
 def test_totp_parameters_match_the_seed_init_container():

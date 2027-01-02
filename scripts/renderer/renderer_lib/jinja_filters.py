@@ -1,7 +1,6 @@
 """The Ansible-dialect filters and the `search` test, with no ansible-core behind them.
 
-`lib.guard_jinja_env.register_ansible_filters` registers these on every render guard's
-environment and on the renderer's, so templates keep the names Ansible gives them.
+`environment.strict_env` registers these, so templates keep the names Ansible gives them.
 
 DECIDED: reimplemented, not copied. ansible-core is GPL-3.0-or-later and this repo is MIT.
 
@@ -33,6 +32,43 @@ def _text(value: object) -> str:
     return str(value)
 
 
+# ansible-core 2.22's `to_bool` tables.
+BOOLEANS_TRUE = frozenset({"yes", "true", "1", "on"})
+BOOLEANS_FALSE = frozenset({"no", "false", "0", "off"})
+
+
+def ansible_bool(value: object) -> bool:
+    """Mirror Ansible's `bool` Jinja filter, `ansible.plugins.filter.core.to_bool`.
+
+    It keeps `to_bool`'s tables because the templates' `| bool` was written against them: a string such
+    as `"false"` reads as False, where Python's bool() and plain Jinja truthiness read any
+    non-empty string as True. A stub that called bool() would agree on real booleans and
+    disagree on exactly the strings the filter exists for.
+
+    The filter is `to_bool`, NOT `module_utils.parsing.convert_bool.boolean` — that one serves
+    module argument parsing and accepts `t`, `y`, `f`, `n` and any non-zero int. Mirroring
+    `boolean` would render `'t'`, `'y'`, `2`, `-1` and `' True '` as True where Ansible's filter returns
+    False. `to_bool` lowercases without stripping, stringifies
+    ints (so `bool` lands in the tables), and coerces anything outside the tables with
+    `value == 1` — a fallback it deprecates for removal in ansible-core 2.23. This mirrors the
+    pinned filter's control flow, fallback included; the parity test flags the removal.
+    """
+    if isinstance(value, str):
+        check = value.lower()
+    elif isinstance(value, int):  # bool is an int
+        check = str(value).lower()
+    else:
+        check = value
+    try:
+        if check in BOOLEANS_TRUE:
+            return True
+        if check in BOOLEANS_FALSE:
+            return False
+        return bool(check == 1)
+    except TypeError:  # unhashable, e.g. a list or dict
+        return False
+
+
 def dirname(path: str) -> str:
     return os.path.dirname(path)
 
@@ -40,9 +76,8 @@ def dirname(path: str) -> str:
 def mandatory(value: object, _msg: str | None = None) -> object:
     """`value` unchanged.
 
-    A render guard's tracking Undefined judges an undefined name by itself, and the strict
-    Undefined raises where a template uses the value. A template's message lands in `_msg`
-    and is not shown: the Undefined's own error names the variable.
+    The strict Undefined raises where a template uses the value. A template's message lands in
+    `_msg` and is not shown: the Undefined's own error names the variable.
     """
     return value
 

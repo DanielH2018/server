@@ -10,7 +10,7 @@ from functools import partial
 
 from _host_packages import shipped_text
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 
 UNIT = "/usr/lib/systemd/system/node_exporter.service"
 TMPFILES = "/usr/lib/tmpfiles.d/homelab-node-exporter.conf"

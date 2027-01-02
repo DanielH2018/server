@@ -9,7 +9,7 @@ A job that stays hand-written for its auth reads its entry's own `port` through 
 import copy
 
 import pytest
-from lib.guard_jinja_env import FilterError, repo_filters
+from renderer.renderer_lib.environment import FilterError, repo_filters
 
 from _k8s_render import host_context, render_pod_env, render_role_template
 from lib import yaml_fast

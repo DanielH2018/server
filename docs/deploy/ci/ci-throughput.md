@@ -255,7 +255,7 @@ newest entry through the `pytest-rewrite-<os>-` prefix.
 ## The bootstrap legs run three shards per release
 
 `host_packages_bootstrap` runs three shards per release, and
-`scripts/validate/validate_lib/bootstrap_plan.py` deals its seven builds over them, so no runner
+`scripts/validate/host_cases/bootstrap_plan.py` deals its seven builds over them, so no runner
 builds more than three. A bootstrap leg ends well before the last `host_packages` leg. Add a shard
 if a bootstrap case step grows past about 120 s or a bootstrap leg ends last.
 

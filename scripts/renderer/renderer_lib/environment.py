@@ -1,4 +1,4 @@
-"""The strict Jinja environment the renderer renders templates and task expressions in.
+"""The strict Jinja environment every template, variable value and task expression renders in.
 
 `builders.payload.payload` renders a role's payload template here, and
 `image_context.context_data` renders a build's context. Both read one environment, so the two
@@ -10,33 +10,119 @@ Typical usage example:
     text = render_file(env, "config/upsd.conf.j2", ctx)
 """
 
+import functools
 import warnings
 from pathlib import Path
-from typing import cast
+from types import FunctionType
+from typing import Any, cast
 
 import jinja2
 
-from lib.guard_jinja_env import template_env
-from lib.render_guard import StrictChainableUndefined, pad_to_source_newlines
+from lib.role_files import repo_file, role_file
 from renderer.renderer_lib import jinja_filters as filters
 from renderer.renderer_lib.dialect import FILTERS, TESTS
+from renderer.template_filters import (
+    authelia_access,
+    homepage_tiles,
+    ingress_probes,
+    longhorn_groups,
+    scrape_jobs,
+    service_tier,
+)
+
+
+class StrictChainableUndefined(jinja2.ChainableUndefined, jinja2.StrictUndefined):
+    """An undefined that raises when it is printed, iterated or tested, as Ansible's does.
+
+    It stays chainable, so `hosts['x'].missing | default('y')` still renders its default,
+    as it does under Ansible.
+    """
 
 
 class RenderError(RuntimeError):
     """A template that failed to render; nothing has been written."""
 
 
-def strict_env(
-    templates: Path, undefined_cls: type[jinja2.Undefined] = StrictChainableUndefined
-) -> jinja2.Environment:
-    """The strict environment over `templates`, with every filter.
+class FilterError(ValueError):
+    """A filter that refused its input. The message opens with the filter's name.
 
-    Host and package modes and the setup guard render host components here. It drops a last
-    newline, and `render_file` pads as Ansible does, so an `{% include %}` loses its last one.
+    The renderer reads it as the `ValueError` it is, so a caller that catches `ValueError`
+    still sees the refusal.
     """
-    env = template_env(templates, undefined_cls=undefined_cls)
-    env.keep_trailing_newline = False
+
+
+def as_filter(func: FunctionType) -> FunctionType:
+    """`func` as a template calls it: a `ValueError` re-raised as `FilterError`.
+
+    The message opens with `<func's name>: `, which is the name the filter registers under, so
+    a render failure names the filter that refused rather than only the template. A
+    `FilterError` from a filter `func` calls passes through unprefixed.
+    """
+
+    @functools.wraps(func)
+    def wrapped(*args: object, **kwargs: object) -> object:
+        try:
+            return func(*args, **kwargs)
+        except FilterError:
+            raise
+        except ValueError as exc:
+            raise FilterError(f"{func.__name__}: {exc}") from exc
+
+    return cast(FunctionType, wrapped)
+
+
+def repo_filters() -> dict[str, FunctionType]:
+    """This repo's own filters, keyed by the function's name, which templates call them by.
+
+    Each is wrapped by `as_filter`, so a filter's refusal names the filter.
+    """
+    funcs: tuple[FunctionType, ...] = (
+        authelia_access.authelia_service_rules,
+        homepage_tiles.homepage_href,
+        homepage_tiles.homepage_widget_url,
+        ingress_probes.ingress_probe_targets,
+        longhorn_groups.longhorn_backup_name,
+        longhorn_groups.longhorn_nobackup_claims,
+        longhorn_groups.longhorn_r2_claims,
+        longhorn_groups.longhorn_weekly_claims,
+        scrape_jobs.entry_port,
+        scrape_jobs.metrics_port,
+        scrape_jobs.scrape_jobs,
+        service_tier.in_service_tier,
+    )
+    return {func.__name__: as_filter(func) for func in funcs}
+
+
+def strict_env(*dirs: Path) -> jinja2.Environment:
+    """The strict environment over the template directories `dirs`, with every filter.
+
+    Host and package modes, the variable values and the tests render here. Its whitespace flags
+    match Ansible's Templar. It drops a last newline, and `render_file` pads as Ansible does, so
+    an `{% include %}` loses its last one. Its globals are `lib.role_files`' `role_file` and
+    `repo_file`.
+
+    With no `dirs` the loader is empty, which renders a text or an expression.
+    """
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader([str(d) for d in dirs]),
+        undefined=StrictChainableUndefined,
+        trim_blocks=True,
+        lstrip_blocks=False,
+        keep_trailing_newline=False,
+    )
+    # jinja2 leaves `Environment.globals` unannotated, so its inferred type rejects a callable.
+    cast(dict[str, Any], env.globals).update(
+        role_file=role_file,
+        repo_file=repo_file,
+    )
+    env.filters["bool"] = filters.ansible_bool
+    env.filters["dirname"] = filters.dirname
+    env.filters["regex_replace"] = filters.regex_replace
+    env.filters["mandatory"] = filters.mandatory
+    env.filters["to_uuid"] = filters.to_uuid
     env.filters["to_json"] = filters.to_json
+    env.filters.update(repo_filters())
+    env.tests["search"] = filters.search
     return env
 
 
@@ -52,6 +138,23 @@ def renderer_env(templates: Path) -> jinja2.Environment:
     env.filters = {name: env.filters[name] for name in FILTERS}
     env.tests = {name: env.tests[name] for name in TESTS}
     return env
+
+
+def pad_to_source_newlines(source: str, text: str) -> str:
+    """`text`, padded with newlines until it ends in as many as `source` does.
+
+    This is ansible-core's `TemplateEngine._post_render_mutation`, which the template module,
+    the template lookup and var resolution all apply. It pairs with an environment whose
+    `keep_trailing_newline` is False: Jinja drops the source's last newline, and the engine
+    appends only the newlines the render comes up short. A render that already ends in enough
+    keeps its own, so the label wrapper's closing `}}` line adds none after the YAML dump's.
+    """
+    missing = _newlines_at_end(source) - _newlines_at_end(text)
+    return text + "\n" * missing if missing > 0 else text
+
+
+def _newlines_at_end(text: str) -> int:
+    return len(text) - len(text.rstrip("\n"))
 
 
 def render_file(env: jinja2.Environment, name: str, variables: dict) -> str:

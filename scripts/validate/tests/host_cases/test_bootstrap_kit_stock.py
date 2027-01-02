@@ -10,7 +10,7 @@ from typing import ClassVar
 import pytest
 from validate import bootstrap_kit
 from lib.exit_codes import USAGE_ERROR
-from validate.validate_lib.host_container import CaseFailed
+from validate.host_cases.host_container import CaseFailed
 
 
 class _Body(io.BytesIO):

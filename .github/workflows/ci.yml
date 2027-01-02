@@ -765,7 +765,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/leaks/gitleaks" dir out --config .gitleaks.toml --no-banner --redact
 
-      # The hosts' pin, which scripts/tests/test_renovate_flux_cli.py holds equal to
+      # The hosts' pin, which tests/repo/renovate/test_renovate_flux_cli.py holds equal to
       # promote.yml's, so the CLI that checks the round trip is the CLI that publishes and the
       # controllers' release.
       - name: Fetch the pinned flux CLI and check its sha256
@@ -857,7 +857,7 @@ jobs:
               scripts/secrets_mgmt/secret.py \
               scripts/secrets_mgmt/tests/_secret_tree.py \
               scripts/secrets_mgmt/tests/_sops_type_proof.py \
-              scripts/renderer/template_filters/flux_components.py \
+              scripts/renderer/builders/flux_components.py \
               .github/actions/pinned-tool/action.yml \
               .github/workflows/ci.yml; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -1162,26 +1162,9 @@ jobs:
             scripts/validate/bootstrap_kit.py
             scripts/validate/host_package_cases.py
             scripts/validate/host_packages.py
-            scripts/validate/validate_lib/host_container.py
-            scripts/validate/validate_lib/bootstrap_age_case.py
-            scripts/validate/validate_lib/bootstrap_case.py
-            scripts/validate/validate_lib/bootstrap_plan.py
-            scripts/validate/validate_lib/bootstrap_repo_case.py
-            scripts/validate/validate_lib/case_groups.py
-            scripts/validate/validate_lib/conffile_case.py
-            scripts/validate/validate_lib/disarm_case.py
-            scripts/validate/validate_lib/hold_case.py
-            scripts/validate/validate_lib/fixture_host_case.py
-            scripts/validate/validate_lib/host_fixtures.py
+            scripts/validate/host_cases/
             scripts/validate/validate_lib/host_specs.py
-            scripts/validate/validate_lib/log_forwarder_check.py
-            scripts/validate/validate_lib/node_package_case.py
-            scripts/validate/validate_lib/node_units_case.py
-            scripts/validate/validate_lib/package_roots.py
             scripts/validate/validate_lib/scratch.py
-            scripts/validate/validate_lib/scratch_clones.py
-            scripts/validate/validate_lib/secrets_case.py
-            scripts/validate/validate_lib/pi_host_seed.py
         run: |
           set -euo pipefail
           if [ "$EVENT" = workflow_dispatch ]; then

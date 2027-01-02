@@ -1,7 +1,7 @@
 """Censuses of the pytest-only modules: the render-and-path shared-helper rules, one row each.
 
 A test module renders Jinja and finds the repo root through the shared helpers, never by hand:
-its Jinja environment comes from `lib.guard_jinja_env`, the repo root from `lib.repo_paths`,
+its Jinja environment comes from `environment.strict_env`, the repo root from `lib.repo_paths`,
 and a shell template's text from `_shell_render`. The detectors are in
 `_render_helper_rules.py`, and the census is `_test_module_rules.pytest_only_modules`, shared
 with the git and subprocess rows in `test_census_rows_test_modules.py`.
@@ -40,8 +40,8 @@ ROWS = (
         reason=(
             "A bare `jinja2.Environment()` has none of Ansible's whitespace flags or filters, "
             "so a `{% for %}` leaves a blank line per iteration and `| bool` fails or means "
-            "Python's `bool()`. Use `lib.guard_jinja_env.register_ansible_filters(make_env())` "
-            "(pass `make_env` `undefined_cls=` for a strict render). `liquid.Environment` is another "
+            "Python's `bool()`. Use `environment.strict_env()`. "
+            "`liquid.Environment` is another "
             "language."
         ),
         files=pytest_only_modules,
@@ -56,8 +56,8 @@ ROWS = (
         green=(
             Subject(
                 "a.py",
-                "from lib.guard_jinja_env import make_env, register_ansible_filters\n"
-                "register_ansible_filters(make_env())\n",
+                "from renderer.renderer_lib.environment import strict_env\n"
+                "strict_env()\n",
             ),
             Subject("b.py", "import liquid\nliquid.Environment()\n"),
             Subject("c.py", '"""jinja2.Environment() used to be built here."""\n'),

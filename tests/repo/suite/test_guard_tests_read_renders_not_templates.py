@@ -42,7 +42,7 @@ TEMPLATE_SOURCE_READERS = {
     ),
     "services/network/test_nut_fsd_login_confined.py": (
         "which ROLES name `nut_monitor_password` — every render of that secret is the same "
-        "`STUB`, so the census has to key on the variable name"
+        "stub, so the census has to key on the variable name"
     ),
     "hosts/tests/host_checks/test_homelab_check_lib.py": (
         "whether each `source` of the check library carries a failing guard, a literal line no "

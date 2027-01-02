@@ -5,7 +5,7 @@ rendering them, and Flux deletes their live objects. The redis claim is not one 
 files, so it stays.
 """
 
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from renderer.builders import edge, workload
 from renderer.builders.payload import opaque_secret, payload
 from renderer.builders.role import Context, Manifest

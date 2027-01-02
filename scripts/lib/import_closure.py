@@ -1,7 +1,7 @@
 """Which first-party files a script's imports run, read from the source without running it.
 
 `closure` answers for a script that ships away from the checkout: the files that must sit
-beside it. `imports` and `files_run` resolve one file's imports, for `lib.stdlib_only`, which
+beside it. `imports` and `files_run` resolve one file's imports, for `_stdlib_only`, which
 picks the nodes itself.
 """
 

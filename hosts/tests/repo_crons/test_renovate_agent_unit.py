@@ -21,7 +21,7 @@ from lib import yaml_fast
 from _helpers import REPO, K8S_ROLES
 from _setup_render import COMPONENTS, render_component_text, role_context
 from _unit_text import directive
-from lib.guard_jinja_env import template_env
+from renderer.renderer_lib.environment import strict_env
 from lib.json_types import as_object
 
 NAME = "renovate-agent"
@@ -154,7 +154,7 @@ PINNED = (
 
 def pins() -> dict:
     """What renovate-agent-pins.j2 exports to the templates that import it, by name."""
-    env = template_env(COMPONENT / "templates")
+    env = strict_env(COMPONENT / "templates")
     module = env.get_template("renovate-agent-pins.j2").make_module(
         role_context(COMPONENT)
     )

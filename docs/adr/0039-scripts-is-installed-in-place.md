@@ -36,7 +36,7 @@ uv's build backend can install the directory where it stands. With `module-root 
 interpreter in the venv then imports `lib.x`, `dev.x` or `renderer.x` with no insert. A run outside
 a venv (`uv run --no-project`) gets no `.pth`, so each of its launchers sets `PYTHONPATH` to its own
 checkout's `scripts/`. A GitHub Actions step that runs a script with the runner's bare `python3` is
-such a launcher too, and sets `PYTHONPATH: scripts`. `scripts/lib/stdlib_only.py` reads those steps,
+such a launcher too, and sets `PYTHONPATH: scripts`. `tests/_stdlib_only.py` reads those steps,
 and a script reached from one that sets no root fails
 `scripts/lib/tests/script_census/test_stdlib_only.py::test_every_member_of_the_set_imports_outside_the_venv`.
 

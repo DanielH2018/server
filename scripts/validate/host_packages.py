@@ -74,7 +74,7 @@ from lib import yaml_fast
 from lib.cli_help import ArgumentParser
 from lib.git import git
 from lib.json_types import as_object
-from validate.validate_lib import package_roots
+from validate.host_cases import package_roots
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 import homelab_tool_fetch
@@ -296,12 +296,12 @@ def job_changed(base: str, workflow: Path, jobs: list[str]) -> bool:
     return jobs_differ(before, workflow.read_text(), jobs)
 
 
-# Run with `_tree_env`, so `tree`'s `validate_lib` and renderer are the ones imported.
+# Run with `_tree_env`, so `tree`'s `host_cases` and renderer are the ones imported.
 _RENDER_FIXTURES = """
 import sys
 from pathlib import Path
 
-from validate.validate_lib import host_fixtures
+from validate.host_cases import host_fixtures
 
 for variant in host_fixtures.VARIANTS:
     host_fixtures.render_fixture(variant, Path(sys.argv[1]) / variant, payload_bytes=0)
@@ -317,7 +317,7 @@ def render_fixtures(tree: Path, out: Path) -> bool:
         subprocess.CalledProcessError: the render failed.
     """
     validate = tree / "scripts" / "validate"
-    if not (validate / "validate_lib" / "host_fixtures.py").is_file():
+    if not (validate / "host_cases" / "host_fixtures.py").is_file():
         # stderr, because CI reads this command's stdout as the verdict.
         print(
             f"{tree} has no host_fixtures module, so it renders no fixture",

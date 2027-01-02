@@ -21,7 +21,7 @@ from _reconcile_arms import live_unit
 from _reconcile_host import V1, Node
 
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from reconcile_lib import lines
 from renderer.renderer_lib import host as host_mode
 

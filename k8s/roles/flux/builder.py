@@ -9,11 +9,11 @@ No object renders `spec.suspend`: an explicit `suspend: false` would take the fi
 an operator's hand suspend. To stop everything, suspend the OCIRepository `homelab` by hand.
 """
 
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from renderer.builders import rbac
 from renderer.builders.payload import opaque_secret, role_file
 from renderer.builders.role import Context, Manifest
-from renderer.template_filters.flux_components import flux_components
+from renderer.builders.flux_components import flux_components
 from renderer.template_filters.service_tier import tier_priority_class
 
 NOTIFIER = "notification-controller"

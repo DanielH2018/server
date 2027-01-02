@@ -7,11 +7,11 @@ from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 
 
 def _role_context(role: str) -> dict:
-    return render_context(K8S_ROLES / role, strict=True)
+    return render_context(K8S_ROLES / role)
 
 
 def _source_controller_pod_labels() -> dict[str, str]:

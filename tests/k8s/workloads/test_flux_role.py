@@ -24,7 +24,7 @@ import re
 from deploy_tools import chained_timeout
 import pytest
 from lib.estate import shared_vars
-from renderer.template_filters.flux_components import flux_components
+from renderer.builders.flux_components import flux_components
 
 from _helpers import load_defaults, K8S_ROLES
 from lib import yaml_fast

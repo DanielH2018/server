@@ -1,6 +1,6 @@
 """traefik's manifests: the ingress edge, its RBAC, its config and its own route."""
 
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from renderer.builders import workload
 from renderer.builders.payload import opaque_secret, role_scripts
 from renderer.builders.role import Context, Manifest

@@ -2,7 +2,7 @@
 
 import json
 
-from lib.guard_jinja_env import ansible_bool
+from renderer.renderer_lib.jinja_filters import ansible_bool
 from renderer.builders import edge, workload
 from renderer.builders import rbac as rbac_shapes
 from renderer.builders.payload import (

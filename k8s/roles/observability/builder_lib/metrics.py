@@ -90,7 +90,7 @@ def alertmanager_secret(ctx: Context) -> Manifest:
     """Alertmanager's whole config, a Secret because `alertmanager.yml` carries `email`.
 
     The three credentials sit beside it and are read through `*_file` fields, so the offline
-    validator's `STUB` works, where a webhook URL of `STUB` would fail parsing.
+    validator's stubs work, where a stub webhook URL would fail parsing.
     """
     return opaque_secret(
         ctx,

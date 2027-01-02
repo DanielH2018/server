@@ -472,7 +472,7 @@ files = "^(tests/repo/ci_workflows/test_rumdl_hook\\.py|scripts/lib/repo_paths\\
 # Markdown file would read green while checking nothing outside the two configured paths —
 # and would ALSO hand it docs/reference/, whose commits come from the docs-refresh cron.
 #
-# The duplication is safe only because scripts/tests/test_vale_scope.py asserts this regex covers
+# The duplication is safe only because tests/repo/docs/test_vale_scope.py asserts this regex covers
 # every .vale.ini section. A page in .vale.ini but not in this regex makes the hook report
 # "no files to check" and goes ungated while reading green. Adding a page to .vale.ini alone
 # does not lint it — it has to be in both.
@@ -499,7 +499,7 @@ language = "system"
 files = "^(docs/(?!(?:archive|reference|assets)/).+\\.md|docs/assets/generated/fragments/[^/]+\\.md)$"
 
 # A broken include or a dead link is otherwise caught only by the docs-refresh cron. Zensical passes
-# a nav entry that names a deleted page; scripts/tests/test_mkdocs_config.py refuses that one.
+# a nav entry that names a deleted page; tests/repo/docs/test_mkdocs_config.py refuses that one.
 [[repos.hooks]]
 id = "docs-site-strict"
 priority = 100

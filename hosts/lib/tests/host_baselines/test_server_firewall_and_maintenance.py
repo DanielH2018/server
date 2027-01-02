@@ -15,7 +15,7 @@ from test_pi_sshd_apt_and_tuning import seeded_pi
 from test_pi_firewall_and_maintenance import LAN
 
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib import host as host_mode
 
 HOST = "daniel-server"

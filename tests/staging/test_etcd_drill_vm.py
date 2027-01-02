@@ -28,9 +28,8 @@ import pytest
 from lib.estate import shared_vars
 from lib import yaml_fast
 from lib.json_types import as_object
-from jinja2 import Undefined
 from lib.proc_testing import run, write_exec
-from lib.guard_jinja_env import make_env, register_ansible_filters, template_env
+from renderer.renderer_lib.environment import strict_env
 from _helpers import REPO
 from _setup_render import component_check
 from _shell_render import rendered_shell_text
@@ -51,7 +50,7 @@ def _vars() -> dict:
     )
     all_vars = _group_vars()
     merged["sys_user"] = all_vars["sys_user"]
-    env = register_ansible_filters(make_env(undefined_cls=Undefined))
+    env = strict_env()
     for key in (
         "hypervisor_etcd_drill_vm_disk",
         "hypervisor_etcd_drill_vm_xml",
@@ -67,7 +66,7 @@ def _vars() -> dict:
 
 
 def _render(name: str) -> str:
-    env = template_env(ROLE, undefined_cls=Undefined)
+    env = strict_env(ROLE)
     return env.get_template(f"templates/{name}").render(**_vars())
 
 
@@ -292,7 +291,7 @@ def test_every_path_the_scripts_read_is_a_path_the_package_installs():
     """The `dst:` values are literals, so a drift would first fail the drill at its next run."""
     package = _host_packages.package("daniel-server")
     v = _vars()
-    env = register_ansible_filters(make_env(undefined_cls=Undefined))
+    env = strict_env()
     share = v["hypervisor_etcd_drill_share_dir"]
     wanted = {
         env.from_string(v[key]).render(**v)

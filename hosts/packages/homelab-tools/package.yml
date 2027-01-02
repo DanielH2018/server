@@ -122,7 +122,7 @@ tools:
       url: https://github.com/homeport/dyff/releases/download/{version}/dyff_{bare}_linux_arm64.tar.gz
       member: dyff
   # Signs a bundle by hand while GitHub or Sigstore is down (docs/recovery/break-glass.md), at the
-  # version the promote workflow signs with. scripts/tests/test_renovate_cosign_release.py holds the
+  # version the promote workflow signs with. tests/repo/renovate/test_renovate_cosign_release.py holds the
   # amd64 pin equal to that workflow's. Digests come from the release's cosign_checksums.txt.
   cosign:
     amd64:

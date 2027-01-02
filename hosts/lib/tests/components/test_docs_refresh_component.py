@@ -10,7 +10,7 @@ import pytest
 from _checkout_package import render_daniel_box
 
 from lib.estate import REPO_INVENTORY, shared_vars
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from renderer.renderer_lib import host as host_mode
 
 UNITS = "/usr/lib/systemd/system"

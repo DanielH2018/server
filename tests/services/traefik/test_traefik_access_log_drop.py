@@ -25,7 +25,7 @@ import re
 import pytest
 
 from _k8s_render import rendered_role_docs
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import REPO
 
 # CrowdSec tails the file instead, so this label keeps the drop away from the WAF's input.

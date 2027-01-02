@@ -8,7 +8,7 @@ writes the file, so a builder returns only `(body, sources)`.
 - `snapshot-optin`: the k8s roles that declare `k8s_autodeploy_snapshot_pvcs`, with the
   claims each snapshots before an apply.
 - `longhorn-volume-shards`: every Longhorn volume, with its target and, for the weekly tier,
-  the weekday of its shard. The tier lists resolve through `lib.service_tiers`, the same filters
+  the weekday of its shard. The tier lists resolve through `longhorn_groups.resolved_tier_lists`, the same filters
   the k3s role runs, and the volumes on the `longhorn-nobackup` class come from
   `catalog_backup.claim_index`.
 - `deadman-graces`: the schedule type and grace of each Healthchecks.io slug, read from
@@ -21,7 +21,7 @@ from pathlib import Path as _Path
 from docs.catalog_lib.catalog_backup import claim_index
 from lib.estate import Estate, role_defaults
 from lib.repo_paths import K8S_ROLES
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 
 SNAPSHOT_KEY = "k8s_autodeploy_snapshot_pvcs"
 BRIDGE_ROLE = K8S_ROLES / "monitor-bridge"

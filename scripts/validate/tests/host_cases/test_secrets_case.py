@@ -12,8 +12,8 @@ import shutil
 
 import pytest
 from lib import secret_store
-from validate.validate_lib import secrets_case as case
-from validate.validate_lib.host_fixtures import render_fixture
+from validate.host_cases import secrets_case as case
+from validate.host_cases.host_fixtures import render_fixture
 
 
 @pytest.fixture

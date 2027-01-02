@@ -14,6 +14,8 @@ def homelab_secret_stub(key: object) -> str:
     return "stub-" + str(key).replace("_", "-")
 
 
+# DECIDED: secret values render as stubs, so a rendered-manifest guard must key on field names
+# and assert a non-empty denominator, never on credential-shaped values.
 def stub_vars() -> dict[str, object]:
     """Every secret's stub, as the overrides `render_tag` takes."""
     return {key: homelab_secret_stub(key) for key in secret_store.names()}

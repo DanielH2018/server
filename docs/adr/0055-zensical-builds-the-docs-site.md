@@ -62,7 +62,7 @@ pinned exactly in `pyproject.toml`, so a release that moves that module fails it
 its update once a month.
 
 **Strict mode is not the same as MkDocs' strict mode.** It also refuses a link to a missing heading.
-It passes a sidebar entry that names a missing page, which `scripts/tests/test_mkdocs_config.py`
+It passes a sidebar entry that names a missing page, which `tests/repo/docs/test_mkdocs_config.py`
 refuses.
 
 **To go back,** revert the pull request that made this change. The pages themselves did not change.

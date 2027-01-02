@@ -1,6 +1,6 @@
 """The paths a template or a role default names from its role rather than from the tree's root.
 
-`make_env` registers `role_file` and `repo_file` as globals, so every template and every role
+`environment.strict_env` registers `role_file` and `repo_file` as globals, so every template and every role
 default resolved through `resolve_vars` can call them. Each reads `role_path`, the directory
 of the role being rendered, from the context. A test that renders a copy of a role sets
 `role_path` to the copy, and every path then names the copy. A static reader that resolves

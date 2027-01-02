@@ -10,7 +10,7 @@ Run: uv run pytest scripts/validate/tests/host_cases/test_bootstrap_age_case_pro
 from hypothesis import given
 from hypothesis import strategies as st
 
-from validate.validate_lib.bootstrap_age_case import MIRROR_DOWN
+from validate.host_cases.bootstrap_age_case import MIRROR_DOWN
 
 SNAPSHOT_HOSTS = st.sampled_from(
     ("https://snapshot.ubuntu.com", "http://snapshot.ubuntu.com")

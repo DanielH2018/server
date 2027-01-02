@@ -6,7 +6,6 @@ which is why ``find_pvc_names`` and ``find_claim_name_refs`` are separate functi
 than one walk.
 """
 
-import json
 from collections.abc import Hashable
 
 import yaml
@@ -92,16 +91,6 @@ class AppTagLoader(StrictKeyLoader):
 
 
 AppTagLoader.add_multi_constructor("!", lambda loader, suffix, node: f"<{suffix}>")
-
-
-def to_json_stub(value: object, **kwargs) -> str:
-    """Ansible's ``to_json`` for looked-up templates.
-
-    ``default=str`` so a StubUndefined serializes as its placeholder instead of aborting the render.
-    Other keywords, such as ``ensure_ascii=False``, reach ``json.dumps`` as Ansible's filter
-    passes them.
-    """
-    return json.dumps(value, default=str, **kwargs)
 
 
 def parse_docs(rendered: str) -> list:

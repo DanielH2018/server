@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from _helpers import REPO as _REPO
 
-from lib import role_installs
+import _role_installs
 from lib.estate import shared_vars
 from lib.git import tracked_matching
 from lib.repo_paths import BUILDER_FILE, K8S_ROLES
@@ -200,7 +200,7 @@ _COMMAND_POSITION = (
 def _shebang_runs(text: str, installed: list[str]) -> list[str]:
     """The installed `.py` paths `text` runs as a command word rather than as uv's argument.
 
-    A path `role_installs` reads as a `--no-project` command's script is uv's argument, so a
+    A path `_role_installs` reads as a `--no-project` command's script is uv's argument, so a
     YAML folded scalar that puts the path at the start of its own line is not a command word.
     """
     if not installed:
@@ -209,14 +209,16 @@ def _shebang_runs(text: str, installed: list[str]) -> list[str]:
         _COMMAND_POSITION + "(" + "|".join(map(re.escape, installed)) + r")(?![\w.-])",
         re.MULTILINE,
     )
-    through_uv = set(role_installs.no_project_spans(text))
+    through_uv = set(_role_installs.no_project_spans(text))
     return [m.group(1) for m in pattern.finditer(text) if m.span(1) not in through_uv]
 
 
 def test_no_installed_script_runs_by_its_shebang():
     """A role script's `#!/usr/bin/env python3` is the host's system python3, so running it by path
     escapes the pin the tests above enforce on command strings."""
-    installed = sorted(live for live in role_installs.install_map() if "{{" not in live)
+    installed = sorted(
+        live for live in _role_installs.install_map() if "{{" not in live
+    )
     # Non-vacuous: a script the backup-health timer runs must be in the census this scans for.
     assert (
         "/usr/lib/homelab/longhorn-backup-health/longhorn_backup_health.py" in installed
@@ -229,12 +231,12 @@ def test_no_installed_script_runs_by_its_shebang():
     # Non-vacuous: a k8s role's script and a component's unit must be in the list this scans.
     assert K8S_ROLES / "node-exporter/files/iscsi-sessions.sh" in scanned
     assert (
-        role_installs.COMPONENTS / "builder/units/homelab-builder.service.j2"
+        _role_installs.COMPONENTS / "builder/units/homelab-builder.service.j2"
     ) in scanned
     offenders = [
         f"{path.relative_to(_REPO)}: {live}"
         for path in scanned
-        for live in _shebang_runs(role_installs.command_text(path), installed)
+        for live in _shebang_runs(_role_installs.command_text(path), installed)
     ]
     assert not offenders, (
         "these run an installed role script by path, so its shebang picks the host's system "
@@ -318,7 +320,7 @@ def test_no_host_invocation_runs_a_bare_python3():
         "release's python3) under cron's PATH. Ship the code as a `.py` in the role's `files/` and "
         "run it by path through `/usr/bin/uv run --no-project --no-python-downloads "
         "--python {{ host_python_version }} /opt/<dir>/<name>.py`. An inline `python -c` "
-        "fails the stdlib-only census (scripts/lib/role_installs.py):\n  "
+        "fails the stdlib-only census (tests/_role_installs.py):\n  "
         + "\n  ".join(offenders)
     )
 

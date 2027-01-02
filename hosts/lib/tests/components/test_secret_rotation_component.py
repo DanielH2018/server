@@ -15,7 +15,7 @@ from _secret_rotation_package import LIB, UNITS, render_fixture, text
 
 from _reboot_mute import MINUTES_PER_DAY, mute_minutes
 from lib.estate import REPO_INVENTORY
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 
 SUNDAY = date(2026, 11, 1)
 

@@ -18,14 +18,13 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-import jinja2
 import pytest
 from _netpol_baseline_render import TAG, env_of, verify_docs
 from _role_copy import manifest_docs, only_job, render_role
 
 import netpol_baseline_verify as verify
 from lib import yaml_fast
-from lib.guard_jinja_env import make_env, register_ansible_filters
+from renderer.renderer_lib.environment import strict_env
 from lib.json_types import as_object
 from lib.k8s_roles import K8S_ROLES
 from renderer.renderer_lib import cluster
@@ -48,7 +47,7 @@ def lever_problems(ctx: dict) -> list[str]:
     Each condition is evaluated with Ansible's filters, under a strict undefined so a lever
     missing from the context fails rather than reading as false.
     """
-    env = register_ansible_filters(make_env(undefined_cls=jinja2.StrictUndefined))
+    env = strict_env()
     return [
         expr.split()[0]
         for expr in LEVER_ASSERTS

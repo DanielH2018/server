@@ -6,7 +6,7 @@ a cleanup pass does not need the service's rank.
 """
 
 import pytest
-from lib.guard_jinja_env import FilterError, repo_filters
+from renderer.renderer_lib.environment import FilterError, repo_filters
 
 from _k8s_render import k8s_entries, pod_spec, rendered_docs
 from renderer.template_filters.service_tier import (

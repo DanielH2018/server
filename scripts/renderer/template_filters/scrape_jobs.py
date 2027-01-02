@@ -31,7 +31,7 @@ A job needing auth, any other relabeling or pod discovery stays hand-written in 
 unknown key raises rather than being ignored, so a `basic_auth:` written here fails the render
 instead of rendering a job without it.
 
-`lib.guard_jinja_env` registers each so a `ValueError` reaches the operator as a `FilterError`
+`environment.strict_env` registers each so a `ValueError` reaches the operator as a `FilterError`
 prefixed with the filter's name.
 """
 

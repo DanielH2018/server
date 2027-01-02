@@ -77,7 +77,7 @@ jobs:
               k8s/roles/flux/files/gotk-components.yaml \
               k8s/roles/flux/defaults/main.yml \
               k8s/roles/flux/builder.py \
-              scripts/renderer/template_filters/flux_components.py \
+              scripts/renderer/builders/flux_components.py \
               scripts/renderer/renderer_lib/bundle.py \
               scripts/renderer/renderer_lib/prune_label.py \
               scripts/renderer/builders/role.py \
@@ -105,7 +105,7 @@ jobs:
         with:
           tool: flux
 
-      # The hosts' pin, which scripts/tests/test_renovate_cosign_release.py holds equal to
+      # The hosts' pin, which tests/repo/renovate/test_renovate_cosign_release.py holds equal to
       # promote.yml's, so a PR that moves the pin proves it here before promote reads it.
       - name: Fetch the pinned cosign and check its sha256
         uses: $/.github/actions/pinned-tool

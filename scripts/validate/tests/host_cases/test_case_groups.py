@@ -4,8 +4,8 @@ import subprocess
 from pathlib import Path
 
 from validate.host_package_cases import Cases
-from validate.validate_lib import case_groups
-from validate.validate_lib.host_container import PORT, Container, expect
+from validate.host_cases import case_groups
+from validate.host_cases.host_container import PORT, Container, expect
 
 
 def _prepared(tmp_path: Path) -> Cases:

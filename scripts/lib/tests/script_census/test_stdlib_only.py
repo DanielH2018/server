@@ -4,7 +4,7 @@ A hook `run-hook.sh` runs `--no-project`, a cc-wait source and fan-out's review 
 outside the project venv, so a third-party import anywhere they reach dies at import behind a
 green suite whose venv has the package.
 
-The contract these tests pin, in `scripts/lib/stdlib_only.py`:
+The contract these tests pin, in `tests/_stdlib_only.py`:
 
 - `stdlib_only_set() -> dict[Path, list[Path]]` maps each module a no-venv caller reaches
   (absolute, resolved) to the directories that caller puts on `sys.path`, derived from the
@@ -36,7 +36,8 @@ from dev.fanout_lib.manifest import Batch
 from dev.fanout_lib.notify import stop_post
 from dev.fanout_lib.session_banner import HEALTH_CMD
 from dev.fanout_lib.target import SERVER_TARGET, Target
-from lib import role_installs, stdlib_only
+import _role_installs
+import _stdlib_only
 from lib.repo_paths import REPO, SCRIPTS
 
 FANOUT_REVIEW_UNIT = SCRIPTS / "dev" / "fanout_lib" / "review_unit.py"
@@ -61,7 +62,7 @@ BATCH = Batch("1", "daniel-box", "/w1", "wt-1", "fanout-1", [1], "t")
 def _rel_set() -> dict[str, list[Path]]:
     return {
         path.relative_to(REPO).as_posix(): dirs
-        for path, dirs in stdlib_only.stdlib_only_set().items()
+        for path, dirs in _stdlib_only.stdlib_only_set().items()
     }
 
 
@@ -71,28 +72,28 @@ def test_the_set_holds_every_kind_of_no_venv_caller():
 
 
 def test_a_workflow_step_on_the_runners_python_is_an_entry_and_a_uv_run_step_is_not():
-    found = {(path, argv) for path, argv, _ in stdlib_only._workflow_entries()}
+    found = {(path, argv) for path, argv, _ in _stdlib_only._workflow_entries()}
     assert (SCRIPTS / "deploy_tools" / "ci_images.py", ("plan",)) in found
     assert not any(path == SCRIPTS / "dev" / "fact_status.py" for path, _ in found)
 
 
 def test_yaml_added_to_the_fanout_review_path_turns_the_walk_red(tmp_path):
-    dirs = stdlib_only.stdlib_only_set()[FANOUT_REVIEW_UNIT]
-    assert stdlib_only.walk(FANOUT_REVIEW_UNIT, dirs) == []
+    dirs = _stdlib_only.stdlib_only_set()[FANOUT_REVIEW_UNIT]
+    assert _stdlib_only.walk(FANOUT_REVIEW_UNIT, dirs) == []
     injected = tmp_path / "review_unit.py"
     injected.write_text(
         FANOUT_REVIEW_UNIT.read_text(encoding="utf-8") + "\nimport yaml\n",
         encoding="utf-8",
     )
-    assert "yaml" in stdlib_only.walk(injected, [tmp_path, *dirs])
+    assert "yaml" in _stdlib_only.walk(injected, [tmp_path, *dirs])
 
 
 def test_every_member_of_the_set_passes_the_static_walk():
     # members(), not stdlib_only_set(): each staged copy against its own install's dirs only.
     found = {
         str(path): bad
-        for path, dirs in stdlib_only.members()
-        if (bad := stdlib_only.walk(path, dirs))
+        for path, dirs in _stdlib_only.members()
+        if (bad := _stdlib_only.walk(path, dirs))
     }
     assert found == {}
 
@@ -100,15 +101,15 @@ def test_every_member_of_the_set_passes_the_static_walk():
 def test_runtime_import_fails_a_module_that_needs_a_site_package(tmp_path):
     module = tmp_path / "needs_yaml.py"
     module.write_text("import yaml\n", encoding="utf-8")
-    ok, stderr = stdlib_only.runtime_import(module, [tmp_path])
+    ok, stderr = _stdlib_only.runtime_import(module, [tmp_path])
     assert not ok
     assert "yaml" in stderr
 
 
 def test_every_member_of_the_set_imports_outside_the_venv():
     failed = {}
-    for path, dirs in stdlib_only.members():
-        ok, stderr = stdlib_only.runtime_import(path, dirs)
+    for path, dirs in _stdlib_only.members():
+        ok, stderr = _stdlib_only.runtime_import(path, dirs)
         if not ok:
             failed[str(path)] = stderr[-500:]
     assert failed == {}
@@ -121,7 +122,7 @@ def test_the_declared_fanout_units_are_the_commands_the_builders_write():
         remote_clean_command(BATCH),
         stop_post("1", SERVER_TARGET),
     ]
-    for entry, argv in stdlib_only.FANOUT_UNITS:
+    for entry, argv in _stdlib_only.FANOUT_UNITS:
         shape = " ".join([entry.relative_to(REPO).as_posix(), *argv]) + " "
         assert any(shape in command for command in written), shape
 
@@ -153,7 +154,7 @@ def _launchers() -> dict[str, str]:
         "run-hook.sh": (REPO / ".claude/hooks/run-hook.sh").read_text(encoding="utf-8"),
         **{
             f"wait-sources/{source.name}": source.read_text(encoding="utf-8")
-            for source in sorted(stdlib_only.WAIT_SOURCES.iterdir())
+            for source in sorted(_stdlib_only.WAIT_SOURCES.iterdir())
         },
         "etcd-token-drift.sh.j2": _etcd_check(),
         "review_command": review_command("1"),
@@ -223,7 +224,7 @@ def _uv_gate_leg(drill: str) -> str:
 def test_the_etcd_drill_gate_and_what_its_runbook_imports_are_in_the_set():
     drill = _etcd_check()
     no_project = _uv_gate_leg(drill)
-    for entry, argv in stdlib_only.RUNBOOK_UNITS:
+    for entry, argv in _stdlib_only.RUNBOOK_UNITS:
         script = f'"$REPO_ROOT/{entry.relative_to(REPO).as_posix()}"'
         assert f"{script} {' '.join(argv)} " in no_project
     members = _rel_set()
@@ -246,7 +247,7 @@ def test_a_uv_leg_without_the_subcommand_fails_even_when_the_venv_leg_has_it():
 
 
 def _install(live_dir: str) -> Path:
-    return role_installs.stage() / live_dir.lstrip("/")
+    return _role_installs.stage() / live_dir.lstrip("/")
 
 
 def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
@@ -255,10 +256,10 @@ def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
     module = tmp_path / "importer.py"
     module.write_text("import agent_logic\nimport host_lib\n", encoding="utf-8")
     dirs = [_install("/usr/lib/homelab/renovate-agent"), _install("/usr/lib/homelab")]
-    assert stdlib_only.walk(module, dirs) == []
+    assert _stdlib_only.walk(module, dirs) == []
     unshipped = tmp_path / "unshipped.py"
     unshipped.write_text("import sonarr_verify\n", encoding="utf-8")
-    assert stdlib_only.walk(
+    assert _stdlib_only.walk(
         unshipped, [_install("/usr/lib/homelab/renovate-agent")]
     ) == ["sonarr_verify"]
 
@@ -266,7 +267,7 @@ def test_an_install_directory_resolves_only_what_its_role_ships(tmp_path):
 def test_a_staged_copy_is_checked_against_its_own_install_only():
     # host_lib.py ships to two install directories; a union would resolve through siblings.
     staged = _install("/usr/lib/homelab/deploy-ui") / "host_lib.py"
-    dirs = dict(stdlib_only.members())[staged]
+    dirs = dict(_stdlib_only.members())[staged]
     assert dirs == [_install("/usr/lib/homelab/deploy-ui")]
 
 
@@ -277,7 +278,7 @@ DEPLOY_UI_UNIT = (
 
 def test_a_role_command_no_copy_installs_is_flagged():
     with pytest.raises(ValueError, match="no component"):
-        role_installs.role_entry(
+        _role_installs.role_entry(
             "/usr/lib/homelab/deploy-ui/never_shipped.py", DEPLOY_UI_UNIT
         )
 
@@ -288,7 +289,7 @@ EXITS_ON_IMPORT_ERROR = "try:\n    import yaml\nexcept ImportError:\n    raise S
 def test_runtime_import_fails_a_module_that_exits_on_a_failed_import(tmp_path):
     module = tmp_path / "exits_on_import_error.py"
     module.write_text(EXITS_ON_IMPORT_ERROR, encoding="utf-8")
-    ok, stderr = stdlib_only.runtime_import(module, [tmp_path])
+    ok, stderr = _stdlib_only.runtime_import(module, [tmp_path])
     assert not ok
     assert "PyYAML" in stderr
 
@@ -305,4 +306,4 @@ def test_runtime_import_fails_a_module_that_exits_on_a_failed_import(tmp_path):
 )
 def test_a_no_project_command_with_no_readable_script_is_flagged(text):
     with pytest.raises(ValueError, match=r"runs no \.py path"):
-        role_installs._scripts_run(text, DEPLOY_UI_UNIT)
+        _role_installs._scripts_run(text, DEPLOY_UI_UNIT)

@@ -11,9 +11,11 @@ RecurringJob and nothing fails, so a renderer takes each name from here.
 - `longhorn_backup_name`: a bare name by key — the label prefix, a group or a BackupTarget —
   for a template that matches on a name rather than writing one label, such as the restore
   drill's jq selector.
+- `resolved_tier_lists`: the three volume sets in place of the Jinja expressions the
+  `longhorn-reconcile` role's defaults hold, for a Python reader of those defaults.
 
-Each raises `ValueError` on a shard or a key the module does not define, so a typo fails the
-render instead of writing a label no RecurringJob selects. `lib.guard_jinja_env` registers
+Each filter raises `ValueError` on a shard or a key the module does not define, so a typo fails the
+render instead of writing a label no RecurringJob selects. `environment.strict_env` registers
 the ones a template calls, so the `ValueError` reaches the operator as
 `FilterError("<filter>: ...")`.
 """
@@ -21,6 +23,8 @@ the ones a template calls, so the `ValueError` reaches the operator as
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from lib.estate import shared_vars
+from lib.k8s_roles import k8s_entries
 from lib.longhorn_lib import longhorn_backups
 from renderer.template_filters.service_tier import HOME_CRITICAL, tier_entries
 
@@ -126,3 +130,44 @@ def longhorn_backup_name(key: str) -> str:
             f"{key!r} is not a Longhorn backup name; known: {', '.join(sorted(NAMES))}"
         )
     return NAMES[key]
+
+
+_TIER_LISTS = {
+    "k3s_longhorn_r2_volumes": longhorn_r2_claims,
+    "k3s_longhorn_weekly_volumes": longhorn_weekly_claims,
+    "k3s_longhorn_nobackup_volumes": longhorn_nobackup_claims,
+}
+
+
+def resolved_tier_lists(k3s_defaults: dict, entries: list[dict] | None = None) -> dict:
+    """A copy of a role's raw defaults with each derived tier list resolved.
+
+    The expressions sit in the ``longhorn-reconcile`` role's defaults. A dict that lacks a tier
+    key is treated like one holding the expression, so a caller that passes the k3s role's
+    defaults, to read its schedule keys as well, still gets all three lists.
+
+    The derived lists are ``k3s_longhorn_r2_volumes``, ``k3s_longhorn_weekly_volumes`` (a
+    ``{namespace/pvcName: shard}`` map) and ``k3s_longhorn_nobackup_volumes``. A value that is
+    already a list or a map, as a test fixture writes it, is kept as written; only the role's
+    Jinja expressions are replaced by the derived volumes.
+
+    Args:
+        k3s_defaults: The role's defaults, already layered under the inventory when the
+            caller has one. Its ``k8s_namespace``, when present, is the namespace the
+            expressions derive with.
+        entries: The service entries the expressions derive from; the repo's
+            ``k8s/services.yml`` entries when omitted. A caller reading an injected
+            inventory passes that inventory's entries, or the derivation reads the repo's.
+    """
+    resolved = dict(k3s_defaults)
+    pending = [k for k in _TIER_LISTS if not isinstance(resolved.get(k), (list, dict))]
+    if not pending:
+        return resolved
+    if entries is None:
+        entries = list(k8s_entries().values())
+    namespace = k3s_defaults.get("k8s_namespace")
+    if namespace is None:
+        namespace = shared_vars()["k8s_namespace"]
+    for key in pending:
+        resolved[key] = _TIER_LISTS[key](entries, namespace)
+    return resolved

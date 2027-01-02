@@ -4,7 +4,7 @@ A widget draws a failed request as an error, and Firefox fails every unfinished 
 a reload starts. These run the rendered script under node with a fake window whose `fetch` answers
 as Authelia, Homepage or a dead server does, and whose reload fails what is unfinished.
 
-Skipped where node is absent, like scripts/tests/test_fqdn_links_js.py.
+Skipped where node is absent, like tests/repo/docs/test_fqdn_links_js.py.
 
 Run: uv run pytest tests/services/homepage/test_homepage_guards_requests.py
 """

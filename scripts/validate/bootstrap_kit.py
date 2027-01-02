@@ -48,9 +48,9 @@ from lib.exit_codes import (
 from lib.git import git_stdout
 from lib.repo_paths import REPO
 from validate.host_packages import fetch_tools
-from validate.validate_lib.bootstrap_plan import SCRIPT, kit_pins, script_value
-from validate.validate_lib.host_container import CaseFailed, expect
-from validate.validate_lib.host_fixtures import run_logged
+from validate.host_cases.bootstrap_plan import SCRIPT, kit_pins, script_value
+from validate.host_cases.host_container import CaseFailed, expect
+from validate.host_cases.host_fixtures import run_logged
 from validate.validate_lib.scratch import SCRATCH_ROOT
 
 import homelab_tool_fetch

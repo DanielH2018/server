@@ -21,8 +21,7 @@ import xml.etree.ElementTree as ET
 import pytest
 from lib import yaml_fast
 from lib.json_types import as_object
-from jinja2 import Undefined
-from lib.guard_jinja_env import template_env
+from renderer.renderer_lib.environment import strict_env
 from _helpers import REPO
 
 
@@ -49,7 +48,7 @@ def _vars() -> dict:
 
 
 def _rendered():
-    env = template_env(ROLE / "templates", undefined_cls=Undefined)
+    env = strict_env(ROLE / "templates")
     return env.get_template(TEMPLATE).render(**_vars())
 
 

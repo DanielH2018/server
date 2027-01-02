@@ -25,7 +25,7 @@ from dev.fanout_lib.account import running_account
 from dev.fanout_lib.target import branch_name
 from lib.worktree_owner import WORKTREE_PREFIX_ENV
 from lib import yaml_fast
-from lib.guard_jinja_env import template_env
+from renderer.renderer_lib.environment import strict_env
 from lib.exit_codes import LAND_NEEDS_APPROVAL
 from lib.json_types import as_object, as_object_list
 
@@ -47,7 +47,7 @@ def defaults(directory: Path = ROLE) -> dict:
 
 def pins() -> dict[str, str]:
     """What claude-land-pins.j2 exports to the templates that import it, by name."""
-    env = template_env(ROLE / "templates")
+    env = strict_env(ROLE / "templates")
     module = env.get_template(PINS).make_module(role_context(ROLE))
     names = ("unit", "checkout", "branch_prefix", "author", "agent_user", "approver")
     return {name: getattr(module, name) for name in names}

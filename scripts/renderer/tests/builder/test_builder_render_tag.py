@@ -31,7 +31,7 @@ from renderer.renderer_lib.cluster import (
     role_context,
 )
 from lib import secret_store
-from renderer.template_filters.role_label import ROLE_LABEL
+from renderer.builders.role_label import ROLE_LABEL
 
 SECRET = secret_store.names()[0]
 

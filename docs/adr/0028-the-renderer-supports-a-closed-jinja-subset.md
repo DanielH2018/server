@@ -115,7 +115,7 @@ A value resolves after the layers merge, so a default that names a variable read
 layer's value.
 
 `hosts` holds one entry per host, with the literal values of the keys that
-`scripts/lib/render_context.py:_HOSTS_KEYS` lists, such as `server_ip` and `render_gid`. A value
+`scripts/renderer/renderer_lib/context.py:_HOSTS_KEYS` lists, such as `server_ip` and `render_gid`. A value
 that holds Jinja is left out. `services` holds every entry of `k8s/services.yml`.
 
 An undefined variable fails the render and the error names it. `default` is the way to read a name
@@ -137,15 +137,15 @@ A template that needs a new filter costs a PR with three edits: the literal, thi
 case. That cost is intended.
 
 The refusal binds `renderer_env`, which the cluster render and its build contexts use. `strict_env`,
-which host and package modes render through, has every registered filter, and `resolve_vars`
-resolves variable values in its own environment, so the render refuses none of them. The census
-covers them instead: role defaults and vars-file values.
+which host and package modes and `resolve_vars` render through, has every registered filter, so
+the render refuses none of them in a variable's value. The census covers those values instead:
+role defaults and vars files.
 
 The list holds filters no template names, because the expressions in role defaults use them:
 `reject` and the Longhorn claim filters among them. A later PR may drop what nothing reads.
 
 The removed filters are those the tree stopped using before this record, such as `to_uuid`, and
-`register_ansible_filters` still registers them for the render guards.
+`strict_env` still registers them for the host components.
 
 ## Governs
 

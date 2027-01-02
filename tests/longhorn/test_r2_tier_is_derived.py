@@ -11,7 +11,7 @@ import pytest
 
 from _helpers import load_defaults
 from _k8s_render import k8s_entries
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 from renderer.template_filters.longhorn_groups import R2_TIER, longhorn_r2_claims
 from renderer.template_filters.service_tier import tier_entries
 from test_every_longhorn_pvc_has_a_tier import longhorn_pvcs_by_role

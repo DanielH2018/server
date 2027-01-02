@@ -15,7 +15,7 @@ import pytest
 from lib import proc_testing
 from lib.repo_paths import REPO
 from validate import host_packages
-from validate.validate_lib import package_roots
+from validate.host_cases import package_roots
 
 SOPS_DIR = package_roots.SOPS_DIR
 TEMPLATES = package_roots.TEMPLATES

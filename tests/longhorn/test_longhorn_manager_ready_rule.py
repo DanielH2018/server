@@ -1,12 +1,11 @@
 """`ready_manager_ip` picks this node's ready longhorn-manager pod (#3736).
 
-`scripts/backup/volume_revert.py` calls `template_filters/longhorn_manager.py`. This runs
-the function over pod lists and asserts it picks the IP typed out here.
+This runs the function over pod lists and asserts it picks the IP typed out here.
 """
 
 import pytest
 
-from renderer.template_filters.longhorn_manager import ready_manager_ip
+from backup.volume_revert import ready_manager_ip
 
 NODE = "this-node"
 

@@ -15,7 +15,7 @@ from _k8s_render import render_role_template
 from lib import yaml_fast
 from lib.json_types import as_object
 from lib.repo_paths import K8S_ROLES
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 
 ROLE = K8S_ROLES / "longhorn-reconcile"
 DEFAULTS = load_defaults(ROLE)

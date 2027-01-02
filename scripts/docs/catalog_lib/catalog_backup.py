@@ -20,7 +20,7 @@ from lib.k8s_roles import role_dirs
 from lib.estate import Estate, inventory_layers, role_defaults
 from lib.render_guard import load_yaml as _load_yaml
 from lib.repo_paths import has_builder
-from lib.service_tiers import resolved_tier_lists
+from renderer.template_filters.longhorn_groups import resolved_tier_lists
 
 
 # A k8s role declares a PVC in its builder's render or as a `k8s_claims` entry; a `claimName:`

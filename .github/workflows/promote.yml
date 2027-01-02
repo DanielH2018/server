@@ -127,7 +127,7 @@ env:
   FLUX_SHA256: bb8d4e122bbd22224ecbbd519e0ef65d74e2468410f4293ad56926d1db769544
   # The cosign release the publish and promote jobs sign and verify with, the sha256 of
   # `cosign-linux-amd64`. Each job restores it from an actions/cache keyed on both, and fetches
-  # the release only on a miss. scripts/tests/test_renovate_cosign_release.py holds it equal to
+  # the release only on a miss. tests/repo/renovate/test_renovate_cosign_release.py holds it equal to
   # the hosts' pin in homelab-tools/package.yml, which the other workflows read.
   # renovate: datasource=github-release-attachments depName=sigstore/cosign
   COSIGN_VERSION: v3.1.7
@@ -461,7 +461,7 @@ jobs:
       # FLUX_VERSION equals flux_version in k8s/roles/flux/defaults/main.yml, so the CLI
       # and the controllers move together; the workflow test fails a drift. The `flux_roundtrip`
       # job in ci.yml fetches the same pin, so the CLI that proves target slice R2's round trip
-      # is the CLI that publishes, and scripts/tests/test_renovate_flux_cli.py fails a drift.
+      # is the CLI that publishes, and tests/repo/renovate/test_renovate_flux_cli.py fails a drift.
       # The flux CLI comes from an actions/cache keyed on the FLUX_* pin, and the release only on a
       # miss, with nfpm's 12x30s retry window. The sha256 check runs on a hit too.
       - name: Cache the flux CLI release

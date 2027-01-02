@@ -198,7 +198,7 @@ def _fixture_tree(tree: Path, name: str) -> Path:
     """A checkout whose one fixture variant renders a package its own `lib` names `name`."""
     (tree / "scripts" / "lib").mkdir(parents=True)
     (tree / "scripts" / "lib" / "repo_paths.py").write_text(f"REPO = {name!r}\n")
-    fixtures = tree / "scripts" / "validate" / "validate_lib" / "host_fixtures.py"
+    fixtures = tree / "scripts" / "validate" / "host_cases" / "host_fixtures.py"
     fixtures.parent.mkdir(parents=True)
     fixtures.write_text(
         "from lib.repo_paths import REPO\n"

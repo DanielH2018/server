@@ -1,15 +1,15 @@
 """The line arm's two owning-package upgrade cases, without a container.
 
 The cases replace a conffile with real dpkg, so they run only in CI's `host_packages` job, from
-`validate_lib/conffile_case.py`. This holds the versions and texts the owning fixture is built
+`host_cases/conffile_case.py`. This holds the versions and texts the owning fixture is built
 from, and the classifier that names dpkg's outcome.
 
 Run: uv run pytest scripts/validate/tests/host_cases/test_conffile_case.py
 """
 
 import pytest
-from validate.validate_lib import host_fixtures as fx
-from validate.validate_lib.conffile_case import (
+from validate.host_cases import host_fixtures as fx
+from validate.host_cases.conffile_case import (
     BASE,
     CHANGED,
     HELD_BACK,
@@ -18,7 +18,7 @@ from validate.validate_lib.conffile_case import (
     UNCHANGED,
     outcome,
 )
-from validate.validate_lib.host_container import CaseFailed
+from validate.host_cases.host_container import CaseFailed
 
 
 def test_the_owning_fixture_has_an_unchanged_and_a_changed_upgrade_both_newer():

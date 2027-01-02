@@ -94,7 +94,7 @@ K8S_SERVICES = REPO / "k8s" / "services.yml"
 K3S_SERVER = REPO / "hosts" / "components" / "k3s-server"
 # What every k3s node ships; the Longhorn backup schedule and arm flags are LONGHORN_BACKUP_ROLE's.
 K3S_NODE = REPO / "hosts" / "components" / "k3s-node"
-# Python readers resolve the three Longhorn tier lists through `lib.service_tiers`.
+# Python readers resolve the three Longhorn tier lists through `longhorn_groups.resolved_tier_lists`.
 LONGHORN_RECONCILE_ROLE = K8S_ROLES / "longhorn-reconcile"
 LONGHORN_BACKUP_ROLE = K8S_ROLES / "longhorn-backup"
 K3S_DEFAULTS = K3S_NODE / "defaults" / "main.yml"

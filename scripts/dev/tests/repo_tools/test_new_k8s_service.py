@@ -15,14 +15,11 @@ Run: uv run pytest scripts/dev/tests/repo_tools/test_new_k8s_service.py
 import pytest
 
 from lib import yaml_fast
-from lib.estate import host_vars, shared_vars
 from lib.k8s_roles import (
     resolved_manifest_files,
 )
-from lib.inventory_lists import K8S_HOST
 from lib.json_types import as_object, as_object_list
-from lib.k8s_context import resolve_vars
-from lib.render_guard import BASE_CONTEXT
+from renderer.renderer_lib.context import render_context
 from renderer.builders import role
 
 from dev import new_k8s_service as scaffold
@@ -51,15 +48,10 @@ def args():
 def _built(args, tmp_path) -> dict[str, list[dict]]:
     """Scaffold the role into `tmp_path` and run its builder on the context a render gives it."""
     scaffold.write_role(args, tmp_path)
-    base = {
-        **BASE_CONTEXT,
-        **shared_vars(),
-        **host_vars(K8S_HOST),
-        "role_path": str(tmp_path / args.name),
-    }
-    ctx = resolve_vars(base, base)
-    ctx.update(_defaults(args))
-    ctx["container_item"] = _entry(args)
+    ctx = render_context(
+        tmp_path / args.name,
+        overrides={"container_item": _entry(args)},
+    )
     return role.build(tmp_path / args.name, ctx)
 
 

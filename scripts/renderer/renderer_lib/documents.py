@@ -1,7 +1,7 @@
 """A rendered manifest's YAML documents, each read into a `K8sObject` beside itself.
 
 `lib/k8s_objects.py` imports with the stdlib alone, because no-venv callers reach it
-(`lib/stdlib_only.py`). Parsing YAML needs PyYAML, so the renderer-side step lives here.
+(`tests/_stdlib_only.py`). Parsing YAML needs PyYAML, so the renderer-side step lives here.
 """
 
 from collections.abc import Iterable

@@ -19,7 +19,7 @@ from pathlib import Path as _Path
 
 from lib.repo_paths import MONITOR_BRIDGE_FILES, REPO, K8S_ROLES
 
-from renderer.template_filters.py_table import py_table
+from lib.py_table import py_table
 
 BRIDGE_ROLE = K8S_ROLES / "monitor-bridge"
 CHECK_TABLE = MONITOR_BRIDGE_FILES / "check_table.py"

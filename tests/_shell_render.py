@@ -6,7 +6,7 @@
 a role default, and a pattern that matches nothing passes (#3178).
 
 `scripts/validate/render_lib/` lints the scripts each host package and k8s role ships, not the
-renders here. Secret values render as `STUB` (the `DECIDED:` rule in `lib/render_guard.py`), so a
+renders here. Secret values render as stubs (the `DECIDED:` rule in `secret_stubs.py`), so a
 guard built on this keys on field names, never on credential-shaped values.
 
 A template is addressed by its (plane, role, name) triple rather than a role name: shell
@@ -18,41 +18,19 @@ name as its role, which is where its path puts them: `hosts/components/<name>/te
 from functools import cache
 from pathlib import Path
 
-from _setup_render import COMPONENTS
-from _shipped_render import render_shipped_text
-from lib.estate import role_defaults
+from _setup_render import COMPONENTS, role_context
+from _shipped_render import RENDER_STUBS, render_shipped_text
 from lib.git import tracked_matching
-from lib.render_context import render_context
+from renderer.renderer_lib.context import render_context
 from lib.repo_paths import K8S_ROLES, REPO
-from validate.validate_lib.host_specs import load_component, load_package
-
-
-def _component_host(name: str) -> str | None:
-    """The first host, by name, whose `package.yml` lists component `name`, else None."""
-    for spec in sorted(COMPONENTS.parent.glob("*/package.yml")):
-        if name in load_package(spec).components:
-            return spec.parent.name
-    return None
 
 
 def template_context(path: Path, overrides: dict | None = None) -> dict:
-    """The context `path` renders with: `lib.render_context`, with `overrides` on top.
-
-    It carries the template's own defaults, because `StubUndefined` iterates empty: without them
-    a `{% for %}` over a list a role declares renders its whole body away. A host component's
-    template takes its `component.yml` `defaults:` and the host whose package lists the
-    component, as the host renderer does.
-    """
+    """The context `path` renders with, `overrides` on top: its role's, or its host component's."""
     component = path.parents[1]
-    if component.parent != COMPONENTS:
-        return render_context(path, overrides=overrides or {})
-    spec = load_component(component / "component.yml")
-    return render_context(
-        None,
-        _component_host(component.name),
-        overrides=overrides or {},
-        component_defaults={**role_defaults(component), **spec.defaults},
-    )
+    if component.parent == COMPONENTS:
+        return role_context(component, overrides)
+    return render_context(path, overrides={**RENDER_STUBS, **(overrides or {})})
 
 
 def shell_templates() -> list[Path]:
@@ -103,9 +81,9 @@ def render_shell_texts(
     For a census at a value the inventory does not hold: set a secret to a sentinel, and every
     script whose render reaches it carries the sentinel, aliases included (#3191).
 
-    `lib.render_context` lays the overrides in before anything resolves and on top again
+    `render_context` lays the overrides in before anything resolves and on top again
     after, so a default aliasing an overridden secret (`x: "{{ some_secret }}"`) carries the
-    override rather than the secret's STUB.
+    override rather than the secret's stub.
 
     `templates` defaults to `shell_templates()`; a test hands it paths under a
     `tmp_path` tree laid out `<plane>/<role>/templates/<name>.sh.j2`.

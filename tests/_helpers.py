@@ -65,7 +65,7 @@ def load_defaults(role: Path) -> dict:
 
     Takes the directory (`K8S_ROLES / "jellyfin"`, `K8S_ROLES / "nut"`) rather than a name:
     callers already hold the path, and a name would force a plane lookup that buys nothing.
-    This is the RAW file. `lib.render_context` lays the defaults under the inventory and
+    This is the RAW file. `render_context` lays the defaults under the inventory and
     resolves them, which is what a render needs and what a guard on the literal text of a
     default must not get; `lib.estate.role_defaults(role)` is the docs generators' raw read.
     """

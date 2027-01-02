@@ -14,7 +14,7 @@ from lib import yaml_fast
 from lib.json_types import as_object
 from lib.k8s_roles import carries_prune_label, k8s_tags
 from renderer.renderer_lib.cluster import KUSTOMIZATION
-from renderer.template_filters.role_label import ROLE_LABEL, label_documents
+from renderer.builders.role_label import ROLE_LABEL, label_documents
 
 
 # Each opts out by an operator decision recorded as a DECIDED marker in its builder.

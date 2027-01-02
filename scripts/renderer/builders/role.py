@@ -57,7 +57,7 @@ from renderer.renderer_lib.prune_label import (
     PRUNE_LABEL,
 )
 from renderer.template_filters.homepage_tiles import caller_fences
-from renderer.template_filters.role_label import label_documents
+from renderer.builders.role_label import label_documents
 
 ENTRY = "manifests"
 DEFERRED_ENTRY = "deferred"

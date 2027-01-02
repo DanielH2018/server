@@ -20,7 +20,7 @@ from _helpers import REPO, K8S_ROLES, load_defaults
 from _k8s_render import render_role_template
 from _setup_render import CLAUDE_CODE, render_component_text, role_context
 from _unit_text import directive
-from lib.guard_jinja_env import template_env
+from renderer.renderer_lib.environment import strict_env
 from lib.json_types import as_object
 from lib import yaml_fast
 
@@ -63,7 +63,7 @@ def unit(overrides: dict | None = None) -> str:
 
 def pins() -> SimpleNamespace:
     """What claude-triage-pins.j2 exports to the templates that import it."""
-    env = template_env(ROLE / "templates")
+    env = strict_env(ROLE / "templates")
     module = env.get_template("claude-triage-pins.j2").make_module(role_context(ROLE))
     return SimpleNamespace(**vars(module))
 

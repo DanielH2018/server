@@ -65,10 +65,9 @@ def test_every_shell_template_in_the_tree_is_rendered() -> None:
 def test_a_rendered_shell_template_has_its_role_defaults_expanded() -> None:
     """The layering this accessor exists for, and the red proof for it.
 
-    `StubUndefined` iterates empty, so a context without `artifacts_peer_sources` renders
-    `sync-artifacts.sh` with its whole peer loop — every rsync call and every streak line —
-    dropped. `"{{" not in text` passes just as happily on that emptied render, so the assertion
-    that catches it is the loop body being THERE, at the threshold the defaults declare.
+    A context whose `artifacts_peer_sources` is empty renders `sync-artifacts.sh` with its whole
+    peer loop dropped, and `"{{" not in text` passes on that render too. So this asserts the
+    loop body is there, at the threshold the defaults declare.
     """
     script = rendered_shell_text("components", "claude-code", "sync-artifacts.sh.j2")
     assert "{{" not in script
