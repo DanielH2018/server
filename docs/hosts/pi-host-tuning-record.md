@@ -138,26 +138,24 @@ swaps back in from the card. daniel-box and daniel-server keep the default.
   `/var/log/unattended-upgrades/unattended-upgrades-dpkg.log` after a Saturday run. No gap should
   pass 10 minutes.
 
-### Kernel upgrades on Sunday
+### Kernel upgrades
 
-**The unattended upgrade never installs or removes a kernel on daniel-pi0.** One takes 20 to 35
-minutes and saturates the SD card. In two measured runs, full IO pressure read 69%, load reached 18
-and up to 19 tasks were blocked. A watchdog reset in the middle of one can leave the Pi unable to
-boot.
+**The Saturday upgrade installs a kernel too, and Sunday's reboot boots it.** By itself, an install
+or a removal of a kernel takes 20 to 35 minutes and saturates the SD card. In two measured runs, full
+IO pressure read 69%, load reached 18 and up to 19 tasks were blocked. The limits above slow the
+install further, and its time under them is not measured. Alertmanager does not mute the install, so
+a daniel-pi0 alert that fires during it posts.
 
-- `/etc/apt/apt.conf.d/53homelab-pi-kernel-window` blacklists the kernel packages and turns off
-  kernel removal. `linux-firmware`, `linux-libc-dev` and `linux-tools-common` stay in the Saturday
-  run.
-- `homelab-kernel-upgrade.timer` runs `apt-get install --only-upgrade linux-raspi` on Sunday at
-  06:00 UTC, `pi_kernel_upgrade_lead_minutes` (90) before the weekly reboot. The reboot waits for an
-  install that runs late, then boots the new kernel. An install that ends more than 15 minutes
-  after the reboot's slot opens misses it, and the kernel boots a week later.
-- `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
+- **The reboot waits for the run.** `units/apt-daily-upgrade-dropin.conf` orders it before
+  `homelab-reboot.service`, because a reboot in the middle of a kernel install can leave the Pi
+  unable to boot. A run that ends more than 15 minutes after the reboot's slot opens misses it, and
+  the kernel boots a week later.
+- **The Saturday run removes no kernel.** `/etc/apt/apt.conf.d/53homelab-pi-kernel-removal` turns
+  that off, and `homelab-apt-autoremove` removes the unused kernels on Sunday at 02:00.
+- **A Pi that was off at the Saturday slot upgrades when it boots**, its kernel included.
 
-Alertmanager does not mute the install, so a daniel-pi0 alert that fires during it posts. To install a kernel by hand, run
-`sudo systemctl start homelab-kernel-upgrade` on the Pi from a LAN session, then reboot. To pause the
-timer, run `sudo systemctl mask --now homelab-kernel-upgrade.timer`. To resume it, `unmask` it and
-then `start` it.
+To hold the kernel back, run `sudo apt-mark hold linux-raspi linux-image-raspi linux-headers-raspi`
+on the Pi. To release it, run the same command with `unhold`.
 
 ### The apt cache and `needrestart`
 
@@ -280,3 +278,5 @@ ssh -t daniel-pi0 'sudo apt-get purge -y -o DPkg::Lock::Timeout=600 appstream'
 - **2026-12-17.** A run took 7 h 18 min for ten packages, 6 h 45 min of it between steps. The upgrade
   became weekly, with read caps and `MinimalSteps` off. The operator declined a time limit, which
   would leave `dpkg` half-configured, and a kill on memory pressure.
+- **2027-01-02.** Kernels moved from a Sunday job into the Saturday upgrade. Its reasons had gone: the
+  load test and Docker had left the Pi, and the upgrade was already weekly.

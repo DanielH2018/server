@@ -9,7 +9,7 @@ matrix PR.
 
 daniel-pi5 moves on its own, after daniel-server. It takes the cluster node steps, run from
 daniel-box where the step says so. Of the boot partition check at the end, it takes only the
-`ls /boot/firmware/current` command. It has no log2ram. Nobody has tried this on daniel-pi5.
+`ls /boot/firmware/current` command. Nobody has tried this on daniel-pi5.
 
 The commands run in one of two shells. A command written with `sudo` runs from the operator's
 `ubuntu` shell. A command written without `sudo` between *Open a root shell* and the reboot runs
@@ -38,7 +38,6 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
       apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
-    - On daniel-pi0, also run `sudo systemctl mask --now homelab-kernel-upgrade.timer`.
     - On daniel-box, also run `sudo systemctl mask --now homelab-firmware-update.timer`.
 
 1. Install the updates the current release has pending, from the `ubuntu` shell.
@@ -286,8 +285,7 @@ firmware, kernel and reboot timers run then, and the reboot does not check for a
       apt-daily.timer apt-daily-upgrade.timer homelab-reboot.timer
     ```
 
-    - On daniel-pi0, do the same for `homelab-kernel-upgrade.timer`, then check that
-      `cat /sys/class/watchdog/watchdog0/state` prints `active`.
+    - On daniel-pi0, check that `cat /sys/class/watchdog/watchdog0/state` prints `active`.
     - On daniel-box, do the same for `homelab-firmware-update.timer`.
 
 1. On a cluster node, remove the label from daniel-box. system-upgrade-controller resumes on the

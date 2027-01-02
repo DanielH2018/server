@@ -1,9 +1,6 @@
 # The Pi's hardware and memory tuning. Only daniel-pi0 lists it. docs/hosts/pi-host-tuning-record.md has
 # the measurements behind every number here.
 #
-# A host that lists this component lists `host-maintenance`, which ships the timer_slot.py that
-# homelab-kernel-upgrade.service runs.
-#
 # Owners, from `dpkg -S` and `dpkg-query -W -f='${Conffiles}'` on the live Pi. Each path takes the
 # mechanism its owner allows:
 #
@@ -34,8 +31,6 @@ depends:
   - zram-tools
   - earlyoom
   - locales
-enable:
-  homelab-kernel-upgrade.timer: timers.target
 files:
   - {src: units/earlyoom-dropin.conf, dst: /usr/lib/systemd/system/earlyoom.service.d/50-homelab.conf}
   - {src: templates/60-homelab-pi.conf, dst: /etc/systemd/journald.conf.d/60-homelab-pi.conf, activate: "try-restart:systemd-journald.service"}
@@ -44,15 +39,11 @@ files:
   - {src: units/apt-daily-upgrade-dropin.conf, dst: /usr/lib/systemd/system/apt-daily-upgrade.service.d/50-homelab.conf}
   - {src: templates/needrestart-homelab.conf, dst: /etc/needrestart/conf.d/50-homelab.conf}
   - {src: templates/apt-archives.conf, dst: /etc/apt/apt.conf.d/60homelab-pi-archives}
-  # Kernel packages install on Sunday, never in the weekly unattended upgrade. The drop-in sorts
-  # after the shared 52unattended-upgrades-local, whose kernel-removal setting it overrides.
-  - {src: templates/apt-kernel-window.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-window}
+  - {src: templates/apt-kernel-removal.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-kernel-removal}
   # DECIDED: daniel-pi0's unattended upgrade runs with MinimalSteps off (operator, 2026-12-17).
   # Each small step re-solves the apt cache from swap on the SD card. The shared
   # unattended-upgrades component leaves daniel-box and daniel-server on the default.
   - {src: templates/apt-minimal-steps.conf, dst: /etc/apt/apt.conf.d/53homelab-pi-minimal-steps}
-  - {src: units/homelab-kernel-upgrade.service, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.service}
-  - {src: units/homelab-kernel-upgrade.timer.j2, dst: /usr/lib/systemd/system/homelab-kernel-upgrade.timer}
   # vm.swappiness above 100 is valid on kernel 5.8+: compressing idle anon pages beats re-reading
   # file pages. vm.page-cluster=0 disables swap readahead.
   - {src: templates/90-homelab-pi-tuning.conf, dst: /etc/sysctl.d/90-homelab-pi-tuning.conf, activate: sysctl}
@@ -82,6 +73,3 @@ lines:
   # both hooks.
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// DPkg::Post-Invoke hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?DPkg::Post-Invoke\b'}
   - {path: /etc/apt/apt.conf.d/99update-notifier, line: "// APT::Update::Post-Invoke-Success hook removed by homelab-daniel-pi0: it ran apt-check", regexp: '^\s*(//\s*)?APT::Update::Post-Invoke-Success\b'}
-# These page on their first failure (host_retries.py).
-one_failure_pages:
-  homelab-kernel-upgrade.service: A half-applied kernel upgrade is not repeated with nobody watching.

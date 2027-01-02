@@ -587,25 +587,25 @@ tests:
               summary: 'daniel-pi0: 40MiB of memory available.'
               description: "daniel-pi0 can reclaim under 50 MB of memory, and the 456 MB box thrashes when that runs out. Read `free -m` and `systemd-cgtop -m` on the host."
   # PiDiskFull. The SD card's root device is 95% full and fires once, though it is mounted at
-  # / and /var/hdd.log. The vfat firmware partition at 40% is silent, and log2ram's tmpfs at
-  # 99% is excluded.
+  # / and /mnt/card. The vfat firmware partition at 40% is silent, and a tmpfs at 99% is
+  # excluded.
   - interval: 1m
     input_series:
       - series: 'node_filesystem_avail_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '5x10'
       - series: 'node_filesystem_size_bytes{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/mnt/card", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '5x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/mnt/card", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
       - series: 'node_filesystem_avail_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '60x10'
       - series: 'node_filesystem_size_bytes{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
-      - series: 'node_filesystem_avail_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'node_filesystem_avail_bytes{mountpoint="/run", device="tmpfs", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_size_bytes{mountpoint="/var/log", device="log2ram", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'node_filesystem_size_bytes{mountpoint="/run", device="tmpfs", fstype="tmpfs", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '100x10'
     alert_rule_test:
       - alertname: PiDiskFull
@@ -625,7 +625,7 @@ tests:
     input_series:
       - series: 'node_filesystem_readonly{mountpoint="/", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
-      - series: 'node_filesystem_readonly{mountpoint="/var/hdd.log", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
+      - series: 'node_filesystem_readonly{mountpoint="/mnt/card", device="/dev/mmcblk0p2", fstype="ext4", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '1x10'
       - series: 'node_filesystem_readonly{mountpoint="/boot/firmware", device="/dev/mmcblk0p1", fstype="vfat", instance="daniel-pi0", job="node-pi", origin="daniel-pi0"}'
         values: '0x10'

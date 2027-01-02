@@ -1,9 +1,8 @@
 """Alertmanager's `weekly-reboot` mute, as rendered and as the reboot schedule implies.
 
 `mute_minutes` reads the mute Alertmanager is given. `window_minutes` is the sum the template
-does, from the `weekly_reboot_*` values in estate/vars.yml alone, and `kernel_install_minute` is
-when daniel-pi0's kernel install starts, `pi_kernel_upgrade_lead_minutes` before the reboot. All
-count minutes of the week from Sunday 00:00.
+does, from the `weekly_reboot_*` values in estate/vars.yml alone. Both count minutes of the week
+from Sunday 00:00.
 """
 
 from lib.estate import shared_vars
@@ -66,12 +65,6 @@ def _reboot_cron(values: dict) -> int:
         + int(values["weekly_reboot_hour"]) * 60
         + int(values["weekly_reboot_minute"])
     )
-
-
-def kernel_install_minute() -> int:
-    """The minute of the week daniel-pi0's kernel install starts."""
-    lead = int(GROUP_VARS["pi_kernel_upgrade_lead_minutes"])
-    return (_reboot_cron(GROUP_VARS) - lead) % MINUTES_PER_WEEK
 
 
 def window_minutes(**overrides) -> set[int]:
